@@ -1,0 +1,182 @@
+import { Injectable, computed, signal } from '@angular/core';
+
+export interface CartItem {
+  lineKey: string;
+  productId: number;
+  isSoftware?: boolean;
+  productPlanId?: number;
+  planName?: string;
+  durationInMonths?: number;
+  name: string;
+  price: number;
+  quantity: number;
+  shippingPrice?: number;
+  discountPrice?: number;
+  gstTax?: number;
+  imageUrl?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+  private readonly storageKey = 'cart:v1';
+  private readonly itemsSignal = signal<CartItem[]>([]);
+
+  readonly items = computed(() => this.itemsSignal());
+  readonly totalItems = computed(() => this.itemsSignal().reduce((sum, i) => sum + i.quantity, 0));
+  readonly subtotalAmount = computed(() =>
+    this.itemsSignal().reduce((sum, i) => sum + i.price * i.quantity, 0)
+  );
+  readonly shippingPrice = computed(() =>
+    this.itemsSignal().reduce((sum, i) => sum + this.toNonNegative(i.shippingPrice) * i.quantity, 0)
+  );
+  readonly gstTotal = computed(() =>
+    this.itemsSignal().reduce((sum, i) => sum + (i.price * i.quantity * this.toNonNegative(i.gstTax)) / 100, 0)
+  );
+  readonly discountTotal = computed(() =>
+    this.itemsSignal().reduce((sum, i) => sum + (i.price * i.quantity * this.toNonNegative(i.discountPrice)) / 100, 0)
+  );
+  readonly totalAmount = computed(() => this.subtotalAmount() + this.shippingPrice() + this.gstTotal() - this.discountTotal());
+
+  addItem(item: Omit<CartItem, 'quantity' | 'lineKey'>, quantity = 1): void {
+    const qty = Number(quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      return;
+    }
+
+    const items = [...this.itemsSignal()];
+    const lineKey = this.resolveLineKey(item.productId, item.productPlanId);
+    const existing = items.find((i) => i.lineKey === lineKey);
+    const normalizedShipping = this.toNonNegative(item.shippingPrice);
+    const normalizedDiscount = this.toNonNegative(item.discountPrice);
+    const normalizedGst = this.toNonNegative(item.gstTax);
+
+    if (existing) {
+      existing.quantity += qty;
+      existing.shippingPrice = normalizedShipping;
+      existing.discountPrice = normalizedDiscount;
+      existing.gstTax = normalizedGst;
+      this.setItems(items);
+      return;
+    }
+
+    this.setItems([
+      ...items,
+      {
+        lineKey,
+        ...item,
+        shippingPrice: normalizedShipping,
+        discountPrice: normalizedDiscount,
+        gstTax: normalizedGst,
+        quantity: qty
+      }
+    ]);
+  }
+
+  increment(target: string | number): void {
+    const items = [...this.itemsSignal()];
+    const existing = items.find((i) => this.matchesTarget(i, target));
+    if (!existing) {
+      return;
+    }
+
+    existing.quantity += 1;
+    this.setItems(items);
+  }
+
+  decrement(target: string | number): void {
+    const items = [...this.itemsSignal()];
+    const existing = items.find((i) => this.matchesTarget(i, target));
+    if (!existing) {
+      return;
+    }
+
+    if (existing.quantity <= 1) {
+      this.remove(target);
+      return;
+    }
+
+    existing.quantity -= 1;
+    this.setItems(items);
+  }
+
+  remove(target: string | number): void {
+    this.setItems(this.itemsSignal().filter((i) => !this.matchesTarget(i, target)));
+  }
+
+  clear(): void {
+    this.setItems([]);
+  }
+
+  private toNonNegative(value?: number): number {
+    const next = Number(value);
+    return Number.isFinite(next) && next > 0 ? next : 0;
+  }
+
+  private resolveLineKey(productId: number, productPlanId?: number): string {
+    return Number.isFinite(productPlanId) && Number(productPlanId) > 0
+      ? `${Number(productId)}:${Number(productPlanId)}`
+      : `${Number(productId)}`;
+  }
+
+  private matchesTarget(item: CartItem, target: string | number): boolean {
+    if (typeof target === 'string') {
+      return item.lineKey === target;
+    }
+    return item.productId === target;
+  }
+
+  private setItems(items: CartItem[]): void {
+    this.itemsSignal.set(items);
+    this.persist(items);
+  }
+
+  private persist(items: CartItem[]): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(this.storageKey, JSON.stringify(items));
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(this.storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const restored = parsed
+              .map((item) => ({
+                lineKey: typeof item.lineKey === 'string' && item.lineKey.trim()
+                  ? item.lineKey.trim()
+                  : this.resolveLineKey(Number(item.productId), Number(item.productPlanId)),
+                productId: Number(item.productId),
+                isSoftware: item.isSoftware === true,
+                productPlanId: Number.isFinite(Number(item.productPlanId)) && Number(item.productPlanId) > 0
+                  ? Number(item.productPlanId)
+                  : undefined,
+                planName: typeof item.planName === 'string' && item.planName.trim() ? item.planName.trim() : undefined,
+                durationInMonths: Number.isFinite(Number(item.durationInMonths)) && Number(item.durationInMonths) > 0
+                  ? Number(item.durationInMonths)
+                  : undefined,
+                name: String(item.name ?? ''),
+                price: Number(item.price),
+                quantity: Number(item.quantity),
+                shippingPrice: this.toNonNegative(item.shippingPrice),
+                discountPrice: this.toNonNegative(item.discountPrice),
+                gstTax: this.toNonNegative(item.gstTax),
+                imageUrl: item.imageUrl
+              }))
+              .filter((i) => !!i.lineKey && Number.isFinite(i.productId) && i.productId > 0 && Number.isFinite(i.price) && i.price > 0 && Number.isFinite(i.quantity) && i.quantity > 0);
+            if (restored.length > 0) {
+              this.itemsSignal.set(restored);
+            }
+          }
+        }
+      } catch {
+        // ignore parse/load failures
+      }
+    }
+  }
+}

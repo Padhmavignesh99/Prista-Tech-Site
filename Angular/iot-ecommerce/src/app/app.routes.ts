@@ -1,0 +1,150 @@
+import { Routes } from '@angular/router';
+import { HomePageComponent } from './pages/home.page';
+import { LoginPageComponent } from './pages/login.page';
+import { RegisterPageComponent } from './pages/register.page';
+import { CartPageComponent } from './pages/cart.page';
+import { ProfilePageComponent } from './pages/profile.page';
+import { UserOrdersPageComponent } from './pages/user-orders.page';
+import { AdminDashboardPageComponent } from './pages/admin-dashboard.page';
+import { adminGuard } from './core/admin.guard';
+import { CheckoutPageComponent } from './pages/checkout.page';
+import { OrderDetailsPageComponent } from './pages/order-details.page';
+import { TermsPageComponent } from './pages/terms.page';
+import { ContactPageComponent } from './pages/contact.page';
+import { CareerPageComponent } from './pages/career.page';
+import { OrderSuccessPageComponent } from './pages/order-success-page.component';
+import { AdminUserFormPageComponent } from './pages/admin-user-form.page';
+import { AdminUserAddressesPageComponent } from './pages/admin-user-addresses.page';
+import { AdminUserAddressFormPageComponent } from './pages/admin-user-address-form.page';
+import { AdminProductFormPageComponent } from './pages/admin-product-form.page';
+import { AdminProductCategoryFormPageComponent } from './pages/admin-product-category-form.page';
+import { AdminProductSubcategoryFormPageComponent } from './pages/admin-product-subcategory-form.page';
+import { AdminUserViewPageComponent } from './pages/admin-user-view.page';
+import { AdminSmallBannerPageComponent } from './pages/admin-small-banner.page';
+import { ShippingAddressPageComponent } from './pages/shipping-address.page';
+import { ProductsPageComponent } from './pages/products.page';
+import { ProductViewPageComponent } from './pages/product-view.page';
+import { ProductComparePageComponent } from './pages/product-compare.page';
+import { ResetPasswordPageComponent } from './pages/reset-password.page';
+import { WishlistPageComponent } from './pages/wishlist.page';
+import { CategoriesPageComponent } from './pages/categories.page';
+import { SolutionsPageComponent } from './pages/solutions.page';
+import { TechnologiesPageComponent } from './pages/technologies.page';
+import { SupportPageComponent } from './pages/support.page';
+import { SoftwarePageComponent } from './pages/software.page';
+import { MyAppsPageComponent } from './pages/my-apps.page';
+import { AccountPageComponent } from './pages/account.page';
+
+export const routes: Routes = [
+  { path: '', component: HomePageComponent },
+  { path: 'categories', component: CategoriesPageComponent },
+  { path: 'products', component: ProductsPageComponent },
+  { path: 'products/compare', component: ProductComparePageComponent },
+  { path: 'products/:id', component: ProductViewPageComponent },
+  { path: 'solutions', component: SolutionsPageComponent },
+  { path: 'support', component: SupportPageComponent },
+  { path: 'technologies', component: TechnologiesPageComponent },
+  { path: 'software', component: SoftwarePageComponent },
+  { path: 'my-apps', component: MyAppsPageComponent },
+  { path: 'cart', component: CartPageComponent },
+  { path: 'wishlist', component: WishlistPageComponent },
+  { path: 'checkout', component: CheckoutPageComponent },
+  { path: 'shipping-address', component: ShippingAddressPageComponent },
+  { path: 'shipping-address/:id', component: ShippingAddressPageComponent },
+  { path: 'login', component: LoginPageComponent },
+  { path: 'reset-password', component: ResetPasswordPageComponent },
+  { path: 'register', component: RegisterPageComponent },
+  { path: 'profile', component: ProfilePageComponent },
+  { path: 'account', component: AccountPageComponent },
+  {
+    path: 'account/license',
+    loadComponent: () => import('./pages/account-licenses.page').then((m) => m.AccountLicensesPageComponent)
+  },
+  {
+    path: 'account/location',
+    loadComponent: () => import('./pages/account-sites.page').then((m) => m.AccountSitesPageComponent)
+  },
+  {
+    path: 'account/location/add',
+    loadComponent: () => import('./pages/account-site-form.page').then((m) => m.AccountSiteFormPageComponent)
+  },
+  {
+    path: 'account/location/:siteId/edit',
+    loadComponent: () => import('./pages/account-site-form.page').then((m) => m.AccountSiteFormPageComponent)
+  },
+  {
+    path: 'account/department',
+    loadComponent: () => import('./pages/account-departments.page').then((m) => m.AccountDepartmentsPageComponent)
+  },
+  {
+    path: 'account/department/add',
+    loadComponent: () => import('./pages/account-department-form.page').then((m) => m.AccountDepartmentFormPageComponent)
+  },
+  {
+    path: 'account/department/:departmentId/edit',
+    loadComponent: () => import('./pages/account-department-form.page').then((m) => m.AccountDepartmentFormPageComponent)
+  },
+  {
+    path: 'account/designation',
+    loadComponent: () => import('./pages/account-designations.page').then((m) => m.AccountDesignationsPageComponent)
+  },
+  {
+    path: 'account/designation/add',
+    loadComponent: () => import('./pages/account-designation-form.page').then((m) => m.AccountDesignationFormPageComponent)
+  },
+  {
+    path: 'account/designation/:designationId/edit',
+    loadComponent: () => import('./pages/account-designation-form.page').then((m) => m.AccountDesignationFormPageComponent)
+  },
+  {
+    path: 'account/employee',
+    loadComponent: () => import('./pages/account-employees.page').then((m) => m.AccountEmployeesPageComponent)
+  },
+  {
+    path: 'account/employee/add',
+    loadComponent: () => import('./pages/account-employee-form.page').then((m) => m.AccountEmployeeFormPageComponent)
+  },
+  {
+    path: 'account/employee/:employeeId/edit',
+    loadComponent: () => import('./pages/account-employee-form.page').then((m) => m.AccountEmployeeFormPageComponent)
+  },
+  {
+    path: 'account/user',
+    loadComponent: () => import('./pages/account-assign-licenses.page').then((m) => m.AccountAssignLicensesPageComponent)
+  },
+  {
+    path: 'account/user/add',
+    loadComponent: () => import('./pages/account-assign-license-form.page').then((m) => m.AccountAssignLicenseFormPageComponent)
+  },
+  {
+    path: 'account/user/:assignLicenseId/edit',
+    loadComponent: () => import('./pages/account-assign-license-form.page').then((m) => m.AccountAssignLicenseFormPageComponent)
+  },
+  {
+    path: 'account/address',
+    loadComponent: () => import('./pages/account-addresses.page').then((m) => m.AccountAddressesPageComponent)
+  },
+  { path: 'my-orders', component: UserOrdersPageComponent },
+  { path: 'terms', component: TermsPageComponent },
+  { path: 'contact', component: ContactPageComponent },
+  { path: 'career', component: CareerPageComponent },
+  { path: 'orders/:id', component: OrderDetailsPageComponent },
+  { path: 'order-success', component: OrderSuccessPageComponent },
+  { path: 'admin/login', redirectTo: 'login' },
+  { path: 'admin/users/new', component: AdminUserFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/new/addresses', component: AdminUserAddressesPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/:id/view', component: AdminUserViewPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses/add', component: AdminUserAddressFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses/:addressId/edit', component: AdminUserAddressFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses', component: AdminUserAddressesPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/users/:id', component: AdminUserFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/products/new', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/products/:id', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/product-categories/new', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/product-categories/:id', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/product-subcategories/new', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/product-subcategories/:id', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/home-ads/small-banner/:id', component: AdminSmallBannerPageComponent, canActivate: [adminGuard] },
+  { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard] },
+  { path: '**', redirectTo: '' }
+];

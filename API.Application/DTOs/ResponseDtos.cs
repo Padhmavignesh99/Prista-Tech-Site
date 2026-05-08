@@ -1,0 +1,104 @@
+namespace API.DTOs;
+
+public record OrderItemResponseDto(
+    int Id,
+    int OrderId,
+    int ProductId,
+    int Quantity,
+    decimal UnitPrice
+);
+
+public record OrderResponseDto(
+    int Id,
+    string UserId,
+    string ShippingAddress,
+    decimal SubtotalAmount,
+    decimal ShippingPrice,
+    decimal DiscountPrice,
+    decimal TotalAmount,
+    int Status,
+    int PaymentStatus,
+    string? RazorpayOrderId,
+    string? RazorpayPaymentId,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    IReadOnlyList<OrderItemResponseDto> Items
+);
+
+public record CartItemResponseDto(
+    int Id,
+    int CartId,
+    int ProductId,
+    int Quantity,
+    decimal UnitPrice
+);
+
+public record CartResponseDto(
+    int Id,
+    string UserId,
+    decimal SubtotalAmount,
+    decimal ShippingPrice,
+    decimal DiscountPrice,
+    decimal TotalAmount,
+    DateTime UpdatedAtUtc,
+    IReadOnlyList<CartItemResponseDto> Items
+);
+
+public record UserResponseDto(
+    string Id,
+    string Email,
+    string FullName,
+    string? ProfileImageDataUrl,
+    bool IsActive,
+    DateTime CreatedAtUtc,
+    IReadOnlyList<string> Roles
+);
+
+public record UserAddressResponseDto(
+    int Id,
+    string UserId,
+    string AddressLine,
+    string Area,
+    string Landmark,
+    int CountryId,
+    string CountryName,
+    int StateId,
+    string StateName,
+    string Pincode,
+    bool IsDefault,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc
+);
+
+public record AddressCountryResponseDto(
+    int Id,
+    string Name
+);
+
+public record AddressStateResponseDto(
+    int Id,
+    int CountryId,
+    string Name
+);
+
+public record OrderCancellationResponseDto(
+    int Id,
+    int OrderId,
+    string UserId,
+    string Reason,
+    int Status,
+    string? ReviewedByUserId,
+    string? ReviewComment,
+    DateTime CreatedAtUtc,
+    DateTime? ReviewedAtUtc,
+    OrderResponseDto? Order,
+    UserResponseDto? User
+);
+
+public record RazorpayOrderResponseDto(
+    string Key,
+    int OrderId,
+    string RazorpayOrderId,
+    decimal Amount,
+    string Currency
+);

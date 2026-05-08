@@ -1,0 +1,211 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace API.Services;
+
+public class UserEmailService(
+    IBackgroundTaskQueue taskQueue) : IUserEmailService
+{
+    public void QueueWelcomeEmail(string toEmail, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Welcome to PristaTech";
+                var html = BuildWelcomeHtml(safeEmail, safeName);
+                var text = BuildWelcomeText(safeEmail, safeName);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending welcome email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueuePasswordResetEmail(string toEmail, string resetLink, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(resetLink))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+        var safeLink = resetLink.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Reset your PristaTech password";
+                var html = BuildResetHtml(safeLink, safeName, safeEmail);
+                var text = BuildResetText(safeLink, safeName, safeEmail);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending reset email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueuePasswordResetSuccessEmail(string toEmail, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech password was changed";
+                var html = BuildResetSuccessHtml(safeName, safeEmail);
+                var text = BuildResetSuccessText(safeName, safeEmail);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending reset-success email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    private static string BuildWelcomeText(string email, string? fullName)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour PristaTech account ({email}) was created successfully.\n\nYou can now login and start shopping.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildWelcomeHtml(string email, string? fullName)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Welcome to PristaTech</h2>
+        """);
+
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Your account (<b>{safeEmail}</b>) was created successfully.</p>");
+        sb.Append("""
+              <p style="margin:0 0 16px 0">You can now login and start shopping.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+              <p style="margin:0;color:#666;font-size:12px">If you didn't create this account, please ignore this email.</p>
+            </div>
+        """);
+
+        return sb.ToString();
+    }
+
+    private static string BuildResetText(string resetLink, string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nA password reset was requested for {email}.\n\nUse the link below to set a new password:\n{resetLink}\n\nIf you did not request this, you can ignore this email.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildResetHtml(string resetLink, string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeLink = WebUtility.HtmlEncode(resetLink);
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Reset your password</h2>
+        """);
+
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
+        sb.Append($"<p style=\"margin:0 0 16px 0\">We received a request to reset the password for <b>{safeEmail}</b>.</p>");
+        sb.AppendLine("<p style=\"margin:0 0 16px 0\">Click the button below to choose a new password. This link will expire after use.</p>");
+        sb.AppendLine("<p style=\"margin:0 0 24px 0\">");
+        sb.AppendLine($"  <a href=\"{safeLink}\" style=\"background:#0b7acf;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none;display:inline-block\">Reset Password</a>");
+        sb.AppendLine("</p>");
+        sb.AppendLine("<p style=\"margin:0 0 16px 0\">If the button does not work, copy and paste this link into your browser:</p>");
+        sb.AppendLine($"<p style=\"margin:0 0 16px 0;word-break:break-all;font-size:14px\"><a href=\"{safeLink}\">{safeLink}</a></p>");
+        sb.AppendLine("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
+        sb.AppendLine("<p style=\"margin:0;color:#666;font-size:12px\">If you didn't request a reset, you can ignore this email.</p>");
+        sb.AppendLine("</div>");
+
+        return sb.ToString();
+    }
+
+    private static string BuildResetSuccessText(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour PristaTech account ({email}) password was changed successfully.\nIf you didn't make this change, please reset your password again and contact support immediately.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildResetSuccessHtml(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Password changed</h2>
+        """);
+
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Your PristaTech account (<b>{safeEmail}</b>) password was changed successfully.</p>");
+        sb.AppendLine("<p style=\"margin:0 0 16px 0\">If you didn't make this change, please reset your password again and contact support immediately.</p>");
+        sb.AppendLine("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
+        sb.AppendLine("<p style=\"margin:0;color:#666;font-size:12px\">This message was sent for your security.</p>");
+        sb.AppendLine("</div>");
+
+        return sb.ToString();
+    }
+}

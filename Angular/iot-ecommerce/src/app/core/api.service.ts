@@ -1,0 +1,882 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, throwError } from 'rxjs';
+import { catchError, map, shareReplay, tap } from 'rxjs/operators';
+import { appConfigValues } from './config';
+import {
+  AddressCountry,
+  AddressState,
+  ApiMessage,
+  ApiUser,
+  CancellationRequest,
+  CareerSubmission,
+  AssignLicenseItem,
+  DepartmentItem,
+  DesignationItem,
+  DeviceItem,
+  EmployeeItem,
+  LocationItem,
+  NewsItem,
+  OrgUserItem,
+  Order,
+  Product,
+  ProductCategory,
+  ProductSubcategory,
+  ProductUpsertPayload,
+  ProductReview,
+  ProductPlan,
+  RazorpayOrderResponse,
+  SoftwareApp,
+  Subscription,
+  TenantCountryItem,
+  TenantDetail,
+  TenantLookup,
+  TenantStateItem,
+  TenantTimeZoneItem,
+  TenantTypeItem,
+  VariableItem,
+  SiteItem,
+  UserAddress
+} from './models';
+import {
+  mapCancellation,
+  mapCancellations,
+  mapCareerSubmission,
+  mapCareerSubmissions,
+  mapMessage,
+  mapDepartments,
+  mapDesignations,
+  mapDevices,
+  mapEmployees,
+  mapLocations,
+  mapNews,
+  mapOrgUsers,
+  mapOrder,
+  mapOrders,
+  mapProduct,
+  mapProductReview,
+  mapProductReviews,
+  mapProducts,
+  mapProductCategories,
+  mapProductCategory,
+  mapProductSubcategories,
+  mapProductSubcategory,
+  mapAddressCountries,
+  mapAddressStates,
+  mapRazorpayOrder,
+  mapUser,
+  mapUserAddress,
+  mapUserAddresses,
+  mapUsers,
+  toCancellationRequestPayload,
+  toCancellationReviewPayload,
+  toCheckoutPayload,
+  mapEmailSendResult,
+  mapSoftwareApps,
+  mapSites,
+  mapProductPlans,
+  mapSubscriptions,
+  mapSubscription,
+  mapTenantCountries,
+  mapTenantDetail,
+  mapTenantLookups,
+  mapTenantStates,
+  mapTenantTimeZones,
+  mapTenantTypes,
+  mapVariables,
+  mapAssignLicenses,
+  toProductPayload,
+  toProductCategoryPayload,
+  toProfilePayload,
+  toRazorpayOrderPayload,
+  toRazorpayVerifyPayload,
+  toResetPasswordPayload,
+  toUserAddressPayload,
+  toUserCreatePayload,
+  toUserUpdatePayload
+} from './api.mappers';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly productListCache = new Map<string, Observable<Product[]>>();
+
+  constructor(private readonly http: HttpClient) {}
+
+  private clearProductCaches(): void {
+    this.productListCache.clear();
+  }
+
+  checkout(
+    shippingAddress: string,
+    shippingAddressId: number | null,
+    shippingPrice: number,
+    discountPrice: number,
+    items: Array<{ productId: number; productPlanId?: number; quantity: number }>
+  ): Observable<Order> {
+    return this.http
+      .post<unknown>(
+        `${appConfigValues.apiBaseUrl}/orders/checkout`,
+        toCheckoutPayload(shippingAddress, shippingAddressId, shippingPrice, discountPrice, items)
+      )
+      .pipe(map((res) => mapOrder(res)));
+  }
+
+  getMyOrders(): Observable<Order[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/orders/mine`).pipe(map((res) => mapOrders(res)));
+  }
+
+  getOrders(): Observable<Order[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/orders`).pipe(map((res) => mapOrders(res)));
+  }
+
+  getOrderById(id: number): Observable<Order> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/orders/${id}`).pipe(map((res) => mapOrder(res)));
+  }
+
+  updateOrderShippingAddress(id: number, shippingAddressId: number | null, shippingAddress = ''): Observable<Order> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/orders/${id}/shipping-address`, {
+        shippingAddressId: shippingAddressId ?? undefined,
+        shippingAddress: shippingAddress.trim() || undefined
+      })
+      .pipe(map((res) => mapOrder(res)));
+  }
+
+  updateOrderStatus(id: number, status: number): Observable<Order> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/orders/${id}/status?status=${status}`, {})
+      .pipe(map((res) => mapOrder(res)));
+  }
+
+  deleteOrder(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/orders/${id}`);
+  }
+
+  getProducts(
+    includeInactive = false,
+    upcoming?: boolean,
+    homeBannerOnly?: boolean,
+    smallBannerOnly?: boolean,
+    isApp?: boolean
+  ): Observable<Product[]> {
+    const params = new URLSearchParams();
+    if (includeInactive) {
+      params.set('includeInactive', 'true');
+    }
+    if (typeof upcoming === 'boolean') {
+      params.set('upcoming', String(upcoming));
+    }
+    if (typeof homeBannerOnly === 'boolean') {
+      params.set('homeBannerOnly', String(homeBannerOnly));
+    }
+    if (typeof smallBannerOnly === 'boolean') {
+      params.set('smallBannerOnly', String(smallBannerOnly));
+    }
+    if (typeof isApp === 'boolean') {
+      params.set('isApp', String(isApp));
+    }
+
+    const query = params.toString();
+    const url = query ? `${appConfigValues.apiBaseUrl}/products?${query}` : `${appConfigValues.apiBaseUrl}/products`;
+    const cacheKey = query || '__default__';
+    const existing = this.productListCache.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+
+    const request$ = this.http
+      .get<unknown>(url)
+      .pipe(
+        map((res) => mapProducts(res)),
+        catchError((error) => {
+          this.productListCache.delete(cacheKey);
+          return throwError(() => error);
+        }),
+        shareReplay(1)
+      );
+    this.productListCache.set(cacheKey, request$);
+    return request$;
+  }
+
+  getProductById(id: number, includeInactive = false): Observable<Product> {
+    const suffix = includeInactive ? '?includeInactive=true' : '';
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}${suffix}`).pipe(map((res) => mapProduct(res)));
+  }
+
+  getProductPdfUrl(id: number, includeInactive = false): string {
+    const suffix = includeInactive ? '?includeInactive=true' : '';
+    return `${appConfigValues.apiBaseUrl}/products/${id}/pdf${suffix}`;
+  }
+
+  createProduct(payload: ProductUpsertPayload): Observable<Product> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/products`, toProductPayload(payload))
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  updateProduct(id: number, payload: ProductUpsertPayload): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}`, toProductPayload(payload))
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  deleteProduct(id: number): Observable<void> {
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/products/${id}`)
+      .pipe(tap(() => this.clearProductCaches()));
+  }
+
+  getProductReviews(productId: number): Observable<ProductReview[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/products/${productId}/reviews`)
+      .pipe(map((res) => mapProductReviews(res)));
+  }
+
+  createProductReview(
+    productId: number,
+    payload: { reviewer: string; rating: number; reason: string }
+  ): Observable<ProductReview> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/products/${productId}/reviews`, {
+        reviewer: payload.reviewer,
+        rating: payload.rating,
+        reason: payload.reason
+      })
+      .pipe(map((res) => mapProductReview(res)));
+  }
+
+  setProductHomeBanner(id: number, enabled: boolean): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/home-banner?enabled=${enabled}`, {})
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  setProductSmallBanner(id: number, enabled: boolean): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/small-banner?enabled=${enabled}`, {})
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  setProductSmallBannerImage(id: number, smallBannerImageBase64: string): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/small-banner/image`, { smallBannerImageBase64 })
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  setProductReviewVisibility(id: number, enabled: boolean): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/user-reviews?enabled=${enabled}`, {})
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  setProductReviewFormVisibility(id: number, enabled: boolean): Observable<Product> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/user-review-form?enabled=${enabled}`, {})
+      .pipe(
+        map((res) => mapProduct(res)),
+        tap(() => this.clearProductCaches())
+      );
+  }
+
+  getProductCategories(includeInactive = false): Observable<ProductCategory[]> {
+    const suffix = includeInactive ? '?includeInactive=true' : '';
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/productcategories${suffix}`)
+      .pipe(map((res) => mapProductCategories(res)));
+  }
+
+  createProductCategory(payload: {
+    title: string;
+    type?: string;
+    subcategoryId?: number;
+    whatWeOffer?: string;
+    isActive: boolean;
+    imageBase64?: string;
+    watchVideoLinks?: string[];
+    downloadFiles?: string[];
+    softwareFiles?: string[];
+    tools?: string[];
+  }): Observable<ProductCategory> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/productcategories`, toProductCategoryPayload(payload))
+      .pipe(map((res) => mapProductCategory(res)));
+  }
+
+  updateProductCategory(id: number, payload: {
+    title: string;
+    type?: string;
+    subcategoryId?: number;
+    whatWeOffer?: string;
+    isActive: boolean;
+    imageBase64?: string;
+    watchVideoLinks?: string[];
+    downloadFiles?: string[];
+    softwareFiles?: string[];
+    tools?: string[];
+  }): Observable<ProductCategory> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/productcategories/${id}`, toProductCategoryPayload(payload))
+      .pipe(map((res) => mapProductCategory(res)));
+  }
+
+  deleteProductCategory(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/productcategories/${id}`);
+  }
+
+  getProductSubcategories(categoryId?: number, includeInactive = false): Observable<ProductSubcategory[]> {
+    const params: string[] = [];
+    if (categoryId && Number.isFinite(categoryId)) {
+      params.push(`categoryId=${categoryId}`);
+    }
+    if (includeInactive) {
+      params.push('includeInactive=true');
+    }
+    const suffix = params.length > 0 ? `?${params.join('&')}` : '';
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/productsubcategories${suffix}`).pipe(map((res) => mapProductSubcategories(res)));
+  }
+
+  getSoftwareApps(): Observable<SoftwareApp[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps`)
+      .pipe(map((res) => mapSoftwareApps(res)));
+  }
+
+  getProductPlans(productId: number): Observable<ProductPlan[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/productplans?productId=${Number(productId)}`)
+      .pipe(map((res) => mapProductPlans(res)));
+  }
+
+  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; isActive?: boolean }>): Observable<ProductPlan[]> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/productplans/${Number(productId)}`, plans)
+      .pipe(map((res) => mapProductPlans(res)));
+  }
+
+  getMySubscriptions(): Observable<Subscription[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/subscriptions/mine`)
+      .pipe(map((res) => mapSubscriptions(res)));
+  }
+
+  createSubscription(payload: { productPlanId: number; noOfLicenses: number }): Observable<Subscription> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/subscriptions`, {
+        productPlanId: Number(payload.productPlanId),
+        noOfLicenses: Number(payload.noOfLicenses)
+      })
+      .pipe(map((res) => mapSubscription(res)));
+  }
+
+  cancelSubscription(subscriptionId: number): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/subscriptions/${Number(subscriptionId)}/cancel`, {})
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  getTenantTypes(): Observable<TenantTypeItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/tenant-types`)
+      .pipe(map((res) => mapTenantTypes(res)));
+  }
+
+  getDepartments(): Observable<DepartmentItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments`)
+      .pipe(map((res) => mapDepartments(res)));
+  }
+  getDepartmentById(id: number): Observable<DepartmentItem> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`)
+      .pipe(map((res) => mapDepartments([res])[0]));
+  }
+
+  createDepartment(payload: { name: string; isActive?: boolean }): Observable<DepartmentItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments`, payload)
+      .pipe(map((res) => mapDepartments([res])[0]));
+  }
+
+  updateDepartment(id: number, payload: { name: string; isActive?: boolean }): Observable<DepartmentItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`, payload)
+      .pipe(map((res) => mapDepartments([res])[0]));
+  }
+
+  deleteDepartment(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`);
+  }
+
+  getDesignations(): Observable<DesignationItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations`)
+      .pipe(map((res) => mapDesignations(res)));
+  }
+  getDesignationById(id: number): Observable<DesignationItem> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`)
+      .pipe(map((res) => mapDesignations([res])[0]));
+  }
+
+  createDesignation(payload: { name: string; isActive?: boolean }): Observable<DesignationItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations`, payload)
+      .pipe(map((res) => mapDesignations([res])[0]));
+  }
+
+  updateDesignation(id: number, payload: { name: string; isActive?: boolean }): Observable<DesignationItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`, payload)
+      .pipe(map((res) => mapDesignations([res])[0]));
+  }
+
+  deleteDesignation(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`);
+  }
+
+  getSites(): Observable<SiteItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites`)
+      .pipe(map((res) => mapSites(res)));
+  }
+  getSiteById(id: number): Observable<SiteItem> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`)
+      .pipe(map((res) => mapSites([res])[0]));
+  }
+
+  createSite(payload: { name: string; addressLine1: string; city?: string; isActive?: boolean }): Observable<SiteItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites`, payload)
+      .pipe(map((res) => mapSites([res])[0]));
+  }
+
+  updateSite(id: number, payload: { name: string; addressLine1: string; city?: string; isActive?: boolean }): Observable<SiteItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`, payload)
+      .pipe(map((res) => mapSites([res])[0]));
+  }
+
+  deleteSite(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`);
+  }
+
+  getLocations(): Observable<LocationItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/locations`)
+      .pipe(map((res) => mapLocations(res)));
+  }
+
+  getOrgUsers(): Observable<OrgUserItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/users`)
+      .pipe(map((res) => mapOrgUsers(res)));
+  }
+
+  getDevices(): Observable<DeviceItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/devices`)
+      .pipe(map((res) => mapDevices(res)));
+  }
+
+  getVariables(): Observable<VariableItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/variables`)
+      .pipe(map((res) => mapVariables(res)));
+  }
+
+  getEmployees(): Observable<EmployeeItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees`)
+      .pipe(map((res) => mapEmployees(res)));
+  }
+  getEmployeeById(id: number): Observable<EmployeeItem> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`)
+      .pipe(map((res) => mapEmployees([res])[0]));
+  }
+
+  createEmployee(payload: {
+    empCode: string;
+    firstName: string;
+    lastName?: string;
+    primaryEmail: string;
+    gender?: string;
+    dob?: string;
+    designationId: number;
+    departmentId: number;
+    siteId: number;
+    addressLine1?: string;
+    isActive?: boolean;
+  }): Observable<EmployeeItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees`, payload)
+      .pipe(map((res) => mapEmployees([res])[0]));
+  }
+
+  updateEmployee(id: number, payload: {
+    empCode: string;
+    firstName: string;
+    lastName?: string;
+    primaryEmail: string;
+    gender?: string;
+    dob?: string;
+    designationId: number;
+    departmentId: number;
+    siteId: number;
+    addressLine1?: string;
+    isActive?: boolean;
+  }): Observable<EmployeeItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`, payload)
+      .pipe(map((res) => mapEmployees([res])[0]));
+  }
+
+  deleteEmployee(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`);
+  }
+
+  getAssignLicenses(): Observable<AssignLicenseItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`)
+      .pipe(map((res) => mapAssignLicenses(res)));
+  }
+  getAssignLicenseById(id: number): Observable<AssignLicenseItem> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`)
+      .pipe(map((res) => mapAssignLicenses([res])[0]));
+  }
+
+  createAssignLicense(payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`, payload)
+      .pipe(map((res) => mapAssignLicenses([res])[0]));
+  }
+
+  updateAssignLicense(id: number, payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`, payload)
+      .pipe(map((res) => mapAssignLicenses([res])[0]));
+  }
+
+  deleteAssignLicense(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`);
+  }
+
+  getTenantCountries(): Observable<TenantCountryItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/countries`)
+      .pipe(map((res) => mapTenantCountries(res)));
+  }
+
+  getTenantStates(countryId?: number): Observable<TenantStateItem[]> {
+    const suffix = countryId ? `?countryId=${Number(countryId)}` : '';
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/states${suffix}`)
+      .pipe(map((res) => mapTenantStates(res)));
+  }
+
+  getTenantTimeZones(): Observable<TenantTimeZoneItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/time-zones`)
+      .pipe(map((res) => mapTenantTimeZones(res)));
+  }
+
+  getTenants(): Observable<TenantLookup[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/tenants`)
+      .pipe(map((res) => mapTenantLookups(res)));
+  }
+
+  getTenantById(tenantId: number): Observable<TenantDetail> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/tenants/${Number(tenantId)}`)
+      .pipe(map((res) => mapTenantDetail(res)));
+  }
+
+  createTenant(payload: {
+    tenantTypeId: number;
+    organization: string;
+    contactName: string;
+    phone?: string;
+    email: string;
+    countryId: number;
+    dbserver: string;
+    dbname: string;
+    dbusername: string;
+    dbpassword: string;
+    isActive?: boolean;
+  }): Observable<TenantDetail> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/tenantmanagement/tenants`, payload)
+      .pipe(map((res) => mapTenantDetail(res)));
+  }
+
+  getMySoftwareApps(): Observable<SoftwareApp[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/mine`)
+      .pipe(map((res) => mapSoftwareApps(res)));
+  }
+
+  installSoftwareApp(softwareAppId: number): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/mine/${softwareAppId}`, {})
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  uninstallSoftwareApp(softwareAppId: number): Observable<ApiMessage> {
+    return this.http
+      .delete<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/mine/${softwareAppId}`)
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  createProductSubcategory(payload: { title: string; productCategoryId: number; isActive: boolean }): Observable<ProductSubcategory> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/productsubcategories`, payload)
+      .pipe(map((res) => mapProductSubcategory(res)));
+  }
+
+  updateProductSubcategory(id: number, payload: { title: string; productCategoryId: number; isActive: boolean }): Observable<ProductSubcategory> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/productsubcategories/${id}`, payload)
+      .pipe(map((res) => mapProductSubcategory(res)));
+  }
+
+  deleteProductSubcategory(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/productsubcategories/${id}`);
+  }
+
+  getUsers(): Observable<ApiUser[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users`).pipe(map((res) => mapUsers(res)));
+  }
+
+  getUserById(id: string): Observable<ApiUser> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`).pipe(map((res) => mapUser(res)));
+  }
+
+  createUser(payload: { fullName: string; email: string; password: string; role: string }): Observable<unknown> {
+    return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/users`, toUserCreatePayload(payload));
+  }
+
+  updateUser(
+    id: string,
+    payload: { fullName: string; isActive: boolean; role: string }
+  ): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`, toUserUpdatePayload(payload))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  deleteUser(id: string): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/users/${id}`);
+  }
+
+  resetUserPassword(id: string, newPassword: string): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}/reset-password`, toResetPasswordPayload(newPassword))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  getMyProfile(): Observable<ApiUser> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/me`).pipe(map((res) => mapUser(res)));
+  }
+
+  updateMyProfile(payload: { fullName: string; profileImageDataUrl?: string }): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/me`, toProfilePayload(payload))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  getMyAddresses(): Observable<UserAddress[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses`).pipe(map((res) => mapUserAddresses(res)));
+  }
+
+  createCareerSubmission(payload: FormData): Observable<CareerSubmission> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/careers`, payload)
+      .pipe(map((res) => mapCareerSubmission(res)));
+  }
+
+  getCareerSubmissions(): Observable<CareerSubmission[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/careers`).pipe(map((res) => mapCareerSubmissions(res)));
+  }
+
+  setCareerSubmissionRead(id: number, isRead: boolean): Observable<CareerSubmission> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/careers/${id}/read?isRead=${isRead}`, {})
+      .pipe(map((res) => mapCareerSubmission(res)));
+  }
+
+  deleteCareerSubmission(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/careers/${id}`);
+  }
+
+  getCareerResume(id: number): Observable<Blob> {
+    return this.http.get(`${appConfigValues.apiBaseUrl}/careers/${id}/resume`, { responseType: 'blob' });
+  }
+
+  getUserAddresses(userId: string): Observable<UserAddress[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses`)
+      .pipe(map((res) => mapUserAddresses(res)));
+  }
+
+  getAddressCountries(): Observable<AddressCountry[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/address-countries`).pipe(map((res) => mapAddressCountries(res)));
+  }
+
+  getAddressStates(countryId: number): Observable<AddressState[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/users/address-states?countryId=${countryId}`)
+      .pipe(map((res) => mapAddressStates(res)));
+  }
+
+  createMyAddress(payload: {
+    addressLine: string;
+    area: string;
+    landmark: string;
+    countryId: number;
+    stateId: number;
+    pincode: string;
+    isDefault: boolean;
+  }): Observable<UserAddress> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses`, toUserAddressPayload(payload))
+      .pipe(map((res) => mapUserAddress(res)));
+  }
+
+  createUserAddress(
+    userId: string,
+    payload: {
+      addressLine: string;
+      area: string;
+      landmark: string;
+      countryId: number;
+      stateId: number;
+      pincode: string;
+      isDefault: boolean;
+    }
+  ): Observable<UserAddress> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses`, toUserAddressPayload(payload))
+      .pipe(map((res) => mapUserAddress(res)));
+  }
+
+  updateMyAddress(
+    id: number,
+    payload: {
+      addressLine: string;
+      area: string;
+      landmark: string;
+      countryId: number;
+      stateId: number;
+      pincode: string;
+      isDefault: boolean;
+    }
+  ): Observable<UserAddress> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses/${id}`, toUserAddressPayload(payload))
+      .pipe(map((res) => mapUserAddress(res)));
+  }
+
+  updateUserAddress(
+    userId: string,
+    addressId: number,
+    payload: {
+      addressLine: string;
+      area: string;
+      landmark: string;
+      countryId: number;
+      stateId: number;
+      pincode: string;
+      isDefault: boolean;
+    }
+  ): Observable<UserAddress> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses/${addressId}`, toUserAddressPayload(payload))
+      .pipe(map((res) => mapUserAddress(res)));
+  }
+
+  deleteMyAddress(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/users/addresses/${id}`);
+  }
+
+  deleteUserAddress(userId: string, addressId: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses/${addressId}`);
+  }
+
+  getAiTechNews(): Observable<NewsItem[]> {
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/news/ai-tech`).pipe(map((res) => mapNews(res)));
+  }
+
+  createRazorpayOrder(orderId: number): Observable<RazorpayOrderResponse> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/payments/razorpay/order`, toRazorpayOrderPayload(orderId))
+      .pipe(map((res) => mapRazorpayOrder(res)));
+  }
+
+  verifyRazorpayPayment(payload: {
+    orderId: number;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/payments/razorpay/verify`, toRazorpayVerifyPayload(payload))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  sendOrderConfirmationEmail(orderId: number): Observable<{ sent: boolean; reason: string; error?: string }> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/email/order-confirmation/${orderId}`, {})
+      .pipe(map((res) => mapEmailSendResult(res)));
+  }
+
+  requestOrderCancellation(orderId: number, reason: string): Observable<CancellationRequest> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/orders/${orderId}/cancel`, toCancellationRequestPayload(reason))
+      .pipe(map((res) => mapCancellation(res)));
+  }
+
+  requestOrderReturn(orderId: number, reason: string): Observable<CancellationRequest> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/orders/${orderId}/return`, toCancellationRequestPayload(reason))
+      .pipe(map((res) => mapCancellation(res)));
+  }
+
+  getMyCancellationRequests(): Observable<CancellationRequest[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/ordercancellations/mine`)
+      .pipe(map((res) => mapCancellations(res)));
+  }
+
+  getCancellationRequests(): Observable<CancellationRequest[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/ordercancellations`)
+      .pipe(map((res) => mapCancellations(res)));
+  }
+
+  reviewCancellationRequest(id: number, status: number, reviewComment?: string): Observable<CancellationRequest> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/ordercancellations/${id}/review`, toCancellationReviewPayload(status, reviewComment))
+      .pipe(map((res) => mapCancellation(res)));
+  }
+}

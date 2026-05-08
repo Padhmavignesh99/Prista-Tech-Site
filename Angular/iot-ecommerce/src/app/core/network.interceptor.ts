@@ -1,0 +1,55 @@
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { TimeoutError, catchError, throwError, timeout } from 'rxjs';
+import { AuthService } from './auth.service';
+import { ToastService } from './toast.service';
+
+const REQUEST_TIMEOUT_MS = 30000;
+let lastToastAt = 0;
+
+function showThrottledToast(toast: ToastService, message: string): void {
+  const now = Date.now();
+  if (now - lastToastAt < 3000) {
+    return;
+  }
+
+  lastToastAt = now;
+  toast.show(message);
+}
+
+export const networkInterceptor: HttpInterceptorFn = (req, next) => {
+  const toast = inject(ToastService);
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const handleError = (error: unknown, requestUrl: string) => {
+    if (error instanceof TimeoutError) {
+      showThrottledToast(toast, 'Request timed out. Please check API server and try again.');
+      return;
+    }
+
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) {
+        showThrottledToast(toast, 'Cannot reach API server. Start backend and retry.');
+      }
+
+      const isAuthRoute =
+        requestUrl.includes('/auth/login') ||
+        requestUrl.includes('/auth/register') ||
+        requestUrl.includes('/auth/google');
+      if (error.status === 401 && !isAuthRoute && auth.isAuthenticated()) {
+        auth.logout();
+        showThrottledToast(toast, 'Session expired. Please login again.');
+        void router.navigateByUrl('/login');
+      }
+    }
+  };
+
+  return next(req).pipe(
+    timeout(REQUEST_TIMEOUT_MS),
+    catchError((error: unknown) => {
+      handleError(error, req.url);
+      return throwError(() => error);
+    })
+  );
+};

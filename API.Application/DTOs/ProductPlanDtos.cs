@@ -1,0 +1,23 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace API.DTOs;
+
+public class UpsertProductPlanRequest
+{
+    public int? ProductPlanId { get; set; }
+
+    // Products use duration=0 (one-time price). Software uses duration>=1 (subscription price).
+    [Range(0, 120)]
+    public int DurationInMonths { get; set; }
+
+    [Range(1, 100000)]
+    public int NoOfLicensesAssigned { get; set; } = 1;
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal Price { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal? Discount { get; set; }
+
+    public bool? IsActive { get; set; } = true;
+}

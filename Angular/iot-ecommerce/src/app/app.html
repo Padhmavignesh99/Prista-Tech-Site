@@ -1,0 +1,567 @@
+<div class="app-shell" [class.auth-route]="hideChromeLayout" [class.home-route]="isHomeRoute">
+  @if (hideChromeLayout) {
+    <div class="auth-route-bg" aria-hidden="true"></div>
+  }
+  @if (!hideChromeLayout) {
+  <header class="header-shell" [class.mega-open]="anyMegaOpen" [class.header-hidden]="headerHidden">
+    <div class="topbar simple-nav">      <button type="button" class="brand" routerLink="/">
+        <img class="brand-logo" src="/nav-logo.svg" alt="Prista logo" />
+        <span>{{ title }}</span>
+      </button>
+      <nav class="main-nav">
+        <button type="button"
+          [class.active]="isProductsNavActive()"
+          aria-haspopup="true"
+          [attr.aria-expanded]="productMegaOpen"
+          (click)="toggleProductMega()">
+          Products
+        </button>
+        <button
+          type="button"
+          [class.active]="isSoftwareNavActive()"
+          aria-haspopup="true"
+          [attr.aria-expanded]="softwareMegaOpen"
+          (click)="toggleSoftwareMega()">
+          Software
+        </button>
+        <button
+          type="button"
+          aria-haspopup="true"
+          [attr.aria-expanded]="solutionsMegaOpen"
+          (click)="toggleSolutionsMega()">
+          Solutions
+        </button>
+        <button
+          type="button"
+          aria-haspopup="true"
+          [attr.aria-expanded]="supportMegaOpen"
+          (click)="toggleSupportMega()">
+          Support
+        </button>
+        <button
+          type="button"
+          aria-haspopup="true"
+          [attr.aria-expanded]="technologiesMegaOpen"
+          (click)="toggleTechnologiesMega()">
+          Technologies
+        </button>
+        @if (auth.isAdmin()) {
+          <button type="button" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active">Admin</button>
+        }
+      </nav>
+      <div class="session">
+        @if (auth.isAuthenticated()) {
+          <div class="user-menu">
+            <button #menuTrigger class="profile-link" type="button" (click)="toggleMenu()" aria-label="User menu">
+              @if (auth.currentUserImage()) {
+                <img class="avatar" [src]="auth.currentUserImage()" [alt]="auth.currentUser()" />
+              } @else {
+                <span class="avatar-fallback" aria-hidden="true">&#128100;</span>
+              }
+            </button>
+            @if (menuOpen) {
+              <div #menuPopover class="menu-popover" (click)="$event.stopPropagation()">
+                <div class="menu-profile-head">
+                  <div class="menu-avatar-wrap">
+                    @if (auth.currentUserImage()) {
+                      <img class="menu-avatar" [src]="auth.currentUserImage()" [alt]="auth.currentUser()" />
+                    } @else {
+                      <span class="menu-avatar-fallback" aria-hidden="true">{{ userInitial() }}</span>
+                    }
+                  </div>
+                  <p class="menu-name">{{ auth.currentUser() || 'User' }}</p>
+                  <p class="menu-email">{{ userSubtitle() }}</p>
+                </div>
+                <div class="menu-divider" aria-hidden="true"></div>
+                <a class="menu-item" routerLink="/profile" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#128100;</span>Profile</a>
+                <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
+                <a class="menu-item" href="#" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Log Out</a>
+              </div>
+            }
+          </div>
+        } @else {
+          <button type="button" class="login-link" routerLink="/login" aria-label="Login">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false">
+                <path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2.25c-3.62 0-6.75 1.84-6.75 4.12V20h13.5v-1.63c0-2.28-3.13-4.12-6.75-4.12Z"></path>
+              </svg>
+            </span>
+            <span class="nav-label">Login</span>
+          </button>
+        }
+
+        <button type="button" class="cart-link" routerLink="/cart" routerLinkActive="active" aria-label="Cart">
+          <span class="cart-icon" aria-hidden="true">&#128722;</span>
+          <span class="cart-count">{{ cart.totalItems() }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          (click)="toggleMobileMenu()"
+          [attr.aria-expanded]="mobileMenuOpen"
+          aria-label="Menu">
+          <span class="mobile-menu-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+  @if (productMegaOpen) {
+    <div class="products-mega">
+      <div class="mega-content mega-with-banner">
+        <div class="mega-grid mega-categories">
+          @if (productCategories().length === 0) {
+            <div class="mega-placeholder">No product categories found.</div>
+            } @else {
+              @for (category of productCategories(); track category.productCategoryId) {
+                <button
+                  type="button"
+                  class="mega-category"
+                  [routerLink]="['/products']"
+                  [queryParams]="{ categoryId: category.productCategoryId, view: 'category' }"
+                  (click)="closeProductMega()">
+                  {{ category.title }}
+                </button>
+              }
+            <button
+              type="button"
+              class="mega-category mega-all"
+              routerLink="/categories"
+              (click)="closeProductMega()">
+              All Product Category
+            </button>
+            <button
+              type="button"
+              class="mega-category mega-all"
+              routerLink="/products"
+              [queryParams]="{ type: 'product', view: 'all' }"
+              (click)="closeProductMega()">
+              All Products
+            </button>
+          }
+        </div>
+        <aside class="mega-banner" aria-label="Product spotlight">
+          <div class="banner-eyebrow">Product Spotlight</div>
+          <h3>Explore Smart IoT</h3>
+          <p>Discover sensors, access control, displays, and more in one place.</p>
+          <button type="button" class="banner-cta" routerLink="/categories" (click)="closeProductMega()">View Categories</button>
+        </aside>
+      </div>
+    </div>
+  }
+  @if (softwareMegaOpen) {
+    <div class="products-mega software-mega">
+      <div class="mega-content mega-with-banner">
+        <div class="mega-grid mega-categories">
+          @if (softwareMenuCategories().length === 0) {
+            <div class="mega-placeholder">No software categories found.</div>
+          } @else {
+            @for (category of softwareMenuCategories(); track category.productCategoryId) {
+              <button
+                type="button"
+                class="mega-category"
+                [routerLink]="['/products']"
+                [queryParams]="{ categoryId: category.productCategoryId, view: 'category' }"
+                (click)="closeSoftwareMega()">
+                {{ category.title }}
+              </button>
+            }
+            <button
+              type="button"
+              class="mega-category mega-all"
+              routerLink="/categories"
+              [queryParams]="{ type: 'software' }"
+              (click)="closeSoftwareMega()">
+              All Software Category
+            </button>
+            <button
+              type="button"
+              class="mega-category mega-all"
+              routerLink="/software"
+              (click)="closeSoftwareMega()">
+              All Apps
+            </button>
+          }
+        </div>
+        <aside class="mega-banner" aria-label="Software spotlight">
+          <div class="banner-eyebrow">Software Spotlight</div>
+          <h3>Explore Prista Software</h3>
+          <p>Browse software tools and platforms by software category.</p>
+          <button type="button" class="banner-cta" routerLink="/categories" [queryParams]="{ type: 'software' }" (click)="closeSoftwareMega()">View Software</button>
+        </aside>
+      </div>
+    </div>
+  }
+  @if (solutionsMegaOpen) {
+    <div class="nav-mega solutions-mega">
+      <div class="mega-content mega-with-banner">
+        <div class="mega-list">
+          <button type="button" class="mega-link">Education</button>
+          <button type="button" class="mega-link">Energy</button>
+          <button type="button" class="mega-link">Healthcare</button>
+          <button type="button" class="mega-link">Logistics</button>
+          <button type="button" class="mega-link">Manufacturing</button>
+          <button type="button" class="mega-link">Public Transport</button>
+          <button type="button" class="mega-link">Safe City</button>
+          <button type="button" class="mega-link">Retail</button>
+          <button type="button" class="mega-link">Traffic</button>
+        </div>
+        <div class="mega-columns solutions-columns">
+          <div class="mega-column">
+            <h4>Solutions by Industry</h4>
+            <button type="button" class="mega-link">Education</button>
+            <button type="button" class="mega-link">Healthcare</button>
+            <button type="button" class="mega-link">Retail</button>
+            <button type="button" class="mega-link">Manufacturing</button>
+          </div>
+          <div class="mega-column">
+            <h4>Solutions by Scenario</h4>
+            <button type="button" class="mega-link">Campus Safety</button>
+            <button type="button" class="mega-link">Warehouse Automation</button>
+            <button type="button" class="mega-link">Smart City</button>
+            <button type="button" class="mega-link">Traffic Management</button>
+          </div>
+          <div class="mega-column">
+            <h4>Solutions by Function</h4>
+            <button type="button" class="mega-link">Access Control</button>
+            <button type="button" class="mega-link">Attendance</button>
+            <button type="button" class="mega-link">Information Display</button>
+            <button type="button" class="mega-link">Remote Monitoring</button>
+          </div>
+        </div>
+        <aside class="mega-banner mega-side-card">
+          <span class="banner-eyebrow">Featured Solution</span>
+          <h3>Smart Campus Security</h3>
+          <p>Unified monitoring, access control, and alerts for safer learning environments.</p>
+          <button type="button" class="banner-cta" routerLink="/solutions">View All →</button>
+        </aside>
+      </div>
+    </div>
+  }
+  @if (supportMegaOpen) {
+    <div class="nav-mega support-mega">
+      <div class="mega-content mega-with-banner">
+        <div class="mega-columns support-columns">
+          <div class="mega-column">
+            <h4>Download</h4>
+            <button type="button" class="mega-link">Software</button>
+            <button type="button" class="mega-link">SDK</button>
+            <button type="button" class="mega-link">Firmware</button>
+            <button type="button" class="mega-link">Marketing Materials</button>
+            <button type="button" class="mega-link">Regional Support</button>
+            <button type="button" class="mega-link">Add-on Download</button>
+          </div>
+          <div class="mega-column">
+            <h4>How To</h4>
+            <button type="button" class="mega-link">How To Video</button>
+            <button type="button" class="mega-link">How To Guide</button>
+            <button type="button" class="mega-link">FAQ</button>
+            <button type="button" class="mega-link">Tips for NVRs & DVRs</button>
+          </div>
+          <div class="mega-column">
+            <h4>Cybersecurity</h4>
+            <button type="button" class="mega-link">Security Advisory</button>
+            <button type="button" class="mega-link">White Paper</button>
+            <button type="button" class="mega-link">Standards & Certifications</button>
+            <button type="button" class="mega-link">Best Practices</button>
+            <button type="button" class="mega-link">Report an Issue</button>
+          </div>
+          <div class="mega-column">
+            <h4>Tools</h4>
+            <button type="button" class="mega-link">Product Selectors</button>
+            <button type="button" class="mega-link">Installation Tools</button>
+            <button type="button" class="mega-link">Management Software</button>
+            <button type="button" class="mega-link">Integration SDKs</button>
+            <h4 class="mega-subtitle">Training</h4>
+            <button type="button" class="mega-link">eLearning</button>
+            <button type="button" class="mega-link">Certification Query</button>
+          </div>
+        </div>
+        <aside class="mega-banner mega-side-card">
+          <span class="banner-eyebrow">Support Hub</span>
+          <h3>How To Video</h3>
+          <p>Watch tutorials to master setup, maintenance, and best practices.</p>
+          <button type="button" class="banner-cta" routerLink="/support">View All →</button>
+        </aside>
+      </div>
+    </div>
+  }
+  @if (technologiesMegaOpen) {
+    <div class="nav-mega">
+      <div class="mega-content mega-with-banner">
+        <div class="mega-columns tech-columns">
+          <div class="mega-column">
+            <h4>See Clearer Technology</h4>
+            <p>Enhanced imaging for sharper detail in any light.</p>
+            <h4>Thermal Imaging</h4>
+            <p>Unrivaled detection in low-visibility environments.</p>
+          </div>
+          <div class="mega-column">
+            <h4>See Smarter Technology</h4>
+            <p>AI-powered analytics for real-time insights.</p>
+            <h4>Audio Technology</h4>
+            <p>Crystal-clear audio capture and playback.</p>
+          </div>
+          <div class="mega-column">
+            <h4>See Vaster Technology</h4>
+            <p>Multi-lens coverage for wider perspective.</p>
+            <h4>Radar Technology</h4>
+            <p>Millimeter-wave sensing for precision tracking.</p>
+          </div>
+          <div class="mega-column">
+            <h4>Storage & Bandwidth</h4>
+            <p>Optimized storage for continuous recording.</p>
+            <h4>Security Inspection</h4>
+            <p>Advanced screening for safer environments.</p>
+          </div>
+        </div>
+        <aside class="mega-banner mega-side-card">
+          <span class="banner-eyebrow">Technology Spotlight</span>
+          <h3>AI at the Edge</h3>
+          <p>Faster decisions, lower latency, and smarter devices.</p>
+          <button type="button" class="banner-cta" routerLink="/technologies">View All →</button>
+        </aside>
+      </div>
+    </div>
+  }
+
+  <div class="mobile-drawer-backdrop" [class.open]="mobileMenuOpen" (click)="closeMobileMenu()" aria-hidden="true"></div>
+  <aside
+    class="mobile-drawer"
+    [class.open]="mobileMenuOpen"
+    role="dialog"
+    [attr.aria-modal]="mobileMenuOpen ? 'true' : null"
+    [attr.aria-hidden]="!mobileMenuOpen"
+    aria-label="Navigation menu">
+    <div class="mobile-drawer-header">
+      <div class="mobile-drawer-header-left">
+        @if (mobileDrawerView !== 'root') {
+          <button type="button" class="mobile-drawer-back" (click)="backToMobileRoot()" aria-label="Back to menu">Back</button>
+        }
+        <span class="mobile-drawer-title">
+          @switch (mobileDrawerView) {
+            @case ('products') { Products }
+            @case ('solutions') { Solutions }
+            @case ('support') { Support }
+            @case ('technologies') { Technologies }
+            @default { Menu }
+          }
+        </span>
+      </div>
+      <button type="button" class="mobile-drawer-close" (click)="closeMobileMenu()" aria-label="Close menu">&#10005;</button>
+    </div>
+
+    <nav class="mobile-drawer-nav" aria-label="Pages">
+      @if (mobileDrawerView === 'root') {
+        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('products')">Products</button>
+        <button type="button" class="drawer-link" routerLink="/software" routerLinkActive="active" (click)="closeMobileMenu()">Software</button>
+        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('solutions')">Solutions</button>
+        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('support')">Support</button>
+        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('technologies')">Technologies</button>
+        @if (auth.isAuthenticated()) {
+          <button type="button" class="drawer-link" routerLink="/account" routerLinkActive="active" (click)="closeMobileMenu()">Account</button>
+          <button type="button" class="drawer-link" routerLink="/wishlist" routerLinkActive="active" (click)="closeMobileMenu()">My Wishlist</button>
+          <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
+        }
+        @if (auth.isAdmin()) {
+          <button type="button" class="drawer-link" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
+        }
+        @if (!auth.isAuthenticated()) {
+          <button type="button" class="drawer-link" routerLink="/login" routerLinkActive="active" (click)="closeMobileMenu()">Login</button>
+        }
+      }
+      @if (mobileDrawerView === 'products') {
+        <button type="button" class="drawer-sub-link" routerLink="/categories" (click)="onProductsHeaderClick(); closeMobileMenu()">All Categories</button>
+        @if (productCategories().length === 0) {
+          <div class="drawer-empty">No product categories found.</div>
+        } @else {
+          @for (category of productCategories(); track category.productCategoryId) {
+            <button
+              type="button"
+              class="drawer-sub-link"
+              [routerLink]="['/products']"
+              [queryParams]="{ categoryId: category.productCategoryId, view: 'category' }"
+              (click)="closeMobileMenu()">
+              {{ category.title }}
+            </button>
+          }
+          <button type="button" class="drawer-sub-link drawer-sub-link-strong" routerLink="/categories" (click)="closeMobileMenu()">All Categories</button>
+        }
+      }
+      @if (mobileDrawerView === 'solutions') {
+        <button type="button" class="drawer-sub-link" routerLink="/solutions" (click)="closeMobileMenu()">View All Solutions</button>
+        <div class="drawer-section-title">Solutions by Industry</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Education</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Healthcare</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Retail</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Manufacturing</button>
+        <div class="drawer-section-title">Solutions by Scenario</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Campus Safety</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Warehouse Automation</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Smart City</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Traffic Management</button>
+        <div class="drawer-section-title">Solutions by Function</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Access Control</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Attendance</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Information Display</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Remote Monitoring</button>
+      }
+      @if (mobileDrawerView === 'support') {
+        <button type="button" class="drawer-sub-link" routerLink="/support" (click)="closeMobileMenu()">Support Hub</button>
+        <div class="drawer-section-title">Download</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Software</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">SDK</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Firmware</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Marketing Materials</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Regional Support</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Add-on Download</button>
+        <div class="drawer-section-title">How To</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">How To Video</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">How To Guide</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">FAQ</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Tips for NVRs &amp; DVRs</button>
+        <div class="drawer-section-title">Cybersecurity</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Security Advisory</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">White Paper</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Standards &amp; Certifications</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Best Practices</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Report an Issue</button>
+        <div class="drawer-section-title">Tools</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Product Selectors</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Installation Tools</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Management Software</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Integration SDKs</button>
+        <div class="drawer-section-title">Training</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">eLearning</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Certification Query</button>
+      }
+      @if (mobileDrawerView === 'technologies') {
+        <button type="button" class="drawer-sub-link" routerLink="/technologies" (click)="closeMobileMenu()">View All Technologies</button>
+        <div class="drawer-section-title">Platforms</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">AI Analytics</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Cloud Suite</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Edge Computing</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">IoT Platform</button>
+        <div class="drawer-section-title">Hardware</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Smart Sensors</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Gateway Devices</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Secure Modules</button>
+        <div class="drawer-section-title">Solutions</div>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Digital Signage</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Access Control</button>
+        <button type="button" class="drawer-sub-link" (click)="closeMobileMenu()">Monitoring</button>
+      }
+    </nav>
+  </aside>
+  }
+
+  <main class="content-shell" [class.no-chrome]="hideChromeLayout">
+    <section
+      class="page-container"
+      [class.route-slide-right-to-left]="productsNavAnimating"
+      [class.route-slide-product-view]="productViewAnimating"
+      (animationend)="onProductsTransitionDone()">
+      <router-outlet />
+    </section>
+  </main>
+
+  @if (!hideChromeLayout) {
+  <footer class="footer-hik" aria-label="Footer">
+    <div class="footer-topbar">
+      <a class="footer-brand-link" routerLink="/" aria-label="PristaTech Home">
+        <img class="footer-brand-logo" src="/nav-logo.svg" alt="Prista logo" />
+        <span class="footer-brand-text">{{ title }}</span>
+      </a>
+      <div class="footer-social" aria-label="Social links">
+        <a href="https://www.facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M13.5 22v-8.3h2.8l.4-3.2h-3.2V8.4c0-.9.3-1.6 1.7-1.6h1.7V4c-.3 0-1.4-.1-2.7-.1-2.7 0-4.5 1.6-4.5 4.7v2.6H7v3.2h2.3V22h4.2z" />
+          </svg>
+        </a>
+        <a href="https://www.instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9A5.5 5.5 0 0 1 16.5 22h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4h-9z" />
+            <path d="M12 7.3A4.7 4.7 0 1 1 7.3 12 4.7 4.7 0 0 1 12 7.3zm0 2A2.7 2.7 0 1 0 14.7 12 2.7 2.7 0 0 0 12 9.3z" />
+            <path d="M17.6 6.2a1.1 1.1 0 1 1-1.1 1.1 1.1 1.1 0 0 1 1.1-1.1z" />
+          </svg>
+        </a>
+        <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21.6 7.2a3 3 0 0 0-2.1-2.1C17.7 4.7 12 4.7 12 4.7s-5.7 0-7.5.4A3 3 0 0 0 2.4 7.2 31.4 31.4 0 0 0 2 12a31.4 31.4 0 0 0 .4 4.8 3 3 0 0 0 2.1 2.1c1.8.4 7.5.4 7.5.4s5.7 0 7.5-.4a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 22 12a31.4 31.4 0 0 0-.4-4.8z" />
+            <path d="M10 15.5v-7l6 3.5-6 3.5z" fill="currentColor" />
+          </svg>
+        </a>
+        <a [href]="whatsappHref" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20.1 3.9A11 11 0 0 0 2.5 17.1L2 22l5-1.3A11 11 0 0 0 20.1 3.9zm-8.6 18a9 9 0 0 1-4.6-1.3l-.3-.2-3 .8.8-2.9-.2-.3a9 9 0 1 1 7.3 3.9z" />
+            <path d="M17.2 14.4c-.3-.1-1.8-.9-2.1-1s-.5-.1-.7.1-.8 1-.9 1.2-.3.2-.6.1a7.4 7.4 0 0 1-2.2-1.4 8.4 8.4 0 0 1-1.5-1.9c-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5a.6.6 0 0 0 0-.5c-.1-.1-.7-1.7-1-2.4-.3-.6-.5-.5-.7-.5h-.6a1.1 1.1 0 0 0-.8.4 3.3 3.3 0 0 0-1 2.4 5.8 5.8 0 0 0 1.2 3 13.2 13.2 0 0 0 5 4.4 5.6 5.6 0 0 0 3.2.7 2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.6-.3z" />
+          </svg>
+        </a>
+      </div>
+    </div>
+
+    <div class="footer-main">
+      <div class="footer-col">
+        <h4>About Us</h4>
+        <ul>
+          <li><a href="#">Company Profile</a></li>
+          <li><a href="#">Investor Relations</a></li>
+          <li><a href="#">Cybersecurity</a></li>
+          <li><a href="#">Compliance</a></li>
+          <li><a href="#">Sustainability</a></li>
+          <li><a href="#">Focused on Quality</a></li>
+          <li><a routerLink="/contact">Contact Us</a></li>
+          <li><a href="#">FAQs</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Newsroom</h4>
+        <ul>
+          <li><a href="#">Blog</a></li>
+          <li><a href="#">Latest News</a></li>
+          <li><a href="#">Success Stories</a></li>
+          <li><a href="#">Video Library</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Quick Links</h4>
+        <ul>
+          <li><a href="#">Where to Buy</a></li>
+          <li><a href="#">Discontinued Products</a></li>
+          <li><a href="#">eLearning</a></li>
+          <li><a href="#">Event List</a></li>
+          <li><a href="#">Sitemap</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-actions" aria-label="Footer actions">
+        <a class="footer-pill" routerLink="/contact">Contact Us</a>
+        <a class="footer-pill" href="#">Subscribe Newsletter</a>
+      </div>
+    </div>
+
+    <div class="footer-divider" aria-hidden="true"></div>
+
+    <div class="footer-legal">
+      <p>&copy; {{ currentYear }} PristaTech. All Rights Reserved.</p>
+      <div class="footer-legal-links" aria-label="Legal links">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Cookie Policy</a>
+        <a href="#">Cookies Preferences</a>
+        <a href="#">General Terms of Use</a>
+      </div>
+    </div>
+  </footer>
+  }
+</div>
+
+<app-confirm-dialog />
+<app-toast />
+<app-chatbot-widget />
+
+
+
+
+

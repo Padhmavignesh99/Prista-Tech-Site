@@ -1,0 +1,48 @@
+namespace API.Models;
+
+public partial class TenantUser
+{
+    public long UserId { get; set; }
+
+    public int TenantId { get; set; }
+
+    public string FirstName { get; set; } = null!;
+
+    public string? LastName { get; set; }
+
+    public string DisplayName { get; set; } = null!;
+
+    public string UserName { get; set; } = null!;
+
+    public string? Password { get; set; }
+
+    public byte[]? Photo { get; set; }
+
+    public string? Phone { get; set; }
+
+    public int? CountryId { get; set; }
+
+    public int? TimeZoneId { get; set; }
+
+    public bool IsAdmin { get; set; }
+
+    public bool? IsActive { get; set; }
+
+    public bool IsEmailVerified { get; set; }
+
+    public DateTime CreatedOn { get; set; }
+
+    public virtual AddressCountry? Country { get; set; }
+
+    public virtual ICollection<LoginActivity> LoginActivities { get; } = new List<LoginActivity>();
+
+    public virtual ICollection<PasswordReset> PasswordResets { get; } = new List<PasswordReset>();
+
+    public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();
+
+    public virtual Tenant Tenant { get; set; } = null!;
+
+    public virtual TimeZone? TimeZone { get; set; }
+
+    public virtual ICollection<UserInvite> UserInvites { get; } = new List<UserInvite>();
+}

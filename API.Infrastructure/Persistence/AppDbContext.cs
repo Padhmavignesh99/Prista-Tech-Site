@@ -1,0 +1,793 @@
+using API.Models;
+using API.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Text.Json;
+
+namespace API.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    private static readonly ValueConverter<string[], string> StringArrayConverter = new(
+        v => SerializeStringArray(v),
+        v => DeserializeStringArray(v));
+
+    private static readonly ValueConverter<string[]?, string> NullableStringArrayConverter = new(
+        v => SerializeStringArray(v),
+        v => DeserializeStringArray(v));
+
+    private static readonly ValueComparer<string[]> StringArrayComparer = new(
+        (left, right) => AreStringArraysEqual(left, right),
+        value => GetStringArrayHashCode(value),
+        value => CloneStringArray(value));
+
+    private static readonly ValueComparer<string[]?> NullableStringArrayComparer = new(
+        (left, right) => AreStringArraysEqual(left, right),
+        value => GetStringArrayHashCode(value),
+        value => CloneStringArray(value));
+
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderCancellationRequest> OrderCancellationRequests => Set<OrderCancellationRequest>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
+    public DbSet<AddressCountry> AddressCountries => Set<AddressCountry>();
+    public DbSet<AddressState> AddressStates => Set<AddressState>();
+    public DbSet<API.Models.TimeZone> TimeZones => Set<API.Models.TimeZone>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Cart> Carts => Set<Cart>();
+    public DbSet<CartItem> CartItems => Set<CartItem>();
+    public DbSet<CareerSubmission> CareerSubmissions => Set<CareerSubmission>();
+    public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
+    public DbSet<ProductPlan> ProductPlans => Set<ProductPlan>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantType> TenantTypes => Set<TenantType>();
+    public DbSet<TenantAddress> TenantAddresses => Set<TenantAddress>();
+    public DbSet<TenantUser> TenantUsers => Set<TenantUser>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Designation> Designations => Set<Designation>();
+    public DbSet<AssignLicense> AssignLicenses => Set<AssignLicense>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Variable> Variables => Set<Variable>();
+    public DbSet<LoginActivity> LoginActivities => Set<LoginActivity>();
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+    public DbSet<UserInvite> UserInvites => Set<UserInvite>();
+    public DbSet<UserApplication> UserApplications => Set<UserApplication>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        builder.Entity<TenantType>(entity =>
+        {
+            entity.HasKey(x => x.TenantTypeId);
+            entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasData(
+                new TenantType { TenantTypeId = 1, Code = "ADMIN", Name = "Admin", IsActive = true },
+                new TenantType { TenantTypeId = 2, Code = "BUSINESS", Name = "Business", IsActive = true },
+                new TenantType { TenantTypeId = 3, Code = "ENTERPRISE", Name = "Enterprise", IsActive = true }
+            );
+        });
+
+        builder.Entity<API.Models.TimeZone>(entity =>
+        {
+            entity.HasKey(x => x.TimeZoneId);
+            entity.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.UtcOffset).HasMaxLength(10);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasData(
+                new API.Models.TimeZone { TimeZoneId = 1, Name = "IST", UtcOffset = "+05:30", IsActive = true },
+                new API.Models.TimeZone { TimeZoneId = 2, Name = "UTC", UtcOffset = "+00:00", IsActive = true },
+                new API.Models.TimeZone { TimeZoneId = 3, Name = "PST", UtcOffset = "-08:00", IsActive = true }
+            );
+        });
+
+        builder.Entity<Tenant>(entity =>
+        {
+            entity.HasKey(t => t.TenantId);
+            entity.Property(t => t.TenantTypeId).HasDefaultValue(1);
+            entity.Property(t => t.TenantGuid).HasDefaultValueSql("NEWID()");
+            entity.Property(t => t.Organization).HasMaxLength(200);
+            entity.Property(t => t.ContactName).HasMaxLength(160).IsRequired();
+            entity.Property(t => t.Phone).HasMaxLength(30);
+            entity.Property(t => t.Email).HasMaxLength(200).IsRequired();
+            entity.Property(t => t.CountryId).HasDefaultValue(1);
+            entity.Property(t => t.Dbserver).HasMaxLength(200).HasDefaultValue("localhost").IsRequired();
+            entity.Property(t => t.Dbname).HasMaxLength(200).HasDefaultValue("ECOM").IsRequired();
+            entity.Property(t => t.Dbusername).HasMaxLength(100).HasDefaultValue("sa").IsRequired();
+            entity.Property(t => t.Dbpassword).HasMaxLength(200).HasDefaultValue("change-me").IsRequired();
+            entity.Property(t => t.IsActive).HasDefaultValue(true);
+
+            // Legacy columns retained for backward compatibility.
+            entity.Property(t => t.Name).HasMaxLength(160).IsRequired();
+            entity.Property(t => t.Slug).HasMaxLength(80).IsRequired();
+            entity.Property(t => t.CreatedAtUtc).IsRequired();
+            entity.HasIndex(t => t.Slug).IsUnique();
+
+            entity.HasOne(t => t.Country)
+                .WithMany()
+                .HasForeignKey(t => t.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(t => t.TenantType)
+                .WithMany(tt => tt.Tenants)
+                .HasForeignKey(t => t.TenantTypeId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasData(new Tenant
+            {
+                TenantId = 1,
+                TenantTypeId = 1,
+                TenantGuid = new Guid("11111111-1111-1111-1111-111111111111"),
+                Organization = "PristaTech",
+                ContactName = "Prista Tech Admin",
+                Phone = null,
+                Email = "admin@pristatech.com",
+                CountryId = 1,
+                Dbserver = "localhost",
+                Dbname = "ECOM",
+                Dbusername = "sa",
+                Dbpassword = PasswordSecurity.Hash("change-me"),
+                IsActive = true,
+                Name = "PristaTech",
+                Slug = "pristatech",
+                CreatedAtUtc = DateTime.UnixEpoch
+            });
+        });
+
+        builder.Entity<UserApplication>(entity =>
+        {
+            entity.HasKey(x => x.UserApplicationId);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.InstalledAtUtc).IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.ProductId }).IsUnique();
+            entity.HasOne(x => x.Tenant)
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Product)
+                .WithMany(p => p.UserApplications)
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Subscription)
+                .WithMany(s => s.UserApplications)
+                .HasForeignKey(x => x.SubscriptionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProductPlan>(entity =>
+        {
+            entity.HasKey(x => x.ProductPlanId);
+            entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
+            entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
+            entity.HasOne(x => x.Product)
+                .WithMany(p => p.ProductPlans)
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Subscription>(entity =>
+        {
+            entity.HasKey(x => x.SubscriptionId);
+            entity.Property(x => x.RazorPayPaymentId).HasMaxLength(200).IsRequired();
+            entity.HasIndex(x => x.TenantId);
+            entity.HasIndex(x => x.ProductId);
+            entity.HasIndex(x => x.CreatedBy);
+            entity.HasIndex(x => x.PaymentId);
+
+            entity.HasOne(x => x.Tenant)
+                .WithMany(t => t.Subscriptions)
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Product)
+                .WithMany(p => p.Subscriptions)
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.ProductPlan)
+                .WithMany(p => p.Subscriptions)
+                .HasForeignKey(x => x.ProductPlanId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.CreatedByNavigation)
+                .WithMany(u => u.Subscriptions)
+                .HasForeignKey(x => x.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<TenantAddress>(entity =>
+        {
+            entity.HasKey(x => x.AddressId);
+            entity.Property(x => x.FullName).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Line1).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Line2).HasMaxLength(300);
+            entity.Property(x => x.Landmark).HasMaxLength(160);
+            entity.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Phone).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Town).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Pincode).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => x.TenantId);
+            entity.HasOne(x => x.Tenant)
+                .WithMany(t => t.TenantAddresses)
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Country)
+                .WithMany()
+                .HasForeignKey(x => x.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.State)
+                .WithMany()
+                .HasForeignKey(x => x.StateId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<TenantUser>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.Property(x => x.FirstName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.LastName).HasMaxLength(120);
+            entity.Property(x => x.DisplayName).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.UserName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Password).HasMaxLength(500);
+            entity.Property(x => x.Phone).HasMaxLength(30);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.IsEmailVerified).HasDefaultValue(false);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.TenantId, x.UserName }).IsUnique();
+
+            entity.HasOne(x => x.Tenant)
+                .WithMany(t => t.TenantUsers)
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Country)
+                .WithMany()
+                .HasForeignKey(x => x.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.TimeZone)
+                .WithMany(tz => tz.TenantUsers)
+                .HasForeignKey(x => x.TimeZoneId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasData(new TenantUser
+            {
+                UserId = 1,
+                TenantId = 1,
+                FirstName = "Prista",
+                LastName = "Admin",
+                DisplayName = "Prista Admin",
+                UserName = "admin@pristatech.com",
+                Password = PasswordSecurity.Hash("Admin@12345"),
+                Phone = null,
+                CountryId = null,
+                TimeZoneId = null,
+                IsAdmin = true,
+                IsActive = true,
+                IsEmailVerified = true,
+                CreatedOn = DateTime.UnixEpoch
+            });
+        });
+
+        builder.Entity<Department>(entity =>
+        {
+            entity.HasKey(x => x.DepartmentId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Name).IsUnique();
+        });
+
+        builder.Entity<Designation>(entity =>
+        {
+            entity.HasKey(x => x.DesignationId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Name).IsUnique();
+        });
+
+        builder.Entity<Location>(entity =>
+        {
+            entity.HasKey(x => x.LocationId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Phone).HasMaxLength(30);
+            entity.Property(x => x.Email).HasMaxLength(200);
+            entity.Property(x => x.AddressLine1).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.AddressLine2).HasMaxLength(300);
+            entity.Property(x => x.City).HasMaxLength(120);
+            entity.Property(x => x.ZipCode).HasMaxLength(20);
+            entity.Property(x => x.Fax).HasMaxLength(30);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => x.Name).IsUnique();
+
+            entity.HasOne(x => x.Country)
+                .WithMany()
+                .HasForeignKey(x => x.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.State)
+                .WithMany()
+                .HasForeignKey(x => x.StateId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<User>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.Property(x => x.FirstName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.LastName).HasMaxLength(120);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => x.TenantUserId).IsUnique();
+        });
+
+        builder.Entity<Device>(entity =>
+        {
+            entity.HasKey(x => x.DeviceId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Uid).HasDefaultValueSql("NEWID()");
+            entity.Property(x => x.Description).HasMaxLength(1000);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => x.Uid).IsUnique();
+
+            entity.HasOne(x => x.CreatedByNavigation)
+                .WithMany(u => u.Devices)
+                .HasForeignKey(x => x.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Variable>(entity =>
+        {
+            entity.HasKey(x => x.VariableId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(1000);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.DeviceId, x.Name }).IsUnique();
+
+            entity.HasOne(x => x.Device)
+                .WithMany(d => d.Variables)
+                .HasForeignKey(x => x.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.CreatedByNavigation)
+                .WithMany(u => u.Variables)
+                .HasForeignKey(x => x.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Employee>(entity =>
+        {
+            entity.HasKey(x => x.EmpId);
+            entity.Property(x => x.EmpCode).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.FirstName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.LastName).HasMaxLength(120);
+            entity.Property(x => x.Gender).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.PrimaryEmail).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.AlterEmail).HasMaxLength(200);
+            entity.Property(x => x.PrimaryPhone).HasMaxLength(30);
+            entity.Property(x => x.AlterPhone).HasMaxLength(30);
+            entity.Property(x => x.AddressLine1).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.AddressLine2).HasMaxLength(300);
+            entity.Property(x => x.District).HasMaxLength(120);
+            entity.Property(x => x.ZipCode).HasMaxLength(20);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.IsAppUser).HasDefaultValue(false);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => x.EmpCode).IsUnique();
+            entity.HasIndex(x => x.PrimaryEmail).IsUnique();
+
+            entity.HasOne(x => x.Department)
+                .WithMany(d => d.Employees)
+                .HasForeignKey(x => x.DepartmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Designation)
+                .WithMany(d => d.Employees)
+                .HasForeignKey(x => x.DesignationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Location)
+                .WithMany(l => l.Employees)
+                .HasForeignKey(x => x.LocationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Country)
+                .WithMany()
+                .HasForeignKey(x => x.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.State)
+                .WithMany()
+                .HasForeignKey(x => x.StateId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.TimeZone)
+                .WithMany(tz => tz.Employees)
+                .HasForeignKey(x => x.TimeZoneId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.CreatedByNavigation)
+                .WithMany(u => u.EmployeeCreatedByNavigations)
+                .HasForeignKey(x => x.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ModifiedByNavigation)
+                .WithMany(u => u.EmployeeModifiedByNavigations)
+                .HasForeignKey(x => x.ModifiedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AssignLicense>(entity =>
+        {
+            entity.HasKey(x => x.AssignLicenseId);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.AssignedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.EmpId, x.SubscriptionId }).IsUnique();
+
+            entity.HasOne(x => x.Employee)
+                .WithMany(e => e.AssignLicenses)
+                .HasForeignKey(x => x.EmpId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Subscription)
+                .WithMany(s => s.AssignLicenses)
+                .HasForeignKey(x => x.SubscriptionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<LoginActivity>(entity =>
+        {
+            entity.HasKey(x => x.LoginActivityId);
+            entity.Property(x => x.LoginAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(x => x.IpAddress).HasMaxLength(64);
+            entity.Property(x => x.UserAgent).HasMaxLength(500);
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.LoginActivities)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<PasswordReset>(entity =>
+        {
+            entity.HasKey(x => x.PasswordResetId);
+            entity.Property(x => x.Token).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.ExpiresAtUtc).IsRequired();
+            entity.Property(x => x.IsUsed).HasDefaultValue(false);
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.PasswordResets)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserInvite>(entity =>
+        {
+            entity.HasKey(x => x.UserInviteId);
+            entity.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.InviteCode).HasMaxLength(120);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(x => x.IsAccepted).HasDefaultValue(false);
+            entity.HasIndex(x => x.UserId);
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.UserInvites)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserAddress>(entity =>
+        {
+            entity.Property(a => a.AddressLine).HasMaxLength(300).IsRequired();
+            entity.Property(a => a.Area).HasMaxLength(120).IsRequired();
+            entity.Property(a => a.Landmark).HasMaxLength(160).IsRequired();
+            entity.Property(a => a.Pincode).HasMaxLength(20).IsRequired();
+            entity.HasIndex(a => a.UserId);
+            entity.HasIndex(a => new { a.UserId, a.IsDefault });
+
+            entity.HasOne(a => a.User)
+                .WithMany()
+                .HasForeignKey(a => a.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(a => a.Country)
+                .WithMany()
+                .HasForeignKey(a => a.CountryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(a => a.State)
+                .WithMany()
+                .HasForeignKey(a => a.StateId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AddressCountry>(entity =>
+        {
+            entity.Property(c => c.Name).HasMaxLength(120).IsRequired();
+            entity.HasIndex(c => c.Name).IsUnique();
+        });
+
+        builder.Entity<AddressState>(entity =>
+        {
+            entity.Property(s => s.Name).HasMaxLength(120).IsRequired();
+            entity.HasIndex(s => new { s.CountryId, s.Name }).IsUnique();
+            entity.HasOne(s => s.Country)
+                .WithMany()
+                .HasForeignKey(s => s.CountryId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProductCategory>(entity =>
+        {
+            entity.HasKey(c => c.ProductCategoryId);
+            entity.Property(c => c.Title).HasMaxLength(120).IsRequired();
+            entity.Property(c => c.Type).HasMaxLength(20).HasDefaultValue("Product").IsRequired();
+            entity.Property(c => c.SubcategoryId);
+            entity.Property(c => c.Image).HasColumnType("varbinary(max)");
+            entity.Property(c => c.WhatWeOffer).HasMaxLength(4000);
+            entity.Property(c => c.WatchVideoLinks).HasConversion(NullableStringArrayConverter, NullableStringArrayComparer);
+            entity.Property(c => c.DownloadFiles).HasConversion(NullableStringArrayConverter, NullableStringArrayComparer);
+            entity.Property(c => c.SoftwareFiles).HasConversion(NullableStringArrayConverter, NullableStringArrayComparer);
+            entity.Property(c => c.Tools).HasConversion(NullableStringArrayConverter, NullableStringArrayComparer);
+            entity.Property(c => c.IsActive).HasDefaultValue(true);
+            entity.HasIndex(c => c.Title).IsUnique();
+            entity.HasData(
+                new ProductCategory { ProductCategoryId = 1, Title = "Video Intercom", IsActive = true },
+                new ProductCategory { ProductCategoryId = 2, Title = "LED Displays", IsActive = true },
+                new ProductCategory { ProductCategoryId = 3, Title = "Networking", IsActive = true },
+                new ProductCategory { ProductCategoryId = 4, Title = "Intelligent Traffic", IsActive = true },
+                new ProductCategory { ProductCategoryId = 5, Title = "Security Inspection", IsActive = true },
+                new ProductCategory { ProductCategoryId = 6, Title = "Radar", IsActive = true },
+                new ProductCategory { ProductCategoryId = 7, Title = "HiLook", IsActive = true },
+                new ProductCategory { ProductCategoryId = 8, Title = "Turbo HD Products", IsActive = true },
+                new ProductCategory { ProductCategoryId = 9, Title = "Speed Gates and Turnstiles", IsActive = true },
+                new ProductCategory { ProductCategoryId = 10, Title = "Interactive Flat Panel Displays", IsActive = true },
+                new ProductCategory { ProductCategoryId = 11, Title = "Thermal", IsActive = true },
+                new ProductCategory { ProductCategoryId = 12, Title = "Portable Products", IsActive = true },
+                new ProductCategory { ProductCategoryId = 13, Title = "Audio Products", IsActive = true },
+                new ProductCategory { ProductCategoryId = 14, Title = "Premises Distribution System", IsActive = true },
+                new ProductCategory { ProductCategoryId = 15, Title = "Accessories", IsActive = true },
+                new ProductCategory { ProductCategoryId = 16, Title = "Access Control", IsActive = true },
+                new ProductCategory { ProductCategoryId = 17, Title = "Alarm", IsActive = true },
+                new ProductCategory { ProductCategoryId = 18, Title = "Display and Control", IsActive = true },
+                new ProductCategory { ProductCategoryId = 19, Title = "Parking Management", IsActive = true },
+                new ProductCategory { ProductCategoryId = 20, Title = "Onboard Security", IsActive = true },
+                new ProductCategory { ProductCategoryId = 21, Title = "Sensing Products", IsActive = true },
+                new ProductCategory { ProductCategoryId = 22, Title = "Software", Type = "Software", IsActive = true },
+                new ProductCategory { ProductCategoryId = 23, Title = "Fire Products", IsActive = true },
+                new ProductCategory { ProductCategoryId = 24, Title = "Education", IsActive = true },
+                new ProductCategory { ProductCategoryId = 25, Title = "Energy", IsActive = true },
+                new ProductCategory { ProductCategoryId = 26, Title = "Logistics", IsActive = true },
+                new ProductCategory { ProductCategoryId = 27, Title = "Manufacturing", IsActive = true },
+                new ProductCategory { ProductCategoryId = 28, Title = "Public Transport", IsActive = true },
+                new ProductCategory { ProductCategoryId = 29, Title = "Safe City", IsActive = true },
+                new ProductCategory { ProductCategoryId = 30, Title = "Retail", IsActive = true },
+                new ProductCategory { ProductCategoryId = 31, Title = "Traffic", IsActive = true },
+                new ProductCategory { ProductCategoryId = 32, Title = "Healthcare", IsActive = true }
+            );
+        });
+
+        builder.Entity<Product>(entity =>
+        {
+            entity.HasKey(p => p.ProductId);
+            entity.Property(p => p.Title).HasMaxLength(160).IsRequired();
+            entity.Property(p => p.ProductCategoryId).IsRequired();
+            entity.Property(p => p.SubcategoryId);
+            entity.Property(p => p.Whatisit).HasMaxLength(2000).IsRequired();
+            entity.Property(p => p.KeyFeatures).HasMaxLength(4000).IsRequired();
+            entity.Property(p => p.Whereisused).HasMaxLength(2000).IsRequired();
+            entity.Property(p => p.SiteUrl).HasMaxLength(500);
+            entity.Property(p => p.SoftwareDriveUrl).HasMaxLength(1000);
+            entity.Property(p => p.ShortDescription).HasMaxLength(600);
+            entity.Property(p => p.ProductDescription).HasMaxLength(4000);
+            entity.Property(p => p.Features).HasMaxLength(4000);
+            entity.Property(p => p.Uniformity).HasMaxLength(2000);
+            entity.Property(p => p.EnhancedPerformance).HasMaxLength(2000);
+            entity.Property(p => p.QualityImprovement).HasMaxLength(2000);
+            entity.Property(p => p.Efficiency).HasMaxLength(2000);
+            entity.Property(p => p.Scope).HasMaxLength(2000);
+            entity.Property(p => p.YoutubeVideoLink).HasMaxLength(1000);
+            entity.Property(p => p.ShippingPrice).HasPrecision(18, 2).HasDefaultValue(0);
+            entity.Property(p => p.GstTax).HasPrecision(5, 2).HasDefaultValue(0);
+            entity.Property(p => p.LogoFileName).HasColumnType("varbinary(max)");
+            entity.Property(p => p.SmallBannerImage).HasColumnType("varbinary(max)");
+            entity.Property(p => p.ProductPdf).HasColumnType("varbinary(max)");
+            entity.Property(p => p.IsHomeBanner).HasDefaultValue(false);
+            entity.Property(p => p.IsSmallBanner).HasDefaultValue(false);
+            entity.Property(p => p.IsActive).HasDefaultValue(true);
+            entity.Property(p => p.IsApp).HasDefaultValue(false);
+            entity.Property(p => p.ShowUserReviews).HasDefaultValue(true);
+            entity.Property(p => p.ShowUserReviewForm).HasDefaultValue(true);
+            entity.Property(p => p.SensorTypes).HasConversion(StringArrayConverter, StringArrayComparer);
+            entity.Property(p => p.InterfaceTypes).HasConversion(StringArrayConverter, StringArrayComparer);
+            entity.HasIndex(p => p.Title);
+            entity.HasIndex(p => p.ProductCategoryId);
+            entity.HasOne(p => p.ProductCategory)
+                .WithMany(c => c.Products)
+                .HasForeignKey(p => p.ProductCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(p => p.Subcategory)
+                .WithMany(s => s.Products)
+                .HasForeignKey(p => p.SubcategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(p => p.ProductImages)
+                .WithOne(i => i.Product)
+                .HasForeignKey(i => i.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProductSubcategory>(entity =>
+        {
+            entity.HasKey(s => s.ProductSubcategoryId);
+            entity.Property(s => s.Title).HasMaxLength(120).IsRequired();
+            entity.Property(s => s.IsActive).HasDefaultValue(true);
+            entity.HasIndex(s => new { s.ProductCategoryId, s.Title }).IsUnique();
+            entity.HasOne(s => s.ProductCategory)
+                .WithMany(c => c.Subcategories)
+                .HasForeignKey(s => s.ProductCategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProductReview>(entity =>
+        {
+            entity.HasKey(r => r.ProductReviewId);
+            entity.Property(r => r.Reviewer).HasMaxLength(160).IsRequired();
+            entity.Property(r => r.Rating).IsRequired();
+            entity.Property(r => r.Reason).HasMaxLength(800).IsRequired();
+            entity.Property(r => r.CreatedAtUtc).IsRequired();
+            entity.HasIndex(r => new { r.ProductId, r.CreatedAtUtc });
+            entity.HasOne(r => r.Product)
+                .WithMany(p => p.ProductReviews)
+                .HasForeignKey(r => r.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProductImage>(entity =>
+        {
+            entity.HasKey(i => i.ProductImageId);
+            entity.Property(i => i.FileName).HasColumnType("varbinary(max)");
+            entity.HasIndex(i => i.ProductId);
+        });
+
+        builder.Entity<Order>(entity =>
+        {
+            entity.Property(o => o.SubtotalAmount).HasPrecision(18, 2);
+            entity.Property(o => o.ShippingPrice).HasPrecision(18, 2);
+            entity.Property(o => o.DiscountPrice).HasPrecision(18, 2);
+            entity.Property(o => o.TotalAmount).HasPrecision(18, 2);
+            entity.Property(o => o.ShippingAddress).HasMaxLength(600).IsRequired();
+            entity.Property(o => o.RazorpayOrderId).HasMaxLength(100);
+            entity.Property(o => o.RazorpayPaymentId).HasMaxLength(100);
+            entity.HasIndex(o => o.UserId);
+            entity.HasIndex(o => o.CreatedAtUtc);
+            entity.HasIndex(o => o.Status);
+            entity.HasMany(o => o.Items)
+                .WithOne(i => i.Order)
+                .HasForeignKey(i => i.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(o => o.User)
+                .WithMany()
+                .HasForeignKey(o => o.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OrderItem>(entity =>
+        {
+            entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
+            entity.HasIndex(i => new { i.OrderId, i.ProductId }).IsUnique();
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(i => i.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Cart>(entity =>
+        {
+            entity.Property(c => c.ShippingPrice).HasPrecision(18, 2);
+            entity.Property(c => c.DiscountPrice).HasPrecision(18, 2);
+            entity.HasIndex(c => c.UserId).IsUnique();
+            entity.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(c => c.Items)
+                .WithOne(i => i.Cart)
+                .HasForeignKey(i => i.CartId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CartItem>(entity =>
+        {
+            entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
+            entity.HasIndex(i => new { i.CartId, i.ProductId }).IsUnique();
+            entity.HasOne(i => i.Product)
+                .WithMany()
+                .HasForeignKey(i => i.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OrderCancellationRequest>(entity =>
+        {
+            entity.Property(c => c.Reason).HasMaxLength(500).IsRequired();
+            entity.Property(c => c.ReviewComment).HasMaxLength(500);
+            entity.HasIndex(c => c.OrderId);
+            entity.HasIndex(c => c.UserId);
+
+            entity.HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(c => c.ReviewedByUser)
+                .WithMany()
+                .HasForeignKey(c => c.ReviewedByUserId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired(false);
+        });
+
+        builder.Entity<CareerSubmission>(entity =>
+        {
+            entity.HasKey(c => c.CareerSubmissionId);
+            entity.Property(c => c.FullName).HasMaxLength(160).IsRequired();
+            entity.Property(c => c.Email).HasMaxLength(200).IsRequired();
+            entity.Property(c => c.Phone).HasMaxLength(30);
+            entity.Property(c => c.Position).HasMaxLength(160).IsRequired();
+            entity.Property(c => c.ExperienceYears).HasPrecision(6, 2);
+            entity.Property(c => c.Message).HasMaxLength(2000);
+            entity.Property(c => c.ResumeFileName).HasMaxLength(260);
+            entity.Property(c => c.ResumePdf).HasColumnType("varbinary(max)");
+            entity.Property(c => c.IsRead).HasDefaultValue(false);
+            entity.HasIndex(c => c.CreatedAtUtc);
+            entity.HasIndex(c => c.IsRead);
+        });
+
+        builder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.Property(t => t.Amount).HasPrecision(18, 2);
+            entity.Property(t => t.Currency).HasMaxLength(10);
+            entity.Property(t => t.Provider).HasMaxLength(30).IsRequired();
+            entity.Property(t => t.ProviderOrderId).HasMaxLength(100);
+            entity.Property(t => t.ProviderPaymentId).HasMaxLength(100);
+            entity.Property(t => t.Signature).HasMaxLength(200);
+            entity.HasIndex(t => t.OrderId);
+            entity.HasIndex(t => t.ProviderOrderId);
+        });
+    }
+
+    private static string SerializeStringArray(string[]? values) =>
+        JsonSerializer.Serialize(values ?? Array.Empty<string>(), (JsonSerializerOptions?)null);
+
+    private static string[] DeserializeStringArray(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? Array.Empty<string>()
+            : JsonSerializer.Deserialize<string[]>(value, (JsonSerializerOptions?)null) ?? Array.Empty<string>();
+
+    private static bool AreStringArraysEqual(string[]? left, string[]? right) =>
+        (left ?? Array.Empty<string>()).SequenceEqual(right ?? Array.Empty<string>());
+
+    private static int GetStringArrayHashCode(string[]? values)
+    {
+        if (values is null || values.Length == 0)
+        {
+            return 0;
+        }
+
+        var hash = new HashCode();
+        foreach (var value in values)
+        {
+            hash.Add(value);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private static string[] CloneStringArray(string[]? values) =>
+        values is null ? Array.Empty<string>() : values.ToArray();
+}

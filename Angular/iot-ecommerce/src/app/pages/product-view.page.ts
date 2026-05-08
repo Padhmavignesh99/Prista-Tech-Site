@@ -1,0 +1,1590 @@
+import { CurrencyPipe } from '@angular/common';
+import { Component, ElementRef, OnDestroy, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { ApiService } from '../core/api.service';
+import { CartService } from '../core/cart.service';
+import { Product, ProductImage, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
+import { SoftwareAppsService } from '../core/software-apps.service';
+import { ToastService } from '../core/toast.service';
+import { WishlistService } from '../core/wishlist.service';
+import { AuthService } from '../core/auth.service';
+
+type SoftwarePlanCard = {
+  productPlanId?: number;
+  price: number;
+  durationInMonths: number;
+  noOfLicensesAssigned: number;
+  discount?: number;
+};
+
+@Component({
+  selector: 'app-product-view-page',
+  standalone: true,
+  imports: [CurrencyPipe, RouterLink, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section class="view-shell">
+      @if (loading()) {
+        <p class="state-message">Loading product details...</p>
+      } @else if (message()) {
+        <p class="state-message error">{{ message() }}</p>
+      } @else if (product()) {
+        <article class="detail-card">
+          <div class="title-row">
+            <h2>{{ product()!.title }}</h2>
+            <div class="title-actions">
+              <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
+                {{ returnLinkLabel() }}
+              </button>
+            </div>
+          </div>
+
+          <div class="product-head">
+            <img
+              class="thumb-image"
+              [src]="logoSrc(product()!)"
+              [alt]="product()!.title"
+              loading="lazy"
+              decoding="async" />
+            <div class="head-content">
+              <div class="head-line">
+                <p class="head-title">{{ product()!.title }}</p>
+                @if (product()!.isUpcoming) {
+                  <span class="badge">Upcoming</span>
+                }
+              </div>
+              @if (hasText(product()!.productCategoryName)) {
+                <p class="category">{{ product()!.productCategoryName }}</p>
+              }
+              <div class="price-row">
+                <p class="price"><strong>Price:</strong> {{ product()!.price | currency: 'INR' }}</p>
+                <div class="action-row">
+                  @if (isFromAdmin()) {
+                    <button type="button" class="primary" (click)="goToUpdateProduct(product()!.productId)">Update Product</button>
+                  } @else {
+                    <button type="button" (click)="addToCart(product()!)">Add to Cart</button>
+                    <button
+                      type="button"
+                      class="wishlist-fab"
+                      [class.active]="isInWishlist(product()!.productId)"
+                      (click)="onWishlistToggle(product()!)"
+                      [attr.aria-label]="isInWishlist(product()!.productId) ? 'Remove from wishlist' : 'Save to wishlist'">
+                      <span aria-hidden="true">&#10084;</span>
+                      <span class="sr-only">
+                        @if (isInWishlist(product()!.productId)) { Remove from wishlist } @else { Add to wishlist }
+                      </span>
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+
+          @if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && softwarePlanCards().length > 0) {
+            <section class="plans-section">
+              <h3>Product Plans</h3>
+              <div class="plans-grid">
+                @for (plan of softwarePlanCards(); track (plan.productPlanId ?? $index); let i = $index) {
+                  <div class="plan-card">
+                    <div class="plan-title">{{ planTitle(i) }}</div>
+                    <div class="plan-price-wrap">
+                      @if (hasPlanDiscount(plan)) {
+                        <span class="plan-old-price">{{ displayPlanPrice(plan.price) }}</span>
+                      }
+                      <span class="plan-price">{{ displayPlanPrice(finalPlanPrice(plan)) }}</span>
+                    </div>
+                    <div class="plan-duration">{{ plan.durationInMonths }} months</div>
+                    <div class="plan-features">
+                      <div class="feature-row">✓ {{ plan.durationInMonths }} month access</div>
+                      <div class="feature-row">✓ {{ plan.noOfLicensesAssigned }} license{{ plan.noOfLicensesAssigned > 1 ? 's' : '' }} included</div>
+                      <div class="feature-row">✓ Full software dashboard</div>
+                      <div class="feature-row">✓ Standard updates included</div>
+                      <div class="feature-row">✓ Email support</div>
+                      <div class="feature-row">✓ Secure cloud backup</div>
+                    </div>
+                    <button type="button" class="plan-cta" (click)="addSoftwarePlanToCart(product()!, plan, i)">BUY</button>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @if (isSoftwareProduct(product()!) && currentSoftwareSubscription(); as subscriptionApp) {
+            <div class="section">
+              <h3>Subscription</h3>
+              @if (subscriptionApp.licenseStartOn) {
+                <p><strong>Start Date:</strong> {{ formatDate(subscriptionApp.licenseStartOn) }}</p>
+              }
+              @if (subscriptionApp.licenseEndOn) {
+                <p><strong>End Date:</strong> {{ formatDate(subscriptionApp.licenseEndOn) }}</p>
+              }
+            </div>
+          }
+
+          <div class="section">
+            <h3>Image Preview</h3>
+            <div
+              class="slideshow"
+              (pointerdown)="onSlidePointerDown($event)"
+              (pointermove)="onSlidePointerMove($event)"
+              (pointerup)="onSlidePointerUp($event)"
+              (pointerleave)="onSlidePointerLeave($event)"
+              (pointercancel)="onSlidePointerCancel($event)">
+              @if (previewImages(product()!).length > 0) {
+                <div class="slide-window">
+                  <div class="multi-preview">
+                    @for (image of visiblePreviewImages(product()!); track image.productImageId; let i = $index) {
+                      <img
+                        class="hero-image"
+                        [src]="imageSrc(image.fileNameBase64)"
+                        [alt]="product()!.title + ' image ' + (i + 1)"
+                        loading="lazy"
+                        decoding="async" />
+                    }
+                  </div>
+                </div>
+              } @else {
+                <img
+                  class="hero-image"
+                  [src]="logoSrc(product()!)"
+                  [alt]="product()!.title"
+                  loading="lazy"
+                  decoding="async" />
+              }
+              @if (previewImages(product()!).length > 1) {
+                <button type="button" class="slide-nav prev" (click)="moveToPreviousImage()" aria-label="Previous image">&#10094;</button>
+                <button type="button" class="slide-nav next" (click)="moveToNextImage()" aria-label="Next image">&#10095;</button>
+              }
+            </div>
+          </div>
+
+          @if (hasText(product()!.whatisit)) {
+            <div class="section">
+              <h3>Description</h3>
+              <p>{{ product()!.whatisit }}</p>
+            </div>
+          }
+
+          @if (hasItems(product()!.sensorTypes)) {
+            <div class="section">
+              <h3>Sensor Type</h3>
+              <p>{{ commaSeparated(product()!.sensorTypes) }}</p>
+            </div>
+          }
+
+          @if (hasItems(product()!.interfaceTypes)) {
+            <div class="section">
+              <h3>Interface Type</h3>
+              <p>{{ commaSeparated(product()!.interfaceTypes) }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.keyFeatures)) {
+            <div class="section">
+              <h3>Key Features</h3>
+              <p>{{ product()!.keyFeatures }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.whereisused)) {
+            <div class="section">
+              <h3>Where Is It Used</h3>
+              <p>{{ product()!.whereisused }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.shortDescription)) {
+            <div class="section">
+              <h3>Short Description</h3>
+              <p>{{ product()!.shortDescription }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.productDescription)) {
+            <div class="section">
+              <h3>Product Description</h3>
+              <p>{{ product()!.productDescription }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.features)) {
+            <div class="section">
+              <h3>Features</h3>
+              <p>{{ product()!.features }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.uniformity)) {
+            <div class="section">
+              <h3>Uniformity</h3>
+              <p>{{ product()!.uniformity }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.enhancedPerformance)) {
+            <div class="section">
+              <h3>Enhanced Performance</h3>
+              <p>{{ product()!.enhancedPerformance }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.qualityImprovement)) {
+            <div class="section">
+              <h3>Quality Improvement</h3>
+              <p>{{ product()!.qualityImprovement }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.efficiency)) {
+            <div class="section">
+              <h3>Efficiency</h3>
+              <p>{{ product()!.efficiency }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.scope)) {
+            <div class="section">
+              <h3>Scope</h3>
+              <p>{{ product()!.scope }}</p>
+            </div>
+          }
+
+          @if (hasText(product()!.softwareDriveUrl)) {
+            <div class="section">
+              <h3>Software Drive URL</h3>
+              <a [href]="externalUrl(product()!.softwareDriveUrl)" target="_blank" rel="noopener noreferrer">
+                Open Software Drive Link
+              </a>
+            </div>
+          }
+
+          @if (hasText(product()!.youtubeVideoLink)) {
+            <div class="section">
+              <h3>YouTube Video</h3>
+              @if (youtubeEmbedUrl(product()!.youtubeVideoLink); as _embedUrl) {
+                <button type="button" class="video-trigger" (click)="openYoutubeVideo(product()!.youtubeVideoLink)">
+                  <img
+                    class="video-trigger-thumb"
+                    [src]="youtubeThumbnail(product()!.youtubeVideoLink)"
+                    alt="YouTube video thumbnail"
+                    loading="lazy"
+                    decoding="async" />
+                  <span class="video-play-indicator" aria-hidden="true">&#9658;</span>
+                </button>
+              } @else {
+                <a
+                  [href]="externalUrl(product()!.youtubeVideoLink)"
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  Watch on YouTube
+                </a>
+              }
+            </div>
+          }
+
+          @if (activeVideoUrl()) {
+            <div class="video-modal" (click)="closeYoutubeVideo()">
+              <div class="video-modal-card" (click)="$event.stopPropagation()">
+                <button type="button" class="video-close" (click)="closeYoutubeVideo()" aria-label="Close video">X</button>
+                <iframe
+                  [src]="activeVideoUrl()"
+                  title="Product YouTube Video"
+                  loading="lazy"
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  allowfullscreen>
+                </iframe>
+              </div>
+            </div>
+          }
+
+          @if (hasText(product()!.productPdfBase64)) {
+            <div class="section">
+              <h3>Product PDF</h3>
+              <a href="" (click)="openProductPdf($event, product()!.productId)">
+                View Product PDF
+              </a>
+            </div>
+          }
+
+          @if (product()!.showUserReviews || product()!.showUserReviewForm) {
+            <div class="section reviews-section">
+              <div class="section-head">
+                <h3>User Reviews</h3>
+                <span class="section-sub">
+                  @if (product()!.showUserReviewForm) { Share your experience } @else { Reviews only }
+                </span>
+              </div>
+
+              @if (product()!.showUserReviewForm) {
+                <form class="review-form" (ngSubmit)="submitReview()" #reviewForm="ngForm">
+                  <div class="form-row">
+                    <div>
+                      <label for="reviewer">Name</label>
+                      <input id="reviewer" name="reviewer" [(ngModel)]="newReview.reviewer" required autocomplete="off" />
+                    </div>
+                    <div>
+                      <label for="rating">Review Value</label>
+                      <select id="rating" name="rating" [(ngModel)]="newReview.rating" required>
+                        <option [ngValue]="5">5</option>
+                        <option [ngValue]="4">4</option>
+                        <option [ngValue]="3">3</option>
+                        <option [ngValue]="2">2</option>
+                        <option [ngValue]="1">1</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label for="reason">Reason</label>
+                  <textarea
+                    id="reason"
+                    name="reason"
+                    [(ngModel)]="newReview.reason"
+                    rows="3"
+                    required
+                    maxlength="800"></textarea>
+
+                  <div class="review-actions">
+                    <button type="submit" [disabled]="reviewForm.invalid || reviewSubmitting()">Post Review</button>
+                    @if (reviewForm.invalid) {
+                      <span class="hint">Fill all fields to post.</span>
+                    } @else if (reviewSubmitting()) {
+                      <span class="hint">Posting your review...</span>
+                    }
+                  </div>
+                </form>
+              } @else {
+                <p class="state-message">Submitting new reviews is currently disabled for this product.</p>
+              }
+
+              @if (reviewsLoading()) {
+                <p class="state-message">Loading reviews...</p>
+              } @else if (reviewsMessage()) {
+                <p class="state-message">{{ reviewsMessage() }}</p>
+              } @else if (reviews().length === 0) {
+                <p class="state-message">No reviews yet. Be the first to share your experience.</p>
+              } @else {
+                <div class="reviews-grid">
+                  @for (review of reviews(); track review.productReviewId) {
+                    <article class="review-card">
+                      <div class="review-header">
+                        <span class="reviewer">{{ review.reviewer }}</span>
+                        <span class="rating">{{ review.rating }}/5</span>
+                      </div>
+                      <p class="review-body">{{ review.reason }}</p>
+                    </article>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <div class="section similar-section">
+            <div class="section-head" style="text-align: center;">
+              <h3>Similar Products</h3>
+            </div>
+            @if (similarLoading()) {
+              <p class="state-message">Loading similar products...</p>
+            } @else if (similarMessage()) {
+              <p class="state-message">{{ similarMessage() }}</p>
+            } @else {
+              <div class="similar-grid">
+                @for (item of similarProducts(); track item.productId) {
+                  <article class="similar-card"
+                    (click)="openProduct(item)" tabindex="0"
+                    (keydown.enter)="openProduct(item)"
+                    (keydown.space)="openProduct(item); $event.preventDefault()">
+                    <img [src]="logoSrc(item)" [alt]="item.title" />
+                    <div class="similar-meta">
+                      <p class="title">{{ item.title }}</p>
+                      <p class="price">{{ item.price | currency: 'INR' }}</p>
+                      @if (hasText(item.productCategoryName)) {
+                        <p class="category">{{ item.productCategoryName }}</p>
+                      }
+                    </div>
+                  </article>
+                }
+              </div>
+            }
+          </div>
+        </article>
+      }
+    </section>
+  `,
+  styles: `
+    .view-shell { background: transparent; border: none; border-radius: 0; padding: 1rem 0; }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      white-space: nowrap;
+      color: #ff0000;
+      background-color: #ffffff;
+      font-weight: 600;
+      margin: 40px 0 0 0;
+      padding: 5px;
+      box-shadow: 0 5px 10px #4846461f;
+      border: none;
+      border-radius: 5px;
+      width: auto;
+      min-width: 110px;
+      padding-inline: 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .back-link:hover {
+      color: #ffffff;
+      background-color: #ff0000;
+    }
+    .state-message { margin: .5rem 0; color: #264b57; }
+    .state-message.error { color: #a11f1f; }
+    .detail-card { display: grid; gap: .9rem; }
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+    .title-row h2 { margin: 0; color: #173e4a; flex: 1; }
+    .title-actions { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .wishlist-fab {
+      width: 46px;
+      height: 46px;
+      border-radius: .6rem;
+      border: 1px solid #d7e6ed;
+      background: #fff;
+      color: #c0392b;
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 22px rgba(13, 47, 64, .08);
+      cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease, color .15s ease, border-color .15s ease;
+      padding: 0;
+    }
+    .wishlist-fab:hover { transform: translateY(-1px); border-color: #c7685e; box-shadow: 0 14px 26px rgba(13, 47, 64, .12); }
+    .wishlist-fab.active { background: linear-gradient(180deg, #c64232, #992418); border-color: #992418; color: #fff; box-shadow: 0 14px 26px rgba(153, 36, 24, .26); }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .product-head {
+      padding: 0;
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: .75rem;
+      align-items: center;
+    }
+    .thumb-image {
+      width: 110px;
+      height: 78px;
+      object-fit: cover;
+      border: 1px solid #d7e6ed;
+      border-radius: .5rem;
+    }
+    .head-title { margin: 0; color: #193f4a; font-size: 1.05rem; font-weight: 700; }
+    .head-line { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+    .badge {
+      border: 1px solid #c98d1d;
+      background: #fff7e8;
+      color: #8c5f07;
+      border-radius: 999px;
+      font-size: .72rem;
+      padding: .12rem .5rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .02em;
+    }
+    .category { margin: .2rem 0 0; color: #0f6f83; font-size: .9rem; }
+    .price-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .55rem; flex-wrap: wrap; }
+    .price-row .price { margin: 0; color: #1f4855; font-size: 1.1rem; }
+    .action-row { display: inline-flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
+    .price-row button {
+      background-color: #fff;
+      color: #111827;
+      border: 1px solid #111827;
+      border-radius: .55rem;
+      padding: .5rem .8rem;
+      cursor: pointer;
+      transition: background-color .2s ease, color .2s ease;
+    }
+    .price-row button:hover { background-color: #111827; color: #fff; }
+    .price-row button.primary { background: #111827; color: #fff; }
+    .price-row button.primary:hover { background: #000; }
+    .plans-section { margin-top: .2rem; }
+    .plans-section h3 {
+      margin: 0 0 1.1rem;
+      font-size: 2rem;
+      font-weight: 700;
+      color: #1f2937;
+    }
+    .plans-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .plan-card {
+      border: 1px solid #ff4a4a;
+      border-radius: .9rem;
+      padding: 1rem;
+      background: #fff;
+      box-shadow: 0 12px 24px rgba(17, 24, 39, .12);
+      display: grid;
+      gap: .7rem;
+      min-height: 470px;
+      width: 100%;
+      align-content: start;
+    }
+    .plan-title {
+      font-size: 2rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-align: center;
+      letter-spacing: .01em;
+      line-height: 1;
+      color: #1f2937;
+    }
+    .plan-price-wrap {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: .55rem;
+      min-height: 56px;
+    }
+    .plan-old-price {
+      color: #ef4444;
+      text-decoration: line-through;
+      font-size: 2.6rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .plan-price {
+      font-weight: 800;
+      text-align: center;
+      font-size: 3rem;
+      color: #111827;
+      line-height: 1;
+    }
+    .plan-duration {
+      margin-top: -.15rem;
+      text-align: center;
+      font-size: 1.5rem;
+      color: #4b5563;
+      font-weight: 500;
+    }
+    .plan-features {
+      display: grid;
+      gap: .6rem;
+      margin-top: .45rem;
+    }
+    .feature-row {
+      display: flex;
+      align-items: center;
+      gap: .3rem;
+      font-size: 1.1rem;
+      color: #3f3f46;
+      line-height: 1.35;
+    }
+    .plan-cta {
+      border: none;
+      border-radius: .5rem;
+      padding: .68rem 1rem;
+      background: #fff;
+      color: #ff1f1f;
+      font-size: 1.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      box-shadow: 0 10px 20px rgba(15, 23, 42, .18);
+      margin-top: auto;
+      cursor: pointer;
+    }
+    .plan-cta:hover { background: #fff1f1; }
+    .section { border: none; border-radius: 0; padding: .2rem 0; }
+    .section h3 { margin: 0 0 .35rem; color: #1d4450; }
+    .section p { margin: 0; color: #2b525e; line-height: 1.45; }
+    .section a { color: #0f6f83; font-weight: 600; text-decoration: none; }
+    .section a:hover { text-decoration: underline; }
+    .section-head { display: flex; align-items: baseline; gap: .5rem; }
+    .section-sub { color: #4a6b78; font-size: .9rem; }
+    .reviews-section { margin-top: .35rem; }
+    .reviews-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .65rem; }
+    .review-card { border: 1px solid #d7e6ed; border-radius: .8rem; padding: .65rem; background: #fff; box-shadow: 0 10px 22px rgba(13, 47, 64, .06); display: grid; gap: .3rem; }
+    .review-header { display: flex; justify-content: space-between; align-items: center; }
+    .reviewer { font-weight: 700; color: #1c3f4a; }
+    .rating { font-weight: 700; color: #0f6f83; }
+    .review-title { margin: 0; font-weight: 700; color: #214b59; }
+    .review-body { margin: 0; color: #3d5a64; }
+    .review-form { border: 1px solid #d7e6ed; border-radius: .8rem; padding: .75rem; display: grid; gap: .55rem; background: #f8fcff; }
+    .review-form label { font-weight: 700; color: #1c3f4a; margin-bottom: .15rem; display: block; }
+    .review-form input, .review-form select, .review-form textarea {
+      width: 100%;
+      border: 1px solid #c9dde6;
+      border-radius: .55rem;
+      padding: .45rem .55rem;
+      font: inherit;
+      color: #1c3f4a;
+      background: #fff;
+    }
+    .review-form .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .55rem; }
+    .review-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+    .review-actions button {
+      background: #0f6f83;
+      color: #fff;
+      border: none;
+      border-radius: .55rem;
+      padding: .48rem .9rem;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .review-actions button:disabled { opacity: .5; cursor: not-allowed; }
+    .review-actions .hint { color: #4a6b78; font-size: .9rem; }
+    .similar-section { margin-top: .4rem; position: relative; }
+    .similar-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
+    .similar-card { border: 1px solid #d7e6ed; border-radius: .8rem; padding: .55rem; display: grid; gap: .45rem; background: #fff; box-shadow: 0 10px 26px rgba(13, 47, 64, .08); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; cursor: pointer; min-height: 100%; }
+    .similar-card:hover, .similar-card:focus-visible { transform: translateY(-3px); box-shadow: 0 16px 32px rgba(13, 47, 64, .14); border-color: #adc8d6; outline: none; }
+    .similar-card img { width: 100%; height: 130px; object-fit: cover; border-radius: .55rem; border: 1px solid #d7e6ed; }
+    .similar-meta { display: grid; gap: .15rem; }
+    .similar-meta .title { margin: 0; font-weight: 700; color: #1c3f4a; }
+    .similar-meta .price { margin: 0; color: #0f6f83; font-weight: 700; }
+    .similar-meta .category { margin: 0; color: #4a6b78; font-size: .9rem; }
+    .similar-dots { display: flex; gap: .35rem; justify-content: center; margin-top: .5rem; }
+    .similar-dots button { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #adc8d6; background: #fff; padding: 0; cursor: pointer; }
+    .similar-dots button.active { background: #0f6f83; border-color: #0f6f83; }
+    .video-trigger {
+      position: relative;
+      display: block;
+      width: min(100%, 760px);
+      margin: 0 auto .5rem;
+      border: 1px solid #d7e6ed;
+      border-radius: .7rem;
+      overflow: hidden;
+      background: #000;
+      cursor: pointer;
+      padding: 0;
+    }
+    .video-trigger-thumb {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      display: block;
+      object-fit: cover;
+      border: 0;
+    }
+    .video-play-indicator {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: rgba(15, 111, 131, .9);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
+      pointer-events: none;
+    }
+    .video-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      background: rgba(0, 0, 0, .75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .video-modal-card {
+      width: min(100%, 980px);
+      border-radius: .75rem;
+      background: #101317;
+      border: 1px solid #1f2a35;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, .5);
+      overflow: hidden;
+      position: relative;
+    }
+    .video-modal-card iframe {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 0;
+      display: block;
+    }
+    .video-close {
+      position: absolute;
+      right: .5rem;
+      top: .5rem;
+      z-index: 2;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, .45);
+      background: rgba(0, 0, 0, .55);
+      color: #fff;
+      cursor: pointer;
+    }
+    .hero-image {
+      width: 100%;
+      max-height: 220px;
+      border-radius: .7rem;
+      border: 1px solid #d7e6ed;
+      object-fit: cover;
+      min-height: 160px;
+      display: block;
+    }
+    .slideshow {
+      position: relative;
+      width: 100%;
+      max-width: none;
+      touch-action: pan-y;
+      cursor: grab;
+      user-select: none;
+      overflow: hidden;
+      border-radius: .7rem;
+      background: linear-gradient(180deg, #f8fcff 0%, #eef6fb 100%);
+    }
+    .slide-window {
+      width: 100%;
+      overflow: hidden;
+      border-radius: .7rem;
+      border: 1px solid #d7e6ed;
+      background: #fff;
+      padding: .45rem;
+    }
+    .multi-preview {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .5rem;
+    }
+    .slide-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(184, 207, 218, .9);
+      background: rgba(255, 255, 255, .84);
+      color: #143844;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      padding: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      backdrop-filter: blur(3px);
+      box-shadow: 0 8px 16px rgba(12, 38, 48, .18);
+      opacity: .94;
+      transition: transform .18s ease, background-color .18s ease, color .18s ease, opacity .18s ease;
+    }
+    .slide-nav.prev { left: .45rem; }
+    .slide-nav.next { right: .45rem; }
+    .slide-nav:hover {
+      background: #0f6f83;
+      color: #fff;
+      transform: translateY(-50%) scale(1.05);
+      opacity: 1;
+    }
+    @media (max-width: 900px) {
+      .product-head { grid-template-columns: 1fr; }
+      .thumb-image { width: 100%; height: 140px; }
+      .price-row { flex-direction: column; align-items: flex-start; }
+      .action-row { width: 100%; }
+      .price-row button { width: 100%; }
+      .plans-grid { grid-template-columns: 1fr; }
+      .plans-section h3 { font-size: 1.5rem; }
+      .plan-card { min-height: auto; }
+      .plan-price { font-size: 2.4rem; }
+      .plan-old-price { font-size: 2rem; }
+      .plan-duration { font-size: 1.25rem; }
+      .feature-row { font-size: 1rem; }
+      .plan-cta { font-size: 1.45rem; }
+      .title-row { flex-direction: column; align-items: flex-start; }
+      .hero-image { min-height: 220px; }
+      .multi-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .review-card { grid-template-columns: 1fr; }
+      .similar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 767px) {
+      .back-link {
+        font-size: 0.85rem;
+        padding: 5px 0;
+        width: 100%;
+      }
+    }
+    @media (max-width: 720px) {
+      .similar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .similar-grid { grid-template-columns: 1fr; }
+    }
+  `
+})
+export class ProductViewPageComponent implements OnDestroy {
+  @ViewChild('similarScroller') private similarScroller?: ElementRef<HTMLDivElement>;
+  readonly product = signal<Product | null>(null);
+  readonly loading = signal(true);
+  readonly message = signal('');
+  readonly isFromAdmin = signal(false);
+  readonly isSoftwareDetailsView = signal(false);
+  readonly currentImageIndex = signal(0);
+  readonly returnLink = signal('/products');
+  readonly returnLinkLabel = signal('Back to Products');
+  readonly returnQueryParams = signal<Params | undefined>(undefined);
+  readonly similarProducts = signal<Product[]>([]);
+  readonly similarLoading = signal(false);
+  readonly similarMessage = signal('');
+  readonly similarIndex = signal(0);
+  readonly softwarePlans = signal<ProductPlan[]>([]);
+  similarVisibleCount = 4;
+  readonly reviews = signal<ProductReview[]>([]);
+  readonly reviewsLoading = signal(false);
+  readonly reviewsMessage = signal('');
+  readonly reviewSubmitting = signal(false);
+  readonly activeVideoUrl = signal<SafeResourceUrl | null>(null);
+  newReview = {
+    reviewer: '',
+    rating: 5,
+    reason: ''
+  };
+  readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
+  private readonly swipeThresholdPx = 44;
+  private readonly autoSlideIntervalMs = 4000;
+  private slidePointerId: number | null = null;
+  private slideStartX = 0;
+  private slideDeltaX = 0;
+  private autoSlideTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly resizeHandler = () => this.updateSimilarVisible();
+  private routeSub?: Subscription;
+
+  constructor(
+    private readonly route: ActivatedRoute,
+    private readonly api: ApiService,
+    private readonly cart: CartService,
+    private readonly wishlist: WishlistService,
+    private readonly auth: AuthService,
+    private readonly softwareApps: SoftwareAppsService,
+    private readonly router: Router,
+    private readonly toast: ToastService,
+    private readonly sanitizer: DomSanitizer
+  ) {
+    this.updateSimilarVisible();
+    window.addEventListener('resize', this.resizeHandler, { passive: true });
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      const id = Number(params.get('id'));
+      this.applyRouteContext();
+      this.loadProductDetails(id);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.stopAutoSlide();
+    this.activeVideoUrl.set(null);
+    window.removeEventListener('resize', this.resizeHandler);
+  }
+
+  private applyRouteContext(): void {
+    const from = this.route.snapshot.queryParamMap.get('from');
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    const categoryIdRaw = this.route.snapshot.queryParamMap.get('categoryId');
+    const view = (this.route.snapshot.queryParamMap.get('view') || '').toLowerCase();
+    const categoryId = categoryIdRaw ? Number(categoryIdRaw) : NaN;
+    const hasCategoryContext = Number.isFinite(categoryId) && categoryId > 0;
+    const fromAdmin = from === 'admin';
+    const fromHome = from === 'home';
+    const fromSoftware = from === 'software';
+
+    this.isFromAdmin.set(fromAdmin);
+    this.isSoftwareDetailsView.set(fromSoftware);
+    this.returnQueryParams.set(undefined);
+
+    if (fromAdmin) {
+      this.returnLink.set('/admin');
+      this.returnLinkLabel.set('Back to Admin');
+      this.returnQueryParams.set({ tab: tab || 'products' });
+      return;
+    }
+
+    if (fromHome) {
+      this.returnLink.set('/');
+      this.returnLinkLabel.set('Back to Home');
+      return;
+    }
+
+    if (fromSoftware) {
+      this.returnLink.set('/software');
+      this.returnLinkLabel.set('Back to Software');
+      return;
+    }
+
+    if (hasCategoryContext) {
+      this.returnLink.set('/products');
+      this.returnLinkLabel.set('Back to Products');
+      this.returnQueryParams.set(view === 'category' ? { categoryId, view: 'category' } : { categoryId });
+      return;
+    }
+
+    this.returnLink.set('/products');
+    this.returnLinkLabel.set('Back to Products');
+  }
+
+  private loadProductDetails(id: number): void {
+    if (!Number.isFinite(id) || id <= 0) {
+      this.product.set(null);
+      this.softwarePlans.set([]);
+      this.stopAutoSlide();
+      this.loading.set(false);
+      this.message.set('Invalid product id.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.message.set('');
+    const fromAdmin = this.isFromAdmin();
+    this.api.getProductById(id, fromAdmin).subscribe({
+      next: (product) => {
+        this.product.set(product);
+        this.loadSoftwarePlans(product);
+        this.currentImageIndex.set(0);
+        this.startAutoSlide();
+        this.loading.set(false);
+        this.message.set('');
+        this.loadSimilarProducts(product);
+        this.loadReviews(product);
+      },
+      error: () => {
+        this.product.set(null);
+        this.softwarePlans.set([]);
+        this.stopAutoSlide();
+        this.loading.set(false);
+        this.message.set('Unable to load product details.');
+      }
+    });
+  }
+
+  logoSrc(product: Product): string {
+    return this.imageSrc(product.logoFileNameBase64);
+  }
+
+  hasText(value: string | null | undefined): value is string {
+    return typeof value === 'string' && value.trim().length > 0;
+  }
+
+  hasItems(values: string[] | null | undefined): boolean {
+    return Array.isArray(values) && values.some((item) => this.hasText(item));
+  }
+
+  commaSeparated(values: string[] | null | undefined): string {
+    if (!Array.isArray(values)) {
+      return '';
+    }
+    return values.map((item) => (item || '').trim()).filter((item) => item.length > 0).join(', ');
+  }
+
+  previewImages(product: Product): ProductImage[] {
+    return product.productImages.filter((item) => !!item.fileNameBase64?.trim());
+  }
+
+  previewImageSrc(product: Product): string {
+    const images = this.previewImages(product);
+    if (images.length > 0) {
+      const safeIndex = Math.min(this.currentImageIndex(), images.length - 1);
+      return this.imageSrc(images[safeIndex].fileNameBase64);
+    }
+
+    return this.logoSrc(product);
+  }
+
+  visiblePreviewImages(product: Product): ProductImage[] {
+    const images = this.previewImages(product);
+    if (images.length === 0) {
+      return [];
+    }
+
+    const displayCount = Math.min(3, images.length);
+    const start = this.currentImageIndex() % images.length;
+    return Array.from({ length: displayCount }, (_, offset) => images[(start + offset) % images.length]);
+  }
+
+  previousImage(product: Product): void {
+    const count = this.previewImages(product).length;
+    if (count <= 1) {
+      return;
+    }
+
+    this.currentImageIndex.set((this.currentImageIndex() - 1 + count) % count);
+  }
+
+  nextImage(product: Product): void {
+    const count = this.previewImages(product).length;
+    if (count <= 1) {
+      return;
+    }
+
+    this.currentImageIndex.set((this.currentImageIndex() + 1) % count);
+  }
+
+  imageSrc(base64?: string): string {
+    const value = base64?.trim();
+    return value ? `data:image/png;base64,${value}` : this.placeholderImage;
+  }
+
+  youtubeEmbedUrl(url?: string): SafeResourceUrl | null {
+    const id = this.extractYouTubeId(url);
+    if (!id) {
+      return null;
+    }
+
+    return this.sanitizer.bypassSecurityTrustResourceUrl(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0`);
+  }
+
+  youtubeWatchUrl(url?: string): string {
+    const id = this.extractYouTubeId(url);
+    if (id) {
+      return `https://www.youtube.com/watch?v=${id}`;
+    }
+    return this.externalUrl(url);
+  }
+
+  externalUrl(url?: string): string {
+    return this.normalizeExternalUrl(url);
+  }
+
+  youtubeThumbnail(url?: string): string {
+    const id = this.extractYouTubeId(url);
+    return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : this.placeholderImage;
+  }
+
+  openYoutubeVideo(url?: string): void {
+    const embedUrl = this.youtubeEmbedUrl(url);
+    if (!embedUrl) {
+      return;
+    }
+    this.activeVideoUrl.set(embedUrl);
+  }
+
+  closeYoutubeVideo(): void {
+    this.activeVideoUrl.set(null);
+  }
+
+  openProduct(target: Product): void {
+    const productId = target.productId;
+    const current = this.product()?.productId;
+    if (current === productId) {
+      return;
+    }
+    if (this.isSoftwareProduct(target) || this.isSoftwareDetailsView()) {
+      void this.router.navigate(['/products', productId], { queryParams: { from: 'software' } });
+      return;
+    }
+    void this.router.navigate(['/products', productId], { queryParamsHandling: 'merge' });
+  }
+
+  addToCart(product: Product): void {
+    this.cart.addItem(
+      {
+        productId: product.productId,
+        isSoftware: this.isSoftwareProduct(product),
+        name: product.title,
+        price: product.price,
+        shippingPrice: product.shippingPrice,
+        discountPrice: product.discountPrice,
+        gstTax: product.gstTax,
+        imageUrl: this.logoSrc(product)
+      },
+      1
+    );
+    this.toast.show(`${product.title} added to cart.`);
+    void this.router.navigateByUrl('/products');
+  }
+
+  planTitle(index: number): string {
+    if (index === 0) return 'Basic';
+    if (index === 1) return 'Pro';
+    if (index === 2) return 'Team';
+    return `Plan ${index + 1}`;
+  }
+
+  displayPlanPrice(price: number): string {
+    const value = Number(price);
+    if (!Number.isFinite(value) || value < 0) {
+      return '₹0';
+    }
+    return `₹${Math.round(value).toLocaleString('en-IN')}`;
+  }
+
+  hasPlanDiscount(plan: SoftwarePlanCard): boolean {
+    return this.finalPlanPrice(plan) < Number(plan.price);
+  }
+
+  finalPlanPrice(plan: SoftwarePlanCard): number {
+    const basePrice = Math.max(0, Number(plan.price) || 0);
+    const discount = Math.max(0, Number(plan.discount ?? 0) || 0);
+    if (discount <= 0) {
+      return basePrice;
+    }
+    if (discount <= 100) {
+      return Math.max(0, basePrice - ((basePrice * discount) / 100));
+    }
+    return Math.max(0, basePrice - discount);
+  }
+
+  addSoftwarePlanToCart(product: Product, plan: SoftwarePlanCard, index: number): void {
+    this.cart.addItem(
+      {
+        productId: product.productId,
+        isSoftware: true,
+        productPlanId: plan.productPlanId,
+        planName: this.planTitle(index),
+        durationInMonths: plan.durationInMonths,
+        name: product.title,
+        price: Number(plan.price),
+        shippingPrice: 0,
+        discountPrice: Number(plan.discount ?? 0),
+        gstTax: 0,
+        imageUrl: this.logoSrc(product)
+      },
+      1
+    );
+    this.toast.show(`${product.title} (${this.planTitle(index)}) added to cart.`);
+    void this.router.navigateByUrl('/cart');
+  }
+
+  softwarePlanCards(): SoftwarePlanCard[] {
+    const loaded = this.softwarePlans();
+    if (loaded.length > 0) {
+      return loaded.map((p) => ({
+        productPlanId: p.productPlanId,
+        price: Number(p.price) || 0,
+        durationInMonths: Number(p.durationInMonths) || 1,
+        noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 1),
+        discount: Number(p.discount ?? 0) || 0
+      }));
+    }
+
+    const product = this.product();
+    if (!product || !this.isSoftwareProduct(product)) {
+      return [];
+    }
+
+    const base = Math.max(99, Number(product.price) || 99);
+    return [
+      { price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, discount: 0 },
+      { price: base, durationInMonths: 6, noOfLicensesAssigned: 5, discount: 10 },
+      { price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 10, discount: 20 }
+    ];
+  }
+
+  isInWishlist(productId: number): boolean {
+    return this.wishlist.items().some((item) => item.productId === productId);
+  }
+
+  onWishlistToggle(product: Product): void {
+    if (!this.auth.isAuthenticated()) {
+      this.toast.show('Login to add items to wishlist.');
+      void this.router.navigateByUrl('/login');
+      return;
+    }
+
+    if (this.isInWishlist(product.productId)) {
+      this.wishlist.remove(product.productId);
+      this.toast.show('Removed from wishlist.');
+      return;
+    }
+
+    this.wishlist.addItem(product);
+    this.toast.show(`${product.title} saved to wishlist.`);
+  }
+
+  submitReview(): void {
+    const product = this.product();
+    if (!product || !product.showUserReviewForm) {
+      return;
+    }
+
+    const reviewer = this.newReview.reviewer.trim();
+    const reason = this.newReview.reason.trim();
+    const rating = Number(this.newReview.rating) || 0;
+
+    if (!reviewer || !reason || rating < 1 || rating > 5) {
+      return;
+    }
+
+    this.reviewSubmitting.set(true);
+    this.api
+      .createProductReview(product.productId, {
+        reviewer,
+        rating,
+        reason
+      })
+      .subscribe({
+        next: (created) => {
+          this.reviews.update((list) => [created, ...list].slice(0, 50));
+          this.newReview = { reviewer: '', rating: 5, reason: '' };
+          this.reviewSubmitting.set(false);
+          this.reviewsMessage.set('');
+        },
+        error: () => {
+          this.toast.show('Unable to submit review right now.');
+          this.reviewSubmitting.set(false);
+        }
+      });
+  }
+
+  currentSimilar(): Product | null {
+    const list = this.similarProducts();
+    if (list.length === 0) {
+      return null;
+    }
+    const idx = Math.min(Math.max(this.similarIndex(), 0), Math.max(0, list.length - 1));
+    return list[idx];
+  }
+
+  moveSimilar(delta: number): void {
+    const list = this.similarProducts();
+    if (list.length === 0 || list.length <= this.similarVisibleCount) return;
+    const maxIndex = Math.max(0, list.length - this.similarVisibleCount);
+    const clamped = Math.min(Math.max(this.similarIndex() + delta, 0), maxIndex);
+    this.similarIndex.set(clamped);
+  }
+
+  jumpSimilar(index: number): void {
+    const list = this.similarProducts();
+    if (list.length === 0 || list.length <= this.similarVisibleCount) return;
+    const maxIndex = Math.max(0, list.length - this.similarVisibleCount);
+    if (index < 0 || index > maxIndex) return;
+    this.similarIndex.set(index);
+  }
+
+  similarTransform(): string {
+    const percent = this.similarIndex() * -100;
+    return `translateX(${percent}%)`;
+  }
+
+  openProductPdf(event: Event, productId: number): void {
+    event.preventDefault();
+    const url = this.api.getProductPdfUrl(productId, this.isFromAdmin());
+    const popup = window.open(url, '_blank');
+    if (!popup) {
+      window.location.href = url;
+    }
+  }
+
+  goToUpdateProduct(productId: number): void {
+    void this.router.navigate(['/admin/products', productId]);
+  }
+
+  onSlidePointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea')) {
+      return;
+    }
+
+    this.slidePointerId = event.pointerId;
+    this.slideStartX = event.clientX;
+    this.slideDeltaX = 0;
+    this.stopAutoSlide();
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  }
+
+  onSlidePointerMove(event: PointerEvent): void {
+    if (this.slidePointerId !== event.pointerId) {
+      return;
+    }
+
+    this.slideDeltaX = event.clientX - this.slideStartX;
+  }
+
+  onSlidePointerUp(event: PointerEvent): void {
+    if (this.slidePointerId !== event.pointerId) {
+      return;
+    }
+
+    if (this.slideDeltaX <= -this.swipeThresholdPx) {
+      this.moveToNextImage();
+    } else if (this.slideDeltaX >= this.swipeThresholdPx) {
+      this.moveToPreviousImage();
+    }
+
+    this.resetSlideSwipe(event);
+    this.startAutoSlide();
+  }
+
+  onSlidePointerCancel(event: PointerEvent): void {
+    if (this.slidePointerId !== event.pointerId) {
+      return;
+    }
+
+    this.resetSlideSwipe(event);
+    this.startAutoSlide();
+  }
+
+  onSlidePointerLeave(event: PointerEvent): void {
+    if (this.slidePointerId !== event.pointerId) {
+      return;
+    }
+
+    this.resetSlideSwipe(event);
+    this.startAutoSlide();
+  }
+
+  moveToNextImage(): void {
+    const product = this.product();
+    if (!product) {
+      return;
+    }
+
+    this.nextImage(product);
+    this.restartAutoSlide();
+  }
+
+  moveToPreviousImage(): void {
+    const product = this.product();
+    if (!product) {
+      return;
+    }
+
+    this.previousImage(product);
+    this.restartAutoSlide();
+  }
+
+  private resetSlideSwipe(event: PointerEvent): void {
+    (event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId);
+    this.slidePointerId = null;
+    this.slideStartX = 0;
+    this.slideDeltaX = 0;
+  }
+
+  private startAutoSlide(): void {
+    const product = this.product();
+    if (!product || this.previewImages(product).length <= 1 || this.autoSlideTimer) {
+      return;
+    }
+
+    this.autoSlideTimer = setInterval(() => this.moveToNextImage(), this.autoSlideIntervalMs);
+  }
+
+  private stopAutoSlide(): void {
+    if (!this.autoSlideTimer) {
+      return;
+    }
+    clearInterval(this.autoSlideTimer);
+    this.autoSlideTimer = null;
+  }
+
+  private restartAutoSlide(): void {
+    this.stopAutoSlide();
+    this.startAutoSlide();
+  }
+
+  private loadReviews(product: Product): void {
+    this.reviewsLoading.set(true);
+    this.reviewsMessage.set('');
+    this.reviews.set([]);
+
+    if (!product.showUserReviews) {
+      this.reviewsLoading.set(false);
+      this.reviewsMessage.set('User reviews are turned off for this product.');
+      return;
+    }
+
+    this.api.getProductReviews(product.productId).subscribe({
+      next: (items) => {
+        this.reviews.set(items ?? []);
+        this.reviewsLoading.set(false);
+      },
+      error: () => {
+        this.reviewsLoading.set(false);
+        this.reviewsMessage.set('Unable to load reviews right now.');
+      }
+    });
+  }
+
+  private loadSimilarProducts(product: Product): void {
+    this.similarLoading.set(true);
+    this.similarMessage.set('');
+    this.similarProducts.set([]);
+
+    this.api.getProducts(false).subscribe({
+      next: (items) => {
+        const softwareView = this.isSoftwareDetailsView() || this.isSoftwareProduct(product);
+        const filtered = (items ?? [])
+          .filter((p) =>
+            p.productId !== product.productId &&
+            (p.isActive ?? true) &&
+            (!softwareView || this.isSoftwareProduct(p))
+          )
+          .slice(0, 5);
+        if (filtered.length === 0) {
+          this.similarMessage.set('No similar products found.');
+        } else {
+          this.similarProducts.set(filtered);
+          this.similarIndex.set(0);
+          this.updateSimilarVisible();
+        }
+        this.similarLoading.set(false);
+      },
+      error: () => {
+        this.similarLoading.set(false);
+        this.similarMessage.set('Unable to load similar products.');
+      }
+    });
+  }
+
+  private loadSoftwarePlans(product: Product): void {
+    if (!this.isSoftwareProduct(product)) {
+      this.softwarePlans.set([]);
+      return;
+    }
+
+    this.api.getProductPlans(product.productId).subscribe({
+      next: (plans) => {
+        const normalized = (plans ?? [])
+          .filter((p) => p.isActive !== false && p.durationInMonths > 0)
+          .sort((a, b) => a.durationInMonths - b.durationInMonths || a.price - b.price);
+        this.softwarePlans.set(normalized);
+      },
+      error: () => {
+        this.softwarePlans.set([]);
+      }
+    });
+  }
+
+  isSoftwareProduct(product: Product): boolean {
+    return product.isApp === true || (product.productCategoryName || '').trim().toLowerCase() === 'software';
+  }
+
+  currentSoftwareSubscription(): SoftwareApp | null {
+    const product = this.product();
+    if (!product) {
+      return null;
+    }
+    const sub = this.softwareApps.getActiveSubscriptionForProduct(product.productId);
+    if (!sub) {
+      return null;
+    }
+    return {
+      softwareAppId: product.productId,
+      code: String(product.productId),
+      name: product.title,
+      subtitle: product.shortDescription ?? '',
+      description: product.productDescription ?? '',
+      category: product.productCategoryName,
+      price: Number(product.price) || 0,
+      isNewRelease: !!product.isUpcoming,
+      isInstalled: true,
+      licenseStartOn: sub.startOn,
+      licenseEndOn: sub.expiredOn,
+      isLicenseExpired: sub.isExpired
+    };
+  }
+
+  isCurrentSoftwareSubscribed(): boolean {
+    return this.currentSoftwareSubscription() !== null;
+  }
+
+  formatDate(value?: string): string {
+    if (!value) {
+      return '-';
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+    return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
+  }
+
+  private extractYouTubeId(url?: string): string | null {
+    const raw = this.normalizeExternalUrl(url);
+    if (!raw) {
+      return null;
+    }
+
+    try {
+      const parsed = new URL(raw);
+      const host = parsed.hostname.toLowerCase();
+
+      if (host.includes('youtu.be')) {
+        return parsed.pathname.split('/').filter(Boolean)[0] ?? null;
+      }
+
+      if (host.includes('youtube.com')) {
+        if (parsed.pathname.startsWith('/watch')) {
+          return parsed.searchParams.get('v');
+        }
+
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        const embedIndex = parts.findIndex((part) => part === 'embed');
+        if (embedIndex >= 0 && parts[embedIndex + 1]) {
+          return parts[embedIndex + 1];
+        }
+
+        if (parsed.pathname.startsWith('/shorts/') || parsed.pathname.startsWith('/live/')) {
+          return parts[1] ?? null;
+        }
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  private normalizeExternalUrl(url?: string): string {
+    const value = (url ?? '').trim();
+    if (!value) {
+      return '';
+    }
+
+    if (/^https?:\/\//i.test(value)) {
+      return value;
+    }
+
+    if (/^\/\//.test(value)) {
+      return `https:${value}`;
+    }
+
+    return `https://${value}`;
+  }
+
+  private computeVisibleByViewport(): number {
+    if (typeof window === 'undefined') {
+      return 4;
+    }
+    const width = window.innerWidth;
+    if (width <= 520) return 1;
+    if (width <= 720) return 2;
+    if (width <= 1024) return 3;
+    return 4;
+  }
+
+  private updateSimilarVisible(): void {
+    const count = this.similarProducts().length;
+    const next = Math.min(this.computeVisibleByViewport(), count === 0 ? 4 : count);
+    if (next === this.similarVisibleCount) {
+      return;
+    }
+    this.similarVisibleCount = next;
+    const list = this.similarProducts();
+    const maxIndex = Math.max(0, list.length - next);
+    if (this.similarIndex() > maxIndex) {
+      this.similarIndex.set(maxIndex);
+    }
+  }
+}

@@ -1,0 +1,437 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild, signal } from '@angular/core';
+ 
+import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { ApiService } from './core/api.service';
+import { AuthService } from './core/auth.service';
+import { Product, ProductCategory } from './core/models';
+import { ChatbotWidgetComponent } from './shared/chatbot-widget.component';
+import { ToastComponent } from './shared/toast.component';
+import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
+import { appConfigValues } from './core/config';
+import { CartService } from './core/cart.service';
+
+@Component({
+  selector: 'app-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ChatbotWidgetComponent, ToastComponent, ConfirmDialogComponent],
+  templateUrl: './app.html',
+  styleUrl: './app.css'
+})
+export class App implements OnDestroy {
+  readonly title = appConfigValues.appName;
+  readonly currentYear = new Date().getFullYear();
+  readonly footerProducts = signal<Product[]>([]);
+  readonly productCategories = signal<ProductCategory[]>([]);
+  readonly softwareCategories = signal<ProductCategory[]>([]);
+  readonly whatsappNumber = '919000000000';
+  readonly firstMessageTemplate =
+    'Hi PristaTech,'
+    + '\n\nCould you please share the product catalogue, price list, and ordering details?'
+    + '\n\nThanks,';
+  readonly whatsappHref = `https://wa.me/${this.whatsappNumber}?text=${encodeURIComponent(this.firstMessageTemplate)}`;
+  readonly supportEmail = 'support@pristatech.com';
+  readonly supportEmailSubject = 'PristaTech - Product catalogue request';
+  readonly supportEmailHref =
+    `mailto:${this.supportEmail}?subject=${encodeURIComponent(this.supportEmailSubject)}&body=${encodeURIComponent(this.firstMessageTemplate)}`;
+  readonly gmailComposeHref =
+    `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(this.supportEmail)}`
+    + `&su=${encodeURIComponent(this.supportEmailSubject)}`
+    + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
+  menuOpen = false;
+  mobileMenuOpen = false;
+  mobileDrawerView: 'root' | 'products' | 'solutions' | 'support' | 'technologies' = 'root';
+  productsNavAnimating = false;
+  productViewAnimating = false;
+  productMegaOpen = false;
+  softwareMegaOpen = false;
+  solutionsMegaOpen = false;
+  technologiesMegaOpen = false;
+  supportMegaOpen = false;
+  headerHidden = false;
+  private lastScrollY = 0;
+  private readonly routerEventsSub: Subscription;
+  private footerProductsSub: Subscription | null = null;
+  private productCategoriesSub: Subscription | null = null;
+  private navProductsFallbackSub: Subscription | null = null;
+  @ViewChild('menuTrigger') menuTrigger?: ElementRef<HTMLElement>;
+  @ViewChild('menuPopover') menuPopover?: ElementRef<HTMLElement>;
+
+  constructor(
+    private readonly api: ApiService,
+    readonly auth: AuthService,
+    readonly cart: CartService,
+    private readonly router: Router,
+    @Inject(DOCUMENT) private readonly document: Document
+  ) {
+    this.routerEventsSub = this.router.events.subscribe((event) => {
+      if (!(event instanceof NavigationStart)) {
+        if (event instanceof NavigationEnd) {
+          this.updateBodyClasses();
+        }
+        return;
+      }
+
+      this.closeMenu();
+      this.closeMobileMenu();
+      this.closeAllMegas();
+      this.productViewAnimating = /^\/products\/[^/]+$/.test(event.url);
+    });
+
+    this.footerProductsSub = this.api.getProducts().subscribe({
+      next: (products) => {
+        this.footerProducts.set(products.slice(0, 4));
+      },
+      error: () => {
+        this.footerProducts.set([]);
+      }
+    });
+
+    this.productCategoriesSub = this.api.getProductCategories(true).subscribe({
+      next: (categories) => {
+        this.applyNavCategories(categories);
+        if (this.productCategories().length === 0 && this.softwareCategories().length === 0) {
+          this.loadNavCategoriesFromProducts();
+        }
+      },
+      error: () => {
+        this.loadNavCategoriesFromProducts();
+      }
+    });
+
+    this.updateBodyClasses();
+    if (typeof window !== 'undefined') {
+      this.lastScrollY = window.scrollY;
+    }
+  }
+
+  logout(): void {
+    this.menuOpen = false;
+    this.auth.logout();
+    void this.router.navigateByUrl('/');
+  }
+
+  toggleMenu(): void {
+    this.closeMobileMenu();
+    this.closeAllMegas();
+    this.menuOpen = !this.menuOpen;
+  }
+
+  closeMenu(): void {
+    this.menuOpen = false;
+  }
+
+  userInitial(): string {
+    const name = (this.auth.currentUser() || '').trim();
+    return (name[0] || 'U').toUpperCase();
+  }
+
+  userSubtitle(): string {
+    const fallback = 'Signed in account';
+    const fromAuth = (this.auth.currentUserEmail?.() || '').trim();
+    if (fromAuth) return fromAuth;
+    const name = (this.auth.currentUser() || '').trim();
+    return name.includes('@') ? name : fallback;
+  }
+
+  toggleMobileMenu(): void {
+    this.closeMenu();
+    this.mobileMenuOpen = !this.mobileMenuOpen;
+    if (this.mobileMenuOpen) {
+      this.mobileDrawerView = 'root';
+    }
+  }
+
+  closeMobileMenu(): void {
+    this.mobileMenuOpen = false;
+    this.mobileDrawerView = 'root';
+  }
+
+  openMobileDrawerSection(section: 'products' | 'solutions' | 'support' | 'technologies'): void {
+    this.mobileDrawerView = section;
+  }
+
+  backToMobileRoot(): void {
+    this.mobileDrawerView = 'root';
+  }
+
+  onProductsHeaderClick(): void {
+    this.productsNavAnimating = true;
+    this.closeMenu();
+    this.closeAllMegas();
+    void this.router.navigate(['/categories'], { queryParams: { type: 'product' } });
+  }
+
+  onSoftwareHeaderClick(): void {
+    this.productsNavAnimating = true;
+    this.closeMenu();
+    this.closeAllMegas();
+    void this.router.navigate(['/software']);
+  }
+
+  openProductMega(): void {
+    this.closeMenu();
+    this.closeAllMegas();
+    this.productMegaOpen = true;
+  }
+
+  toggleProductMega(): void {
+    if (this.productMegaOpen) {
+      this.closeProductMega();
+      return;
+    }
+    this.openProductMega();
+  }
+
+  closeProductMega(): void {
+    this.productMegaOpen = false;
+  }
+
+  openSoftwareMega(): void {
+    this.closeMenu();
+    this.closeAllMegas();
+    this.softwareMegaOpen = true;
+  }
+
+  toggleSoftwareMega(): void {
+    if (this.softwareMegaOpen) {
+      this.closeSoftwareMega();
+      return;
+    }
+    this.openSoftwareMega();
+  }
+
+  closeSoftwareMega(): void {
+    this.softwareMegaOpen = false;
+  }
+
+  openSolutionsMega(): void {
+    this.closeMenu();
+    this.closeAllMegas();
+    this.solutionsMegaOpen = true;
+  }
+
+  toggleSolutionsMega(): void {
+    if (this.solutionsMegaOpen) {
+      this.closeSolutionsMega();
+      return;
+    }
+    this.openSolutionsMega();
+  }
+
+  closeSolutionsMega(): void {
+    this.solutionsMegaOpen = false;
+  }
+
+  openTechnologiesMega(): void {
+    this.closeMenu();
+    this.closeAllMegas();
+    this.technologiesMegaOpen = true;
+  }
+
+  toggleTechnologiesMega(): void {
+    if (this.technologiesMegaOpen) {
+      this.closeTechnologiesMega();
+      return;
+    }
+    this.openTechnologiesMega();
+  }
+
+  closeTechnologiesMega(): void {
+    this.technologiesMegaOpen = false;
+  }
+
+  openSupportMega(): void {
+    this.closeMenu();
+    this.closeAllMegas();
+    this.supportMegaOpen = true;
+  }
+
+  toggleSupportMega(): void {
+    if (this.supportMegaOpen) {
+      this.closeSupportMega();
+      return;
+    }
+    this.openSupportMega();
+  }
+
+  closeSupportMega(): void {
+    this.supportMegaOpen = false;
+  }
+
+  onProductsTransitionDone(): void {
+    this.productsNavAnimating = false;
+    this.productViewAnimating = false;
+  }
+
+  get hideChromeLayout(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/login' || path === '/register' || path === '/reset-password';
+  }
+
+  get isHomeRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/' || path === '';
+  }
+
+  get anyMegaOpen(): boolean {
+    return this.productMegaOpen || this.softwareMegaOpen || this.solutionsMegaOpen || this.technologiesMegaOpen || this.supportMegaOpen;
+  }
+
+  isProductsNavActive(): boolean {
+    const parsed = this.router.parseUrl(this.router.url);
+    const primary = parsed.root.children['primary'];
+    const path = `/${primary?.segments.map((x) => x.path).join('/') ?? ''}`;
+    const type = String(parsed.queryParams['type'] ?? '').trim().toLowerCase();
+    return path === '/categories' && type !== 'software';
+  }
+
+  isSoftwareNavActive(): boolean {
+    const parsed = this.router.parseUrl(this.router.url);
+    const primary = parsed.root.children['primary'];
+    const path = `/${primary?.segments.map((x) => x.path).join('/') ?? ''}`;
+    if (path === '/software') {
+      return true;
+    }
+    const type = String(parsed.queryParams['type'] ?? '').trim().toLowerCase();
+    return path === '/categories' && type === 'software';
+  }
+
+  softwareMenuCategories(): ProductCategory[] {
+    return this.softwareCategories().filter((category) => (category.type || 'Product').trim().toLowerCase() === 'software');
+  }
+
+  private closeAllMegas(): void {
+    this.productMegaOpen = false;
+    this.softwareMegaOpen = false;
+    this.solutionsMegaOpen = false;
+    this.technologiesMegaOpen = false;
+    this.supportMegaOpen = false;
+  }
+
+  private updateBodyClasses(): void {
+    const body = this.document.body;
+    body.classList.toggle('home-route', this.isHomeRoute);
+  }
+
+  ngOnDestroy(): void {
+    this.routerEventsSub.unsubscribe();
+    if (this.footerProductsSub) {
+      this.footerProductsSub.unsubscribe();
+      this.footerProductsSub = null;
+    }
+    if (this.productCategoriesSub) {
+      this.productCategoriesSub.unsubscribe();
+      this.productCategoriesSub = null;
+    }
+    if (this.navProductsFallbackSub) {
+      this.navProductsFallbackSub.unsubscribe();
+      this.navProductsFallbackSub = null;
+    }
+  }
+
+  private applyNavCategories(categories: ProductCategory[]): void {
+    const productOnly = [...categories]
+      .filter((category) => (category.type || 'Product').trim().toLowerCase() === 'product')
+      .sort((a, b) => a.title.localeCompare(b.title));
+    const softwareOnly = [...categories]
+      .filter((category) => (category.type || 'Product').trim().toLowerCase() === 'software')
+      .sort((a, b) => a.title.localeCompare(b.title));
+    this.productCategories.set(productOnly);
+    this.softwareCategories.set(softwareOnly);
+  }
+
+  private loadNavCategoriesFromProducts(): void {
+    if (this.navProductsFallbackSub) {
+      this.navProductsFallbackSub.unsubscribe();
+      this.navProductsFallbackSub = null;
+    }
+
+    this.navProductsFallbackSub = this.api.getProducts(true).subscribe({
+      next: (products) => {
+        const productMap = new Map<number, ProductCategory>();
+        const softwareMap = new Map<number, ProductCategory>();
+
+        for (const product of products) {
+          const id = Number(product.productCategoryId);
+          if (!Number.isFinite(id) || id <= 0) {
+            continue;
+          }
+
+          const category: ProductCategory = {
+            productCategoryId: id,
+            title: (product.productCategoryName || '').trim() || 'Category',
+            type: product.isApp ? 'Software' : 'Product',
+            watchVideoLinks: [],
+            downloadFiles: [],
+            softwareFiles: [],
+            tools: [],
+            isActive: true
+          };
+
+          if (product.isApp) {
+            if (!softwareMap.has(id)) {
+              softwareMap.set(id, category);
+            }
+          } else if (!productMap.has(id)) {
+            productMap.set(id, category);
+          }
+        }
+
+        this.productCategories.set([...productMap.values()].sort((a, b) => a.title.localeCompare(b.title)));
+        this.softwareCategories.set([...softwareMap.values()].sort((a, b) => a.title.localeCompare(b.title)));
+      },
+      error: () => {
+        this.productCategories.set([]);
+        this.softwareCategories.set([]);
+      }
+    });
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const targetNode = event.target as Node | null;
+    const targetElement = event.target as HTMLElement | null;
+
+    if (this.menuOpen) {
+      const clickedTrigger = !!(targetNode && this.menuTrigger?.nativeElement.contains(targetNode));
+      const clickedPopover = !!(targetNode && this.menuPopover?.nativeElement.contains(targetNode));
+      if (!clickedTrigger && !clickedPopover) {
+        this.closeMenu();
+      }
+    }
+
+    if (this.anyMegaOpen) {
+      const clickedInsideMega = !!targetElement?.closest('.main-nav, .products-mega, .nav-mega');
+      if (!clickedInsideMega) {
+        this.closeAllMegas();
+      }
+    }
+  }
+
+  @HostListener('window:scroll')
+  onWindowScroll(): void {
+    if (this.hideChromeLayout) {
+      this.headerHidden = false;
+      return;
+    }
+
+    const currentY = window.scrollY;
+    const delta = currentY - this.lastScrollY;
+    this.lastScrollY = currentY;
+
+    if (currentY < 80) {
+      this.headerHidden = false;
+      return;
+    }
+
+    if (delta > 6) {
+      this.headerHidden = true;
+    } else if (delta < -6) {
+      this.headerHidden = false;
+    }
+  }
+}
+
+
+

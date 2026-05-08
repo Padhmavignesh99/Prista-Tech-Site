@@ -1,0 +1,607 @@
+using API.Models;
+using API.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace API.Data;
+
+public static class DataSeeder
+{
+    private const string AdminEmail = "admin@pristatech.com";
+    private const string AdminPassword = "Admin@12345";
+    private static readonly string[] SoftwareProductCategoryTitles = ["Manufacturing", "Healthcare"];
+
+    public static async Task SeedRolesAndAdminAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var adminTenantType = await db.TenantTypes.FirstOrDefaultAsync(t => t.Code.ToUpper() == "ADMIN");
+        if (adminTenantType is null)
+        {
+            adminTenantType = new TenantType
+            {
+                Code = "ADMIN",
+                Name = "Admin",
+                IsActive = true
+            };
+            db.TenantTypes.Add(adminTenantType);
+            await db.SaveChangesAsync();
+        }
+
+        var primaryTenant = await db.Tenants.FirstOrDefaultAsync(t =>
+            t.TenantId == 1 ||
+            t.ContactName.ToLower() == "prista tech admin" ||
+            t.Email.ToLower() == AdminEmail);
+        if (primaryTenant is not null && primaryTenant.TenantTypeId != adminTenantType.TenantTypeId)
+        {
+            primaryTenant.TenantTypeId = adminTenantType.TenantTypeId;
+        }
+
+        var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == 1 && u.UserName == AdminEmail);
+        if (adminUser is null)
+        {
+            db.TenantUsers.Add(new TenantUser
+            {
+                TenantId = 1,
+                FirstName = "Prista",
+                LastName = "Admin",
+                DisplayName = "Prista Admin",
+                UserName = AdminEmail,
+                Password = PasswordSecurity.Hash(AdminPassword),
+                IsAdmin = true,
+                IsActive = true,
+                IsEmailVerified = true,
+                CreatedOn = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            adminUser.IsAdmin = true;
+            adminUser.IsActive = true;
+            adminUser.IsEmailVerified = true;
+            adminUser.Password = PasswordSecurity.Hash(AdminPassword);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedProductsAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        if (await dbContext.Products.AnyAsync())
+        {
+            return;
+        }
+
+        var vibrationWhat = "A compact long-range wireless sensor designed to monitor vibration and temperature for predictive maintenance in industrial environments.";
+        var vibrationKey = "3-axis MEMS vibration sensing with FFT, temperature range -40C to 85C, wireless range up to 2 miles with AES encryption, cloud-ready for AWS/Azure/Google IoT/Losant.";
+        var vibrationWhere = "Machine health monitoring for motors, pumps, compressors, conveyors, and robots; predictive maintenance to cut downtime; remote access via AWS, Azure, or MQTT.";
+
+        var soilMoistureWhat = "Wireless SDI transmitter for soil moisture, temperature and EC that works with SDI-12 probes and long-range DigiMesh.";
+        var soilMoistureKey = "Supports SDI-12 probes, 2 mile wireless DigiMesh, external or battery power, 128-bit AES, easy cloud/MQTT integration.";
+        var soilMoistureWhere = "Smart irrigation, precision agriculture, greenhouse automation, and environmental monitoring.";
+
+        var predictiveWhat = "Wireless vibration and temperature sensor for predictive maintenance with long-range LoRa connectivity.";
+        var predictiveKey = "Vibration acceleration up to 16g, 0-8000 Hz, temperature -40C to 125C, 2+ mile LoRa link, real-time or scheduled transmission.";
+        var predictiveWhere = "Motors, compressors, pumps, HVAC, turbines and generators across manufacturing and energy.";
+
+        var soilSensorWhat = "Wireless sensor for real-time soil moisture, temperature and EC with multi-year battery life.";
+        var soilSensorKey = "Capacitance moisture 0-100%, temperature -40C to 85C, EC up to 10,000 uS/cm, 2 mile LoRa, IP65 enclosure.";
+        var soilSensorWhere = "Precision agriculture, greenhouses, golf courses, environmental monitoring, research.";
+
+        var envWhat = "Multi-parameter wireless sensor for temperature, humidity, pressure and air quality.";
+        var envKey = "Measures temp/humidity/pressure and PM/VOC, 2+ mile LoRa, industrial IP65 build, cloud ready.";
+        var envWhere = "Smart buildings, industrial facilities, agriculture climate tracking, remote weather nodes.";
+
+        var wifiTempWhat = "WiFi-enabled temperature and humidity sensor that publishes directly to MQTT/cloud.";
+        var wifiTempKey = "High accuracy temp/humidity, direct WiFi MQTT, USB or battery power, configurable interval.";
+        var wifiTempWhere = "Homes, industrial spaces, greenhouses, cold chain, data centers.";
+
+        var airQualityWhat = "Wireless CO2, temperature, humidity and particulate matter sensor for industrial air quality.";
+        var airQualityKey = "CO2 0-5000 ppm, PM1/PM2.5/PM10, temp/humidity, 2+ mile LoRa, 3+ year battery, IP65.";
+        var airQualityWhere = "Factories, warehouses, smart buildings, greenhouses, urban/remote air monitoring.";
+
+        var phOrpWhat = "Long-range wireless sensor that measures pH, ORP and temperature in liquids.";
+        var phOrpKey = "pH 0-14, ORP -1000 to +1000 mV, temp -40C to 85C, 2+ mile LoRa, IP65 enclosure.";
+        var phOrpWhere = "Water treatment, process industry, environmental monitoring, aquaculture, irrigation water quality.";
+
+        var phTempWhat = "Wireless pH and temperature sensor for liquid monitoring with rugged design.";
+        var phTempKey = "pH 0-14, temp -40C to 85C, 2+ mile LoRa, IP65 waterproof, 3+ year replaceable battery.";
+        var phTempWhere = "Water treatment, industrial processes, agriculture irrigation, aquaculture, environmental studies.";
+
+        var prices = new decimal[] { 650m, 800m, 950m, 1100m, 1250m, 1400m, 1550m, 1700m, 1850m, 2000m, 2150m, 2300m, 2400m, 2500m, 1600m };
+
+        var categoryIds = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+        var products = new[]
+        {
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (RS485/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[0], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "RS485", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (LoRa/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[1], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v1", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[2], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v2", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[3], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v3", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[4], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Wireless IoT SDI Soil Moisture Temperature EC Transmitter", Whatisit = soilMoistureWhat, KeyFeatures = soilMoistureKey, Whereisused = soilMoistureWhere, ProductCategoryId = categoryIds[5], SensorTypes = new[] { "Temperature", "Soil Moisture", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Wireless Predictive Maintenance Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[6], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Wireless Vibration Temperature Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[7], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Wireless IoT Soil Moisture Temperature EC Sensor", Whatisit = soilSensorWhat, KeyFeatures = soilSensorKey, Whereisused = soilSensorWhere, ProductCategoryId = categoryIds[8], SensorTypes = new[] { "Soil Moisture", "Temperature", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Long Range Wireless Environmental Sensor", Whatisit = envWhat, KeyFeatures = envKey, Whereisused = envWhere, ProductCategoryId = categoryIds[9], SensorTypes = new[] { "Temperature", "Humidity", "Pressure", "Air Quality" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Direct to Cloud WiFi Temperature Humidity Sensor for MQTT", Whatisit = wifiTempWhat, KeyFeatures = wifiTempKey, Whereisused = wifiTempWhere, ProductCategoryId = categoryIds[10], SensorTypes = new[] { "Temperature", "Humidity" }, InterfaceTypes = new[] { "WiFi", "MQTT" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Wireless Air Quality CO2 Temperature Humidity PM Sensor", Whatisit = airQualityWhat, KeyFeatures = airQualityKey, Whereisused = airQualityWhere, ProductCategoryId = categoryIds[11], SensorTypes = new[] { "CO2", "Temperature", "Humidity", "Particulate Matter" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Long Range Wireless pH ORP Temperature Sensor", Whatisit = phOrpWhat, KeyFeatures = phOrpKey, Whereisused = phOrpWhere, ProductCategoryId = categoryIds[12], SensorTypes = new[] { "pH", "ORP", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[13], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
+            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor v2", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[14], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true }
+        };
+
+        await dbContext.Products.AddRangeAsync(products);
+        // Pricing now lives in ProductPlans (duration=0 for products).
+        for (var i = 0; i < products.Length; i++)
+        {
+            dbContext.ProductPlans.Add(new ProductPlan
+            {
+                Product = products[i],
+                DurationInMonths = 0,
+                Price = prices[i],
+                Discount = 0,
+                IsActive = true
+            });
+        }
+        await dbContext.SaveChangesAsync();
+    }
+
+    public static async Task SeedSoftwareProductCategoriesAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var existingTitles = await db.ProductCategories
+            .AsNoTracking()
+            .Select(c => c.Title)
+            .ToListAsync();
+
+        var existingSet = existingTitles
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var missingTitles = SoftwareProductCategoryTitles
+            .Where(t => !existingSet.Contains(t))
+            .ToList();
+
+        if (missingTitles.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var title in missingTitles)
+        {
+            db.ProductCategories.Add(new ProductCategory
+            {
+                Title = title,
+                IsActive = true
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedSoftwareAppsAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        const int softwareCategoryId = 22; // "Software" is seeded in AppDbContext.
+
+        var apps = new List<Product>
+        {
+            new()
+            {
+                Title = "SPC",
+                ProductCategoryId = softwareCategoryId,
+                SiteUrl = "https://spc.com",
+                ShortDescription = "Welcome to the World of Statistical Process Control.",
+                ProductDescription = "Track, analyze, and improve quality with real-time control charts and alerts.",
+                Whatisit = "Statistical Process Control software to monitor quality and reduce variation.",
+                KeyFeatures = "Control charts, rule-based alerts, trend detection, reports, role-based access.",
+                Whereisused = "Manufacturing quality control, process monitoring, and compliance reporting.",
+                ShippingPrice = 0,
+                GstTax = 0,
+                SensorTypes = Array.Empty<string>(),
+                InterfaceTypes = Array.Empty<string>(),
+                IsHomeBanner = false,
+                IsSmallBanner = false,
+                IsUpcoming = true,
+                IsActive = true,
+                IsApp = true,
+                ShowUserReviews = false,
+                ShowUserReviewForm = false
+            },
+            new()
+            {
+                Title = "IoT Nexus",
+                ProductCategoryId = softwareCategoryId,
+                SiteUrl = "https://iotnexus.com",
+                ShortDescription = "Convert your everyday products into smart connected assets.",
+                ProductDescription = "Device onboarding, telemetry pipelines, and dashboards for connected products.",
+                Whatisit = "IoT platform software for device connectivity and dashboards.",
+                KeyFeatures = "Device provisioning, MQTT ingestion, rules engine, dashboards, API access.",
+                Whereisused = "Connected products, industrial telemetry, and operations monitoring.",
+                ShippingPrice = 0,
+                GstTax = 0,
+                SensorTypes = Array.Empty<string>(),
+                InterfaceTypes = Array.Empty<string>(),
+                IsHomeBanner = false,
+                IsSmallBanner = false,
+                IsUpcoming = true,
+                IsActive = true,
+                IsApp = true,
+                ShowUserReviews = false,
+                ShowUserReviewForm = false
+            },
+            new()
+            {
+                Title = "Edge Manager",
+                ProductCategoryId = softwareCategoryId,
+                SiteUrl = "https://iotnexus.com",
+                ShortDescription = "Manage edge devices from anywhere.",
+                ProductDescription = "Remote updates, configuration templates, and device health scoring.",
+                Whatisit = "Edge management software for fleets and gateways.",
+                KeyFeatures = "OTA updates, templates, remote config, fleet health, audit logs.",
+                Whereisused = "Factories, warehouses, utilities, and distributed IoT deployments.",
+                ShippingPrice = 0,
+                GstTax = 0,
+                SensorTypes = Array.Empty<string>(),
+                InterfaceTypes = Array.Empty<string>(),
+                IsHomeBanner = false,
+                IsSmallBanner = false,
+                IsUpcoming = false,
+                IsActive = true,
+                IsApp = true,
+                ShowUserReviews = false,
+                ShowUserReviewForm = false
+            }
+        };
+
+        var existingApps = await db.Products
+            .Where(p => p.IsApp == true)
+            .ToListAsync();
+
+        foreach (var app in apps)
+        {
+            var existing = existingApps.FirstOrDefault(p =>
+                string.Equals(p.Title?.Trim(), app.Title?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (existing is null)
+            {
+                db.Products.Add(app);
+                continue;
+            }
+
+            existing.SiteUrl = app.SiteUrl;
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedProductPlansAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // Seed plans idempotently per product/duration for BOTH products and software/apps.
+        var existing = await db.ProductPlans
+            .AsNoTracking()
+            .Select(p => new { p.ProductId, p.DurationInMonths })
+            .ToListAsync();
+
+        var existingSet = existing
+            .Select(x => (x.ProductId, x.DurationInMonths))
+            .ToHashSet();
+
+        // 1) Products (hardware): duration=0 plan is the selling price.
+        var productIds = await db.Products
+            .AsNoTracking()
+            .Where(p => p.IsApp != true && p.IsActive != false)
+            .Select(p => p.ProductId)
+            .ToListAsync();
+
+        var productDurationZeroPlans = await db.ProductPlans
+            .Where(p => productIds.Contains(p.ProductId) && p.DurationInMonths == 0)
+            .ToListAsync();
+
+        var productPlanByProductId = productDurationZeroPlans
+            .GroupBy(p => p.ProductId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.ProductPlanId).First());
+
+        foreach (var productId in productIds)
+        {
+            // Demo pricing for products. Example:
+            // Product A -> Price=1500, Duration=0, Discount=25%
+            var price = productId % 2 == 0 ? 1500m : 800m;
+            var discount = productId % 3 == 0 ? 25m : 0m;
+
+            if (productPlanByProductId.TryGetValue(productId, out var existingPlan))
+            {
+                // Only auto-fill if it's still default/blank-ish. Avoid overwriting admin-entered values.
+                if (existingPlan.Price == 0 && (existingPlan.Discount ?? 0) == 0)
+                {
+                    existingPlan.Price = price;
+                    existingPlan.Discount = discount;
+                    existingPlan.IsActive = true;
+                }
+
+                continue;
+            }
+
+            var key = (productId, 0);
+            if (!existingSet.Contains(key))
+            {
+                db.ProductPlans.Add(new ProductPlan
+                {
+                    ProductId = productId,
+                    DurationInMonths = 0,
+                    Price = price,
+                    Discount = discount,
+                    IsActive = true
+                });
+            }
+        }
+
+        // 2) Software/apps: seed multiple duration>0 plans.
+        // Example:
+        // Plan1: 1200 / 3 months / 0%
+        // Plan2: 2400 / 6 months / 0%
+        // Plan3: 3600 / 9 months / 25%
+        var appIds = await db.Products
+            .AsNoTracking()
+            .Where(p => p.IsApp == true && p.IsActive != false)
+            .Select(p => p.ProductId)
+            .ToListAsync();
+
+        foreach (var appId in appIds)
+        {
+            var plan3 = (appId, 3);
+            if (!existingSet.Contains(plan3))
+            {
+                db.ProductPlans.Add(new ProductPlan
+                {
+                    ProductId = appId,
+                    DurationInMonths = 3,
+                    Price = 1200m,
+                    Discount = 0,
+                    IsActive = true
+                });
+            }
+
+            var plan6 = (appId, 6);
+            if (!existingSet.Contains(plan6))
+            {
+                db.ProductPlans.Add(new ProductPlan
+                {
+                    ProductId = appId,
+                    DurationInMonths = 6,
+                    Price = 2400m,
+                    Discount = 0,
+                    IsActive = true
+                });
+            }
+
+            var plan9 = (appId, 9);
+            if (!existingSet.Contains(plan9))
+            {
+                db.ProductPlans.Add(new ProductPlan
+                {
+                    ProductId = appId,
+                    DurationInMonths = 9,
+                    Price = 3600m,
+                    Discount = 25m,
+                    IsActive = true
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedOrganizationMastersAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        if (!await db.Departments.AnyAsync())
+        {
+            db.Departments.AddRange(
+                new Department { Name = "Operations", IsActive = true },
+                new Department { Name = "Engineering", IsActive = true },
+                new Department { Name = "HR", IsActive = true });
+        }
+
+        if (!await db.Designations.AnyAsync())
+        {
+            db.Designations.AddRange(
+                new Designation { Name = "Manager", IsActive = true },
+                new Designation { Name = "Executive", IsActive = true },
+                new Designation { Name = "Engineer", IsActive = true });
+        }
+
+        if (!await db.Locations.AnyAsync())
+        {
+            db.Locations.Add(new Location
+            {
+                Name = "Head Office",
+                AddressLine1 = "Chennai",
+                City = "Chennai",
+                CountryId = null,
+                StateId = null,
+                IsActive = true
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task SeedAddressCountriesAndStatesAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hostEnv = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
+
+        var seedFilePath = Path.Combine(hostEnv.ContentRootPath, "SeedData", "countries+states.json");
+        if (!File.Exists(seedFilePath))
+        {
+            return;
+        }
+
+        var json = await File.ReadAllTextAsync(seedFilePath);
+        var payload = JsonSerializer.Deserialize<List<CountryStateSeed>>(
+            json,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+        if (payload.Count == 0)
+        {
+            return;
+        }
+
+        var countries = await db.AddressCountries.ToListAsync();
+        var countryMap = countries
+            .Where(c => !string.IsNullOrWhiteSpace(c.Name))
+            .ToDictionary(c => c.Name.Trim(), c => c, StringComparer.OrdinalIgnoreCase);
+        var changes = false;
+
+        foreach (var countrySeed in payload)
+        {
+            if (string.IsNullOrWhiteSpace(countrySeed.Name))
+            {
+                continue;
+            }
+
+            var countryName = countrySeed.Name.Trim();
+            if (!countryMap.TryGetValue(countryName, out var country))
+            {
+                country = new AddressCountry
+                {
+                    Name = countryName,
+                    IsActive = true
+                };
+                db.AddressCountries.Add(country);
+                countryMap[countryName] = country;
+                changes = true;
+            }
+            else if (!country.IsActive || !string.Equals(country.Name, countryName, StringComparison.Ordinal))
+            {
+                country.Name = countryName;
+                country.IsActive = true;
+                changes = true;
+            }
+        }
+
+        if (changes)
+        {
+            await db.SaveChangesAsync();
+        }
+
+        var states = await db.AddressStates.ToListAsync();
+        var stateMap = states.ToDictionary(
+            s => (s.CountryId, Name: s.Name.Trim()),
+            s => s,
+            new CountryStateKeyComparer());
+
+        foreach (var countrySeed in payload)
+        {
+            if (string.IsNullOrWhiteSpace(countrySeed.Name))
+            {
+                continue;
+            }
+
+            if (!countryMap.TryGetValue(countrySeed.Name.Trim(), out var country))
+            {
+                continue;
+            }
+
+            foreach (var rawStateName in countrySeed.States ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(rawStateName))
+                {
+                    continue;
+                }
+
+                var stateName = rawStateName.Trim();
+                var key = (country.Id, stateName);
+                if (!stateMap.TryGetValue(key, out var state))
+                {
+                    state = new AddressState
+                    {
+                        CountryId = country.Id,
+                        Name = stateName,
+                        IsActive = true
+                    };
+                    db.AddressStates.Add(state);
+                    stateMap[key] = state;
+                    changes = true;
+                }
+                else if (!state.IsActive || !string.Equals(state.Name, stateName, StringComparison.Ordinal))
+                {
+                    state.Name = stateName;
+                    state.IsActive = true;
+                    changes = true;
+                }
+            }
+        }
+
+        if (changes)
+        {
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private sealed class CountryStateSeed
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; set; } = string.Empty;
+        [JsonPropertyName("states")]
+        public JsonElement StatesRaw { get; set; }
+
+        [JsonIgnore]
+        public List<string> States
+        {
+            get
+            {
+                if (StatesRaw.ValueKind != JsonValueKind.Array)
+                {
+                    return [];
+                }
+
+                var states = new List<string>();
+                foreach (var item in StatesRaw.EnumerateArray())
+                {
+                    switch (item.ValueKind)
+                    {
+                        case JsonValueKind.String:
+                            states.Add(item.GetString() ?? string.Empty);
+                            break;
+                        case JsonValueKind.Object:
+                            if (item.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
+                            {
+                                states.Add(nameProp.GetString() ?? string.Empty);
+                            }
+                            break;
+                    }
+                }
+
+                return states;
+            }
+        }
+    }
+
+    private sealed class CountryStateKeyComparer : IEqualityComparer<(int CountryId, string Name)>
+    {
+        public bool Equals((int CountryId, string Name) x, (int CountryId, string Name) y) =>
+            x.CountryId == y.CountryId && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((int CountryId, string Name) obj) =>
+            HashCode.Combine(obj.CountryId, obj.Name.ToUpperInvariant());
+    }
+}

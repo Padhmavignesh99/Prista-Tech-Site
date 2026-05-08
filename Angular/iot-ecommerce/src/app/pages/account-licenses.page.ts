@@ -1,0 +1,416 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { ConfirmDialogService } from '../core/confirm-dialog.service';
+import { Subscription } from '../core/models';
+
+@Component({
+  selector: 'app-account-licenses-page',
+  standalone: true,
+  imports: [CommonModule, RouterLink],
+  template: `
+    <section class="license-shell">
+      <p class="breadcrumb">
+        <a routerLink="/account">Account</a>
+        <span class="sep">/</span>
+        <span class="active">Purchase License</span>
+      </p>
+
+      <div class="license-card">
+        <table class="license-table" aria-label="Purchased licenses">
+          <thead>
+            <tr>
+              <th>USER</th>
+              <th>SUBSCRIPTION</th>
+              <th>START DATE</th>
+              <th>END DATE</th>
+              <th>STATUS</th>
+              <th>ACTION</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loading()) {
+              <tr>
+                <td colspan="6" class="empty-state">Loading subscriptions...</td>
+              </tr>
+            } @else if (error()) {
+              <tr>
+                <td colspan="6" class="empty-state error">{{ error() }}</td>
+              </tr>
+            } @else if (rows().length === 0) {
+              <tr>
+                <td colspan="6" class="empty-state">No subscriptions found for this user.</td>
+              </tr>
+            } @else {
+              @for (row of rows(); track row.subscriptionId) {
+                <tr>
+                  <td>{{ currentUserLabel() }}</td>
+                  <td>{{ row.productTitle || ('Plan #' + row.productPlanId) }}</td>
+                  <td>{{ formatDate(row.startOn) }}</td>
+                  <td>{{ formatDate(row.expiredOn) }}</td>
+                  <td>
+                    @if (!isExpired(row)) {
+                      <span class="status active">Subscribed</span>
+                    } @else {
+                      <span class="status expired">Expired</span>
+                    }
+                  </td>
+                  <td>
+                    @if (isExpired(row)) {
+                      <a class="buy-btn" [routerLink]="['/products', row.productId]">Buy Plan</a>
+                    } @else if (canCancel(row)) {
+                      <button type="button" class="cancel-btn" [disabled]="cancellingSubscriptionId() === row.subscriptionId" (click)="cancel(row)">
+                        {{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Cancel Subscription' }}
+                      </button>
+                    } @else {
+                      <span class="na">Cancellation period ended</span>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+
+        @if (actionError()) {
+          <p class="action-text error">{{ actionError() }}</p>
+        }
+        @if (actionMessage()) {
+          <p class="action-text success">{{ actionMessage() }}</p>
+        }
+
+        <div class="pager" aria-label="Pagination">
+          <button type="button" disabled>1</button>
+        </div>
+      </div>
+    </section>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .license-shell {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 1rem .85rem 1.4rem;
+      color: #2f2f2f;
+    }
+    .breadcrumb {
+      margin: 0 0 .9rem;
+      font-size: 1.28rem;
+      font-weight: 500;
+      color: #2f2f2f;
+      line-height: 1.2;
+    }
+    .breadcrumb a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .breadcrumb .sep {
+      padding: 0 .45rem;
+      color: #444;
+      font-weight: 400;
+    }
+    .breadcrumb .active {
+      color: #e30000;
+    }
+    .license-card {
+      border: 1px solid #e5e8ec;
+      border-radius: .45rem;
+      background: #f7f8fa;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: .8rem;
+    }
+    .license-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .license-table th {
+      text-align: left;
+      font-size: .92rem;
+      line-height: 1.2;
+      font-weight: 600;
+      color: #101010;
+      padding: .6rem .55rem .7rem;
+      border-bottom: 1px solid #d9dde2;
+      white-space: nowrap;
+    }
+    .license-table td {
+      font-size: .9rem;
+      color: #1f2937;
+      padding: .75rem .55rem;
+      border-bottom: 1px solid #e3e7ec;
+      vertical-align: middle;
+    }
+    .empty-state {
+      text-align: center;
+      color: #4b5563;
+      padding: 2rem .7rem;
+      border-bottom: none;
+    }
+    .empty-state.error {
+      color: #b42318;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: .22rem .58rem;
+      font-size: .8rem;
+      font-weight: 600;
+      letter-spacing: .01em;
+    }
+    .status.active {
+      color: #067647;
+      background: #ecfdf3;
+      border: 1px solid #abefc6;
+    }
+    .status.expired {
+      color: #b42318;
+      background: #fff1f3;
+      border: 1px solid #fecdca;
+    }
+    .buy-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: .35rem;
+      padding: .35rem .65rem;
+      font-size: .84rem;
+      font-weight: 600;
+      color: #fff;
+      background: #16a34a;
+      text-decoration: none;
+    }
+    .buy-btn:hover {
+      filter: brightness(0.96);
+    }
+    .cancel-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: .35rem;
+      padding: .35rem .65rem;
+      font-size: .84rem;
+      font-weight: 600;
+      color: #fff;
+      background: #dc2626;
+      border: none;
+      cursor: pointer;
+    }
+    .cancel-btn:disabled {
+      opacity: 0.7;
+      cursor: wait;
+    }
+    .na {
+      color: #6b7280;
+      font-size: .82rem;
+    }
+    .action-text {
+      margin: 0;
+      font-size: .86rem;
+      font-weight: 600;
+    }
+    .action-text.error {
+      color: #b42318;
+    }
+    .action-text.success {
+      color: #067647;
+    }
+    .pager {
+      display: inline-flex;
+      gap: .25rem;
+      margin-top: 1rem;
+      margin-left: auto;
+      margin-right: auto;
+      width: fit-content;
+      border: 1px solid #e0e5ea;
+      border-radius: .35rem;
+      background: #f0f3f7;
+      padding: .4rem .55rem;
+    }
+    .pager button {
+      width: 34px;
+      height: 26px;
+      border: none;
+      border-radius: .2rem;
+      background: transparent;
+      color: #8392a4;
+      font-size: .86rem;
+      cursor: not-allowed;
+    }
+    .pager button:disabled {
+      opacity: 1;
+    }
+    @media (max-width: 1400px) {
+      .breadcrumb {
+        font-size: 1.14rem;
+      }
+      .license-table th {
+        font-size: .85rem;
+      }
+    }
+    @media (max-width: 980px) {
+      .license-shell {
+        padding: 1rem .7rem 1.4rem;
+      }
+      .license-card {
+        padding: .7rem;
+      }
+      .license-table {
+        display: block;
+        overflow-x: auto;
+      }
+      .license-table thead,
+      .license-table tbody,
+      .license-table tr {
+        display: table;
+        width: 100%;
+        table-layout: fixed;
+      }
+      .license-table th {
+        min-width: 170px;
+        font-size: .78rem;
+        padding: .5rem .4rem .55rem;
+      }
+      .license-table td {
+        min-width: 170px;
+        font-size: .8rem;
+        padding: .55rem .4rem;
+      }
+      .pager {
+        margin-top: .85rem;
+        padding: .3rem .45rem;
+      }
+      .pager button {
+        width: 30px;
+        height: 24px;
+      }
+    }
+  `
+})
+export class AccountLicensesPageComponent implements OnInit {
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly actionMessage = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
+  readonly cancellingSubscriptionId = signal<number | null>(null);
+  readonly rows = signal<Subscription[]>([]);
+  readonly currentUserLabel = computed(() => {
+    const name = this.auth.currentUser().trim();
+    if (name) {
+      return name;
+    }
+
+    const email = this.auth.currentUserEmail().trim();
+    return email || 'Current User';
+  });
+
+  constructor(
+    private readonly api: ApiService,
+    private readonly auth: AuthService,
+    private readonly confirm: ConfirmDialogService
+  ) {}
+
+  ngOnInit(): void {
+    this.loadSubscriptions();
+  }
+
+  isExpired(item: Subscription): boolean {
+    if (item.isExpired) {
+      return true;
+    }
+
+    const end = Date.parse(item.expiredOn);
+    return Number.isFinite(end) && end < Date.now();
+  }
+
+  canCancel(item: Subscription): boolean {
+    if (this.isExpired(item) || item.isActive === false) {
+      return false;
+    }
+
+    const start = Date.parse(item.startOn);
+    if (!Number.isFinite(start)) {
+      return false;
+    }
+
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    return Date.now() <= (start + sevenDaysMs);
+  }
+
+  async cancel(item: Subscription): Promise<void> {
+    if (!this.canCancel(item) || this.cancellingSubscriptionId() !== null) {
+      return;
+    }
+
+    const confirmed = await this.confirm.confirm({
+      title: 'Cancel Subscription',
+      message: 'Are you sure you want to cancel this subscription?',
+      confirmText: 'Yes',
+      cancelText: 'No',
+      destructive: true
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    this.actionMessage.set(null);
+    this.actionError.set(null);
+    this.cancellingSubscriptionId.set(item.subscriptionId);
+
+    this.api.cancelSubscription(item.subscriptionId).subscribe({
+      next: (res) => {
+        this.actionMessage.set(res.message || 'Subscription cancelled successfully.');
+        this.loadSubscriptions();
+      },
+      error: (err) => {
+        const message = typeof err?.error === 'string'
+          ? err.error
+          : (err?.error?.message || 'Unable to cancel subscription right now.');
+        this.actionError.set(message);
+      },
+      complete: () => this.cancellingSubscriptionId.set(null)
+    });
+  }
+
+  formatDate(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return '-';
+    }
+
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    return `${day}.${month}.${year}`;
+  }
+
+  private loadSubscriptions(): void {
+    if (!this.auth.isAuthenticated()) {
+      this.rows.set([]);
+      this.error.set('Please login to view subscriptions.');
+      return;
+    }
+
+    this.loading.set(true);
+    this.error.set(null);
+    this.api.getMySubscriptions().subscribe({
+      next: (items) => {
+        const sorted = [...(items ?? [])].sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
+        this.rows.set(sorted);
+      },
+      error: () => {
+        this.rows.set([]);
+        this.error.set('Unable to load subscriptions right now.');
+        this.loading.set(false);
+      },
+      complete: () => this.loading.set(false)
+    });
+  }
+}

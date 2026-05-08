@@ -1,0 +1,28 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Build outputs
+**/bin/
+**/obj/
+
+# Node/Angular
+**/node_modules/
+dist/
+
+# Local/sandbox
+.sandbox-user/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local build locks
+API/bin_locked_*/
+**/appsettings.Local.json
+
+# Build diagnostics/artifacts
+API/_build_check/
+API/build_diag.log
+**/.angular/
