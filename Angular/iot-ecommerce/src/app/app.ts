@@ -1,11 +1,11 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild, effect, signal } from '@angular/core';
  
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
-import { Product, ProductCategory } from './core/models';
+import { Product, ProductCategory, Subscription as UserSubscription } from './core/models';
 import { ChatbotWidgetComponent } from './shared/chatbot-widget.component';
 import { ToastComponent } from './shared/toast.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
@@ -54,6 +54,23 @@ export class App implements OnDestroy {
   private footerProductsSub: Subscription | null = null;
   private productCategoriesSub: Subscription | null = null;
   private navProductsFallbackSub: Subscription | null = null;
+  private mySubscriptionsSub: Subscription | null = null;
+  readonly hasPaidSoftwareSubscription = signal(false);
+  private readonly syncSubscriptionState = effect(() => {
+    const isAuthenticated = this.auth.isAuthenticated();
+    this.mySubscriptionsSub?.unsubscribe();
+    this.mySubscriptionsSub = null;
+
+    if (!isAuthenticated) {
+      this.hasPaidSoftwareSubscription.set(false);
+      return;
+    }
+
+    this.mySubscriptionsSub = this.api.getMySubscriptions().subscribe({
+      next: (items) => this.hasPaidSoftwareSubscription.set(this.containsActivePaidSubscription(items ?? [])),
+      error: () => this.hasPaidSoftwareSubscription.set(false)
+    });
+  });
   @ViewChild('menuTrigger') menuTrigger?: ElementRef<HTMLElement>;
   @ViewChild('menuPopover') menuPopover?: ElementRef<HTMLElement>;
 
@@ -328,6 +345,26 @@ export class App implements OnDestroy {
       this.navProductsFallbackSub.unsubscribe();
       this.navProductsFallbackSub = null;
     }
+    if (this.mySubscriptionsSub) {
+      this.mySubscriptionsSub.unsubscribe();
+      this.mySubscriptionsSub = null;
+    }
+  }
+
+  private containsActivePaidSubscription(items: UserSubscription[]): boolean {
+    const now = Date.now();
+    return items.some((item) => {
+      const endMs = Date.parse(item.expiredOn);
+      const notExpired = !Number.isFinite(endMs) || endMs >= now;
+      const isPaid = !!item.paymentId || !!(item.razorPayPaymentId || '').trim();
+      if (!notExpired || item.isExpired) {
+        return false;
+      }
+      if (item.isActive !== false) {
+        return true;
+      }
+      return isPaid;
+    });
   }
 
   private applyNavCategories(categories: ProductCategory[]): void {

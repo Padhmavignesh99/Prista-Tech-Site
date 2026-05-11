@@ -15,6 +15,7 @@ namespace API.Controllers;
 [Authorize]
 public class ProductCategoriesController(AppDbContext dbContext) : ControllerBase
 {
+    private static readonly string[] SoftwareCategoryTitles = ["Healthcare", "Manufacturing"];
     [HttpGet]
     [AllowAnonymous]
     public async Task<IActionResult> GetAll([FromQuery] bool includeInactive = false)
@@ -45,6 +46,7 @@ public class ProductCategoriesController(AppDbContext dbContext) : ControllerBas
         {
             return BadRequest("Category title is required.");
         }
+        var type = NormalizeTypeByTitle(title, request.Type);
 
         var exists = await dbContext.ProductCategories
             .AsNoTracking()
@@ -58,11 +60,6 @@ public class ProductCategoriesController(AppDbContext dbContext) : ControllerBas
         if (!imageBytesResult.Success)
         {
             return BadRequest("Invalid category image format.");
-        }
-
-        if (!TryNormalizeType(request.Type, "Product", out var type))
-        {
-            return BadRequest("Type must be either Product or Software.");
         }
 
         var category = new ProductCategory
@@ -100,6 +97,7 @@ public class ProductCategoriesController(AppDbContext dbContext) : ControllerBas
         {
             return BadRequest("Category title is required.");
         }
+        var type = NormalizeTypeByTitle(title, request.Type);
 
         var duplicate = await dbContext.ProductCategories
             .AsNoTracking()
@@ -113,11 +111,6 @@ public class ProductCategoriesController(AppDbContext dbContext) : ControllerBas
         if (!imageBytesResult.Success)
         {
             return BadRequest("Invalid category image format.");
-        }
-
-        if (!TryNormalizeType(request.Type, category.Type, out var type))
-        {
-            return BadRequest("Type must be either Product or Software.");
         }
 
         category.Title = title;
@@ -198,24 +191,15 @@ public class ProductCategoriesController(AppDbContext dbContext) : ControllerBas
             .ToArray()!;
     }
 
-    private static bool TryNormalizeType(string? requestedType, string fallback, out string normalizedType)
+    private static string NormalizeTypeByTitle(string title, string? requestedType)
     {
-        var rawType = string.IsNullOrWhiteSpace(requestedType) ? fallback : requestedType;
-        var trimmed = rawType.Trim();
-
-        if (trimmed.Equals("Product", StringComparison.OrdinalIgnoreCase))
+        var isSoftwareCategoryTitle = SoftwareCategoryTitles.Any(x => string.Equals(x, title, StringComparison.OrdinalIgnoreCase));
+        if (isSoftwareCategoryTitle)
         {
-            normalizedType = "Product";
-            return true;
+            return "Software";
         }
 
-        if (trimmed.Equals("Software", StringComparison.OrdinalIgnoreCase))
-        {
-            normalizedType = "Software";
-            return true;
-        }
-
-        normalizedType = fallback;
-        return false;
+        var normalizedType = (requestedType ?? string.Empty).Trim();
+        return normalizedType.Equals("Software", StringComparison.OrdinalIgnoreCase) ? "Software" : "Product";
     }
 }

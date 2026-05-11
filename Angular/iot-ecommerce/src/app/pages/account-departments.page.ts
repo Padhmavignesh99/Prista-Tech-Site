@@ -68,6 +68,10 @@ export class AccountDepartmentsPageComponent implements OnInit {
   async deleteDepartment(item: DepartmentItem): Promise<void> {
     const ok = await this.confirm.confirm({ title: 'Delete Department', message: `Delete department "${item.name}"?`, confirmText: 'Delete', cancelText: 'Cancel', destructive: true });
     if (!ok) return;
-    this.api.deleteDepartment(item.departmentId).subscribe({ next: () => this.load() });
+    this.api.deleteDepartment(item.departmentId).subscribe({
+      next: () => {
+        this.departments = this.departments.filter((x) => x.departmentId !== item.departmentId);
+      }
+    });
   }
 }

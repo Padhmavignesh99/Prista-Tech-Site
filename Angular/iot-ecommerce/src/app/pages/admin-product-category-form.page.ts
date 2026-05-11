@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ProductCategory } from '../core/models';
 import { ToastService } from '../core/toast.service';
+import { toImageDataUrl } from '../core/image-data-url';
 
 @Component({
   selector: 'app-admin-product-category-form-page',
@@ -25,7 +26,7 @@ import { ToastService } from '../core/toast.service';
 
         <label class="field">
           <span>Category Type</span>
-          <select [(ngModel)]="categoryType">
+          <select [(ngModel)]="categoryType" [disabled]="isSoftwareCategoryTitle()">
             <option value="Product">Product</option>
             <option value="Software">Software</option>
           </select>
@@ -355,18 +356,17 @@ export class AdminProductCategoryFormPageComponent implements OnInit {
       return;
     }
 
-    const isSoftware = this.isSoftwareType();
     const payload = {
       title,
-      type: this.categoryType,
+      type: this.isSoftwareCategoryTitle() ? 'Software' : this.categoryType,
       subcategoryId: this.subcategoryId ?? undefined,
       whatWeOffer: this.whatWeOffer.trim() || undefined,
       isActive: this.isActive,
       imageBase64: this.imageDataUrl || undefined,
-      watchVideoLinks: isSoftware ? [] : this.parseListText(this.watchVideoLinksText),
-      downloadFiles: isSoftware ? [] : this.parseListText(this.downloadFilesText),
-      softwareFiles: isSoftware ? this.parseListText(this.softwareFilesText) : [],
-      tools: isSoftware ? [] : this.parseListText(this.toolsText)
+      watchVideoLinks: this.parseListText(this.watchVideoLinksText),
+      downloadFiles: this.parseListText(this.downloadFilesText),
+      softwareFiles: this.isSoftwareType() ? this.parseListText(this.softwareFilesText) : [],
+      tools: this.isSoftwareType() ? [] : this.parseListText(this.toolsText)
     };
 
     this.saving.set(true);
@@ -389,11 +389,11 @@ export class AdminProductCategoryFormPageComponent implements OnInit {
   }
 
   isProductType(): boolean {
-    return this.categoryType.trim().toLowerCase() !== 'software';
+    return !this.isSoftwareType();
   }
 
   isSoftwareType(): boolean {
-    return this.categoryType.trim().toLowerCase() === 'software';
+    return this.categoryType.trim().toLowerCase() === 'software' || this.isSoftwareCategoryTitle();
   }
 
   private applyTypeFromQuery(): void {
@@ -505,12 +505,12 @@ export class AdminProductCategoryFormPageComponent implements OnInit {
 
 
   private toImageDataUrl(base64?: string): string {
-    if (!base64) {
-      return '';
-    }
-    if (base64.startsWith('data:image/')) {
-      return base64;
-    }
-    return `data:image/png;base64,${base64}`;
+    return toImageDataUrl(base64, '');
   }
+
+  isSoftwareCategoryTitle(): boolean {
+    const normalized = this.title.trim().toLowerCase();
+    return normalized === 'healthcare' || normalized === 'manufacturing';
+  }
+
 }

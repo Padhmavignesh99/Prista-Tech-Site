@@ -213,7 +213,7 @@ export class AccountAddressesPageComponent implements OnInit {
     this.api.deleteMyAddress(address.id).subscribe({
       next: () => {
         this.toast.show('Address deleted successfully.');
-        this.loadAddresses();
+        this.addresses.set(this.addresses().filter((x) => x.id !== address.id));
       },
       error: () => {
         this.toast.show('Unable to delete address.');

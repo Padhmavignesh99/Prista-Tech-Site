@@ -68,6 +68,10 @@ export class AccountDesignationsPageComponent implements OnInit {
   async deleteDesignation(item: DesignationItem): Promise<void> {
     const ok = await this.confirm.confirm({ title: 'Delete Designation', message: `Delete designation "${item.name}"?`, confirmText: 'Delete', cancelText: 'Cancel', destructive: true });
     if (!ok) return;
-    this.api.deleteDesignation(item.designationId).subscribe({ next: () => this.load() });
+    this.api.deleteDesignation(item.designationId).subscribe({
+      next: () => {
+        this.designations = this.designations.filter((x) => x.designationId !== item.designationId);
+      }
+    });
   }
 }

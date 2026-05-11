@@ -111,6 +111,10 @@ export class AccountSitesPageComponent implements OnInit {
   async deleteSite(site: SiteItem): Promise<void> {
     const ok = await this.confirm.confirm({ title: 'Delete Site', message: `Delete site "${site.name}"?`, confirmText: 'Delete', cancelText: 'Cancel', destructive: true });
     if (!ok) return;
-    this.api.deleteSite(site.siteId).subscribe({ next: () => this.load() });
+    this.api.deleteSite(site.siteId).subscribe({
+      next: () => {
+        this.sites = this.sites.filter((x) => x.siteId !== site.siteId);
+      }
+    });
   }
 }

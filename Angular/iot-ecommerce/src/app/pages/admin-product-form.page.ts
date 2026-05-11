@@ -133,20 +133,6 @@ import { ToastService } from '../core/toast.service';
           </div>
         </div>
 
-        <label class="file-row">
-          <span>Small Banner Image</span>
-          <input type="file" accept="image/*" (change)="onSmallBannerFileChange($event)" />
-          <small>Optional. Used only when Small Banner is enabled.</small>
-        </label>
-
-        @if (smallBannerImageBase64) {
-          <div class="logo-preview-wrap full">
-            <div class="logo-preview-card">
-              <img [src]="previewImageSrc(smallBannerImageBase64)" alt="Small banner preview" />
-              <button type="button" class="remove-btn" (click)="removeSmallBannerImage()">Remove Small Banner Image</button>
-            </div>
-          </div>
-        }
 
         @if (!isApp()) {
           <label class="field">
@@ -292,35 +278,23 @@ import { ToastService } from '../core/toast.service';
           <textarea [(ngModel)]="scope" placeholder="Scope"></textarea>
         </label>
 
-        <div class="section-title full">Product Images</div>
+        <div class="section-title full">Product Files</div>
         <label class="file-row">
-          <span>Logo image <span class="req">*</span></span>
+          <span>Product Logo Image</span>
           <input type="file" accept="image/*" (change)="onLogoFileChange($event)" />
         </label>
+
+        @if (logoFileNameBase64) {
+          <div class="full">
+            <img [src]="previewImageSrc(logoFileNameBase64)" alt="Product logo preview" class="logo-preview-image" />
+            <button type="button" class="remove-btn" (click)="removeLogoImage()">Remove Logo</button>
+          </div>
+        }
 
         <label class="file-row">
           <span>Product PDF</span>
           <input type="file" accept="application/pdf" (change)="onProductPdfFileChange($event)" />
         </label>
-
-        <label class="file-row">
-          <span>Preview images @if (!isApp()) { <span class="req">*</span> }</span>
-          <input type="file" accept="image/*" multiple (change)="onPreviewFilesChange($event)" />
-          @if (!isApp()) {
-            <small>Minimum 3 images. You can add more.</small>
-          } @else {
-            <small>Optional for software.</small>
-          }
-        </label>
-
-        @if (logoFileNameBase64) {
-          <div class="logo-preview-wrap full">
-            <div class="logo-preview-card">
-              <img [src]="previewImageSrc(logoFileNameBase64)" alt="Logo preview" />
-              <button type="button" class="remove-btn" (click)="removeLogoImage()">Remove Logo</button>
-            </div>
-          </div>
-        }
 
         @if (productPdfBase64) {
           <div class="full">
@@ -335,17 +309,6 @@ import { ToastService } from '../core/toast.service';
               </object>
             </div>
             <button type="button" class="remove-btn" (click)="removeProductPdf()">Remove PDF</button>
-          </div>
-        }
-
-        @if (productImageBase64.length > 0) {
-          <div class="preview-grid full">
-            @for (image of productImageBase64; track image; let i = $index) {
-              <div class="preview-card">
-                <img [src]="previewImageSrc(image)" [alt]="'Preview image ' + (i + 1)" />
-                <button type="button" class="remove-btn" (click)="removePreviewImage(i)">Remove</button>
-              </div>
-            }
           </div>
         }
 
@@ -457,19 +420,6 @@ import { ToastService } from '../core/toast.service';
       letter-spacing: .01em;
     }
     .preview-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .55rem; }
-    .logo-preview-wrap { grid-column: 1 / -1; display: flex; }
-    .logo-preview-card {
-      width: 180px;
-      border: 1px solid #dce2ea;
-      border-radius: .3rem;
-      padding: .4rem;
-      display: grid;
-      gap: .35rem;
-      background: #fff;
-    }
-    .logo-preview-card img { width: 100%; height: 110px; object-fit: cover; border-radius: .24rem; border: 1px solid #dce2ea; }
-    .preview-card { border: 1px solid #dce2ea; border-radius: .3rem; padding: .4rem; display: grid; gap: .35rem; background: #fff; }
-    .preview-card img { width: 100%; height: 90px; object-fit: cover; border-radius: .24rem; border: 1px solid #dce2ea; }
     .remove-btn {
       background: #fff;
       color: #dc2d2d;
@@ -528,6 +478,7 @@ import { ToastService } from '../core/toast.service';
     .add-plan { justify-self: start; }
     .hint { color: #787d88; font-size: .8rem; font-weight: 500; }
     .admin-flags { display: flex; flex-wrap: wrap; gap: .75rem 1rem; padding: .25rem 0; }
+    .logo-preview-image { margin: .4rem 0; max-width: 220px; max-height: 140px; object-fit: contain; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
     .pdf-preview { margin: .5rem 0; border: 1px solid #dce2ea; border-radius: .3rem; overflow: hidden; background: #fff; }
     .link-field { gap: .5rem; }
     .inline-add { justify-self: start; }
@@ -623,9 +574,6 @@ export class AdminProductFormPageComponent implements OnInit {
   isActive = true;
   logoFileNameBase64 = '';
   productPdfBase64 = '';
-  productImageBase64: string[] = [];
-  smallBannerImageBase64 = '';
-  private smallBannerImageDirty = false;
   productId: number | null = null;
 
   productPlans: Array<{ _key: string; productPlanId?: number; price: number; discount: number; durationInMonths: number; noOfLicensesAssigned: number }> = [];
@@ -729,51 +677,6 @@ export class AdminProductFormPageComponent implements OnInit {
     input.value = '';
   }
 
-  async onSmallBannerFileChange(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      this.smallBannerImageBase64 = await this.fileToDataUrl(file);
-      this.smallBannerImageDirty = true;
-    } catch {
-      this.toast.show('Unable to load selected small banner image.');
-    }
-
-    input.value = '';
-  }
-
-  removeSmallBannerImage(): void {
-    this.smallBannerImageBase64 = '';
-    this.smallBannerImageDirty = true;
-  }
-
-  async onPreviewFilesChange(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
-    if (files.length === 0) {
-      return;
-    }
-
-    const loadedImages: string[] = [];
-    for (const file of files) {
-      try {
-        loadedImages.push(await this.fileToDataUrl(file));
-      } catch {
-        this.toast.show(`Unable to load image: ${file.name}`);
-      }
-    }
-
-    if (loadedImages.length > 0) {
-      this.productImageBase64 = [...this.productImageBase64, ...loadedImages];
-    }
-
-    input.value = '';
-  }
-
   async onProductPdfFileChange(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -810,11 +713,6 @@ export class AdminProductFormPageComponent implements OnInit {
       this.toast.show('Description, key features, and where used are required.');
       return;
     }
-    if (!this.isApp() && this.productImageBase64.length < 3) {
-      this.toast.show('Please add at least 3 preview images.');
-      return;
-    }
-
     if (this.productPlans.length < 1) {
       this.toast.show('Please add at least 1 product plan.');
       return;
@@ -868,8 +766,7 @@ export class AdminProductFormPageComponent implements OnInit {
       sensorTypes: this.isApp() ? [] : this.selectedSensorTypes,
       interfaceTypes: this.isApp() ? [] : this.selectedInterfaceTypes,
       isUpcoming: this.isUpcoming,
-      isActive: this.isActive,
-      productImageBase64: this.productImageBase64
+      isActive: this.isActive
     };
 
     const editing = this.isEdit();
@@ -941,10 +838,6 @@ export class AdminProductFormPageComponent implements OnInit {
       this.api.setProductReviewVisibility(productId, this.showUserReviews),
       this.api.setProductReviewFormVisibility(productId, this.showUserReviewForm)
     ];
-
-    if (this.smallBannerImageDirty) {
-      calls.push(this.api.setProductSmallBannerImage(productId, this.smallBannerImageBase64));
-    }
 
     return forkJoin(calls);
   }
@@ -1114,12 +1007,7 @@ export class AdminProductFormPageComponent implements OnInit {
         this.isUpcoming = product.isUpcoming;
         this.isActive = product.isActive ?? true;
         this.logoFileNameBase64 = product.logoFileNameBase64 ?? '';
-        this.smallBannerImageBase64 = product.smallBannerImageBase64 ?? '';
-        this.smallBannerImageDirty = false;
         this.productPdfBase64 = product.productPdfBase64 ?? '';
-        this.productImageBase64 = product.productImages
-          .map((image) => image.fileNameBase64)
-          .filter((value): value is string => Boolean(value));
         this.isHomeBanner = product.isHomeBanner;
         this.isSmallBanner = product.isSmallBanner;
         this.showUserReviews = product.showUserReviews;
@@ -1221,12 +1109,12 @@ export class AdminProductFormPageComponent implements OnInit {
     });
   }
 
-  removePreviewImage(index: number): void {
-    if (index < 0 || index >= this.productImageBase64.length) {
-      return;
-    }
+  removeProductPdf(): void {
+    this.productPdfBase64 = '';
+  }
 
-    this.productImageBase64 = this.productImageBase64.filter((_, i) => i !== index);
+  removeLogoImage(): void {
+    this.logoFileNameBase64 = '';
   }
 
   previewImageSrc(value: string): string {
@@ -1240,14 +1128,6 @@ export class AdminProductFormPageComponent implements OnInit {
     }
 
     return `data:${this.inferImageMimeFromBase64(trimmed)};base64,${trimmed}`;
-  }
-
-  removeLogoImage(): void {
-    this.logoFileNameBase64 = '';
-  }
-
-  removeProductPdf(): void {
-    this.productPdfBase64 = '';
   }
 
   previewPdfSrc(value: string): string {
@@ -1264,24 +1144,13 @@ export class AdminProductFormPageComponent implements OnInit {
   }
 
   private inferImageMimeFromBase64(base64: string): string {
-    if (base64.startsWith('/9j/')) {
-      return 'image/jpeg';
-    }
-    if (base64.startsWith('iVBORw0KGgo')) {
-      return 'image/png';
-    }
-    if (base64.startsWith('R0lGOD')) {
-      return 'image/gif';
-    }
-    if (base64.startsWith('UklGR')) {
-      return 'image/webp';
-    }
-    if (base64.startsWith('Qk')) {
-      return 'image/bmp';
-    }
-    if (base64.startsWith('PHN2Zy')) {
-      return 'image/svg+xml';
-    }
+    if (base64.startsWith('/9j/')) return 'image/jpeg';
+    if (base64.startsWith('iVBORw0KGgo')) return 'image/png';
+    if (base64.startsWith('R0lGOD')) return 'image/gif';
+    if (base64.startsWith('UklGR')) return 'image/webp';
+    if (base64.startsWith('Qk')) return 'image/bmp';
+    if (base64.startsWith('PHN2Zy')) return 'image/svg+xml';
     return 'image/png';
   }
+
 }

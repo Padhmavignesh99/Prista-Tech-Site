@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { DepartmentItem, DesignationItem, SiteItem } from '../core/models';
 
@@ -18,6 +19,9 @@ import { DepartmentItem, DesignationItem, SiteItem } from '../core/models';
         <label>First Name <input [(ngModel)]="firstName" name="firstName" required /></label>
         <label>Last Name <input [(ngModel)]="lastName" name="lastName" /></label>
         <label>Primary Email <input [(ngModel)]="primaryEmail" name="primaryEmail" required /></label>
+        <label>Password <input type="password" [(ngModel)]="password" name="password" required (ngModelChange)="onPasswordChanged()" /></label>
+        <label>Confirm Password <input type="password" [(ngModel)]="confirmPassword" name="confirmPassword" required (ngModelChange)="onConfirmPasswordChanged()" /></label>
+        @if (showConfirmPasswordMismatch) { <p class="error">Password not match</p> }
         <label>Department
           <select [(ngModel)]="departmentId" name="departmentId" required>
             <option [ngValue]="0">Select</option>
@@ -53,6 +57,8 @@ export class AccountEmployeeFormPageComponent implements OnInit {
   firstName = '';
   lastName = '';
   primaryEmail = '';
+  password = '';
+  confirmPassword = '';
   departmentId = 0;
   designationId = 0;
   siteId = 0;
@@ -60,34 +66,74 @@ export class AccountEmployeeFormPageComponent implements OnInit {
   designations: DesignationItem[] = [];
   sites: SiteItem[] = [];
   error = '';
+  showConfirmPasswordMismatch = false;
 
   get isEdit(): boolean { return this.employeeId !== null; }
+  passwordsMatch(): boolean {
+    return this.password === this.confirmPassword;
+  }
 
   ngOnInit(): void {
-    this.api.getDepartments().subscribe({ next: (x) => this.departments = x });
-    this.api.getDesignations().subscribe({ next: (x) => this.designations = x });
-    this.api.getSites().subscribe({ next: (x) => this.sites = x });
-
     const id = Number(this.route.snapshot.paramMap.get('employeeId'));
-    if (Number.isFinite(id) && id > 0) {
-      this.employeeId = id;
-      this.api.getEmployeeById(id).subscribe({
-        next: (item) => {
+    const isEdit = Number.isFinite(id) && id > 0;
+    this.employeeId = isEdit ? id : null;
+    if (isEdit) {
+      forkJoin({
+        departments: this.api.getDepartments(),
+        designations: this.api.getDesignations(),
+        sites: this.api.getSites(),
+        employee: this.api.getEmployeeById(id)
+      }).subscribe({
+        next: (res) => {
+          this.departments = res.departments;
+          this.designations = res.designations;
+          this.sites = res.sites;
+          const item = res.employee;
           this.empCode = item.empCode;
           this.firstName = item.firstName;
           this.lastName = item.lastName ?? '';
           this.primaryEmail = item.primaryEmail;
+          this.password = item.password ?? '';
+          this.confirmPassword = item.confirmPassword ?? '';
           this.departmentId = item.departmentId;
           this.designationId = item.designationId;
           this.siteId = item.siteId;
         },
-        error: () => this.error = 'Failed to load employee.'
+        error: () => {
+          this.error = 'Failed to load employee.';
+        }
       });
+      return;
     }
+
+    forkJoin({
+      departments: this.api.getDepartments(),
+      designations: this.api.getDesignations(),
+      sites: this.api.getSites()
+    }).subscribe({
+      next: (res) => {
+        this.departments = res.departments;
+        this.designations = res.designations;
+        this.sites = res.sites;
+      },
+      error: () => {
+        this.error = 'Failed to load form data.';
+      }
+    });
   }
 
   save(): void {
     this.error = '';
+    if (!this.password.trim() || !this.confirmPassword.trim()) {
+      this.error = 'Password and confirm password are required.';
+      return;
+    }
+    if (!this.passwordsMatch()) {
+      this.showConfirmPasswordMismatch = true;
+      this.error = 'Password not match';
+      return;
+    }
+    this.showConfirmPasswordMismatch = false;
     if (!this.departmentId || !this.designationId || !this.siteId) {
       this.error = 'Please select department, designation and site.';
       return;
@@ -97,6 +143,8 @@ export class AccountEmployeeFormPageComponent implements OnInit {
       firstName: this.firstName.trim(),
       lastName: this.lastName.trim() || undefined,
       primaryEmail: this.primaryEmail.trim(),
+      password: this.password.trim(),
+      confirmPassword: this.confirmPassword.trim(),
       departmentId: this.departmentId,
       designationId: this.designationId,
       siteId: this.siteId,
@@ -104,5 +152,27 @@ export class AccountEmployeeFormPageComponent implements OnInit {
     };
     const req = this.isEdit ? this.api.updateEmployee(this.employeeId as number, payload) : this.api.createEmployee(payload);
     req.subscribe({ next: () => this.router.navigateByUrl('/account/employee'), error: () => this.error = `Failed to ${this.isEdit ? 'update' : 'create'} employee.` });
+  }
+
+  onPasswordChanged(): void {
+    this.showConfirmPasswordMismatch = this.confirmPassword.trim().length > 0 && !this.passwordsMatch();
+    if (this.showConfirmPasswordMismatch) {
+      this.error = 'Password not match';
+      return;
+    }
+    if (this.error === 'Password not match' && this.passwordsMatch()) {
+      this.error = '';
+    }
+  }
+
+  onConfirmPasswordChanged(): void {
+    this.showConfirmPasswordMismatch = this.confirmPassword.trim().length > 0 && !this.passwordsMatch();
+    if (this.showConfirmPasswordMismatch) {
+      this.error = 'Password not match';
+      return;
+    }
+    if (this.error === 'Password not match') {
+      this.error = '';
+    }
   }
 }

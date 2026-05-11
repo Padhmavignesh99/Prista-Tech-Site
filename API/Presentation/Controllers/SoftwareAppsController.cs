@@ -69,8 +69,7 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
                 null,
                 null,
                 null,
-                p.SiteUrl ?? p.SoftwareDriveUrl,
-                p.LogoFileName == null ? null : Convert.ToBase64String(p.LogoFileName)
+                p.SiteUrl ?? p.SoftwareDriveUrl
             ))
             .ToListAsync();
 
@@ -127,8 +126,7 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
                 p.Subscription != null ? p.Subscription.StartOn : null,
                 p.Subscription != null ? p.Subscription.ExpiredOn : null,
                 p.Subscription != null ? p.Subscription.IsExpired : null,
-                p.Product.SiteUrl ?? p.Product.SoftwareDriveUrl,
-                p.Product.LogoFileName == null ? null : Convert.ToBase64String(p.Product.LogoFileName)
+                p.Product.SiteUrl ?? p.Product.SoftwareDriveUrl
             ))
             .ToListAsync();
 

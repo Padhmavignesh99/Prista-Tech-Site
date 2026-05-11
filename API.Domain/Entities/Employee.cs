@@ -16,6 +16,8 @@ public partial class Employee
     public int DesignationId { get; set; }
     public int DepartmentId { get; set; }
     public int LocationId { get; set; }
+    public string Password { get; set; } = string.Empty;
+    public string ConfirmPassword { get; set; } = string.Empty;
     public string AddressLine1 { get; set; } = null!;
     public string? AddressLine2 { get; set; }
     public int? CountryId { get; set; }

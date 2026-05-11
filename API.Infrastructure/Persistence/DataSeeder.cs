@@ -10,7 +10,12 @@ namespace API.Data;
 
 public static class DataSeeder
 {
-    private const string AdminEmail = "admin@pristatech.com";
+    private static readonly string[] AdminEmails =
+    [
+        "admin@pristatech.com",
+        "admin2@pristatech.com",
+        "admin3@pristatech.com"
+    ];
     private const string AdminPassword = "Admin@12345";
     private static readonly string[] SoftwareProductCategoryTitles = ["Manufacturing", "Healthcare"];
 
@@ -35,35 +40,52 @@ public static class DataSeeder
         var primaryTenant = await db.Tenants.FirstOrDefaultAsync(t =>
             t.TenantId == 1 ||
             t.ContactName.ToLower() == "prista tech admin" ||
-            t.Email.ToLower() == AdminEmail);
+            t.Email.ToLower() == AdminEmails[0]);
         if (primaryTenant is not null && primaryTenant.TenantTypeId != adminTenantType.TenantTypeId)
         {
             primaryTenant.TenantTypeId = adminTenantType.TenantTypeId;
         }
 
-        var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == 1 && u.UserName == AdminEmail);
-        if (adminUser is null)
+        for (var index = 0; index < AdminEmails.Length; index++)
         {
-            db.TenantUsers.Add(new TenantUser
+            var email = AdminEmails[index];
+            var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == 1 && u.UserName == email);
+            var displayName = index switch
             {
-                TenantId = 1,
-                FirstName = "Prista",
-                LastName = "Admin",
-                DisplayName = "Prista Admin",
-                UserName = AdminEmail,
-                Password = PasswordSecurity.Hash(AdminPassword),
-                IsAdmin = true,
-                IsActive = true,
-                IsEmailVerified = true,
-                CreatedOn = DateTime.UtcNow
-            });
-        }
-        else
-        {
-            adminUser.IsAdmin = true;
-            adminUser.IsActive = true;
-            adminUser.IsEmailVerified = true;
-            adminUser.Password = PasswordSecurity.Hash(AdminPassword);
+                0 => "Prista Admin",
+                1 => "Prista Admin Two",
+                _ => "Prista Admin Three"
+            };
+            var lastName = index switch
+            {
+                0 => "Admin",
+                1 => "Admin Two",
+                _ => "Admin Three"
+            };
+
+            if (adminUser is null)
+            {
+                db.TenantUsers.Add(new TenantUser
+                {
+                    TenantId = 1,
+                    FirstName = "Prista",
+                    LastName = lastName,
+                    DisplayName = displayName,
+                    UserName = email,
+                    Password = PasswordSecurity.Hash(AdminPassword),
+                    IsAdmin = true,
+                    IsActive = true,
+                    IsEmailVerified = true,
+                    CreatedOn = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                adminUser.IsAdmin = true;
+                adminUser.IsActive = true;
+                adminUser.IsEmailVerified = true;
+                adminUser.Password = PasswordSecurity.Hash(AdminPassword);
+            }
         }
 
         await db.SaveChangesAsync();
@@ -120,21 +142,21 @@ public static class DataSeeder
         var categoryIds = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
         var products = new[]
         {
-            new Product { Title = "Smart Wireless Vibration Temperature Sensor (RS485/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[0], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "RS485", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Smart Wireless Vibration Temperature Sensor (LoRa/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[1], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v1", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[2], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v2", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[3], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v3", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[4], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Wireless IoT SDI Soil Moisture Temperature EC Transmitter", Whatisit = soilMoistureWhat, KeyFeatures = soilMoistureKey, Whereisused = soilMoistureWhere, ProductCategoryId = categoryIds[5], SensorTypes = new[] { "Temperature", "Soil Moisture", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Wireless Predictive Maintenance Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[6], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Wireless Vibration Temperature Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[7], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Wireless IoT Soil Moisture Temperature EC Sensor", Whatisit = soilSensorWhat, KeyFeatures = soilSensorKey, Whereisused = soilSensorWhere, ProductCategoryId = categoryIds[8], SensorTypes = new[] { "Soil Moisture", "Temperature", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Long Range Wireless Environmental Sensor", Whatisit = envWhat, KeyFeatures = envKey, Whereisused = envWhere, ProductCategoryId = categoryIds[9], SensorTypes = new[] { "Temperature", "Humidity", "Pressure", "Air Quality" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Direct to Cloud WiFi Temperature Humidity Sensor for MQTT", Whatisit = wifiTempWhat, KeyFeatures = wifiTempKey, Whereisused = wifiTempWhere, ProductCategoryId = categoryIds[10], SensorTypes = new[] { "Temperature", "Humidity" }, InterfaceTypes = new[] { "WiFi", "MQTT" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Wireless Air Quality CO2 Temperature Humidity PM Sensor", Whatisit = airQualityWhat, KeyFeatures = airQualityKey, Whereisused = airQualityWhere, ProductCategoryId = categoryIds[11], SensorTypes = new[] { "CO2", "Temperature", "Humidity", "Particulate Matter" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Long Range Wireless pH ORP Temperature Sensor", Whatisit = phOrpWhat, KeyFeatures = phOrpKey, Whereisused = phOrpWhere, ProductCategoryId = categoryIds[12], SensorTypes = new[] { "pH", "ORP", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[13], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true },
-            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor v2", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[14], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = true, ShowUserReviewForm = true }
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (RS485/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[0], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "RS485", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (LoRa/BLE/WiFi)", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[1], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v1", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[2], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v2", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[3], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Smart Wireless Vibration Temperature Sensor (Cellular/BLE/WiFi) v3", Whatisit = vibrationWhat, KeyFeatures = vibrationKey, Whereisused = vibrationWhere, ProductCategoryId = categoryIds[4], SensorTypes = new[] { "Temperature", "Vibration" }, InterfaceTypes = new[] { "Cellular IoT (GSM)", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Wireless IoT SDI Soil Moisture Temperature EC Transmitter", Whatisit = soilMoistureWhat, KeyFeatures = soilMoistureKey, Whereisused = soilMoistureWhere, ProductCategoryId = categoryIds[5], SensorTypes = new[] { "Temperature", "Soil Moisture", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa", "Bluetooth", "WiFi" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Wireless Predictive Maintenance Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[6], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Wireless Vibration Temperature Sensor V3", Whatisit = predictiveWhat, KeyFeatures = predictiveKey, Whereisused = predictiveWhere, ProductCategoryId = categoryIds[7], SensorTypes = new[] { "Vibration", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Wireless IoT Soil Moisture Temperature EC Sensor", Whatisit = soilSensorWhat, KeyFeatures = soilSensorKey, Whereisused = soilSensorWhere, ProductCategoryId = categoryIds[8], SensorTypes = new[] { "Soil Moisture", "Temperature", "Electrical Conductivity" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Long Range Wireless Environmental Sensor", Whatisit = envWhat, KeyFeatures = envKey, Whereisused = envWhere, ProductCategoryId = categoryIds[9], SensorTypes = new[] { "Temperature", "Humidity", "Pressure", "Air Quality" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Direct to Cloud WiFi Temperature Humidity Sensor for MQTT", Whatisit = wifiTempWhat, KeyFeatures = wifiTempKey, Whereisused = wifiTempWhere, ProductCategoryId = categoryIds[10], SensorTypes = new[] { "Temperature", "Humidity" }, InterfaceTypes = new[] { "WiFi", "MQTT" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Wireless Air Quality CO2 Temperature Humidity PM Sensor", Whatisit = airQualityWhat, KeyFeatures = airQualityKey, Whereisused = airQualityWhere, ProductCategoryId = categoryIds[11], SensorTypes = new[] { "CO2", "Temperature", "Humidity", "Particulate Matter" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Long Range Wireless pH ORP Temperature Sensor", Whatisit = phOrpWhat, KeyFeatures = phOrpKey, Whereisused = phOrpWhere, ProductCategoryId = categoryIds[12], SensorTypes = new[] { "pH", "ORP", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[13], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false },
+            new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor v2", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[14], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false }
         };
 
         await dbContext.Products.AddRangeAsync(products);
@@ -158,30 +180,36 @@ public static class DataSeeder
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var existingTitles = await db.ProductCategories
-            .AsNoTracking()
-            .Select(c => c.Title)
-            .ToListAsync();
-
-        var existingSet = existingTitles
-            .Where(t => !string.IsNullOrWhiteSpace(t))
-            .Select(t => t.Trim())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var missingTitles = SoftwareProductCategoryTitles
-            .Where(t => !existingSet.Contains(t))
-            .ToList();
-
-        if (missingTitles.Count == 0)
+        var categories = await db.ProductCategories.ToListAsync();
+        foreach (var category in categories)
         {
-            return;
+            if (string.Equals(category.Title?.Trim(), "Manufacture", StringComparison.OrdinalIgnoreCase))
+            {
+                category.Title = "Manufacturing";
+            }
+            if (string.Equals(category.Title?.Trim(), "HealthCare", StringComparison.OrdinalIgnoreCase) || string.Equals(category.Title?.Trim(), "Health Care", StringComparison.OrdinalIgnoreCase))
+            {
+                category.Title = "Healthcare";
+            }
+            if (string.Equals(category.Title?.Trim(), "Healthcare", StringComparison.OrdinalIgnoreCase) || string.Equals(category.Title?.Trim(), "Manufacturing", StringComparison.OrdinalIgnoreCase))
+            {
+                category.Type = "Software";
+            }
+            else
+            {
+                category.Type = "Product";
+            }
         }
 
-        foreach (var title in missingTitles)
+        foreach (var requiredTitle in SoftwareProductCategoryTitles)
         {
+            var exists = categories.Any(c => string.Equals(c.Title?.Trim(), requiredTitle, StringComparison.OrdinalIgnoreCase));
+            if (exists) continue;
+
             db.ProductCategories.Add(new ProductCategory
             {
-                Title = title,
+                Title = requiredTitle,
+                Type = "Software",
                 IsActive = true
             });
         }
@@ -402,43 +430,6 @@ public static class DataSeeder
                     IsActive = true
                 });
             }
-        }
-
-        await db.SaveChangesAsync();
-    }
-
-    public static async Task SeedOrganizationMastersAsync(IServiceProvider serviceProvider)
-    {
-        using var scope = serviceProvider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        if (!await db.Departments.AnyAsync())
-        {
-            db.Departments.AddRange(
-                new Department { Name = "Operations", IsActive = true },
-                new Department { Name = "Engineering", IsActive = true },
-                new Department { Name = "HR", IsActive = true });
-        }
-
-        if (!await db.Designations.AnyAsync())
-        {
-            db.Designations.AddRange(
-                new Designation { Name = "Manager", IsActive = true },
-                new Designation { Name = "Executive", IsActive = true },
-                new Designation { Name = "Engineer", IsActive = true });
-        }
-
-        if (!await db.Locations.AnyAsync())
-        {
-            db.Locations.Add(new Location
-            {
-                Name = "Head Office",
-                AddressLine1 = "Chennai",
-                City = "Chennai",
-                CountryId = null,
-                StateId = null,
-                IsActive = true
-            });
         }
 
         await db.SaveChangesAsync();

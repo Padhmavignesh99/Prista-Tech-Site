@@ -36,11 +36,6 @@ export interface OrderItem {
   unitPrice: number;
 }
 
-export interface ProductImage {
-  productImageId: number;
-  fileNameBase64?: string;
-}
-
 export interface ProductCategory {
   productCategoryId: number;
   title: string;
@@ -99,7 +94,6 @@ export interface Product {
   showUserReviewForm: boolean;
   isUpcoming: boolean;
   isActive?: boolean;
-  productImages: ProductImage[];
 }
 
 export interface ProductUpsertPayload {
@@ -129,7 +123,6 @@ export interface ProductUpsertPayload {
   interfaceTypes: string[];
   isUpcoming: boolean;
   isActive?: boolean;
-  productImageBase64: string[];
 }
 
 export interface ProductReview {
@@ -408,6 +401,8 @@ export interface EmployeeItem {
   departmentId: number;
   designationId: number;
   siteId: number;
+  password?: string;
+  confirmPassword?: string;
   isActive?: boolean;
 }
 

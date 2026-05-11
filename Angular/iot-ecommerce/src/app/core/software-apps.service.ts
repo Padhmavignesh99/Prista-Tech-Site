@@ -16,13 +16,10 @@ export class SoftwareAppsService {
     const now = Date.now();
     const map = new Map<number, Subscription>();
     for (const sub of this.mySubscriptions()) {
-      if (sub.isActive === false || sub.isExpired) {
+      if (!this.isSubscriptionUsable(sub, now)) {
         continue;
       }
       const endMs = Date.parse(sub.expiredOn);
-      if (Number.isFinite(endMs) && endMs <= now) {
-        continue;
-      }
 
       const current = map.get(sub.productId);
       if (!current) {
@@ -185,5 +182,22 @@ export class SoftwareAppsService {
         finalize(() => this.loading.set(false))
       )
       .subscribe();
+  }
+
+  private isSubscriptionUsable(sub: Subscription, nowMs: number): boolean {
+    const endMs = Date.parse(sub.expiredOn);
+    const notExpired = !Number.isFinite(endMs) || endMs > nowMs;
+    const isPaid = !!sub.paymentId || !!(sub.razorPayPaymentId || '').trim();
+    if (!notExpired) {
+      return false;
+    }
+    if (sub.isExpired) {
+      return false;
+    }
+    if (sub.isActive !== false) {
+      return true;
+    }
+    // Some paid subscriptions may temporarily arrive with isActive=false; keep them visible while valid.
+    return isPaid;
   }
 }

@@ -6,11 +6,12 @@ import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { CartService } from '../core/cart.service';
-import { Product, ProductImage, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
+import { Product, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
+import { toImageDataUrl } from '../core/image-data-url';
 
 type SoftwarePlanCard = {
   productPlanId?: number;
@@ -43,12 +44,6 @@ type SoftwarePlanCard = {
           </div>
 
           <div class="product-head">
-            <img
-              class="thumb-image"
-              [src]="logoSrc(product()!)"
-              [alt]="product()!.title"
-              loading="lazy"
-              decoding="async" />
             <div class="head-content">
               <div class="head-line">
                 <p class="head-title">{{ product()!.title }}</p>
@@ -123,43 +118,6 @@ type SoftwarePlanCard = {
               }
             </div>
           }
-
-          <div class="section">
-            <h3>Image Preview</h3>
-            <div
-              class="slideshow"
-              (pointerdown)="onSlidePointerDown($event)"
-              (pointermove)="onSlidePointerMove($event)"
-              (pointerup)="onSlidePointerUp($event)"
-              (pointerleave)="onSlidePointerLeave($event)"
-              (pointercancel)="onSlidePointerCancel($event)">
-              @if (previewImages(product()!).length > 0) {
-                <div class="slide-window">
-                  <div class="multi-preview">
-                    @for (image of visiblePreviewImages(product()!); track image.productImageId; let i = $index) {
-                      <img
-                        class="hero-image"
-                        [src]="imageSrc(image.fileNameBase64)"
-                        [alt]="product()!.title + ' image ' + (i + 1)"
-                        loading="lazy"
-                        decoding="async" />
-                    }
-                  </div>
-                </div>
-              } @else {
-                <img
-                  class="hero-image"
-                  [src]="logoSrc(product()!)"
-                  [alt]="product()!.title"
-                  loading="lazy"
-                  decoding="async" />
-              }
-              @if (previewImages(product()!).length > 1) {
-                <button type="button" class="slide-nav prev" (click)="moveToPreviousImage()" aria-label="Previous image">&#10094;</button>
-                <button type="button" class="slide-nav next" (click)="moveToNextImage()" aria-label="Next image">&#10095;</button>
-              }
-            </div>
-          </div>
 
           @if (hasText(product()!.whatisit)) {
             <div class="section">
@@ -975,7 +933,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   logoSrc(product: Product): string {
-    return this.imageSrc(product.logoFileNameBase64);
+    return this.placeholderImage;
   }
 
   hasText(value: string | null | undefined): value is string {
@@ -993,29 +951,22 @@ export class ProductViewPageComponent implements OnDestroy {
     return values.map((item) => (item || '').trim()).filter((item) => item.length > 0).join(', ');
   }
 
-  previewImages(product: Product): ProductImage[] {
-    return product.productImages.filter((item) => !!item.fileNameBase64?.trim());
+  previewImages(_product: Product): string[] {
+    return [];
   }
 
   previewImageSrc(product: Product): string {
     const images = this.previewImages(product);
     if (images.length > 0) {
       const safeIndex = Math.min(this.currentImageIndex(), images.length - 1);
-      return this.imageSrc(images[safeIndex].fileNameBase64);
+      return this.imageSrc(images[safeIndex]);
     }
 
     return this.logoSrc(product);
   }
 
-  visiblePreviewImages(product: Product): ProductImage[] {
-    const images = this.previewImages(product);
-    if (images.length === 0) {
-      return [];
-    }
-
-    const displayCount = Math.min(3, images.length);
-    const start = this.currentImageIndex() % images.length;
-    return Array.from({ length: displayCount }, (_, offset) => images[(start + offset) % images.length]);
+  visiblePreviewImages(_product: Product): string[] {
+    return [];
   }
 
   previousImage(product: Product): void {
@@ -1037,8 +988,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   imageSrc(base64?: string): string {
-    const value = base64?.trim();
-    return value ? `data:image/png;base64,${value}` : this.placeholderImage;
+    return toImageDataUrl(base64, this.placeholderImage);
   }
 
   youtubeEmbedUrl(url?: string): SafeResourceUrl | null {

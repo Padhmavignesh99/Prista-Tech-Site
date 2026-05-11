@@ -17,7 +17,6 @@ import {
   OrderItem,
   Product,
   ProductCategory,
-  ProductImage,
   ProductReview,
   ProductSubcategory,
   ProductUpsertPayload,
@@ -177,18 +176,8 @@ function normalizeOrder(raw: unknown): Order {
   };
 }
 
-function normalizeProductImage(raw: unknown): ProductImage {
-  const obj = asObject(raw);
-  return {
-    productImageId: toNumberValue(pick(obj, 'productImageId', 'ProductImageId')),
-    fileNameBase64: toStringValue(pick(obj, 'fileNameBase64', 'FileNameBase64')) || undefined
-  };
-}
-
 function normalizeProduct(raw: unknown): Product {
   const obj = asObject(raw);
-  const imagesRaw = pick(obj, 'productImages', 'ProductImages');
-  const productImages = Array.isArray(imagesRaw) ? imagesRaw.map((item) => normalizeProductImage(item)) : [];
   const shippingPrice = toNumberValue(pick(obj, 'shippingPrice', 'ShippingPrice'));
   const discountPrice = toNumberValue(pick(obj, 'discountPrice', 'DiscountPrice'));
   const gstTax = toNumberValue(pick(obj, 'gstTax', 'GstTax'));
@@ -200,7 +189,6 @@ function normalizeProduct(raw: unknown): Product {
     productCategoryName: toStringValue(pick(obj, 'productCategoryName', 'ProductCategoryName')),
     subcategoryId: toNumberValue(pick(obj, 'subcategoryId', 'SubcategoryId')) || undefined,
     logoFileNameBase64: toStringValue(pick(obj, 'logoFileNameBase64', 'LogoFileNameBase64')) || undefined,
-    smallBannerImageBase64: toStringValue(pick(obj, 'smallBannerImageBase64', 'SmallBannerImageBase64')) || undefined,
     productPdfBase64: toStringValue(pick(obj, 'productPdfBase64', 'ProductPdfBase64')) || undefined,
     isApp: toBooleanValue(pick(obj, 'isApp', 'IsApp'), false),
     siteUrl: toStringValue(pick(obj, 'siteUrl', 'SiteUrl')) || undefined,
@@ -225,11 +213,10 @@ function normalizeProduct(raw: unknown): Product {
     interfaceTypes: toStringArray(pick(obj, 'interfaceTypes', 'InterfaceTypes')),
     isHomeBanner: toBooleanValue(pick(obj, 'isHomeBanner', 'IsHomeBanner'), false),
     isSmallBanner: toBooleanValue(pick(obj, 'isSmallBanner', 'IsSmallBanner'), false),
-    showUserReviews: toBooleanValue(pick(obj, 'showUserReviews', 'ShowUserReviews'), true),
-    showUserReviewForm: toBooleanValue(pick(obj, 'showUserReviewForm', 'ShowUserReviewForm'), true),
+    showUserReviews: toBooleanValue(pick(obj, 'showUserReviews', 'ShowUserReviews'), false),
+    showUserReviewForm: toBooleanValue(pick(obj, 'showUserReviewForm', 'ShowUserReviewForm'), false),
     isUpcoming: toBooleanValue(pick(obj, 'isUpcoming', 'IsUpcoming'), false),
-    isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
-    productImages
+    isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
   };
 }
 
@@ -384,7 +371,6 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
     licenseEndOn: toStringValue(pick(obj, 'licenseEndOn', 'LicenseEndOn')) || undefined,
     isLicenseExpired: toBooleanValue(pick(obj, 'isLicenseExpired', 'IsLicenseExpired'), false),
     launchUrl: toStringValue(pick(obj, 'launchUrl', 'LaunchUrl')) || undefined,
-    logoFileNameBase64: toStringValue(pick(obj, 'logoFileNameBase64', 'LogoFileNameBase64')) || undefined
   };
 }
 
@@ -782,6 +768,8 @@ export function mapEmployees(raw: unknown): EmployeeItem[] {
       departmentId: toNumberValue(pick(obj, 'departmentId', 'DepartmentId')),
       designationId: toNumberValue(pick(obj, 'designationId', 'DesignationId')),
       siteId: toNumberValue(pick(obj, 'siteId', 'SiteId', 'locationId', 'LocationId')),
+      password: toStringValue(pick(obj, 'password', 'Password')) || undefined,
+      confirmPassword: toStringValue(pick(obj, 'confirmPassword', 'ConfirmPassword')) || undefined,
       isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'))
     };
   });
@@ -926,7 +914,6 @@ export function toProductPayload(payload: ProductUpsertPayload): {
   interfaceTypes: string[];
   isUpcoming: boolean;
   isActive?: boolean;
-  productImageBase64: string[];
 } {
   return {
     title: payload.title.trim(),
@@ -954,8 +941,7 @@ export function toProductPayload(payload: ProductUpsertPayload): {
     sensorTypes: payload.sensorTypes.map((item) => item.trim()).filter(Boolean),
     interfaceTypes: payload.interfaceTypes.map((item) => item.trim()).filter(Boolean),
     isUpcoming: !!payload.isUpcoming,
-    isActive: payload.isActive,
-    productImageBase64: payload.productImageBase64.map((item) => item.trim()).filter(Boolean)
+    isActive: payload.isActive
   };
 }
 

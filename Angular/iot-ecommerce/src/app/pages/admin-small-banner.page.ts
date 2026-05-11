@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
@@ -18,29 +18,14 @@ import { ToastService } from '../core/toast.service';
         <div class="spacer"></div>
         <div class="top-actions">
           <button type="button" class="btn ghost" (click)="goBack()" [disabled]="busy()">Back</button>
-          <button type="button" class="btn primary" (click)="save()" [disabled]="busy() || !imageBase64()">
+          <button type="button" class="btn primary" (click)="save()" [disabled]="busy()">
             Save Banner
           </button>
         </div>
       </header>
 
       <div class="body">
-        <label class="upload" [class.disabled]="busy()">
-          <input type="file" accept="image/*" (change)="onImageUpload($event)" [disabled]="busy()" />
-          <span class="upload-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 3v12" />
-              <path d="M7 8l5-5 5 5" />
-              <path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
-            </svg>
-          </span>
-        </label>
-
-        <div class="preview">
-          @if (imageDataUrl()) {
-            <img [src]="imageDataUrl()" alt="Small banner preview" />
-          }
-        </div>
+        <p class="hint">Product image preview and upload are removed. Saving will only mark this product as the active small banner.</p>
       </div>
     </section>
   `,
@@ -76,16 +61,6 @@ import { ToastService } from '../core/toast.service';
 export class AdminSmallBannerPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly product = signal<Product | null>(null);
-  readonly imageDataUrl = signal<string>('');
-
-  readonly imageBase64 = computed(() => {
-    const value = (this.imageDataUrl() || '').trim();
-    if (!value) {
-      return '';
-    }
-    const comma = value.indexOf(',');
-    return comma >= 0 ? value.slice(comma + 1) : value;
-  });
 
   private productId = 0;
   private returnUrl = '/admin?tab=home-ads';
@@ -113,13 +88,6 @@ export class AdminSmallBannerPageComponent implements OnInit {
       next: (p) => {
         this.busy.set(false);
         this.product.set(p);
-        const banner = (p.smallBannerImageBase64 || '').trim();
-        if (banner) {
-          this.imageDataUrl.set(this.toDataUrl(banner));
-        } else {
-          this.imageDataUrl.set('');
-        }
-        // Preserve any existing strikeout price; fall back to list price.
       },
       error: () => {
         this.busy.set(false);
@@ -132,26 +100,11 @@ export class AdminSmallBannerPageComponent implements OnInit {
     void this.router.navigateByUrl(this.returnUrl);
   }
 
-  onImageUpload(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    const file = input?.files?.[0];
-    if (!file) {
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.imageDataUrl.set(String(reader.result || ''));
-    };
-    reader.readAsDataURL(file);
-  }
-
   save(): void {
     const p = this.product();
     if (!p || this.busy()) {
       return;
     }
-
-    const base64 = this.imageBase64();
 
     this.busy.set(true);
 
@@ -169,9 +122,6 @@ export class AdminSmallBannerPageComponent implements OnInit {
       .pipe(
         switchMap(() => {
           const tasks: Array<ReturnType<ApiService['setProductSmallBanner']>> = [];
-          if (base64) {
-            tasks.push(this.api.setProductSmallBannerImage(this.productId, base64));
-          }
           tasks.push(this.api.setProductSmallBanner(this.productId, true));
           return tasks.length ? forkJoin(tasks) : of(null);
         })
@@ -189,16 +139,6 @@ export class AdminSmallBannerPageComponent implements OnInit {
       });
   }
 
-  private toDataUrl(base64OrDataUrl: string): string {
-    const cleaned = (base64OrDataUrl || '').trim();
-    if (!cleaned) {
-      return '';
-    }
-    if (cleaned.startsWith('data:')) {
-      return cleaned;
-    }
-    return `data:image/png;base64,${cleaned}`;
-  }
 }
 
 

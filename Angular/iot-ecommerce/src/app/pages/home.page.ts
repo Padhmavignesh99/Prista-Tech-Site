@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { NewsItem, Product, ProductCategory } from '../core/models';
+import { toImageDataUrl } from '../core/image-data-url';
 
 @Component({
   selector: 'app-home-page',
@@ -761,21 +762,11 @@ if (this.bannerObserver) {
     const smallBanner = product.smallBannerImageBase64?.trim();
     const logo = product.logoFileNameBase64?.trim();
 
-    // Collect product images, skipping any that match the small-banner payload to avoid swapping the offer image.
-    const productImages = (product.productImages ?? [])
-      .map((p) => p.fileNameBase64?.trim())
-      .filter((img) => !!img && img !== smallBanner) as string[];
-    const primaryImage = productImages[0];
-
     if (preferSmallBanner && smallBanner) {
-      return `data:image/png;base64,${smallBanner}`;
+      return toImageDataUrl(smallBanner, this.newsImagePool[0]);
     }
 
-    if (primaryImage) {
-      return `data:image/png;base64,${primaryImage}`;
-    }
-
-    return logo ? `data:image/png;base64,${logo}` : this.newsImagePool[0];
+    return toImageDataUrl(logo, this.newsImagePool[0]);
   }
   loadHomeCategories(): void {
     this.api.getProductCategories(true).subscribe({
@@ -799,11 +790,7 @@ if (this.bannerObserver) {
   }
 
   categoryImageSrc(category: ProductCategory): string {
-    const trimmed = category.imageBase64?.trim();
-    if (trimmed) {
-      return `data:image/png;base64,${trimmed}`;
-    }
-    return this.newsImagePool[0];
+    return toImageDataUrl(category.imageBase64, this.newsImagePool[0]);
   }
 
   openCategory(categoryId: number): void {

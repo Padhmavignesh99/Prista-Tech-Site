@@ -3,11 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace API.DTOs;
 
-public record ProductImageResponseDto(
-    long ProductImageId,
-    string? FileNameBase64
-);
-
 public record ProductCategoryResponseDto(
     int ProductCategoryId,
     string Title,
@@ -37,7 +32,6 @@ public record ProductResponseDto(
     string ProductCategoryName,
     int? SubcategoryId,
     string? LogoFileNameBase64,
-    string? SmallBannerImageBase64,
     string? ProductPdfBase64,
     bool? IsApp,
     string? SiteUrl,
@@ -65,8 +59,7 @@ public record ProductResponseDto(
     bool ShowUserReviews,
     bool ShowUserReviewForm,
     bool IsUpcoming,
-    bool? IsActive,
-    IReadOnlyList<ProductImageResponseDto> ProductImages
+    bool? IsActive
 );
 
 public class UpsertProductRequest
@@ -141,8 +134,6 @@ public class UpsertProductRequest
 
     public bool? IsActive { get; set; } = true;
 
-    // For products we require images; for software/apps we allow empty.
-    public List<string> ProductImageBase64 { get; set; } = [];
 }
 
 public class UpsertProductCategoryRequest

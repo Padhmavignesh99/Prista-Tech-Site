@@ -97,12 +97,6 @@ public static class ApiMappingExtensions
     public static AddressStateResponseDto ToDto(this State state) =>
         new(state.StateId, state.CountryId, state.Name);
 
-    public static ProductImageResponseDto ToDto(this ProductImage image) =>
-        new(
-            image.ProductImageId,
-            image.FileName is null ? null : Convert.ToBase64String(image.FileName)
-        );
-
     public static ProductCategoryResponseDto ToDto(this ProductCategory category) =>
         new(
             category.ProductCategoryId,
@@ -135,7 +129,6 @@ public static class ApiMappingExtensions
             product.ProductCategory?.Title ?? string.Empty,
             product.SubcategoryId,
             product.LogoFileName is null ? null : Convert.ToBase64String(product.LogoFileName),
-            product.SmallBannerImage is null ? null : Convert.ToBase64String(product.SmallBannerImage),
             product.ProductPdf is null ? null : Convert.ToBase64String(product.ProductPdf),
             product.IsApp,
             product.SiteUrl,
@@ -163,8 +156,7 @@ public static class ApiMappingExtensions
             product.ShowUserReviews,
             product.ShowUserReviewForm,
             product.IsUpcoming,
-            product.IsActive,
-            product.ProductImages.Select(i => i.ToDto()).ToList()
+            product.IsActive
         );
 
     private static decimal ResolveDisplayPrice(Product product)

@@ -17,7 +17,6 @@ public partial class Product
     public string? QualityImprovement { get; set; }
     public string? Efficiency { get; set; }
     public string? Scope { get; set; }
-    public byte[]? SmallBannerImage { get; set; }
     public byte[]? ProductPdf { get; set; }
     public string Whatisit { get; set; } = null!;
     public string KeyFeatures { get; set; } = null!;
@@ -36,7 +35,6 @@ public partial class Product
     public bool ShowUserReviewForm { get; set; }
     public virtual ProductCategory ProductCategory { get; set; } = null!;
     public virtual ProductSubcategory? Subcategory { get; set; }
-    public virtual ICollection<ProductImage> ProductImages { get; } = new List<ProductImage>();
     public virtual ICollection<ProductReview> ProductReviews { get; } = new List<ProductReview>();
     public virtual ICollection<ProductPlan> ProductPlans { get; } = new List<ProductPlan>();
     public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();

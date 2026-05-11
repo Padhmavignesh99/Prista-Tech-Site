@@ -16,6 +16,8 @@ public record EmployeeDto(
     int DepartmentId,
     int DesignationId,
     int SiteId,
+    string Password,
+    string ConfirmPassword,
     bool? IsActive);
 public record AssignLicenseDto(
     long AssignLicenseId,
@@ -58,6 +60,8 @@ public class UpsertEmployeeRequest
     public int DesignationId { get; set; }
     public int DepartmentId { get; set; }
     public int SiteId { get; set; }
+    public string Password { get; set; } = string.Empty;
+    public string ConfirmPassword { get; set; } = string.Empty;
     public string AddressLine1 { get; set; } = "NA";
     public bool? IsActive { get; set; } = true;
 }

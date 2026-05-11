@@ -39,7 +39,6 @@ try
     await DataSeeder.SeedProductsAsync(app.Services);
     await DataSeeder.SeedSoftwareAppsAsync(app.Services);
     await DataSeeder.SeedProductPlansAsync(app.Services);
-    await DataSeeder.SeedOrganizationMastersAsync(app.Services);
 }
 catch (Exception ex)
 {

@@ -17,6 +17,5 @@ public record SoftwareAppDto(
     DateTime? LicenseStartOn,
     DateTime? LicenseEndOn,
     bool? IsLicenseExpired,
-    string? LaunchUrl,
-    string? LogoFileNameBase64
+    string? LaunchUrl
 );

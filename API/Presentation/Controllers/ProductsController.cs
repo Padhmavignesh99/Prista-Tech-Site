@@ -70,7 +70,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 ProductCategoryName = p.ProductCategory.Title,
                 p.SubcategoryId,
                 p.LogoFileName,
-                p.SmallBannerImage,
                 p.IsApp,
                 p.SiteUrl,
                 p.SoftwareDriveUrl,
@@ -146,7 +145,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ProductCategoryName ?? string.Empty,
                 p.SubcategoryId,
                 p.LogoFileName is null ? null : Convert.ToBase64String(p.LogoFileName),
-                p.SmallBannerImage is null ? null : Convert.ToBase64String(p.SmallBannerImage),
                 null,
                 p.IsApp,
                 p.SiteUrl,
@@ -174,8 +172,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ShowUserReviews,
                 p.ShowUserReviewForm,
                 p.IsUpcoming,
-                p.IsActive,
-                Array.Empty<ProductImageResponseDto>()
+                p.IsActive
             );
         });
 
@@ -191,7 +188,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         var product = await dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
-            .Include(p => p.ProductImages)
             .Include(p => p.ProductPlans)
             .FirstOrDefaultAsync(p => p.ProductId == id);
 
@@ -313,12 +309,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create(UpsertProductRequest request)
     {
-        var creatingApp = request.IsApp == true;
-        if (!creatingApp && (request.ProductImageBase64 is null || request.ProductImageBase64.Count < 3))
-        {
-            return BadRequest("At least 3 product preview images are required.");
-        }
-
         var categoryExists = await dbContext.ProductCategories
             .AsNoTracking()
             .AnyAsync(c => c.ProductCategoryId == request.ProductCategoryId);
@@ -332,25 +322,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         {
             return BadRequest("Invalid product logo format.");
         }
+
         var productPdfBytesResult = TryDecodeBase64(request.ProductPdfBase64);
         if (!productPdfBytesResult.Success)
         {
             return BadRequest("Invalid product PDF format.");
-        }
-
-        var productImageBytes = new List<byte[]>();
-        if (!creatingApp && request.ProductImageBase64 is not null)
-        {
-            foreach (var image in request.ProductImageBase64)
-            {
-                var imageResult = TryDecodeBase64(image);
-                if (!imageResult.Success || imageResult.Value is null)
-                {
-                    return BadRequest("One or more product preview images are invalid.");
-                }
-
-                productImageBytes.Add(imageResult.Value);
-            }
         }
 
         var product = new Product
@@ -381,14 +357,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             InterfaceTypes = NormalizeList(request.InterfaceTypes),
             IsUpcoming = request.IsUpcoming,
             IsActive = request.IsActive ?? true,
-            ShowUserReviews = true,
-            ShowUserReviewForm = true
+            ShowUserReviews = false,
+            ShowUserReviewForm = false
         };
-
-        foreach (var imageBytes in productImageBytes)
-        {
-            product.ProductImages.Add(new ProductImage { FileName = imageBytes });
-        }
 
         dbContext.Products.Add(product);
         await dbContext.SaveChangesAsync();
@@ -396,7 +367,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         var created = await dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
-            .Include(p => p.ProductImages)
             .Include(p => p.ProductPlans)
             .FirstAsync(p => p.ProductId == product.ProductId);
 
@@ -407,12 +377,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Update(int id, UpsertProductRequest request)
     {
-        var updatingApp = request.IsApp == true;
-        if (!updatingApp && (request.ProductImageBase64 is null || request.ProductImageBase64.Count < 3))
-        {
-            return BadRequest("At least 3 product preview images are required.");
-        }
-
         var categoryExists = await dbContext.ProductCategories
             .AsNoTracking()
             .AnyAsync(c => c.ProductCategoryId == request.ProductCategoryId);
@@ -421,9 +385,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             return BadRequest("Invalid product category.");
         }
 
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -435,25 +397,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         {
             return BadRequest("Invalid product logo format.");
         }
+
         var productPdfBytesResult = TryDecodeBase64(request.ProductPdfBase64);
         if (!productPdfBytesResult.Success)
         {
             return BadRequest("Invalid product PDF format.");
-        }
-
-        var productImageBytes = new List<byte[]>();
-        if (!updatingApp && request.ProductImageBase64 is not null)
-        {
-            foreach (var image in request.ProductImageBase64)
-            {
-                var imageResult = TryDecodeBase64(image);
-                if (!imageResult.Success || imageResult.Value is null)
-                {
-                    return BadRequest("One or more product preview images are invalid.");
-                }
-
-                productImageBytes.Add(imageResult.Value);
-            }
         }
 
         product.Title = request.Title.Trim();
@@ -483,21 +431,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         product.IsUpcoming = request.IsUpcoming;
         product.IsActive = request.IsActive ?? true;
 
-        if (!updatingApp)
-        {
-            product.ProductImages.Clear();
-            foreach (var imageBytes in productImageBytes)
-            {
-                product.ProductImages.Add(new ProductImage { FileName = imageBytes });
-            }
-        }
-
         await dbContext.SaveChangesAsync();
 
         var updated = await dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
-            .Include(p => p.ProductImages)
             .Include(p => p.ProductPlans)
             .FirstAsync(p => p.ProductId == product.ProductId);
 
@@ -508,9 +446,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -526,9 +462,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> SetHomeBanner(int id, [FromQuery] bool enabled)
     {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -545,9 +479,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> SetSmallBanner(int id, [FromQuery] bool enabled)
     {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -564,9 +496,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> SetUserReviewsVisibility(int id, [FromQuery] bool enabled)
     {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -583,9 +513,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> SetUserReviewFormVisibility(int id, [FromQuery] bool enabled)
     {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -593,31 +521,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         }
 
         product.ShowUserReviewForm = enabled;
-        await dbContext.SaveChangesAsync();
-
-        return Ok(product.ToDto());
-    }
-
-    [HttpPut("{id:int}/small-banner/image")]
-    [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> SetSmallBannerImage(int id, UpdateSmallBannerImageRequest request)
-    {
-        var product = await dbContext.Products
-            .Include(p => p.ProductImages)
-            .FirstOrDefaultAsync(p => p.ProductId == id);
-
-        if (product is null)
-        {
-            return NotFound();
-        }
-
-        var imageBytesResult = TryDecodeBase64(request.SmallBannerImageBase64);
-        if (!imageBytesResult.Success)
-        {
-            return BadRequest("Invalid small banner image format.");
-        }
-
-        product.SmallBannerImage = imageBytesResult.Value;
         await dbContext.SaveChangesAsync();
 
         return Ok(product.ToDto());

@@ -75,7 +75,7 @@
                 <div class="menu-divider" aria-hidden="true"></div>
                 <a class="menu-item" routerLink="/profile" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#128100;</span>Profile</a>
                 <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
-                <a class="menu-item" href="#" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Log Out</a>
+                <a class="menu-item" href="#" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Logout</a>
               </div>
             }
           </div>
@@ -359,9 +359,17 @@
         <button type="button" class="drawer-link" (click)="openMobileDrawerSection('support')">Support</button>
         <button type="button" class="drawer-link" (click)="openMobileDrawerSection('technologies')">Technologies</button>
         @if (auth.isAuthenticated()) {
-          <button type="button" class="drawer-link" routerLink="/account" routerLinkActive="active" (click)="closeMobileMenu()">Account</button>
+          <button type="button" class="drawer-link" routerLink="/my-orders" routerLinkActive="active" (click)="closeMobileMenu()">My Orders</button>
           <button type="button" class="drawer-link" routerLink="/wishlist" routerLinkActive="active" (click)="closeMobileMenu()">My Wishlist</button>
           <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
+          <button type="button" class="drawer-link" routerLink="/account/address" routerLinkActive="active" (click)="closeMobileMenu()">Addresses</button>
+          @if (hasPaidSoftwareSubscription()) {
+            <button type="button" class="drawer-link" routerLink="/account/location" routerLinkActive="active" (click)="closeMobileMenu()">Sites</button>
+            <button type="button" class="drawer-link" routerLink="/account/department" routerLinkActive="active" (click)="closeMobileMenu()">Departments</button>
+            <button type="button" class="drawer-link" routerLink="/account/designation" routerLinkActive="active" (click)="closeMobileMenu()">Designations</button>
+            <button type="button" class="drawer-link" routerLink="/account/employee" routerLinkActive="active" (click)="closeMobileMenu()">Employees</button>
+            <button type="button" class="drawer-link" routerLink="/account/user" routerLinkActive="active" (click)="closeMobileMenu()">Assign Licenses</button>
+          }
         }
         @if (auth.isAdmin()) {
           <button type="button" class="drawer-link" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>

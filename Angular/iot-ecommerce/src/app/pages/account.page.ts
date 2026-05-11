@@ -132,13 +132,13 @@ export class AccountPageComponent implements OnInit {
     { title: 'My Apps', tint: '#2f8ce6', icon: '&#128187;', route: '/my-apps' },
     { title: 'My Wishlist', tint: '#c64232', icon: '&#10084;', route: '/wishlist' },
     { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
+    { title: 'Addresses', tint: '#69cf61', icon: '&#127968;', route: '/account/address' },
     { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license', requiresPaidSubscription: true },
     { title: 'Sites', tint: '#c96f46', icon: '&#128205;', route: '/account/location', requiresPaidSubscription: true },
     { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresPaidSubscription: true },
     { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresPaidSubscription: true },
     { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresPaidSubscription: true },
-    { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPaidSubscription: true },
-    { title: 'Addresses', tint: '#69cf61', icon: '&#127968;', route: '/account/address', requiresPaidSubscription: true }
+    { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPaidSubscription: true }
   ];
 
   readonly tiles = computed(() => this.allTiles.filter((tile) =>
@@ -153,18 +153,24 @@ export class AccountPageComponent implements OnInit {
     }
 
     this.api.getMySubscriptions().subscribe({
-      next: (items) => this.hasPaidSubscription.set(this.containsActivePaidSubscription(items ?? [])),
+      next: (items) => this.hasPaidSubscription.set(this.containsSoftwarePurchase(items ?? [])),
       error: () => this.hasPaidSubscription.set(false)
     });
   }
 
-  private containsActivePaidSubscription(items: Subscription[]): boolean {
+  private containsSoftwarePurchase(items: Subscription[]): boolean {
     const now = Date.now();
     return items.some((item) => {
       const endMs = Date.parse(item.expiredOn);
       const notExpired = !Number.isFinite(endMs) || endMs >= now;
       const isPaid = !!item.paymentId || !!(item.razorPayPaymentId || '').trim();
-      return !!item.isActive && !item.isExpired && notExpired && isPaid;
+      if (!notExpired || item.isExpired) {
+        return false;
+      }
+      if (item.isActive !== false) {
+        return true;
+      }
+      return isPaid;
     });
   }
 }

@@ -10,6 +10,7 @@ import { AuthService } from '../core/auth.service';
 import { Product, ProductCategory, ProductSubcategory } from '../core/models';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
+import { toImageDataUrl } from '../core/image-data-url';
 
 type ProductSectionId =
   | 'category-overview'
@@ -2074,14 +2075,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   }
 
   categoryImageSrc(category: ProductCategory): string {
-    const trimmed = category.imageBase64?.trim();
-    if (!trimmed) {
-      return this.placeholderImage;
-    }
-    if (trimmed.startsWith('data:image/')) {
-      return trimmed;
-    }
-    return `data:image/png;base64,${trimmed}`;
+    return toImageDataUrl(category.imageBase64, this.placeholderImage);
   }
 
   categoryCardSummary(category: ProductCategory): string {
@@ -2165,8 +2159,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   }
 
   logoSrc(product: Product): string {
-    const value = product.logoFileNameBase64?.trim();
-    return value ? `data:image/png;base64,${value}` : this.placeholderImage;
+    return toImageDataUrl(product.logoFileNameBase64, this.placeholderImage);
   }
 
   hasText(value: string | null | undefined): value is string {

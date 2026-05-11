@@ -44,6 +44,14 @@ namespace API.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("AddressCountries");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            IsActive = true,
+                            Name = "India"
+                        });
                 });
 
             modelBuilder.Entity("API.Models.AddressState", b =>
@@ -356,6 +364,11 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("ConfirmPassword")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int?>("CountryId")
                         .HasColumnType("int");
 
@@ -417,6 +430,11 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<DateTime?>("ModifiedOn")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Password")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<byte[]>("Photo")
                         .HasColumnType("varbinary(max)");
@@ -885,19 +903,16 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("ShowUserReviewForm")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("ShowUserReviews")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SiteUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
-
-                    b.Property<byte[]>("SmallBannerImage")
-                        .HasColumnType("varbinary(max)");
 
                     b.Property<string>("SoftwareDriveUrl")
                         .HasMaxLength(1000)
@@ -1147,7 +1162,7 @@ namespace API.Infrastructure.Migrations
                             ProductCategoryId = 22,
                             IsActive = true,
                             Title = "Software",
-                            Type = "Software"
+                            Type = "Product"
                         },
                         new
                         {
@@ -1219,27 +1234,6 @@ namespace API.Infrastructure.Migrations
                             Title = "Healthcare",
                             Type = "Product"
                         });
-                });
-
-            modelBuilder.Entity("API.Models.ProductImage", b =>
-                {
-                    b.Property<long>("ProductImageId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ProductImageId"));
-
-                    b.Property<byte[]>("FileName")
-                        .HasColumnType("varbinary(max)");
-
-                    b.Property<int>("ProductId")
-                        .HasColumnType("int");
-
-                    b.HasKey("ProductImageId");
-
-                    b.HasIndex("ProductId");
-
-                    b.ToTable("ProductImages");
                 });
 
             modelBuilder.Entity("API.Models.ProductPlan", b =>
@@ -1731,6 +1725,34 @@ namespace API.Infrastructure.Migrations
                             Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
                             TenantId = 1,
                             UserName = "admin@pristatech.com"
+                        },
+                        new
+                        {
+                            UserId = 2L,
+                            CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayName = "Prista Admin Two",
+                            FirstName = "Prista",
+                            IsActive = true,
+                            IsAdmin = true,
+                            IsEmailVerified = true,
+                            LastName = "Admin Two",
+                            Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
+                            TenantId = 1,
+                            UserName = "admin2@pristatech.com"
+                        },
+                        new
+                        {
+                            UserId = 3L,
+                            CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DisplayName = "Prista Admin Three",
+                            FirstName = "Prista",
+                            IsActive = true,
+                            IsAdmin = true,
+                            IsEmailVerified = true,
+                            LastName = "Admin Three",
+                            Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
+                            TenantId = 1,
+                            UserName = "admin3@pristatech.com"
                         });
                 });
 
@@ -1823,6 +1845,38 @@ namespace API.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+
+                    b.HasData(
+                        new
+                        {
+                            UserId = 1L,
+                            CreatedBy = 1L,
+                            CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FirstName = "Prista",
+                            IsActive = true,
+                            LastName = "Admin",
+                            TenantUserId = 1L
+                        },
+                        new
+                        {
+                            UserId = 2L,
+                            CreatedBy = 1L,
+                            CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FirstName = "Prista",
+                            IsActive = true,
+                            LastName = "Admin Two",
+                            TenantUserId = 2L
+                        },
+                        new
+                        {
+                            UserId = 3L,
+                            CreatedBy = 1L,
+                            CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FirstName = "Prista",
+                            IsActive = true,
+                            LastName = "Admin Three",
+                            TenantUserId = 3L
+                        });
                 });
 
             modelBuilder.Entity("API.Models.UserAddress", b =>
@@ -2261,17 +2315,6 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Subcategory");
                 });
 
-            modelBuilder.Entity("API.Models.ProductImage", b =>
-                {
-                    b.HasOne("API.Models.Product", "Product")
-                        .WithMany("ProductImages")
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Product");
-                });
-
             modelBuilder.Entity("API.Models.ProductPlan", b =>
                 {
                     b.HasOne("API.Models.Product", "Product")
@@ -2539,8 +2582,6 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.Product", b =>
                 {
-                    b.Navigation("ProductImages");
-
                     b.Navigation("ProductPlans");
 
                     b.Navigation("ProductReviews");

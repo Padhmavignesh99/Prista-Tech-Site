@@ -46,13 +46,7 @@ import { ApiService } from '../core/api.service';
                 }
               </div>
               <div class="release-right" aria-hidden="true">
-                <div class="release-mark">
-                  @if (logoSrc(app)) {
-                    <img [src]="logoSrc(app)" [alt]="app.name + ' logo'" />
-                  } @else {
-                    {{ app.iconGlyph || 'A' }}
-                  }
-                </div>
+                <div class="release-mark">{{ app.iconGlyph || 'A' }}</div>
               </div>
             </article>
           }
@@ -94,11 +88,7 @@ import { ApiService } from '../core/api.service';
         @for (app of filtered(); track app.softwareAppId) {
           <article class="app-card">
             <div class="app-icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
-              @if (logoSrc(app)) {
-                <img [src]="logoSrc(app)" [alt]="app.name + ' logo'" />
-              } @else {
-                <span>{{ app.iconGlyph || 'A' }}</span>
-              }
+              <span>{{ app.iconGlyph || 'A' }}</span>
             </div>
             <h3>{{ app.name }}</h3>
             @if (apps.isInstalled(app.softwareAppId)) {
@@ -472,19 +462,6 @@ export class SoftwarePageComponent implements OnInit {
     void this.router.navigate(['/products', app.softwareAppId], {
       queryParams: { from: 'software' }
     });
-  }
-
-  logoSrc(app: SoftwareApp): string | null {
-    const value = app.logoFileNameBase64?.trim();
-    if (!value) {
-      return null;
-    }
-
-    if (value.startsWith('data:image/')) {
-      return value;
-    }
-
-    return `data:image/png;base64,${value}`;
   }
 
   scrollRelease(direction: -1 | 1): void {

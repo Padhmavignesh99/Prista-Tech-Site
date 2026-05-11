@@ -478,6 +478,8 @@ namespace API.Infrastructure.Migrations
                     DesignationId = table.Column<int>(type: "int", nullable: false),
                     DepartmentId = table.Column<int>(type: "int", nullable: false),
                     LocationId = table.Column<int>(type: "int", nullable: false),
+                    Password = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    ConfirmPassword = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     AddressLine1 = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: false),
                     AddressLine2 = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
                     CountryId = table.Column<int>(type: "int", nullable: true),
@@ -1012,6 +1014,11 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.InsertData(
+                table: "AddressCountries",
+                columns: new[] { "Id", "IsActive", "Name" },
+                values: new object[] { 1, true, "India" });
+
+            migrationBuilder.InsertData(
                 table: "ProductCategories",
                 columns: new[] { "ProductCategoryId", "DownloadFiles", "Image", "IsActive", "SoftwareFiles", "SubcategoryId", "Title", "Tools", "Type", "WatchVideoLinks", "WhatWeOffer" },
                 values: new object[,]
@@ -1071,6 +1078,16 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.InsertData(
+                table: "Users",
+                columns: new[] { "UserId", "CreatedBy", "CreatedOn", "FirstName", "IsActive", "LastName", "TenantUserId" },
+                values: new object[,]
+                {
+                    { 1L, 1L, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista", true, "Admin", 1L },
+                    { 2L, 1L, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista", true, "Admin Two", 2L },
+                    { 3L, 1L, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista", true, "Admin Three", 3L }
+                });
+
+            migrationBuilder.InsertData(
                 table: "Tenants",
                 columns: new[] { "TenantId", "ContactName", "CountryId", "CreatedAtUtc", "Dbname", "Dbpassword", "Dbserver", "Dbusername", "Email", "IsActive", "Name", "Organization", "Phone", "Slug", "TenantGuid", "TenantTypeId" },
                 values: new object[] { 1, "Prista Tech Admin", 1, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "ECOM", "sha256:e2186dbdb1bb4193608605e84f33208765b5693b55edd4f730a719a100eeea6f", "localhost", "sa", "admin@pristatech.com", true, "PristaTech", "PristaTech", null, "pristatech", new Guid("11111111-1111-1111-1111-111111111111"), 1 });
@@ -1078,7 +1095,12 @@ namespace API.Infrastructure.Migrations
             migrationBuilder.InsertData(
                 table: "TenantUsers",
                 columns: new[] { "UserId", "CountryId", "CreatedOn", "DisplayName", "FirstName", "IsActive", "IsAdmin", "IsEmailVerified", "LastName", "Password", "Phone", "Photo", "TenantId", "TimeZoneId", "UserName" },
-                values: new object[] { 1L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin", "Prista", true, true, true, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin@pristatech.com" });
+                values: new object[,]
+                {
+                    { 1L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin", "Prista", true, true, true, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin@pristatech.com" },
+                    { 2L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Two", "Prista", true, true, true, "Admin Two", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin2@pristatech.com" },
+                    { 3L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Three", "Prista", true, true, true, "Admin Three", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin3@pristatech.com" }
+                });
 
             migrationBuilder.CreateIndex(
                 name: "IX_AddressCountries_Name",

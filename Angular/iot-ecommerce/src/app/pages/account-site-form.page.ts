@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 
@@ -53,7 +54,12 @@ export class AccountSiteFormPageComponent implements OnInit {
     const req = this.isEdit ? this.api.updateSite(this.siteId as number, payload) : this.api.createSite(payload);
     req.subscribe({
       next: () => this.router.navigateByUrl('/account/location'),
-      error: () => { this.error = `Failed to ${this.isEdit ? 'update' : 'create'} site.`; }
+      error: (err: HttpErrorResponse) => {
+        const apiMessage = typeof err.error === 'string'
+          ? err.error
+          : (err.error?.message as string | undefined);
+        this.error = apiMessage?.trim() || `Failed to ${this.isEdit ? 'update' : 'create'} site.`;
+      }
     });
   }
 }

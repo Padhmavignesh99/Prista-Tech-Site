@@ -98,12 +98,63 @@ import {
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  private static readonly commonDepartmentNames = new Set(['operations', 'engineering', 'hr']);
+  private static readonly commonDesignationNames = new Set(['manager', 'executive', 'engineer']);
+  private static readonly commonSiteNames = new Set(['head office']);
+
   private readonly productListCache = new Map<string, Observable<Product[]>>();
+  private readonly orgListCache = new Map<string, Observable<unknown>>();
+  private readonly userListCache = new Map<string, Observable<unknown>>();
+  private mySubscriptionsCache$?: Observable<Subscription[]>;
 
   constructor(private readonly http: HttpClient) {}
 
   private clearProductCaches(): void {
     this.productListCache.clear();
+  }
+
+  private clearOrgCaches(): void {
+    this.orgListCache.clear();
+  }
+
+  private clearUserCaches(): void {
+    this.userListCache.clear();
+  }
+
+  private getCachedOrgList<T>(cacheKey: string, url: string, mapper: (res: unknown) => T): Observable<T> {
+    const existing = this.orgListCache.get(cacheKey) as Observable<T> | undefined;
+    if (existing) {
+      return existing;
+    }
+
+    const request$ = this.http.get<unknown>(url).pipe(
+      map((res) => mapper(res)),
+      catchError((error) => {
+        this.orgListCache.delete(cacheKey);
+        return throwError(() => error);
+      }),
+      shareReplay(1)
+    );
+    this.orgListCache.set(cacheKey, request$);
+    return request$;
+  }
+
+  private getCachedUserList<T>(cacheKey: string, url: string, mapper: (res: unknown) => T): Observable<T> {
+    const existing = this.userListCache.get(cacheKey) as Observable<T> | undefined;
+    if (existing) {
+      return existing;
+    }
+
+    const request$ = this.http.get<unknown>(url).pipe(
+      map((res) => mapper(res)),
+      catchError((error) => {
+        this.userListCache.delete(cacheKey);
+        return throwError(() => error);
+      }),
+      shareReplay(1)
+    );
+    this.userListCache.set(cacheKey, request$);
+    return request$;
   }
 
   checkout(
@@ -269,15 +320,6 @@ export class ApiService {
       );
   }
 
-  setProductSmallBannerImage(id: number, smallBannerImageBase64: string): Observable<Product> {
-    return this.http
-      .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/small-banner/image`, { smallBannerImageBase64 })
-      .pipe(
-        map((res) => mapProduct(res)),
-        tap(() => this.clearProductCaches())
-      );
-  }
-
   setProductReviewVisibility(id: number, enabled: boolean): Observable<Product> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/products/${id}/user-reviews?enabled=${enabled}`, {})
@@ -372,9 +414,21 @@ export class ApiService {
   }
 
   getMySubscriptions(): Observable<Subscription[]> {
-    return this.http
+    if (this.mySubscriptionsCache$) {
+      return this.mySubscriptionsCache$;
+    }
+
+    this.mySubscriptionsCache$ = this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/subscriptions/mine`)
-      .pipe(map((res) => mapSubscriptions(res)));
+      .pipe(
+        map((res) => mapSubscriptions(res)),
+        catchError((error) => {
+          this.mySubscriptionsCache$ = undefined;
+          return throwError(() => error);
+        }),
+        shareReplay(1)
+      );
+    return this.mySubscriptionsCache$;
   }
 
   createSubscription(payload: { productPlanId: number; noOfLicenses: number }): Observable<Subscription> {
@@ -383,13 +437,25 @@ export class ApiService {
         productPlanId: Number(payload.productPlanId),
         noOfLicenses: Number(payload.noOfLicenses)
       })
-      .pipe(map((res) => mapSubscription(res)));
+      .pipe(
+        map((res) => mapSubscription(res)),
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
+      );
   }
 
   cancelSubscription(subscriptionId: number): Observable<ApiMessage> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/subscriptions/${Number(subscriptionId)}/cancel`, {})
-      .pipe(map((res) => mapMessage(res)));
+      .pipe(
+        map((res) => mapMessage(res)),
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
+      );
   }
 
   getTenantTypes(): Observable<TenantTypeItem[]> {
@@ -399,9 +465,11 @@ export class ApiService {
   }
 
   getDepartments(): Observable<DepartmentItem[]> {
-    return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments`)
-      .pipe(map((res) => mapDepartments(res)));
+    return this.getCachedOrgList(
+      'departments',
+      `${appConfigValues.apiBaseUrl}/organization/departments`,
+      (res) => mapDepartments(res).filter((item) => !ApiService.commonDepartmentNames.has(item.name.trim().toLowerCase()))
+    );
   }
   getDepartmentById(id: number): Observable<DepartmentItem> {
     return this.http
@@ -412,23 +480,33 @@ export class ApiService {
   createDepartment(payload: { name: string; isActive?: boolean }): Observable<DepartmentItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments`, payload)
-      .pipe(map((res) => mapDepartments([res])[0]));
+      .pipe(
+        map((res) => mapDepartments([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   updateDepartment(id: number, payload: { name: string; isActive?: boolean }): Observable<DepartmentItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`, payload)
-      .pipe(map((res) => mapDepartments([res])[0]));
+      .pipe(
+        map((res) => mapDepartments([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   deleteDepartment(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/departments/${id}`)
+      .pipe(tap(() => this.clearOrgCaches()));
   }
 
   getDesignations(): Observable<DesignationItem[]> {
-    return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations`)
-      .pipe(map((res) => mapDesignations(res)));
+    return this.getCachedOrgList(
+      'designations',
+      `${appConfigValues.apiBaseUrl}/organization/designations`,
+      (res) => mapDesignations(res).filter((item) => !ApiService.commonDesignationNames.has(item.name.trim().toLowerCase()))
+    );
   }
   getDesignationById(id: number): Observable<DesignationItem> {
     return this.http
@@ -439,23 +517,33 @@ export class ApiService {
   createDesignation(payload: { name: string; isActive?: boolean }): Observable<DesignationItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations`, payload)
-      .pipe(map((res) => mapDesignations([res])[0]));
+      .pipe(
+        map((res) => mapDesignations([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   updateDesignation(id: number, payload: { name: string; isActive?: boolean }): Observable<DesignationItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`, payload)
-      .pipe(map((res) => mapDesignations([res])[0]));
+      .pipe(
+        map((res) => mapDesignations([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   deleteDesignation(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/designations/${id}`)
+      .pipe(tap(() => this.clearOrgCaches()));
   }
 
   getSites(): Observable<SiteItem[]> {
-    return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites`)
-      .pipe(map((res) => mapSites(res)));
+    return this.getCachedOrgList(
+      'sites',
+      `${appConfigValues.apiBaseUrl}/organization/sites`,
+      (res) => mapSites(res).filter((item) => !ApiService.commonSiteNames.has(item.name.trim().toLowerCase()))
+    );
   }
   getSiteById(id: number): Observable<SiteItem> {
     return this.http
@@ -466,17 +554,25 @@ export class ApiService {
   createSite(payload: { name: string; addressLine1: string; city?: string; isActive?: boolean }): Observable<SiteItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites`, payload)
-      .pipe(map((res) => mapSites([res])[0]));
+      .pipe(
+        map((res) => mapSites([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   updateSite(id: number, payload: { name: string; addressLine1: string; city?: string; isActive?: boolean }): Observable<SiteItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`, payload)
-      .pipe(map((res) => mapSites([res])[0]));
+      .pipe(
+        map((res) => mapSites([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   deleteSite(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/sites/${id}`)
+      .pipe(tap(() => this.clearOrgCaches()));
   }
 
   getLocations(): Observable<LocationItem[]> {
@@ -504,9 +600,11 @@ export class ApiService {
   }
 
   getEmployees(): Observable<EmployeeItem[]> {
-    return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees`)
-      .pipe(map((res) => mapEmployees(res)));
+    return this.getCachedOrgList(
+      'employees',
+      `${appConfigValues.apiBaseUrl}/organization/employees`,
+      (res) => mapEmployees(res)
+    );
   }
   getEmployeeById(id: number): Observable<EmployeeItem> {
     return this.http
@@ -519,6 +617,8 @@ export class ApiService {
     firstName: string;
     lastName?: string;
     primaryEmail: string;
+    password: string;
+    confirmPassword: string;
     gender?: string;
     dob?: string;
     designationId: number;
@@ -529,7 +629,10 @@ export class ApiService {
   }): Observable<EmployeeItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees`, payload)
-      .pipe(map((res) => mapEmployees([res])[0]));
+      .pipe(
+        map((res) => mapEmployees([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   updateEmployee(id: number, payload: {
@@ -537,6 +640,8 @@ export class ApiService {
     firstName: string;
     lastName?: string;
     primaryEmail: string;
+    password: string;
+    confirmPassword: string;
     gender?: string;
     dob?: string;
     designationId: number;
@@ -547,17 +652,24 @@ export class ApiService {
   }): Observable<EmployeeItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`, payload)
-      .pipe(map((res) => mapEmployees([res])[0]));
+      .pipe(
+        map((res) => mapEmployees([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   deleteEmployee(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`)
+      .pipe(tap(() => this.clearOrgCaches()));
   }
 
   getAssignLicenses(): Observable<AssignLicenseItem[]> {
-    return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`)
-      .pipe(map((res) => mapAssignLicenses(res)));
+    return this.getCachedOrgList(
+      'assignLicenses',
+      `${appConfigValues.apiBaseUrl}/organization/assignLicenses`,
+      (res) => mapAssignLicenses(res)
+    );
   }
   getAssignLicenseById(id: number): Observable<AssignLicenseItem> {
     return this.http
@@ -568,17 +680,25 @@ export class ApiService {
   createAssignLicense(payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`, payload)
-      .pipe(map((res) => mapAssignLicenses([res])[0]));
+      .pipe(
+        map((res) => mapAssignLicenses([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   updateAssignLicense(id: number, payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`, payload)
-      .pipe(map((res) => mapAssignLicenses([res])[0]));
+      .pipe(
+        map((res) => mapAssignLicenses([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
   }
 
   deleteAssignLicense(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`)
+      .pipe(tap(() => this.clearOrgCaches()));
   }
 
   getTenantCountries(): Observable<TenantCountryItem[]> {
@@ -706,7 +826,11 @@ export class ApiService {
   }
 
   getMyAddresses(): Observable<UserAddress[]> {
-    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses`).pipe(map((res) => mapUserAddresses(res)));
+    return this.getCachedUserList(
+      'myAddresses',
+      `${appConfigValues.apiBaseUrl}/users/addresses`,
+      (res) => mapUserAddresses(res)
+    );
   }
 
   createCareerSubmission(payload: FormData): Observable<CareerSubmission> {
@@ -760,7 +884,10 @@ export class ApiService {
   }): Observable<UserAddress> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses`, toUserAddressPayload(payload))
-      .pipe(map((res) => mapUserAddress(res)));
+      .pipe(
+        map((res) => mapUserAddress(res)),
+        tap(() => this.clearUserCaches())
+      );
   }
 
   createUserAddress(
@@ -777,7 +904,10 @@ export class ApiService {
   ): Observable<UserAddress> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses`, toUserAddressPayload(payload))
-      .pipe(map((res) => mapUserAddress(res)));
+      .pipe(
+        map((res) => mapUserAddress(res)),
+        tap(() => this.clearUserCaches())
+      );
   }
 
   updateMyAddress(
@@ -794,7 +924,10 @@ export class ApiService {
   ): Observable<UserAddress> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/users/addresses/${id}`, toUserAddressPayload(payload))
-      .pipe(map((res) => mapUserAddress(res)));
+      .pipe(
+        map((res) => mapUserAddress(res)),
+        tap(() => this.clearUserCaches())
+      );
   }
 
   updateUserAddress(
@@ -812,15 +945,22 @@ export class ApiService {
   ): Observable<UserAddress> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses/${addressId}`, toUserAddressPayload(payload))
-      .pipe(map((res) => mapUserAddress(res)));
+      .pipe(
+        map((res) => mapUserAddress(res)),
+        tap(() => this.clearUserCaches())
+      );
   }
 
   deleteMyAddress(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/users/addresses/${id}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/users/addresses/${id}`)
+      .pipe(tap(() => this.clearUserCaches()));
   }
 
   deleteUserAddress(userId: string, addressId: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses/${addressId}`);
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/users/${userId}/addresses/${addressId}`)
+      .pipe(tap(() => this.clearUserCaches()));
   }
 
   getAiTechNews(): Observable<NewsItem[]> {
@@ -841,7 +981,13 @@ export class ApiService {
   }): Observable<ApiMessage> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/payments/razorpay/verify`, toRazorpayVerifyPayload(payload))
-      .pipe(map((res) => mapMessage(res)));
+      .pipe(
+        map((res) => mapMessage(res)),
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
+      );
   }
 
   sendOrderConfirmationEmail(orderId: number): Observable<{ sent: boolean; reason: string; error?: string }> {

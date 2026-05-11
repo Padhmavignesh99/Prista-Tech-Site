@@ -38,7 +38,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
-    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<CareerSubmission> CareerSubmissions => Set<CareerSubmission>();
@@ -265,23 +264,58 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(x => x.TimeZoneId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasData(new TenantUser
-            {
-                UserId = 1,
-                TenantId = 1,
-                FirstName = "Prista",
-                LastName = "Admin",
-                DisplayName = "Prista Admin",
-                UserName = "admin@pristatech.com",
-                Password = PasswordSecurity.Hash("Admin@12345"),
-                Phone = null,
-                CountryId = null,
-                TimeZoneId = null,
-                IsAdmin = true,
-                IsActive = true,
-                IsEmailVerified = true,
-                CreatedOn = DateTime.UnixEpoch
-            });
+            entity.HasData(
+                new TenantUser
+                {
+                    UserId = 1,
+                    TenantId = 1,
+                    FirstName = "Prista",
+                    LastName = "Admin",
+                    DisplayName = "Prista Admin",
+                    UserName = "admin@pristatech.com",
+                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Phone = null,
+                    CountryId = null,
+                    TimeZoneId = null,
+                    IsAdmin = true,
+                    IsActive = true,
+                    IsEmailVerified = true,
+                    CreatedOn = DateTime.UnixEpoch
+                },
+                new TenantUser
+                {
+                    UserId = 2,
+                    TenantId = 1,
+                    FirstName = "Prista",
+                    LastName = "Admin Two",
+                    DisplayName = "Prista Admin Two",
+                    UserName = "admin2@pristatech.com",
+                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Phone = null,
+                    CountryId = null,
+                    TimeZoneId = null,
+                    IsAdmin = true,
+                    IsActive = true,
+                    IsEmailVerified = true,
+                    CreatedOn = DateTime.UnixEpoch
+                },
+                new TenantUser
+                {
+                    UserId = 3,
+                    TenantId = 1,
+                    FirstName = "Prista",
+                    LastName = "Admin Three",
+                    DisplayName = "Prista Admin Three",
+                    UserName = "admin3@pristatech.com",
+                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Phone = null,
+                    CountryId = null,
+                    TimeZoneId = null,
+                    IsAdmin = true,
+                    IsActive = true,
+                    IsEmailVerified = true,
+                    CreatedOn = DateTime.UnixEpoch
+                });
         });
 
         builder.Entity<Department>(entity =>
@@ -332,6 +366,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => x.TenantUserId).IsUnique();
+            entity.HasData(
+                new User
+                {
+                    UserId = 1,
+                    TenantUserId = 1,
+                    FirstName = "Prista",
+                    LastName = "Admin",
+                    IsActive = true,
+                    CreatedBy = 1,
+                    CreatedOn = DateTime.UnixEpoch
+                },
+                new User
+                {
+                    UserId = 2,
+                    TenantUserId = 2,
+                    FirstName = "Prista",
+                    LastName = "Admin Two",
+                    IsActive = true,
+                    CreatedBy = 1,
+                    CreatedOn = DateTime.UnixEpoch
+                },
+                new User
+                {
+                    UserId = 3,
+                    TenantUserId = 3,
+                    FirstName = "Prista",
+                    LastName = "Admin Three",
+                    IsActive = true,
+                    CreatedBy = 1,
+                    CreatedOn = DateTime.UnixEpoch
+                });
         });
 
         builder.Entity<Device>(entity =>
@@ -377,6 +442,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.LastName).HasMaxLength(120);
             entity.Property(x => x.Gender).HasMaxLength(20).IsRequired();
             entity.Property(x => x.PrimaryEmail).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Password).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.ConfirmPassword).HasMaxLength(200).IsRequired();
             entity.Property(x => x.AlterEmail).HasMaxLength(200);
             entity.Property(x => x.PrimaryPhone).HasMaxLength(30);
             entity.Property(x => x.AlterPhone).HasMaxLength(30);
@@ -511,6 +578,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.Property(c => c.Name).HasMaxLength(120).IsRequired();
             entity.HasIndex(c => c.Name).IsUnique();
+            entity.HasData(
+                new AddressCountry { Id = 1, Name = "India", IsActive = true }
+            );
         });
 
         builder.Entity<AddressState>(entity =>
@@ -559,7 +629,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 new ProductCategory { ProductCategoryId = 19, Title = "Parking Management", IsActive = true },
                 new ProductCategory { ProductCategoryId = 20, Title = "Onboard Security", IsActive = true },
                 new ProductCategory { ProductCategoryId = 21, Title = "Sensing Products", IsActive = true },
-                new ProductCategory { ProductCategoryId = 22, Title = "Software", Type = "Software", IsActive = true },
+                new ProductCategory { ProductCategoryId = 22, Title = "Software", Type = "Product", IsActive = true },
                 new ProductCategory { ProductCategoryId = 23, Title = "Fire Products", IsActive = true },
                 new ProductCategory { ProductCategoryId = 24, Title = "Education", IsActive = true },
                 new ProductCategory { ProductCategoryId = 25, Title = "Energy", IsActive = true },
@@ -596,14 +666,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(p => p.ShippingPrice).HasPrecision(18, 2).HasDefaultValue(0);
             entity.Property(p => p.GstTax).HasPrecision(5, 2).HasDefaultValue(0);
             entity.Property(p => p.LogoFileName).HasColumnType("varbinary(max)");
-            entity.Property(p => p.SmallBannerImage).HasColumnType("varbinary(max)");
             entity.Property(p => p.ProductPdf).HasColumnType("varbinary(max)");
             entity.Property(p => p.IsHomeBanner).HasDefaultValue(false);
             entity.Property(p => p.IsSmallBanner).HasDefaultValue(false);
             entity.Property(p => p.IsActive).HasDefaultValue(true);
             entity.Property(p => p.IsApp).HasDefaultValue(false);
-            entity.Property(p => p.ShowUserReviews).HasDefaultValue(true);
-            entity.Property(p => p.ShowUserReviewForm).HasDefaultValue(true);
+            entity.Property(p => p.ShowUserReviews).HasDefaultValue(false);
+            entity.Property(p => p.ShowUserReviewForm).HasDefaultValue(false);
             entity.Property(p => p.SensorTypes).HasConversion(StringArrayConverter, StringArrayComparer);
             entity.Property(p => p.InterfaceTypes).HasConversion(StringArrayConverter, StringArrayComparer);
             entity.HasIndex(p => p.Title);
@@ -616,10 +685,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(s => s.Products)
                 .HasForeignKey(p => p.SubcategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
-            entity.HasMany(p => p.ProductImages)
-                .WithOne(i => i.Product)
-                .HasForeignKey(i => i.ProductId)
-                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<ProductSubcategory>(entity =>
@@ -646,13 +711,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(p => p.ProductReviews)
                 .HasForeignKey(r => r.ProductId)
                 .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        builder.Entity<ProductImage>(entity =>
-        {
-            entity.HasKey(i => i.ProductImageId);
-            entity.Property(i => i.FileName).HasColumnType("varbinary(max)");
-            entity.HasIndex(i => i.ProductId);
         });
 
         builder.Entity<Order>(entity =>

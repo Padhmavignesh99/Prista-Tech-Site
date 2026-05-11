@@ -2,6 +2,7 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ProductCategory } from '../core/models';
+import { toImageDataUrl } from '../core/image-data-url';
 import { Subscription } from 'rxjs';
 
 @Component({
@@ -201,14 +202,7 @@ export class CategoriesPageComponent implements OnInit, OnDestroy {
   }
 
   imageSrc(base64?: string): string {
-    const trimmed = base64?.trim();
-    if (!trimmed) {
-      return this.placeholderImage;
-    }
-    if (trimmed.startsWith('data:image/')) {
-      return trimmed;
-    }
-    return `data:image/png;base64,${trimmed}`;
+    return toImageDataUrl(base64, this.placeholderImage);
   }
 
   categorySummary(category: ProductCategory): string {
