@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, signal, ViewChild, ElementRef, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { Product, SoftwareApp } from '../core/models';
 import { CartService } from '../core/cart.service';
@@ -11,7 +11,7 @@ import { ApiService } from '../core/api.service';
 @Component({
   selector: 'app-software-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule],
   template: `
     <section class="apps-shell">
       <header class="apps-header">
@@ -37,16 +37,16 @@ import { ApiService } from '../core/api.service';
                 @if (apps.isInstalled(app.softwareAppId)) {
                   <div class="subscribed-pill">Subscribed</div>
                 }
-                @if (apps.isInstalled(app.softwareAppId)) {
-                  <a class="release-cta" routerLink="/my-apps" (click)="$event.stopPropagation()">Open</a>
-                } @else {
+                @if (!apps.isInstalled(app.softwareAppId)) {
                   <button type="button" class="release-cta" (click)="openSoftwareDetails(app); $event.stopPropagation()">
-                    VIew
+                    View
                   </button>
                 }
               </div>
               <div class="release-right" aria-hidden="true">
-                <div class="release-mark">{{ app.iconGlyph || 'A' }}</div>
+              <div class="release-mark">
+                  <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
+                </div>
               </div>
             </article>
           }
@@ -85,10 +85,10 @@ import { ApiService } from '../core/api.service';
       }
 
       <section class="apps-grid" aria-label="Apps">
-        @for (app of filtered(); track app.softwareAppId) {
+          @for (app of filtered(); track app.softwareAppId) {
           <article class="app-card">
-            <div class="app-icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
-              <span>{{ app.iconGlyph || 'A' }}</span>
+            <div class="app-icon" aria-hidden="true">
+              <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
             </div>
             <h3>{{ app.name }}</h3>
             @if (apps.isInstalled(app.softwareAppId)) {
@@ -96,10 +96,8 @@ import { ApiService } from '../core/api.service';
             }
             <p class="subtitle">{{ app.subtitle }}</p>
             <div class="app-actions">
-              @if (apps.isInstalled(app.softwareAppId)) {
-                <a class="btn ghost" routerLink="/my-apps">Open</a>
-              } @else {
-                <button type="button" class="btn" (click)="openSoftwareDetails(app)">VIew</button>
+              @if (!apps.isInstalled(app.softwareAppId)) {
+                <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
               }
             </div>
           </article>
@@ -286,20 +284,13 @@ import { ApiService } from '../core/api.service';
       border-radius: 26px;
       display: grid;
       place-items: center;
-      box-shadow: 0 16px 26px rgba(15, 23, 42, 0.14);
-    }
-    .app-icon span {
-      font-weight: 900;
-      font-size: 2.4rem;
-      color: rgba(15, 23, 42, 0.75);
     }
     .app-icon img {
-      width: 84%;
-      height: 84%;
-      object-fit: contain;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
       border-radius: 18px;
-      background: #fff;
-      padding: .3rem;
+      border: 1px solid #d7e6ed;
     }
     h3 { margin: .2rem 0 0; font-size: 1.15rem; }
     .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
@@ -359,11 +350,13 @@ import { ApiService } from '../core/api.service';
 export class SoftwarePageComponent implements OnInit {
   @ViewChild('releaseTrack') releaseTrack?: ElementRef<HTMLElement>;
   readonly fallbackHero = 'linear-gradient(135deg, #0b5cff 0%, #0636c6 55%, #0b5cff 100%)';
+  readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
 
   readonly selectedCategory = signal('All');
   readonly searchText = signal('');
   readonly softwareCategoryOptions = signal<string[]>([]);
   readonly softwareProducts = signal<Product[]>([]);
+  readonly softwareProductById = computed(() => new Map(this.softwareProducts().map((product) => [product.productId, product])));
 
   constructor(
     readonly apps: SoftwareAppsService,
@@ -462,6 +455,12 @@ export class SoftwarePageComponent implements OnInit {
     void this.router.navigate(['/products', app.softwareAppId], {
       queryParams: { from: 'software' }
     });
+  }
+
+  appLogoSrc(app: SoftwareApp): string {
+    const product = this.softwareProductById().get(app.softwareAppId);
+    const logoBase64 = product?.logoFileNameBase64?.trim();
+    return logoBase64 ? `data:image/png;base64,${logoBase64}` : this.placeholderImage;
   }
 
   scrollRelease(direction: -1 | 1): void {

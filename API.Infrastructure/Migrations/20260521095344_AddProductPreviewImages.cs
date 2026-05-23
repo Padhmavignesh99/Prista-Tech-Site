@@ -5,33 +5,21 @@
 namespace API.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class RemoveProductImagesTable : Migration
+    public partial class AddProductPreviewImages : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(
-                name: "ProductImages");
-
-            migrationBuilder.UpdateData(
-                table: "ProductCategories",
-                keyColumn: "ProductCategoryId",
-                keyValue: 22,
-                column: "Type",
-                value: "Product");
-        }
-
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
                 name: "ProductImages",
                 columns: table => new
                 {
-                    ProductImageId = table.Column<long>(type: "bigint", nullable: false)
+                    ProductImageId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     ProductId = table.Column<int>(type: "int", nullable: false),
-                    FileName = table.Column<byte[]>(type: "varbinary(max)", nullable: true)
+                    ImageData = table.Column<byte[]>(type: "varbinary(max)", nullable: false),
+                    SortOrder = table.Column<int>(type: "int", nullable: false, defaultValue: 0),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true)
                 },
                 constraints: table =>
                 {
@@ -44,17 +32,17 @@ namespace API.Infrastructure.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
-            migrationBuilder.UpdateData(
-                table: "ProductCategories",
-                keyColumn: "ProductCategoryId",
-                keyValue: 22,
-                column: "Type",
-                value: "Software");
-
             migrationBuilder.CreateIndex(
-                name: "IX_ProductImages_ProductId",
+                name: "IX_ProductImages_ProductId_SortOrder",
                 table: "ProductImages",
-                column: "ProductId");
+                columns: new[] { "ProductId", "SortOrder" });
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropTable(
+                name: "ProductImages");
         }
     }
 }

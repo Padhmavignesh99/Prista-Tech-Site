@@ -13,6 +13,7 @@ public partial class TenantUser
     public string DisplayName { get; set; } = null!;
 
     public string UserName { get; set; } = null!;
+    public string? AlternateEmailId { get; set; }
 
     public string? Password { get; set; }
 
@@ -23,12 +24,16 @@ public partial class TenantUser
     public int? CountryId { get; set; }
 
     public int? TimeZoneId { get; set; }
+    public long? EmployeeId { get; set; }
 
     public bool IsAdmin { get; set; }
 
     public bool? IsActive { get; set; }
 
     public bool IsEmailVerified { get; set; }
+    public bool TwoFactorEnabled { get; set; }
+    public string? TwoFactorMethod { get; set; }
+    public string? TwoFactorSecret { get; set; }
 
     public DateTime CreatedOn { get; set; }
 
@@ -41,8 +46,10 @@ public partial class TenantUser
     public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();
 
     public virtual Tenant Tenant { get; set; } = null!;
+    public virtual Employee? Employee { get; set; }
 
     public virtual TimeZone? TimeZone { get; set; }
 
     public virtual ICollection<UserInvite> UserInvites { get; } = new List<UserInvite>();
+    public virtual ICollection<UserTwoFactorCode> TwoFactorCodes { get; } = new List<UserTwoFactorCode>();
 }

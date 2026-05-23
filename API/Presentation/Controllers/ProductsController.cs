@@ -28,6 +28,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         var query = dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
+            .Include(p => p.ProductImages)
             .AsQueryable();
 
         if (!canViewInactive)
@@ -70,6 +71,12 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 ProductCategoryName = p.ProductCategory.Title,
                 p.SubcategoryId,
                 p.LogoFileName,
+                ProductPreviewImages = p.ProductImages
+                    .Where(pi => pi.IsActive != false && pi.ImageData != null && pi.ImageData.Length > 0)
+                    .OrderBy(pi => pi.SortOrder)
+                    .ThenBy(pi => pi.ProductImageId)
+                    .Select(pi => Convert.ToBase64String(pi.ImageData))
+                    .ToList(),
                 p.IsApp,
                 p.SiteUrl,
                 p.SoftwareDriveUrl,
@@ -145,6 +152,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ProductCategoryName ?? string.Empty,
                 p.SubcategoryId,
                 p.LogoFileName is null ? null : Convert.ToBase64String(p.LogoFileName),
+                p.ProductPreviewImages,
                 null,
                 p.IsApp,
                 p.SiteUrl,
@@ -189,6 +197,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             .AsNoTracking()
             .Include(p => p.ProductCategory)
             .Include(p => p.ProductPlans)
+            .Include(p => p.ProductImages)
             .FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
@@ -328,6 +337,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         {
             return BadRequest("Invalid product PDF format.");
         }
+        var productPreviewImageBytesResult = TryDecodeBase64List(request.ProductPreviewImagesBase64);
+        if (!productPreviewImageBytesResult.Success)
+        {
+            return BadRequest("Invalid product preview image format.");
+        }
 
         var product = new Product
         {
@@ -362,12 +376,23 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         };
 
         dbContext.Products.Add(product);
+        foreach (var (imageData, index) in productPreviewImageBytesResult.Values.Select((value, index) => (value, index)))
+        {
+            dbContext.ProductImages.Add(new ProductImage
+            {
+                Product = product,
+                ImageData = imageData,
+                SortOrder = index + 1,
+                IsActive = true
+            });
+        }
         await dbContext.SaveChangesAsync();
 
         var created = await dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
             .Include(p => p.ProductPlans)
+            .Include(p => p.ProductImages)
             .FirstAsync(p => p.ProductId == product.ProductId);
 
         return CreatedAtAction(nameof(GetById), new { id = created.ProductId }, created.ToDto());
@@ -385,7 +410,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             return BadRequest("Invalid product category.");
         }
 
-        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.ProductId == id);
+        var product = await dbContext.Products
+            .Include(p => p.ProductImages)
+            .FirstOrDefaultAsync(p => p.ProductId == id);
 
         if (product is null)
         {
@@ -402,6 +429,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         if (!productPdfBytesResult.Success)
         {
             return BadRequest("Invalid product PDF format.");
+        }
+        var productPreviewImageBytesResult = TryDecodeBase64List(request.ProductPreviewImagesBase64);
+        if (!productPreviewImageBytesResult.Success)
+        {
+            return BadRequest("Invalid product preview image format.");
         }
 
         product.Title = request.Title.Trim();
@@ -430,6 +462,17 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         product.InterfaceTypes = NormalizeList(request.InterfaceTypes);
         product.IsUpcoming = request.IsUpcoming;
         product.IsActive = request.IsActive ?? true;
+        product.ProductImages.Clear();
+        foreach (var (imageData, index) in productPreviewImageBytesResult.Values.Select((value, index) => (value, index)))
+        {
+            product.ProductImages.Add(new ProductImage
+            {
+                ProductId = product.ProductId,
+                ImageData = imageData,
+                SortOrder = index + 1,
+                IsActive = true
+            });
+        }
 
         await dbContext.SaveChangesAsync();
 
@@ -437,6 +480,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             .AsNoTracking()
             .Include(p => p.ProductCategory)
             .Include(p => p.ProductPlans)
+            .Include(p => p.ProductImages)
             .FirstAsync(p => p.ProductId == product.ProductId);
 
         return Ok(updated.ToDto());
@@ -548,6 +592,31 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         {
             return (false, null);
         }
+    }
+
+    private static (bool Success, List<byte[]> Values) TryDecodeBase64List(IEnumerable<string>? values)
+    {
+        var result = new List<byte[]>();
+        if (values is null)
+        {
+            return (true, result);
+        }
+
+        foreach (var value in values)
+        {
+            var decode = TryDecodeBase64(value);
+            if (!decode.Success)
+            {
+                return (false, new List<byte[]>());
+            }
+
+            if (decode.Value is { Length: > 0 })
+            {
+                result.Add(decode.Value);
+            }
+        }
+
+        return (true, result);
     }
 
     private static string[] NormalizeList(IEnumerable<string> values) =>

@@ -39,6 +39,17 @@ import { GoogleIdentityService } from '../core/google-identity.service';
         (input)="markUserInteracted()"
         (focus)="markUserInteracted()"
       />
+      <label>Alternate Email Id</label>
+      <input
+        [(ngModel)]="alternateEmailId"
+        type="email"
+        name="register_alternate_email"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        (input)="markUserInteracted()"
+        (focus)="markUserInteracted()"
+      />
       <label>Password</label>
       <input
         #passwordInput
@@ -155,6 +166,7 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
 
   fullName = '';
   email = '';
+  alternateEmailId = '';
   password = '';
   profileImageDataUrl = '';
   readonly loading = signal(false);
@@ -223,7 +235,7 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
 
     this.loading.set(true);
     this.message.set('');
-    this.auth.register(fullName, email, password, this.profileImageDataUrl || undefined).subscribe({
+    this.auth.register(fullName, email, this.alternateEmailId || undefined, password, this.profileImageDataUrl || undefined).subscribe({
       next: () => {
         this.loading.set(false);
         this.message.set('Registration successful. Check your email. Redirecting...');
@@ -341,6 +353,7 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
   private resetForm(): void {
     this.fullName = '';
     this.email = '';
+    this.alternateEmailId = '';
     this.password = '';
     this.profileImageDataUrl = '';
     this.loading.set(false);

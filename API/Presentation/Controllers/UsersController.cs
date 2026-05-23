@@ -3,10 +3,13 @@ using API.Data;
 using API.Mappers;
 using API.Models;
 using API.Security;
+using API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Claims;
+using System.Security.Cryptography;
 
 namespace API.Controllers;
 
@@ -14,6 +17,8 @@ namespace API.Controllers;
 [Route("api/[controller]")]
 public class UsersController(AppDbContext dbContext) : ControllerBase
 {
+    private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
+
     private long? CurrentUserId()
     {
         var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -37,7 +42,7 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
 
         var user = await dbContext.TenantUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user is null) return NotFound();
-        return Ok(user.ToDto(new[] { user.IsAdmin ? "Admin" : "User" }));
+        return Ok(user.ToDto(ResolveRoles(user)));
     }
 
     [Authorize]
@@ -61,12 +66,156 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         return Ok(new { message = "Profile updated." });
     }
 
+    [Authorize]
+    [HttpGet("me/security")]
+    public async Task<IActionResult> GetSecurityStatus()
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        var user = await dbContext.TenantUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+
+        return Ok(new
+        {
+            twoFactorEnabled = user.TwoFactorEnabled,
+            twoFactorMethod = user.TwoFactorMethod,
+            email = user.UserName,
+            maskedEmail = MaskEmail(user.UserName)
+        });
+    }
+
+    [Authorize]
+    [HttpPost("me/security/email/start")]
+    public async Task<IActionResult> StartEmailTwoFactor()
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+
+        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        var challengeToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+
+        dbContext.UserTwoFactorCodes.Add(new UserTwoFactorCode
+        {
+            UserId = user.UserId,
+            ChallengeToken = challengeToken,
+            Method = "email",
+            Code = code,
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+            IsUsed = false,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+
+        // Send to primary account email (gmail for most users).
+        var emailService = HttpContext.RequestServices.GetRequiredService<IUserEmailService>();
+        emailService.QueueTwoFactorCodeEmail(user.UserName, code, user.DisplayName);
+
+        return Ok(new { challengeToken, maskedEmail = MaskEmail(user.UserName) });
+    }
+
+    [Authorize]
+    [HttpPost("me/security/authenticator/setup")]
+    public async Task<IActionResult> SetupAuthenticator(TwoFactorSetupRequest request)
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+
+        var method = request.Method.Trim().ToLowerInvariant();
+        if (method is not ("google_authenticator" or "third_party_app"))
+        {
+            return BadRequest("Invalid method.");
+        }
+
+        var secret = TotpUtility.GenerateBase32Secret();
+        var issuer = "PristaTech";
+        var otpAuthUri = TotpUtility.BuildOtpAuthUri(issuer, user.UserName, secret);
+        var qrCodeDataUrl = TotpUtility.BuildQrCodeDataUrl(otpAuthUri);
+        return Ok(new { method, secret, otpAuthUri, qrCodeDataUrl, issuer, account = user.UserName });
+    }
+
+    [Authorize]
+    [HttpPost("me/security/enable")]
+    public async Task<IActionResult> EnableTwoFactor(TwoFactorVerifySetupRequest request)
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+
+        var method = request.Method.Trim().ToLowerInvariant();
+        if (method == "email")
+        {
+            var challengeToken = request.ChallengeToken?.Trim() ?? string.Empty;
+            var challenge = await dbContext.UserTwoFactorCodes
+                .FirstOrDefaultAsync(x => x.ChallengeToken == challengeToken && x.UserId == user.UserId && x.Method == "email" && !x.IsUsed);
+            if (challenge is null || challenge.ExpiresAtUtc <= DateTime.UtcNow)
+            {
+                return Unauthorized("Email verification session expired.");
+            }
+            if (!string.Equals((challenge.Code ?? string.Empty).Trim(), request.Code.Trim(), StringComparison.Ordinal))
+            {
+                return Unauthorized("Invalid verification code.");
+            }
+            challenge.IsUsed = true;
+            user.TwoFactorEnabled = true;
+            user.TwoFactorMethod = "email";
+            await dbContext.SaveChangesAsync();
+            return Ok(new { message = "Two-step authentication enabled via Gmail code." });
+        }
+
+        if (method is "google_authenticator" or "third_party_app")
+        {
+            // For setup verification, code must be valid against a provided secret in challenge token flow.
+            // Re-use challengeToken as a temporary plain secret container for simplicity in this app.
+            var secret = (request.ChallengeToken ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(secret))
+            {
+                return BadRequest("Authenticator secret is required.");
+            }
+            if (!TotpUtility.ValidateCode(secret, request.Code))
+            {
+                return Unauthorized("Invalid authenticator code.");
+            }
+
+            user.TwoFactorEnabled = true;
+            user.TwoFactorMethod = method;
+            user.TwoFactorSecret = secret;
+            await dbContext.SaveChangesAsync();
+            return Ok(new { message = "Two-step authentication enabled." });
+        }
+
+        return BadRequest("Unsupported method.");
+    }
+
+    [Authorize]
+    [HttpPost("me/security/disable")]
+    public async Task<IActionResult> DisableTwoFactor()
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+
+        user.TwoFactorEnabled = false;
+        user.TwoFactorMethod = null;
+        user.TwoFactorSecret = null;
+        await dbContext.SaveChangesAsync();
+        return Ok(new { message = "Two-step authentication disabled." });
+    }
+
     [Authorize(Roles = "Admin")]
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
         var users = await dbContext.TenantUsers.AsNoTracking().OrderByDescending(u => u.CreatedOn).ToListAsync();
-        return Ok(users.Select(u => u.ToDto(new[] { u.IsAdmin ? "Admin" : "User" })).ToList());
+        return Ok(users.Select(u => u.ToDto(ResolveRoles(u))).ToList());
     }
 
     [Authorize]
@@ -76,7 +225,7 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         if (!await IsCurrentUserAdminAsync()) return Forbid();
         var user = await dbContext.TenantUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == id);
         if (user is null) return NotFound();
-        return Ok(user.ToDto(new[] { user.IsAdmin ? "Admin" : "User" }));
+        return Ok(user.ToDto(ResolveRoles(user)));
     }
 
     [Authorize]
@@ -86,7 +235,14 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         if (!await IsCurrentUserAdminAsync()) return Forbid();
 
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var normalizedAlternateEmail = string.IsNullOrWhiteSpace(request.AlternateEmailId)
+            ? null
+            : request.AlternateEmailId.Trim().ToLowerInvariant();
         if (await dbContext.TenantUsers.AnyAsync(u => u.UserName == normalizedEmail)) return BadRequest("Email already exists.");
+        var employeeId = await dbContext.Employees.AsNoTracking()
+            .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
+            .Select(x => (long?)x.EmpId)
+            .FirstOrDefaultAsync();
 
         var user = new TenantUser
         {
@@ -95,16 +251,18 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
             LastName = null,
             DisplayName = request.FullName.Trim(),
             UserName = normalizedEmail,
+            AlternateEmailId = normalizedAlternateEmail,
+            EmployeeId = employeeId,
             Password = PasswordSecurity.Hash(request.Password),
             IsActive = true,
             IsEmailVerified = true,
-            IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase),
+            IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(normalizedEmail),
             CreatedOn = DateTime.UtcNow
         };
 
         dbContext.TenantUsers.Add(user);
         await dbContext.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetById), new { id = user.UserId }, new { id = user.UserId, email = user.UserName, role = user.IsAdmin ? "Admin" : "User" });
+        return CreatedAtAction(nameof(GetById), new { id = user.UserId }, new { id = user.UserId, email = user.UserName, role = ResolveRoles(user)[0] });
     }
 
     [Authorize]
@@ -117,8 +275,11 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         if (user is null) return NotFound();
 
         user.DisplayName = request.FullName.Trim();
+        user.AlternateEmailId = string.IsNullOrWhiteSpace(request.AlternateEmailId)
+            ? null
+            : request.AlternateEmailId.Trim().ToLowerInvariant();
         user.IsActive = request.IsActive;
-        user.IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+        user.IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(user.UserName);
         await dbContext.SaveChangesAsync();
         return Ok(new { message = "User updated." });
     }
@@ -325,5 +486,29 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         {
             return false;
         }
+    }
+
+    private static bool ShouldForceStandardUser(string? email) =>
+        string.Equals((email ?? string.Empty).Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
+
+    private static string MaskEmail(string email)
+    {
+        var value = (email ?? string.Empty).Trim();
+        var at = value.IndexOf('@');
+        if (at <= 1) return "***";
+        var user = value[..at];
+        var domain = value[(at + 1)..];
+        var visible = user.Length <= 2 ? user[..1] : user[..2];
+        return $"{visible}***@{domain}";
+    }
+
+    private static string[] ResolveRoles(TenantUser user)
+    {
+        if (ShouldForceStandardUser(user.UserName))
+        {
+            return ["User"];
+        }
+
+        return [user.IsAdmin ? "Admin" : "User"];
     }
 }

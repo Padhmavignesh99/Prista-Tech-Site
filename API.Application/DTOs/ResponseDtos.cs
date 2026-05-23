@@ -46,7 +46,9 @@ public record CartResponseDto(
 
 public record UserResponseDto(
     string Id,
+    long? EmployeeId,
     string Email,
+    string? AlternateEmailId,
     string FullName,
     string? ProfileImageDataUrl,
     bool IsActive,

@@ -32,12 +32,21 @@ import {
   TenantStateItem,
   TenantTimeZoneItem,
   TENANT_TYPE_ADMIN_CODE,
+  TENANT_TYPE_USER_CODE,
+  TENANT_TYPE_BUSINESS_CODE,
   TenantTypeItem,
   TenantUserItem,
   AssignLicenseItem,
   VariableItem,
-  UserAddress
+  UserAddress,
+  TwoFactorSecurityStatus
 } from './models';
+
+const allowedTenantTypeCodes = new Set([
+  TENANT_TYPE_ADMIN_CODE,
+  TENANT_TYPE_USER_CODE,
+  TENANT_TYPE_BUSINESS_CODE
+]);
 
 function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -189,6 +198,7 @@ function normalizeProduct(raw: unknown): Product {
     productCategoryName: toStringValue(pick(obj, 'productCategoryName', 'ProductCategoryName')),
     subcategoryId: toNumberValue(pick(obj, 'subcategoryId', 'SubcategoryId')) || undefined,
     logoFileNameBase64: toStringValue(pick(obj, 'logoFileNameBase64', 'LogoFileNameBase64')) || undefined,
+    productPreviewImagesBase64: toStringArray(pick(obj, 'productPreviewImagesBase64', 'ProductPreviewImagesBase64')),
     productPdfBase64: toStringValue(pick(obj, 'productPdfBase64', 'ProductPdfBase64')) || undefined,
     isApp: toBooleanValue(pick(obj, 'isApp', 'IsApp'), false),
     siteUrl: toStringValue(pick(obj, 'siteUrl', 'SiteUrl')) || undefined,
@@ -264,7 +274,9 @@ function normalizeUser(raw: unknown): ApiUser {
   const obj = asObject(raw);
   return {
     id: toStringValue(pick(obj, 'id', 'Id')),
+    employeeId: toNumberValue(pick(obj, 'employeeId', 'EmployeeId')) || undefined,
     email: toStringValue(pick(obj, 'email', 'Email')),
+    alternateEmailId: toStringValue(pick(obj, 'alternateEmailId', 'AlternateEmailId')) || undefined,
     fullName: toStringValue(pick(obj, 'fullName', 'FullName')),
     profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
@@ -376,10 +388,19 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
 
 function normalizeTenantType(raw: unknown): TenantTypeItem {
   const obj = asObject(raw);
+  const rawCode = toStringValue(pick(obj, 'code', 'Code')).toUpperCase();
+  const normalizedCode = rawCode === 'ENTERPRISE' ? TENANT_TYPE_USER_CODE : rawCode;
+  const normalizedName = normalizedCode === TENANT_TYPE_ADMIN_CODE
+    ? 'Admin'
+    : normalizedCode === TENANT_TYPE_USER_CODE
+      ? 'User'
+      : normalizedCode === TENANT_TYPE_BUSINESS_CODE
+        ? 'Business'
+        : toStringValue(pick(obj, 'name', 'Name'));
   return {
     tenantTypeId: toNumberValue(pick(obj, 'tenantTypeId', 'TenantTypeId')),
-    code: toStringValue(pick(obj, 'code', 'Code')),
-    name: toStringValue(pick(obj, 'name', 'Name')),
+    code: normalizedCode,
+    name: normalizedName,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
   };
 }
@@ -445,6 +466,7 @@ function normalizeTenantUser(raw: unknown): TenantUserItem {
   return {
     userId: toNumberValue(pick(obj, 'userId', 'UserId')),
     tenantId: toNumberValue(pick(obj, 'tenantId', 'TenantId')),
+    employeeId: toNumberValue(pick(obj, 'employeeId', 'EmployeeId')) || undefined,
     firstName: toStringValue(pick(obj, 'firstName', 'FirstName')),
     lastName: toStringValue(pick(obj, 'lastName', 'LastName')) || undefined,
     displayName: toStringValue(pick(obj, 'displayName', 'DisplayName')),
@@ -489,7 +511,20 @@ export function mapAuthResponse(raw: unknown): AuthResponse {
     email: toStringValue(pick(obj, 'email', 'Email')),
     fullName: toStringValue(pick(obj, 'fullName', 'FullName')),
     roles: toStringArray(pick(obj, 'roles', 'Roles')),
-    profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined
+    profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined,
+    requiresTwoFactor: toBooleanValue(pick(obj, 'requiresTwoFactor', 'RequiresTwoFactor'), false),
+    twoFactorToken: toStringValue(pick(obj, 'twoFactorToken', 'TwoFactorToken')) || undefined,
+    twoFactorMethod: toStringValue(pick(obj, 'twoFactorMethod', 'TwoFactorMethod')) || undefined
+  };
+}
+
+export function mapTwoFactorSecurityStatus(raw: unknown): TwoFactorSecurityStatus {
+  const obj = asObject(raw);
+  return {
+    twoFactorEnabled: toBooleanValue(pick(obj, 'twoFactorEnabled', 'TwoFactorEnabled'), false),
+    twoFactorMethod: toStringValue(pick(obj, 'twoFactorMethod', 'TwoFactorMethod')) || undefined,
+    email: toStringValue(pick(obj, 'email', 'Email')),
+    maskedEmail: toStringValue(pick(obj, 'maskedEmail', 'MaskedEmail'))
   };
 }
 
@@ -645,6 +680,7 @@ export function mapTenantTypes(raw: unknown): TenantTypeItem[] {
 
   return raw
     .map((item) => normalizeTenantType(item))
+    .filter((item) => allowedTenantTypeCodes.has(item.code.toUpperCase()))
     .sort((a, b) => {
       const aRank = a.code.toUpperCase() === TENANT_TYPE_ADMIN_CODE ? 0 : 1;
       const bRank = b.code.toUpperCase() === TENANT_TYPE_ADMIN_CODE ? 0 : 1;
@@ -836,17 +872,21 @@ export function mapEmailSendResult(raw: unknown): { sent: boolean; reason: strin
   return { sent, reason: reason || '', ...(error ? { error } : {}) };
 }
 
-export function toRegisterPayload(fullName: string, email: string, password: string, profileImageDataUrl?: string): {
+export function toRegisterPayload(fullName: string, email: string, alternateEmailId: string | undefined, password: string, profileImageDataUrl?: string): {
   fullName: string;
   email: string;
+  alternateEmailId?: string;
   password: string;
   profileImageDataUrl?: string;
+  tenantTypeCode: string;
 } {
   return {
     fullName: fullName.trim(),
     email: email.trim().toLowerCase(),
+    alternateEmailId: alternateEmailId?.trim().toLowerCase() || undefined,
     password,
-    profileImageDataUrl: profileImageDataUrl || undefined
+    profileImageDataUrl: profileImageDataUrl || undefined,
+    tenantTypeCode: TENANT_TYPE_USER_CODE
   };
 }
 
@@ -892,6 +932,7 @@ export function toProductPayload(payload: ProductUpsertPayload): {
   productCategoryId: number;
   subcategoryId?: number;
   logoFileNameBase64?: string;
+  productPreviewImagesBase64?: string[];
   productPdfBase64?: string;
   isApp?: boolean;
   siteUrl?: string;
@@ -920,6 +961,7 @@ export function toProductPayload(payload: ProductUpsertPayload): {
     productCategoryId: Number(payload.productCategoryId),
     subcategoryId: payload.subcategoryId ? Number(payload.subcategoryId) : undefined,
     logoFileNameBase64: payload.logoFileNameBase64?.trim() || undefined,
+    productPreviewImagesBase64: (payload.productPreviewImagesBase64 ?? []).map((item) => item.trim()).filter(Boolean),
     productPdfBase64: payload.productPdfBase64?.trim() || undefined,
     isApp: typeof payload.isApp === 'boolean' ? !!payload.isApp : undefined,
     siteUrl: payload.siteUrl?.trim() || undefined,
@@ -985,13 +1027,15 @@ export function toProductCategoryPayload(payload: {
   };
 }
 
-export function toUserUpdatePayload(payload: { fullName: string; isActive: boolean; role: string }): {
+export function toUserUpdatePayload(payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string }): {
   fullName: string;
+  alternateEmailId?: string;
   isActive: boolean;
   role: string;
 } {
   return {
     fullName: payload.fullName.trim(),
+    alternateEmailId: payload.alternateEmailId?.trim().toLowerCase() || undefined,
     isActive: !!payload.isActive,
     role: payload.role === 'Admin' ? 'Admin' : 'User'
   };
@@ -1000,17 +1044,20 @@ export function toUserUpdatePayload(payload: { fullName: string; isActive: boole
 export function toUserCreatePayload(payload: {
   fullName: string;
   email: string;
+  alternateEmailId?: string;
   password: string;
   role: string;
 }): {
   fullName: string;
   email: string;
+  alternateEmailId?: string;
   password: string;
   role: string;
 } {
   return {
     fullName: payload.fullName.trim(),
     email: payload.email.trim().toLowerCase(),
+    alternateEmailId: payload.alternateEmailId?.trim().toLowerCase() || undefined,
     password: payload.password,
     role: payload.role === 'Admin' ? 'Admin' : 'User'
   };

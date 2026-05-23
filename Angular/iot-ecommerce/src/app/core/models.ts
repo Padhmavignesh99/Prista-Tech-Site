@@ -4,6 +4,16 @@ export interface AuthResponse {
   fullName: string;
   roles: string[];
   profileImageDataUrl?: string;
+  requiresTwoFactor?: boolean;
+  twoFactorToken?: string;
+  twoFactorMethod?: string;
+}
+
+export interface TwoFactorSecurityStatus {
+  twoFactorEnabled: boolean;
+  twoFactorMethod?: string;
+  email: string;
+  maskedEmail: string;
 }
 
 export interface CheckoutItem {
@@ -65,6 +75,7 @@ export interface Product {
   productCategoryName: string;
   subcategoryId?: number;
   logoFileNameBase64?: string;
+  productPreviewImagesBase64?: string[];
   smallBannerImageBase64?: string;
   productPdfBase64?: string;
   isApp?: boolean;
@@ -101,6 +112,7 @@ export interface ProductUpsertPayload {
   productCategoryId: number;
   subcategoryId?: number;
   logoFileNameBase64?: string;
+  productPreviewImagesBase64?: string[];
   productPdfBase64?: string;
   isApp?: boolean;
   siteUrl?: string;
@@ -185,7 +197,9 @@ export interface SoftwareApp {
 
 export interface ApiUser {
   id: string;
+  employeeId?: number;
   email: string;
+  alternateEmailId?: string;
   fullName: string;
   profileImageDataUrl?: string;
   isActive: boolean;
@@ -273,6 +287,8 @@ export interface TenantTypeItem {
 }
 
 export const TENANT_TYPE_ADMIN_CODE = 'ADMIN';
+export const TENANT_TYPE_USER_CODE = 'USER';
+export const TENANT_TYPE_BUSINESS_CODE = 'BUSINESS';
 
 export interface TenantCountryItem {
   countryId: number;
@@ -318,6 +334,7 @@ export interface TenantAddressItem {
 export interface TenantUserItem {
   userId: number;
   tenantId: number;
+  employeeId?: number;
   firstName: string;
   lastName?: string;
   displayName: string;

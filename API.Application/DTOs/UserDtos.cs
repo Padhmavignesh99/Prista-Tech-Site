@@ -11,6 +11,9 @@ public class UserUpdateRequest
 
     [Required, RegularExpression("^(Admin|User)$", ErrorMessage = "Role must be Admin or User.")]
     public string Role { get; set; } = "User";
+
+    [EmailAddress, StringLength(256)]
+    public string? AlternateEmailId { get; set; }
 }
 
 public class UserCreateRequest
@@ -20,6 +23,9 @@ public class UserCreateRequest
 
     [Required, EmailAddress, StringLength(256)]
     public string Email { get; set; } = string.Empty;
+
+    [EmailAddress, StringLength(256)]
+    public string? AlternateEmailId { get; set; }
 
     [Required, StringLength(128, MinimumLength = 8)]
     public string Password { get; set; } = string.Empty;
@@ -64,4 +70,22 @@ public class UserAddressRequest
     public string Pincode { get; set; } = string.Empty;
 
     public bool IsDefault { get; set; }
+}
+
+public class TwoFactorSetupRequest
+{
+    [Required, RegularExpression("^(google_authenticator|third_party_app)$")]
+    public string Method { get; set; } = "google_authenticator";
+}
+
+public class TwoFactorVerifySetupRequest
+{
+    [Required, RegularExpression("^(google_authenticator|third_party_app|email)$")]
+    public string Method { get; set; } = "google_authenticator";
+
+    [Required, StringLength(12, MinimumLength = 4)]
+    public string Code { get; set; } = string.Empty;
+
+    [StringLength(120)]
+    public string? ChallengeToken { get; set; }
 }

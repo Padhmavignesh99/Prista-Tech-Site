@@ -35,7 +35,15 @@ type SoftwarePlanCard = {
       } @else if (product()) {
         <article class="detail-card">
           <div class="title-row">
-            <h2>{{ product()!.title }}</h2>
+            <div class="title-meta">
+              <h2>
+                <img class="title-logo" [src]="logoSrc(product()!)" [alt]="product()!.title + ' logo'" />
+                <span>{{ product()!.title }}</span>
+              </h2>
+              @if (hasText(product()!.productCategoryName)) {
+                <p class="title-category">{{ product()!.productCategoryName }}</p>
+              }
+            </div>
             <div class="title-actions">
               <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
                 {{ returnLinkLabel() }}
@@ -44,15 +52,46 @@ type SoftwarePlanCard = {
           </div>
 
           <div class="product-head">
+            <div class="preview-gallery">
+              @if (visiblePreviewImages(product()!).length > 0) {
+                <div class="thumb-strip">
+                  @for (img of visiblePreviewImages(product()!); track $index; let i = $index) {
+                    <button
+                      type="button"
+                      class="thumb-option"
+                      [class.active]="i === currentImageIndex()"
+                      (click)="selectImage(i)">
+                      <img [src]="imageSrc(img)" [alt]="'Preview thumbnail ' + (i + 1)" />
+                    </button>
+                  }
+                </div>
+                <div
+                  class="slideshow"
+                  (pointerdown)="onSlidePointerDown($event)"
+                  (pointermove)="onSlidePointerMove($event)"
+                  (pointerup)="onSlidePointerUp($event)"
+                  (pointercancel)="onSlidePointerCancel($event)"
+                  (pointerleave)="onSlidePointerLeave($event)">
+                  @if (previewImages(product()!).length > 1) {
+                    <button type="button" class="slide-nav prev" (click)="moveToPreviousImage()" aria-label="Previous image">&#10094;</button>
+                    <button type="button" class="slide-nav next" (click)="moveToNextImage()" aria-label="Next image">&#10095;</button>
+                  }
+                  <div class="slide-window">
+                    <img class="hero-image" [src]="previewImageSrc(product()!)" [alt]="product()!.title + ' preview image'" />
+                  </div>
+                </div>
+              } @else {
+                <div class="sample-preview" aria-label="Sample preview image">
+                  <img class="thumb-image fallback" [src]="logoSrc(product()!)" [alt]="product()!.title" />
+                  <span>Sample Preview Image</span>
+                </div>
+              }
+            </div>
             <div class="head-content">
-              <div class="head-line">
-                <p class="head-title">{{ product()!.title }}</p>
-                @if (product()!.isUpcoming) {
+              @if (product()!.isUpcoming) {
+                <div class="head-line">
                   <span class="badge">Upcoming</span>
-                }
-              </div>
-              @if (hasText(product()!.productCategoryName)) {
-                <p class="category">{{ product()!.productCategoryName }}</p>
+                </div>
               }
               <div class="price-row">
                 <p class="price"><strong>Price:</strong> {{ product()!.price | currency: 'INR' }}</p>
@@ -401,7 +440,37 @@ type SoftwarePlanCard = {
     .state-message.error { color: #a11f1f; }
     .detail-card { display: grid; gap: .9rem; }
     .title-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
-    .title-row h2 { margin: 0; color: #173e4a; flex: 1; }
+    .title-meta {
+      display: grid;
+      gap: .25rem;
+    }
+    .title-row h2 {
+      margin: 0;
+      color: #173e4a;
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: .85rem;
+      flex-wrap: wrap;
+    }
+    .title-logo {
+      width: 112px;
+      height: 112px;
+      object-fit: contain;
+      border: 1px solid #c9ddea;
+      border-radius: 1.1rem;
+      background: #fff;
+      padding: .45rem;
+      box-shadow: 0 8px 20px rgba(13, 47, 64, .08);
+      flex: 0 0 auto;
+    }
+    .title-category {
+      margin: 0;
+      color: #0f6f83;
+      font-size: 1.05rem;
+      font-weight: 500;
+      padding-left: 7.1rem;
+    }
     .title-actions { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
     .wishlist-fab {
       width: 46px;
@@ -436,9 +505,20 @@ type SoftwarePlanCard = {
     .product-head {
       padding: 0;
       display: grid;
-      grid-template-columns: 110px 1fr;
-      gap: .75rem;
-      align-items: center;
+      grid-template-columns: minmax(360px, 640px) 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+    .preview-gallery {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: .65rem;
+      align-items: start;
+    }
+    .thumb-strip {
+      display: grid;
+      grid-auto-rows: 68px;
+      gap: .5rem;
     }
     .thumb-image {
       width: 110px;
@@ -447,7 +527,29 @@ type SoftwarePlanCard = {
       border: 1px solid #d7e6ed;
       border-radius: .5rem;
     }
-    .head-title { margin: 0; color: #193f4a; font-size: 1.05rem; font-weight: 700; }
+    .thumb-image.fallback {
+      width: 100%;
+      height: 270px;
+      border-radius: .8rem;
+      object-fit: contain;
+      background: #fff;
+      padding: .5rem;
+    }
+    .sample-preview {
+      border: 1px solid #d7e6ed;
+      border-radius: .8rem;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f9fc 100%);
+      display: grid;
+      place-items: center;
+      gap: .2rem;
+      padding: .45rem;
+      min-height: 350px;
+    }
+    .sample-preview span {
+      color: #4f6c77;
+      font-size: .8rem;
+      font-weight: 600;
+    }
     .head-line { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
     .badge {
       border: 1px solid #c98d1d;
@@ -460,8 +562,7 @@ type SoftwarePlanCard = {
       text-transform: uppercase;
       letter-spacing: .02em;
     }
-    .category { margin: .2rem 0 0; color: #0f6f83; font-size: .9rem; }
-    .price-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .55rem; flex-wrap: wrap; }
+    .price-row { display: grid; gap: .6rem; margin-top: .55rem; justify-items: start; }
     .price-row .price { margin: 0; color: #1f4855; font-size: 1.1rem; }
     .action-row { display: inline-flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
     .price-row button {
@@ -692,11 +793,10 @@ type SoftwarePlanCard = {
     }
     .hero-image {
       width: 100%;
-      max-height: 220px;
-      border-radius: .7rem;
+      height: 350px;
+      border-radius: .8rem;
       border: 1px solid #d7e6ed;
       object-fit: cover;
-      min-height: 160px;
       display: block;
     }
     .slideshow {
@@ -707,22 +807,27 @@ type SoftwarePlanCard = {
       cursor: grab;
       user-select: none;
       overflow: hidden;
-      border-radius: .7rem;
+      border-radius: .8rem;
       background: linear-gradient(180deg, #f8fcff 0%, #eef6fb 100%);
     }
     .slide-window {
       width: 100%;
       overflow: hidden;
-      border-radius: .7rem;
+      border-radius: .8rem;
       border: 1px solid #d7e6ed;
       background: #fff;
-      padding: .45rem;
+      padding: .5rem;
     }
-    .multi-preview {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: .5rem;
+    .thumb-option {
+      border: 1px solid #d7e6ed;
+      border-radius: .5rem;
+      overflow: hidden;
+      background: #fff;
+      padding: 0;
+      cursor: pointer;
     }
+    .thumb-option.active { border-color: #0f6f83; box-shadow: 0 0 0 2px rgba(15, 111, 131, .16); }
+    .thumb-option img { width: 100%; height: 68px; object-fit: cover; display: block; }
     .slide-nav {
       position: absolute;
       top: 50%;
@@ -756,8 +861,17 @@ type SoftwarePlanCard = {
     }
     @media (max-width: 900px) {
       .product-head { grid-template-columns: 1fr; }
-      .thumb-image { width: 100%; height: 140px; }
-      .price-row { flex-direction: column; align-items: flex-start; }
+      .title-category { padding-left: 0; }
+      .preview-gallery { grid-template-columns: 1fr; }
+      .thumb-strip {
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(76px, 1fr);
+        grid-auto-rows: unset;
+        overflow-x: auto;
+      }
+      .hero-image { height: 260px; }
+      .thumb-image.fallback { height: 200px; }
+      .sample-preview { min-height: 250px; }
       .action-row { width: 100%; }
       .price-row button { width: 100%; }
       .plans-grid { grid-template-columns: 1fr; }
@@ -769,8 +883,6 @@ type SoftwarePlanCard = {
       .feature-row { font-size: 1rem; }
       .plan-cta { font-size: 1.45rem; }
       .title-row { flex-direction: column; align-items: flex-start; }
-      .hero-image { min-height: 220px; }
-      .multi-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .review-card { grid-template-columns: 1fr; }
       .similar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
@@ -816,7 +928,7 @@ export class ProductViewPageComponent implements OnDestroy {
     rating: 5,
     reason: ''
   };
-  readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
+  readonly placeholderImage = '/nav-logo.svg';
   private readonly swipeThresholdPx = 44;
   private readonly autoSlideIntervalMs = 4000;
   private slidePointerId: number | null = null;
@@ -933,7 +1045,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   logoSrc(product: Product): string {
-    return this.placeholderImage;
+    return toImageDataUrl(product.logoFileNameBase64, this.placeholderImage);
   }
 
   hasText(value: string | null | undefined): value is string {
@@ -951,8 +1063,10 @@ export class ProductViewPageComponent implements OnDestroy {
     return values.map((item) => (item || '').trim()).filter((item) => item.length > 0).join(', ');
   }
 
-  previewImages(_product: Product): string[] {
-    return [];
+  previewImages(product: Product): string[] {
+    return (product.productPreviewImagesBase64 ?? [])
+      .map((item) => (item || '').trim())
+      .filter((item) => item.length > 0);
   }
 
   previewImageSrc(product: Product): string {
@@ -965,8 +1079,23 @@ export class ProductViewPageComponent implements OnDestroy {
     return this.logoSrc(product);
   }
 
-  visiblePreviewImages(_product: Product): string[] {
-    return [];
+  visiblePreviewImages(product: Product): string[] {
+    return this.previewImages(product).slice(0, 9);
+  }
+
+  selectImage(index: number): void {
+    const product = this.product();
+    if (!product) {
+      return;
+    }
+    const count = this.previewImages(product).length;
+    if (count === 0) {
+      this.currentImageIndex.set(0);
+      return;
+    }
+    const safe = Math.min(Math.max(index, 0), count - 1);
+    this.currentImageIndex.set(safe);
+    this.restartAutoSlide();
   }
 
   previousImage(product: Product): void {

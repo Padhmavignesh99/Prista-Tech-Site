@@ -32,6 +32,7 @@ public record ProductResponseDto(
     string ProductCategoryName,
     int? SubcategoryId,
     string? LogoFileNameBase64,
+    IReadOnlyList<string> ProductPreviewImagesBase64,
     string? ProductPdfBase64,
     bool? IsApp,
     string? SiteUrl,
@@ -73,6 +74,7 @@ public class UpsertProductRequest
     public int? SubcategoryId { get; set; }
 
     public string? LogoFileNameBase64 { get; set; }
+    public List<string> ProductPreviewImagesBase64 { get; set; } = [];
 
     public string? ProductPdfBase64 { get; set; }
 

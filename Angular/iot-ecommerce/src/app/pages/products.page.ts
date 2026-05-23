@@ -1750,14 +1750,6 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly sortMenuOpen = signal(false);
   readonly categoryFilterFromRoute = signal(false);
   readonly selectedFilterChips = computed(() => {
-    const categoryChips: { key: string; type: 'category'; value: number; label: string }[] = this.selectedCategoryIds()
-      .map((value) => {
-        const categoryMatch = this.categories().find((category) => category.productCategoryId === value);
-        const productMatch = this.products().find((product) => product.productCategoryId === value);
-        const categoryName = categoryMatch?.title ?? productMatch?.productCategoryName;
-        const label = categoryName ? `Category: ${categoryName}` : `Category: ${value}`;
-        return { key: `category-${value}`, type: 'category' as const, value, label };
-      });
     const sensorChips = this.selectedSensorTypes()
       .map((value) => ({
         key: `sensor-${value}`,
@@ -1774,18 +1766,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
         label: `Interface: ${value}`
       }));
 
-    const priceMax = this.selectedMaxPrice();
-    const bounds = this.priceBounds();
-    const priceChips = bounds.max !== null && priceMax !== null && priceMax < bounds.max
-      ? [{
-        key: `price-max-${priceMax}`,
-        type: 'price' as const,
-        value: priceMax,
-        label: `Price: up to ${this.formatInr(priceMax)}`
-      }]
-      : [];
-
-    return [...categoryChips, ...sensorChips, ...interfaceChips, ...priceChips];
+    return [...sensorChips, ...interfaceChips];
   });
 
   readonly sortOptions = [

@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace API.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260509180618_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20260521095344_AddProductPreviewImages")]
+    partial class AddProductPreviewImages
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -906,19 +906,16 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("ShowUserReviewForm")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("ShowUserReviews")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SiteUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
-
-                    b.Property<byte[]>("SmallBannerImage")
-                        .HasColumnType("varbinary(max)");
 
                     b.Property<string>("SoftwareDriveUrl")
                         .HasMaxLength(1000)
@@ -1168,7 +1165,7 @@ namespace API.Infrastructure.Migrations
                             ProductCategoryId = 22,
                             IsActive = true,
                             Title = "Software",
-                            Type = "Software"
+                            Type = "Product"
                         },
                         new
                         {
@@ -1244,21 +1241,32 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.ProductImage", b =>
                 {
-                    b.Property<long>("ProductImageId")
+                    b.Property<int>("ProductImageId")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
+                        .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ProductImageId"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductImageId"));
 
-                    b.Property<byte[]>("FileName")
+                    b.Property<byte[]>("ImageData")
+                        .IsRequired()
                         .HasColumnType("varbinary(max)");
+
+                    b.Property<bool?>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.HasKey("ProductImageId");
 
-                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "SortOrder");
 
                     b.ToTable("ProductImages");
                 });
@@ -1649,16 +1657,16 @@ namespace API.Infrastructure.Migrations
                         new
                         {
                             TenantTypeId = 2,
-                            Code = "BUSINESS",
+                            Code = "USER",
                             IsActive = true,
-                            Name = "Business"
+                            Name = "User"
                         },
                         new
                         {
                             TenantTypeId = 3,
-                            Code = "ENTERPRISE",
+                            Code = "BUSINESS",
                             IsActive = true,
-                            Name = "Enterprise"
+                            Name = "Business"
                         });
                 });
 
@@ -1669,6 +1677,10 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserId"));
+
+                    b.Property<string>("AlternateEmailId")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<int?>("CountryId")
                         .HasColumnType("int");
@@ -1682,6 +1694,9 @@ namespace API.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(180)
                         .HasColumnType("nvarchar(180)");
+
+                    b.Property<long?>("EmployeeId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -1722,6 +1737,19 @@ namespace API.Infrastructure.Migrations
                     b.Property<int?>("TimeZoneId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("TwoFactorEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("TwoFactorMethod")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1730,6 +1758,8 @@ namespace API.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.HasIndex("CountryId");
+
+                    b.HasIndex("EmployeeId");
 
                     b.HasIndex("TimeZoneId");
 
@@ -1751,6 +1781,7 @@ namespace API.Infrastructure.Migrations
                             LastName = "Admin",
                             Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
                             TenantId = 1,
+                            TwoFactorEnabled = false,
                             UserName = "admin@pristatech.com"
                         },
                         new
@@ -1765,6 +1796,7 @@ namespace API.Infrastructure.Migrations
                             LastName = "Admin Two",
                             Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
                             TenantId = 1,
+                            TwoFactorEnabled = false,
                             UserName = "admin2@pristatech.com"
                         },
                         new
@@ -1779,6 +1811,7 @@ namespace API.Infrastructure.Migrations
                             LastName = "Admin Three",
                             Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
                             TenantId = 1,
+                            TwoFactorEnabled = false,
                             UserName = "admin3@pristatech.com"
                         });
                 });
@@ -2042,6 +2075,54 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("UserInvites");
+                });
+
+            modelBuilder.Entity("API.Models.UserTwoFactorCode", b =>
+                {
+                    b.Property<long>("UserTwoFactorCodeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserTwoFactorCodeId"));
+
+                    b.Property<string>("ChallengeToken")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsUsed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserTwoFactorCodeId");
+
+                    b.HasIndex("ChallengeToken")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Method", "IsUsed");
+
+                    b.ToTable("UserTwoFactorCodes");
                 });
 
             modelBuilder.Entity("API.Models.Variable", b =>
@@ -2474,6 +2555,11 @@ namespace API.Infrastructure.Migrations
                         .HasForeignKey("CountryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("API.Models.Employee", "Employee")
+                        .WithMany("TenantUsers")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("API.Models.Tenant", "Tenant")
                         .WithMany("TenantUsers")
                         .HasForeignKey("TenantId")
@@ -2486,6 +2572,8 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Country");
+
+                    b.Navigation("Employee");
 
                     b.Navigation("Tenant");
 
@@ -2564,6 +2652,17 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("API.Models.UserTwoFactorCode", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany("TwoFactorCodes")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.Variable", b =>
                 {
                     b.HasOne("API.Models.User", "CreatedByNavigation")
@@ -2606,6 +2705,8 @@ namespace API.Infrastructure.Migrations
             modelBuilder.Entity("API.Models.Employee", b =>
                 {
                     b.Navigation("AssignLicenses");
+
+                    b.Navigation("TenantUsers");
                 });
 
             modelBuilder.Entity("API.Models.Location", b =>
@@ -2676,6 +2777,8 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("PasswordResets");
 
                     b.Navigation("Subscriptions");
+
+                    b.Navigation("TwoFactorCodes");
 
                     b.Navigation("UserInvites");
                 });

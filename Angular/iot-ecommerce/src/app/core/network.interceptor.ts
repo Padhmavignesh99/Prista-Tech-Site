@@ -22,6 +22,32 @@ export const networkInterceptor: HttpInterceptorFn = (req, next) => {
   const toast = inject(ToastService);
   const auth = inject(AuthService);
   const router = inject(Router);
+  const isAccountSecurityRoute = req.url.includes('/users/me/security');
+  const isTwoFactorVerificationRoute =
+    req.url.includes('/users/me/security/enable') ||
+    req.url.includes('/users/me/security/email/start') ||
+    req.url.includes('/users/me/security/authenticator/setup');
+
+  const isTwoFactorExpectedValidationError = (error: HttpErrorResponse): boolean => {
+    if (!isTwoFactorVerificationRoute || error.status !== 401) {
+      return false;
+    }
+
+    const raw = error.error;
+    const message =
+      typeof raw === 'string'
+        ? raw
+        : typeof raw?.message === 'string'
+          ? raw.message
+          : '';
+    const normalized = message.trim().toLowerCase();
+
+    return normalized.includes('invalid authenticator code')
+      || normalized.includes('invalid verification code')
+      || normalized.includes('verification session expired')
+      || normalized.includes('email verification session expired');
+  };
+
   const handleError = (error: unknown, requestUrl: string) => {
     if (error instanceof TimeoutError) {
       showThrottledToast(toast, 'Request timed out. Please check API server and try again.');
@@ -37,7 +63,7 @@ export const networkInterceptor: HttpInterceptorFn = (req, next) => {
         requestUrl.includes('/auth/login') ||
         requestUrl.includes('/auth/register') ||
         requestUrl.includes('/auth/google');
-      if (error.status === 401 && !isAuthRoute && auth.isAuthenticated()) {
+      if (error.status === 401 && !isAuthRoute && !isAccountSecurityRoute && !isTwoFactorExpectedValidationError(error) && auth.isAuthenticated()) {
         auth.logout();
         showThrottledToast(toast, 'Session expired. Please login again.');
         void router.navigateByUrl('/login');

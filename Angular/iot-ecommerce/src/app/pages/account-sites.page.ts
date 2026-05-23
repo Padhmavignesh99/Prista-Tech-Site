@@ -58,7 +58,7 @@ import { SiteItem } from '../core/models';
     .breadcrumb a { color: inherit; text-decoration: none; }
     .breadcrumb .sep { padding: 0 .45rem; color: #444; font-weight: 400; }
     .breadcrumb .active { color: #e30000; }
-    .sites-card { border: 1px solid #e5e8ec; border-radius: .45rem; background: #f7f8fa; min-height: 430px; display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+    .sites-card { border: 1px solid #e5e8ec; border-radius: .45rem; background: #f7f8fa; min-height: 320px; display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
     .sites-head { display: flex; justify-content: space-between; align-items: center; gap: .7rem; border-bottom: 1px solid #e5e8ec; padding: .62rem .8rem; background: #f5f6f8; }
     .sites-head h2 { margin: 0; font-size: 1.1rem; font-weight: 500; color: #1f2227; }
     .sites-actions { display: flex; align-items: center; gap: .75rem; width: min(700px, 100%); }
@@ -66,7 +66,7 @@ import { SiteItem } from '../core/models';
     .search-wrap input { border: none; outline: none; font-size: .95rem; color: #3a3f45; padding: .45rem .65rem; background: #fff; }
     .search-btn { border: none; background: #fff; border-left: 1px solid #d8dde3; font-size: .95rem; color: #111; cursor: pointer; }
     .add-btn { border: none; border-radius: .3rem; min-width: 70px; padding: .38rem .65rem; background: #11a247; color: #fff; font-size: .95rem; font-weight: 500; cursor: pointer; }
-    .sites-body { padding: .8rem; display:flex; flex-wrap: wrap; gap:.8rem; }
+    .sites-body { padding: .8rem; display:flex; flex-wrap: wrap; gap:.8rem; align-content:flex-start; }
     .site-item { width: min(380px, 100%); border: 1px solid #d8dde3; border-radius: .35rem; background: #f5f6f8; padding: .6rem .75rem; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
     .site-item p { margin: 0; font-size: .95rem; font-weight: 500; color: #2f353c; display:flex; flex-direction:column; }
     .meta { font-size:.8rem; font-weight:400; color:#556170; }

@@ -5,8 +5,10 @@ namespace API.DTOs;
 public record RegisterRequest(
     [Required, StringLength(120, MinimumLength = 3)] string FullName,
     [Required, EmailAddress, StringLength(256)] string Email,
+    [EmailAddress, StringLength(256)] string? AlternateEmailId,
     [Required, StringLength(128, MinimumLength = 8)] string Password,
-    [StringLength(4_000_000)] string? ProfileImageDataUrl
+    [StringLength(4_000_000)] string? ProfileImageDataUrl,
+    [StringLength(40)] string? TenantTypeCode
 );
 
 public record LoginRequest(
@@ -23,7 +25,15 @@ public record AuthResponse(
     string Email,
     string FullName,
     IEnumerable<string> Roles,
-    string? ProfileImageDataUrl
+    string? ProfileImageDataUrl,
+    bool RequiresTwoFactor,
+    string? TwoFactorToken,
+    string? TwoFactorMethod
+);
+
+public record TwoFactorVerifyRequest(
+    [Required, StringLength(120)] string TwoFactorToken,
+    [Required, StringLength(12)] string Code
 );
 
 public record ForgotPasswordRequest(
@@ -34,4 +44,10 @@ public record ResetPasswordRequest(
     [Required, EmailAddress, StringLength(256)] string Email,
     [Required, StringLength(6000)] string Token,
     [Required, StringLength(128, MinimumLength = 8)] string NewPassword
+);
+
+public record VerifyOtpDto(
+    [Required, StringLength(256)] string SecretKey,
+    [Required, StringLength(12)] string Code,
+    [EmailAddress, StringLength(256)] string? Email
 );

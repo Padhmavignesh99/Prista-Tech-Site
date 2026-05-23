@@ -309,7 +309,6 @@ namespace API.Infrastructure.Migrations
                     QualityImprovement = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
                     Efficiency = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
                     Scope = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: true),
-                    SmallBannerImage = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
                     ProductPdf = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
                     Whatisit = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
                     KeyFeatures = table.Column<string>(type: "nvarchar(4000)", maxLength: 4000, nullable: false),
@@ -324,8 +323,8 @@ namespace API.Infrastructure.Migrations
                     IsUpcoming = table.Column<bool>(type: "bit", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
                     IsApp = table.Column<bool>(type: "bit", nullable: true, defaultValue: false),
-                    ShowUserReviews = table.Column<bool>(type: "bit", nullable: false, defaultValue: true),
-                    ShowUserReviewForm = table.Column<bool>(type: "bit", nullable: false, defaultValue: true)
+                    ShowUserReviews = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    ShowUserReviewForm = table.Column<bool>(type: "bit", nullable: false, defaultValue: false)
                 },
                 constraints: table =>
                 {
@@ -545,26 +544,6 @@ namespace API.Infrastructure.Migrations
                         principalTable: "Users",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ProductImages",
-                columns: table => new
-                {
-                    ProductImageId = table.Column<long>(type: "bigint", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    ProductId = table.Column<int>(type: "int", nullable: false),
-                    FileName = table.Column<byte[]>(type: "varbinary(max)", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProductImages", x => x.ProductImageId);
-                    table.ForeignKey(
-                        name: "FK_ProductImages_Products_ProductId",
-                        column: x => x.ProductId,
-                        principalTable: "Products",
-                        principalColumn: "ProductId",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -1044,7 +1023,7 @@ namespace API.Infrastructure.Migrations
                     { 19, null, null, true, null, null, "Parking Management", null, "Product", null, null },
                     { 20, null, null, true, null, null, "Onboard Security", null, "Product", null, null },
                     { 21, null, null, true, null, null, "Sensing Products", null, "Product", null, null },
-                    { 22, null, null, true, null, null, "Software", null, "Software", null, null },
+                    { 22, null, null, true, null, null, "Software", null, "Product", null, null },
                     { 23, null, null, true, null, null, "Fire Products", null, "Product", null, null },
                     { 24, null, null, true, null, null, "Education", null, "Product", null, null },
                     { 25, null, null, true, null, null, "Energy", null, "Product", null, null },
@@ -1063,8 +1042,8 @@ namespace API.Infrastructure.Migrations
                 values: new object[,]
                 {
                     { 1, "ADMIN", true, "Admin" },
-                    { 2, "BUSINESS", true, "Business" },
-                    { 3, "ENTERPRISE", true, "Enterprise" }
+                    { 2, "USER", true, "User" },
+                    { 3, "BUSINESS", true, "Business" }
                 });
 
             migrationBuilder.InsertData(
@@ -1311,11 +1290,6 @@ namespace API.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_ProductImages_ProductId",
-                table: "ProductImages",
-                column: "ProductId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_ProductPlans_ProductId_DurationInMonths",
                 table: "ProductPlans",
                 columns: new[] { "ProductId", "DurationInMonths" },
@@ -1515,9 +1489,6 @@ namespace API.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "PaymentTransactions");
-
-            migrationBuilder.DropTable(
-                name: "ProductImages");
 
             migrationBuilder.DropTable(
                 name: "ProductReviews");

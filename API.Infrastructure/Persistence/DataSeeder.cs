@@ -10,6 +10,13 @@ namespace API.Data;
 
 public static class DataSeeder
 {
+    private static readonly (int Id, string Code, string Name)[] RequiredTenantTypes =
+    [
+        (1, "ADMIN", "Admin"),
+        (2, "USER", "User"),
+        (3, "BUSINESS", "Business")
+    ];
+
     private static readonly string[] AdminEmails =
     [
         "admin@pristatech.com",
@@ -24,24 +31,87 @@ public static class DataSeeder
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        foreach (var required in RequiredTenantTypes)
+        {
+            var tenantType = await db.TenantTypes.FirstOrDefaultAsync(t =>
+                t.TenantTypeId == required.Id ||
+                t.Code.ToUpper() == required.Code);
+
+            if (tenantType is null)
+            {
+                db.TenantTypes.Add(new TenantType
+                {
+                    TenantTypeId = required.Id,
+                    Code = required.Code,
+                    Name = required.Name,
+                    IsActive = true
+                });
+                continue;
+            }
+
+            tenantType.Code = required.Code;
+            tenantType.Name = required.Name;
+            tenantType.IsActive = true;
+        }
+
+        var legacyEnterpriseTypes = await db.TenantTypes
+            .Where(t => t.Code.ToUpper() == "ENTERPRISE")
+            .ToListAsync();
+        if (legacyEnterpriseTypes.Count > 0)
+        {
+            var userType = await db.TenantTypes.FirstOrDefaultAsync(t => t.Code.ToUpper() == "USER");
+            if (userType is not null)
+            {
+                foreach (var legacy in legacyEnterpriseTypes)
+                {
+                    var affectedTenants = await db.Tenants.Where(x => x.TenantTypeId == legacy.TenantTypeId).ToListAsync();
+                    foreach (var tenant in affectedTenants)
+                    {
+                        tenant.TenantTypeId = userType.TenantTypeId;
+                    }
+
+                    if (legacy.TenantTypeId != userType.TenantTypeId)
+                    {
+                        db.TenantTypes.Remove(legacy);
+                    }
+                }
+            }
+        }
+
+        await db.SaveChangesAsync();
+
         var adminTenantType = await db.TenantTypes.FirstOrDefaultAsync(t => t.Code.ToUpper() == "ADMIN");
         if (adminTenantType is null)
         {
-            adminTenantType = new TenantType
-            {
-                Code = "ADMIN",
-                Name = "Admin",
-                IsActive = true
-            };
-            db.TenantTypes.Add(adminTenantType);
-            await db.SaveChangesAsync();
+            throw new InvalidOperationException("ADMIN tenant type was not created.");
         }
 
+        var normalizedPrimaryAdminEmail = AdminEmails[0].ToLowerInvariant();
         var primaryTenant = await db.Tenants.FirstOrDefaultAsync(t =>
-            t.TenantId == 1 ||
-            t.ContactName.ToLower() == "prista tech admin" ||
-            t.Email.ToLower() == AdminEmails[0]);
-        if (primaryTenant is not null && primaryTenant.TenantTypeId != adminTenantType.TenantTypeId)
+            t.Email.ToLower() == normalizedPrimaryAdminEmail);
+        if (primaryTenant is null)
+        {
+            primaryTenant = new Tenant
+            {
+                TenantTypeId = adminTenantType.TenantTypeId,
+                TenantGuid = Guid.NewGuid(),
+                Organization = "PristaTech",
+                ContactName = "Prista Tech Admin",
+                Email = normalizedPrimaryAdminEmail,
+                CountryId = 1,
+                Dbserver = "localhost",
+                Dbname = "ECOM",
+                Dbusername = "sa",
+                Dbpassword = PasswordSecurity.Hash("change-me"),
+                IsActive = true,
+                Name = "PristaTech",
+                Slug = "pristatech",
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            db.Tenants.Add(primaryTenant);
+            await db.SaveChangesAsync();
+        }
+        else if (primaryTenant.TenantTypeId != adminTenantType.TenantTypeId)
         {
             primaryTenant.TenantTypeId = adminTenantType.TenantTypeId;
         }
@@ -49,7 +119,7 @@ public static class DataSeeder
         for (var index = 0; index < AdminEmails.Length; index++)
         {
             var email = AdminEmails[index];
-            var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == 1 && u.UserName == email);
+            var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == primaryTenant.TenantId && u.UserName == email);
             var displayName = index switch
             {
                 0 => "Prista Admin",
@@ -67,11 +137,12 @@ public static class DataSeeder
             {
                 db.TenantUsers.Add(new TenantUser
                 {
-                    TenantId = 1,
+                    TenantId = primaryTenant.TenantId,
                     FirstName = "Prista",
                     LastName = lastName,
                     DisplayName = displayName,
                     UserName = email,
+                    AlternateEmailId = null,
                     Password = PasswordSecurity.Hash(AdminPassword),
                     IsAdmin = true,
                     IsActive = true,
@@ -84,6 +155,7 @@ public static class DataSeeder
                 adminUser.IsAdmin = true;
                 adminUser.IsActive = true;
                 adminUser.IsEmailVerified = true;
+                adminUser.AlternateEmailId = null;
                 adminUser.Password = PasswordSecurity.Hash(AdminPassword);
             }
         }

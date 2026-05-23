@@ -7,6 +7,7 @@ import {
   AddressCountry,
   AddressState,
   ApiMessage,
+  AuthResponse,
   ApiUser,
   CancellationRequest,
   CareerSubmission,
@@ -36,7 +37,8 @@ import {
   TenantTypeItem,
   VariableItem,
   SiteItem,
-  UserAddress
+  UserAddress,
+  TwoFactorSecurityStatus
 } from './models';
 import {
   mapCancellation,
@@ -63,10 +65,12 @@ import {
   mapProductSubcategory,
   mapAddressCountries,
   mapAddressStates,
+  mapAuthResponse,
   mapRazorpayOrder,
   mapUser,
   mapUserAddress,
   mapUserAddresses,
+  mapTwoFactorSecurityStatus,
   mapUsers,
   toCancellationRequestPayload,
   toCancellationReviewPayload,
@@ -413,7 +417,10 @@ export class ApiService {
       .pipe(map((res) => mapProductPlans(res)));
   }
 
-  getMySubscriptions(): Observable<Subscription[]> {
+  getMySubscriptions(forceRefresh = false): Observable<Subscription[]> {
+    if (forceRefresh) {
+      this.mySubscriptionsCache$ = undefined;
+    }
     if (this.mySubscriptionsCache$) {
       return this.mySubscriptionsCache$;
     }
@@ -671,6 +678,12 @@ export class ApiService {
       (res) => mapAssignLicenses(res)
     );
   }
+
+  getAssignableSubscriptions(): Observable<Subscription[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/subscriptions`)
+      .pipe(map((res) => mapSubscriptions(res)));
+  }
   getAssignLicenseById(id: number): Observable<AssignLicenseItem> {
     return this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`)
@@ -768,6 +781,12 @@ export class ApiService {
       .pipe(map((res) => mapMessage(res)));
   }
 
+  getSoftwareAppLaunchUrl(softwareAppId: number): Observable<string> {
+    return this.http
+      .post<{ launchUrl?: string }>(`${appConfigValues.apiBaseUrl}/softwareapps/${softwareAppId}/launch`, {})
+      .pipe(map((res) => (res?.launchUrl ?? '').trim()));
+  }
+
   createProductSubcategory(payload: { title: string; productCategoryId: number; isActive: boolean }): Observable<ProductSubcategory> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/productsubcategories`, payload)
@@ -792,13 +811,13 @@ export class ApiService {
     return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`).pipe(map((res) => mapUser(res)));
   }
 
-  createUser(payload: { fullName: string; email: string; password: string; role: string }): Observable<unknown> {
+  createUser(payload: { fullName: string; email: string; alternateEmailId?: string; password: string; role: string }): Observable<unknown> {
     return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/users`, toUserCreatePayload(payload));
   }
 
   updateUser(
     id: string,
-    payload: { fullName: string; isActive: boolean; role: string }
+    payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string }
   ): Observable<ApiMessage> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`, toUserUpdatePayload(payload))
@@ -1024,5 +1043,51 @@ export class ApiService {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/ordercancellations/${id}/review`, toCancellationReviewPayload(status, reviewComment))
       .pipe(map((res) => mapCancellation(res)));
+  }
+
+  getTwoFactorSecurityStatus(): Observable<TwoFactorSecurityStatus> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/users/me/security`)
+      .pipe(map((res) => mapTwoFactorSecurityStatus(res)));
+  }
+
+  startEmailTwoFactorSetup(): Observable<{ challengeToken: string; maskedEmail: string }> {
+    return this.http
+      .post<{ challengeToken?: string; maskedEmail?: string }>(`${appConfigValues.apiBaseUrl}/users/me/security/email/start`, {})
+      .pipe(map((res) => ({ challengeToken: String(res?.challengeToken ?? ''), maskedEmail: String(res?.maskedEmail ?? '') })));
+  }
+
+  setupAuthenticator(method: 'google_authenticator' | 'third_party_app'): Observable<{ method: string; secret: string; otpAuthUri: string; qrCodeDataUrl: string; issuer: string; account: string }> {
+    return this.http
+      .post<{ method?: string; secret?: string; otpAuthUri?: string; qrCodeDataUrl?: string; issuer?: string; account?: string }>(`${appConfigValues.apiBaseUrl}/users/me/security/authenticator/setup`, { method })
+      .pipe(map((res) => ({
+        method: String(res?.method ?? method),
+        secret: String(res?.secret ?? ''),
+        otpAuthUri: String(res?.otpAuthUri ?? ''),
+        qrCodeDataUrl: String(res?.qrCodeDataUrl ?? ''),
+        issuer: String(res?.issuer ?? ''),
+        account: String(res?.account ?? '')
+      })));
+  }
+
+  enableTwoFactor(payload: { method: 'email' | 'google_authenticator' | 'third_party_app'; code: string; challengeToken?: string }): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/me/security/enable`, payload)
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  disableTwoFactor(): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/me/security/disable`, {})
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  verifyTwoFactorLogin(twoFactorToken: string, code: string): Observable<AuthResponse> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/twofactor/verify`, {
+        twoFactorToken: twoFactorToken.trim(),
+        code: code.trim()
+      })
+      .pipe(map((res) => mapAuthResponse(res)));
   }
 }

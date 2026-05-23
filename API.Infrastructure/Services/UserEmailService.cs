@@ -120,6 +120,119 @@ public class UserEmailService(
         });
     }
 
+    public void QueueEmployeeCreatedEmail(string toEmail, string password, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(password))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safePassword = password.Trim();
+        var safeName = fullName?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your employee account was created";
+                var html = BuildEmployeeCreatedHtml(safeName, safeEmail, safePassword);
+                var text = BuildEmployeeCreatedText(safeName, safeEmail, safePassword);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending employee-created email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueueTwoFactorCodeEmail(string toEmail, string code, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(code))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+        var safeCode = code.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech verification code";
+                var html = $"<div style=\"font-family:Arial,sans-serif\"><p>Hi {(string.IsNullOrWhiteSpace(safeName) ? "there" : WebUtility.HtmlEncode(safeName))},</p><p>Your verification code is <b style=\"font-size:18px\">{WebUtility.HtmlEncode(safeCode)}</b>.</p><p>This code expires in 10 minutes.</p></div>";
+                var text = $"Your PristaTech verification code is {safeCode}. It expires in 10 minutes.";
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending 2FA code email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueueEmployeeUpdatedEmail(string toEmail, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Employee profile updated successfully";
+                var html = BuildEmployeeUpdatedHtml(safeName, safeEmail);
+                var text = BuildEmployeeUpdatedText(safeName, safeEmail);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending employee-updated email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
     private static string BuildWelcomeText(string email, string? fullName)
     {
         var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
@@ -173,8 +286,6 @@ public class UserEmailService(
         sb.AppendLine("<p style=\"margin:0 0 24px 0\">");
         sb.AppendLine($"  <a href=\"{safeLink}\" style=\"background:#0b7acf;color:#fff;padding:12px 18px;border-radius:6px;text-decoration:none;display:inline-block\">Reset Password</a>");
         sb.AppendLine("</p>");
-        sb.AppendLine("<p style=\"margin:0 0 16px 0\">If the button does not work, copy and paste this link into your browser:</p>");
-        sb.AppendLine($"<p style=\"margin:0 0 16px 0;word-break:break-all;font-size:14px\"><a href=\"{safeLink}\">{safeLink}</a></p>");
         sb.AppendLine("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
         sb.AppendLine("<p style=\"margin:0;color:#666;font-size:12px\">If you didn't request a reset, you can ignore this email.</p>");
         sb.AppendLine("</div>");
@@ -205,6 +316,61 @@ public class UserEmailService(
         sb.AppendLine("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
         sb.AppendLine("<p style=\"margin:0;color:#666;font-size:12px\">This message was sent for your security.</p>");
         sb.AppendLine("</div>");
+
+        return sb.ToString();
+    }
+
+    private static string BuildEmployeeCreatedText(string? fullName, string email, string password)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour employee user account was created successfully.\nEmail: {email}\nPassword: {password}\n\nPlease login and change your password after first sign in.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildEmployeeCreatedHtml(string? fullName, string email, string password)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safePassword = WebUtility.HtmlEncode(password);
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Employee account created</h2>
+        """);
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
+        sb.Append("<p style=\"margin:0 0 16px 0\">Your employee user account was created successfully.</p>");
+        sb.Append($"<p style=\"margin:0 0 8px 0\"><b>Email:</b> {safeEmail}</p>");
+        sb.Append($"<p style=\"margin:0 0 16px 0\"><b>Password:</b> {safePassword}</p>");
+        sb.Append("<p style=\"margin:0 0 16px 0\">Please login and change your password after first sign in.</p>");
+        sb.Append("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
+        sb.Append("<p style=\"margin:0;color:#666;font-size:12px\">If this account was not expected, contact your administrator.</p>");
+        sb.Append("</div>");
+
+        return sb.ToString();
+    }
+
+    private static string BuildEmployeeUpdatedText(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour employee user is updated successfully.\nAccount: {email}\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildEmployeeUpdatedHtml(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+
+        var sb = new StringBuilder();
+        sb.Append("""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Employee profile updated</h2>
+        """);
+        sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
+        sb.Append("<p style=\"margin:0 0 16px 0\">Employees user is updated successfully.</p>");
+        sb.Append($"<p style=\"margin:0 0 16px 0\"><b>Account:</b> {safeEmail}</p>");
+        sb.Append("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
+        sb.Append("<p style=\"margin:0;color:#666;font-size:12px\">If you did not expect this change, contact your administrator.</p>");
+        sb.Append("</div>");
 
         return sb.ToString();
     }

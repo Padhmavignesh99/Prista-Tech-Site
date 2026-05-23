@@ -18,6 +18,7 @@ import { ToastService } from '../core/toast.service';
       <div class="form-grid">
         <input [(ngModel)]="fullName" placeholder="Full name" />
         <input [(ngModel)]="email" placeholder="Email" [disabled]="isEdit()" />
+        <input [(ngModel)]="alternateEmailId" placeholder="Alternate Email Id" />
         @if (!isEdit()) {
           <input [(ngModel)]="password" type="password" placeholder="Password" />
         }
@@ -186,6 +187,7 @@ export class AdminUserFormPageComponent implements OnInit {
   userId = '';
   fullName = '';
   email = '';
+  alternateEmailId = '';
   password = '';
   role: 'User' | 'Admin' = 'User';
   isActive = true;
@@ -213,6 +215,7 @@ export class AdminUserFormPageComponent implements OnInit {
       next: (user) => {
         this.fullName = user.fullName;
         this.email = user.email;
+        this.alternateEmailId = user.alternateEmailId ?? '';
         this.role = user.roles.includes('Admin') ? 'Admin' : 'User';
         this.isActive = user.isActive;
         this.loading.set(false);
@@ -246,7 +249,7 @@ export class AdminUserFormPageComponent implements OnInit {
     this.loading.set(true);
 
     if (this.isEdit()) {
-      this.api.updateUser(this.userId, { fullName: this.fullName.trim(), isActive: this.isActive, role: this.role }).subscribe({
+      this.api.updateUser(this.userId, { fullName: this.fullName.trim(), alternateEmailId: this.alternateEmailId.trim() || undefined, isActive: this.isActive, role: this.role }).subscribe({
         next: () => {
           this.loading.set(false);
           this.toast.show('User updated successfully.');
@@ -264,6 +267,7 @@ export class AdminUserFormPageComponent implements OnInit {
       .createUser({
         fullName: this.fullName.trim(),
         email: this.email.trim(),
+        alternateEmailId: this.alternateEmailId.trim() || undefined,
         password: this.password,
         role: this.role
       })

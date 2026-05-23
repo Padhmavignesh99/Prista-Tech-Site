@@ -292,6 +292,23 @@ import { ToastService } from '../core/toast.service';
         }
 
         <label class="file-row">
+          <span>Product Preview Images (3 or more)</span>
+          <input type="file" accept="image/*" multiple (change)="onPreviewImagesChange($event)" />
+          <small>Add at least 3 preview images. You can add more.</small>
+        </label>
+
+        @if (productPreviewImagesBase64.length > 0) {
+          <div class="preview-grid">
+            @for (image of productPreviewImagesBase64; track $index; let i = $index) {
+              <div class="preview-tile">
+                <img [src]="previewImageSrc(image)" [alt]="'Preview image ' + (i + 1)" class="logo-preview-image" />
+                <button type="button" class="remove-btn" (click)="removePreviewImage(i)">Remove</button>
+              </div>
+            }
+          </div>
+        }
+
+        <label class="file-row">
           <span>Product PDF</span>
           <input type="file" accept="application/pdf" (change)="onProductPdfFileChange($event)" />
         </label>
@@ -419,7 +436,7 @@ import { ToastService } from '../core/toast.service';
       font-size: 1.42rem;
       letter-spacing: .01em;
     }
-    .preview-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .55rem; }
+    .preview-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .75rem; align-items: start; }
     .remove-btn {
       background: #fff;
       color: #dc2d2d;
@@ -429,6 +446,9 @@ import { ToastService } from '../core/toast.service';
       font-size: .8rem;
       font-weight: 600;
       cursor: pointer;
+      display: inline-flex;
+      width: auto;
+      justify-self: start;
     }
     .remove-btn[disabled] { opacity: .55; cursor: not-allowed; }
     .actions {
@@ -478,7 +498,8 @@ import { ToastService } from '../core/toast.service';
     .add-plan { justify-self: start; }
     .hint { color: #787d88; font-size: .8rem; font-weight: 500; }
     .admin-flags { display: flex; flex-wrap: wrap; gap: .75rem 1rem; padding: .25rem 0; }
-    .logo-preview-image { margin: .4rem 0; max-width: 220px; max-height: 140px; object-fit: contain; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
+    .logo-preview-image { margin: .2rem 0; width: 100%; max-width: 100%; height: 130px; max-height: 130px; object-fit: cover; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
+    .preview-tile { display: grid; gap: .45rem; align-content: start; border: 1px solid #e2e6ed; border-radius: .35rem; background: #fff; padding: .5rem; }
     .pdf-preview { margin: .5rem 0; border: 1px solid #dce2ea; border-radius: .3rem; overflow: hidden; background: #fff; }
     .link-field { gap: .5rem; }
     .inline-add { justify-self: start; }
@@ -573,6 +594,7 @@ export class AdminProductFormPageComponent implements OnInit {
   isUpcoming = false;
   isActive = true;
   logoFileNameBase64 = '';
+  productPreviewImagesBase64: string[] = [];
   productPdfBase64 = '';
   productId: number | null = null;
 
@@ -700,6 +722,23 @@ export class AdminProductFormPageComponent implements OnInit {
     input.value = '';
   }
 
+  async onPreviewImagesChange(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    if (files.length === 0) {
+      return;
+    }
+
+    try {
+      const encoded = await Promise.all(files.map((file) => this.fileToDataUrl(file)));
+      this.productPreviewImagesBase64 = [...this.productPreviewImagesBase64, ...encoded.filter((item) => !!item.trim())];
+    } catch {
+      this.toast.show('Unable to load selected preview images.');
+    }
+
+    input.value = '';
+  }
+
   save(): void {
     if (!this.title.trim()) {
       this.toast.show('Product title is required.');
@@ -711,6 +750,10 @@ export class AdminProductFormPageComponent implements OnInit {
     }
     if (!this.whatisit.trim() || !this.keyFeatures.trim() || !this.whereisused.trim()) {
       this.toast.show('Description, key features, and where used are required.');
+      return;
+    }
+    if (this.productPreviewImagesBase64.length > 0 && this.productPreviewImagesBase64.length < 3) {
+      this.toast.show('Please upload at least 3 product preview images.');
       return;
     }
     if (this.productPlans.length < 1) {
@@ -745,6 +788,7 @@ export class AdminProductFormPageComponent implements OnInit {
       productCategoryId: this.productCategoryId,
       subcategoryId: this.subcategoryId ?? undefined,
       logoFileNameBase64: this.logoFileNameBase64 || undefined,
+      productPreviewImagesBase64: this.productPreviewImagesBase64,
       productPdfBase64: this.productPdfBase64 || undefined,
       isApp: this.isApp(),
       siteUrl: this.siteUrl.trim() || undefined,
@@ -1007,6 +1051,7 @@ export class AdminProductFormPageComponent implements OnInit {
         this.isUpcoming = product.isUpcoming;
         this.isActive = product.isActive ?? true;
         this.logoFileNameBase64 = product.logoFileNameBase64 ?? '';
+        this.productPreviewImagesBase64 = [...(product.productPreviewImagesBase64 ?? [])];
         this.productPdfBase64 = product.productPdfBase64 ?? '';
         this.isHomeBanner = product.isHomeBanner;
         this.isSmallBanner = product.isSmallBanner;
@@ -1115,6 +1160,13 @@ export class AdminProductFormPageComponent implements OnInit {
 
   removeLogoImage(): void {
     this.logoFileNameBase64 = '';
+  }
+
+  removePreviewImage(index: number): void {
+    if (index < 0 || index >= this.productPreviewImagesBase64.length) {
+      return;
+    }
+    this.productPreviewImagesBase64 = this.productPreviewImagesBase64.filter((_, i) => i !== index);
   }
 
   previewImageSrc(value: string): string {

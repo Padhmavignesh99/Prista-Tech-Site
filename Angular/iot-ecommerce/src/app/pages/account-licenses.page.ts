@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
@@ -24,6 +25,7 @@ import { Subscription } from '../core/models';
             <tr>
               <th>USER</th>
               <th>SUBSCRIPTION</th>
+              <th>NO OF LICENSES</th>
               <th>START DATE</th>
               <th>END DATE</th>
               <th>STATUS</th>
@@ -33,21 +35,22 @@ import { Subscription } from '../core/models';
           <tbody>
             @if (loading()) {
               <tr>
-                <td colspan="6" class="empty-state">Loading subscriptions...</td>
+                <td colspan="7" class="empty-state">Loading subscriptions...</td>
               </tr>
             } @else if (error()) {
               <tr>
-                <td colspan="6" class="empty-state error">{{ error() }}</td>
+                <td colspan="7" class="empty-state error">{{ error() }}</td>
               </tr>
             } @else if (rows().length === 0) {
               <tr>
-                <td colspan="6" class="empty-state">No subscriptions found for this user.</td>
+                <td colspan="7" class="empty-state">No subscriptions found for this user.</td>
               </tr>
             } @else {
               @for (row of rows(); track row.subscriptionId) {
                 <tr>
                   <td>{{ currentUserLabel() }}</td>
                   <td>{{ row.productTitle || ('Plan #' + row.productPlanId) }}</td>
+                  <td>{{ licenseCount(row) }}</td>
                   <td>{{ formatDate(row.startOn) }}</td>
                   <td>{{ formatDate(row.expiredOn) }}</td>
                   <td>
@@ -391,6 +394,10 @@ export class AccountLicensesPageComponent implements OnInit {
     return `${day}.${month}.${year}`;
   }
 
+  licenseCount(item: Subscription): number {
+    return Math.max(1, item.noOfLicensesAssigned || item.noOfLicenses || 1);
+  }
+
   private loadSubscriptions(): void {
     if (!this.auth.isAuthenticated()) {
       this.rows.set([]);
@@ -400,15 +407,33 @@ export class AccountLicensesPageComponent implements OnInit {
 
     this.loading.set(true);
     this.error.set(null);
-    this.api.getMySubscriptions().subscribe({
-      next: (items) => {
-        const sorted = [...(items ?? [])].sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
+    forkJoin({
+      mine: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
+      assignable: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[])))
+    }).subscribe({
+      next: (res) => {
+        const byId = new Map<number, Subscription>();
+        for (const sub of (res.mine ?? [])) {
+          if ((sub.subscriptionId || 0) > 0) {
+            byId.set(sub.subscriptionId, sub);
+          }
+        }
+        for (const sub of (res.assignable ?? [])) {
+          if ((sub.subscriptionId || 0) > 0) {
+            byId.set(sub.subscriptionId, sub);
+          }
+        }
+
+        const merged = Array.from(byId.values());
+        const sorted = merged.sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
         this.rows.set(sorted);
+        if (sorted.length === 0) {
+          this.error.set('No subscriptions found for this user.');
+        }
       },
       error: () => {
         this.rows.set([]);
         this.error.set('Unable to load subscriptions right now.');
-        this.loading.set(false);
       },
       complete: () => this.loading.set(false)
     });

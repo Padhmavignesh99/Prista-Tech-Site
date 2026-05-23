@@ -257,7 +257,10 @@ public class PaymentsController(
         var productIds = orderItems.Select(i => i.ProductId).Distinct().ToList();
         var softwareProducts = await dbContext.Products
             .AsNoTracking()
-            .Where(p => productIds.Contains(p.ProductId) && p.IsApp == true && p.IsActive != false)
+            .Where(p =>
+                productIds.Contains(p.ProductId) &&
+                p.IsActive != false &&
+                (p.IsApp == true || (p.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
             .ToDictionaryAsync(p => p.ProductId);
 
         if (softwareProducts.Count == 0)
@@ -315,7 +318,7 @@ public class PaymentsController(
                 ProductPlanId = matchedPlan.ProductPlanId,
                 PaymentId = order.Id,
                 RazorPayPaymentId = order.RazorpayPaymentId ?? string.Empty,
-                NoOfLicenses = Math.Max(1, item.Quantity),
+                NoOfLicenses = Math.Max(1, matchedPlan.NoOfLicensesAssigned) * Math.Max(1, item.Quantity),
                 DurationInMonths = durationMonths,
                 StartOn = startOn,
                 ExpiredOn = expiredOn,

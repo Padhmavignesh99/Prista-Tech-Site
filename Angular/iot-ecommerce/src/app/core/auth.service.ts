@@ -12,6 +12,7 @@ const ROLES_KEY = 'prista_roles';
 const USER_KEY = 'prista_user';
 const USER_IMAGE_KEY = 'prista_user_image';
 const USER_EMAIL_KEY = 'prista_user_email';
+const FORCED_STANDARD_USER_EMAIL = 'padhmavignesh99@gmail.com';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -28,12 +29,13 @@ export class AuthService {
   readonly currentUser = computed(() => this.userSignal());
   readonly currentUserEmail = computed(() => this.userEmailSignal());
   readonly currentUserImage = computed(() => this.userImageSignal());
+  readonly currentUserId = computed(() => this.resolveUserIdFromToken(this.tokenSignal()));
 
   constructor(private readonly http: HttpClient) {}
 
-  register(fullName: string, email: string, password: string, profileImageDataUrl?: string): Observable<AuthResponse> {
+  register(fullName: string, email: string, alternateEmailId: string | undefined, password: string, profileImageDataUrl?: string): Observable<AuthResponse> {
     return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/register`, toRegisterPayload(fullName, email, password, profileImageDataUrl))
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/register`, toRegisterPayload(fullName, email, alternateEmailId, password, profileImageDataUrl))
       .pipe(map((res) => mapAuthResponse(res)));
   }
 
@@ -49,6 +51,38 @@ export class AuthService {
       .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/google`, toGoogleAuthPayload(idToken))
       .pipe(map((res) => mapAuthResponse(res)))
       .pipe(tap((res) => this.setSession(res)));
+  }
+
+  verifyTwoFactor(twoFactorToken: string, code: string): Observable<AuthResponse> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/twofactor/verify`, {
+        twoFactorToken: twoFactorToken.trim(),
+        code: code.trim()
+      })
+      .pipe(map((res) => mapAuthResponse(res)))
+      .pipe(tap((res) => this.setSession(res)));
+  }
+
+  generate2FA(email: string): Observable<{ secretKey: string; qrCodeImage: string; qrCodeDataUrl: string }> {
+    return this.http
+      .get<{ secretKey?: string; qrCodeImage?: string; qrCodeDataUrl?: string }>(
+        `${appConfigValues.apiBaseUrl}/auth/generate-2fa?email=${encodeURIComponent(email.trim().toLowerCase())}`
+      )
+      .pipe(map((res) => ({
+        secretKey: String(res?.secretKey ?? ''),
+        qrCodeImage: String(res?.qrCodeImage ?? ''),
+        qrCodeDataUrl: String(res?.qrCodeDataUrl ?? '')
+      })));
+  }
+
+  verify2FA(data: { secretKey: string; code: string; email?: string }): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/verify-2fa`, {
+        secretKey: data.secretKey.trim(),
+        code: data.code.trim(),
+        email: data.email?.trim().toLowerCase() || undefined
+      })
+      .pipe(map((res) => mapMessage(res)));
   }
 
   requestPasswordReset(email: string): Observable<ApiMessage> {
@@ -99,15 +133,52 @@ export class AuthService {
   }
 
   private setSession(response: AuthResponse): void {
+    if (response.requiresTwoFactor || !response.token) {
+      return;
+    }
+    const normalizedEmail = (response.email ?? '').trim().toLowerCase();
+    const resolvedRoles = normalizedEmail === FORCED_STANDARD_USER_EMAIL ? ['User'] : (response.roles ?? []);
+
     localStorage.setItem(TOKEN_KEY, response.token);
-    localStorage.setItem(ROLES_KEY, JSON.stringify(response.roles ?? []));
+    localStorage.setItem(ROLES_KEY, JSON.stringify(resolvedRoles));
     localStorage.setItem(USER_KEY, response.fullName ?? response.email);
     localStorage.setItem(USER_EMAIL_KEY, response.email ?? '');
     localStorage.setItem(USER_IMAGE_KEY, response.profileImageDataUrl ?? '');
     this.tokenSignal.set(response.token);
-    this.rolesSignal.set(response.roles ?? []);
+    this.rolesSignal.set(resolvedRoles);
     this.userSignal.set(response.fullName ?? response.email);
     this.userEmailSignal.set(response.email ?? '');
     this.userImageSignal.set(response.profileImageDataUrl ?? '');
+  }
+
+  private resolveUserIdFromToken(token: string | null): number {
+    if (!token || typeof token !== 'string') {
+      return 0;
+    }
+
+    try {
+      const parts = token.split('.');
+      if (parts.length < 2) {
+        return 0;
+      }
+
+      const payload = parts[1]
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
+      const padded = payload.padEnd(payload.length + ((4 - (payload.length % 4)) % 4), '=');
+      const decoded = atob(padded);
+      const json = JSON.parse(decoded) as Record<string, unknown>;
+
+      const rawId =
+        json['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier']
+        ?? json['nameid']
+        ?? json['sub']
+        ?? json['userId'];
+
+      const parsed = Number(rawId);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
   }
 }

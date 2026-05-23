@@ -1,6 +1,7 @@
 using API.Data;
 using API.DTOs;
 using API.Models;
+using API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,26 +11,39 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SoftwareAppsController(AppDbContext db) : ControllerBase
+public class SoftwareAppsController(AppDbContext db, ITokenService tokenService) : ControllerBase
 {
-    private int ResolveTenantId()
-    {
-        var raw = User.FindFirstValue("tenantId");
-        return int.TryParse(raw, out var tenantId) && tenantId > 0 ? tenantId : 1;
-    }
-
     private long? ResolveUserId()
     {
         var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return long.TryParse(claim, out var userId) ? userId : null;
     }
 
+    private async Task<int> ResolveTenantIdAsync(long? userId)
+    {
+        if (userId.HasValue)
+        {
+            var tenantId = await db.TenantUsers
+                .AsNoTracking()
+                .Where(x => x.UserId == userId.Value)
+                .Select(x => x.TenantId)
+                .FirstOrDefaultAsync();
+
+            if (tenantId > 0)
+            {
+                return tenantId;
+            }
+        }
+
+        return 1;
+    }
+
     [AllowAnonymous]
     [HttpGet]
     public async Task<ActionResult<List<SoftwareAppDto>>> GetApps()
     {
-        var tenantId = ResolveTenantId();
         var userId = ResolveUserId();
+        var tenantId = await ResolveTenantIdAsync(userId);
 
         var installedIds = userId is null
             ? new HashSet<int>()
@@ -43,7 +57,7 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
             .AsNoTracking()
             .Where(p =>
                 p.IsActive != false &&
-                p.IsApp == true)
+                (p.IsApp == true || (p.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
             .Include(p => p.ProductCategory)
             .OrderByDescending(p => p.IsUpcoming)
             .ThenBy(p => p.ProductCategory.Title)
@@ -80,15 +94,15 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
     [HttpGet("mine")]
     public async Task<ActionResult<List<SoftwareAppDto>>> GetMyApps()
     {
-        var tenantId = ResolveTenantId();
         var userId = ResolveUserId();
         if (!userId.HasValue)
         {
             return Unauthorized();
         }
+        var tenantId = await ResolveTenantIdAsync(userId);
         var now = DateTime.UtcNow;
 
-        var apps = await db.UserApplications
+        var directApps = await db.UserApplications
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.UserId == userId.Value && x.IsActive)
             .Select(x => new
@@ -103,7 +117,7 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
             .Where(x => x.Product != null)
             .Where(p =>
                 p.Product!.IsActive != false &&
-                p.Product.IsApp == true)
+                (p.Product.IsApp == true || (p.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
             .OrderBy(p => p.Product!.Title)
             .Select(p => new SoftwareAppDto(
                 p.Product!.ProductId,
@@ -130,26 +144,352 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
             ))
             .ToListAsync();
 
+        // Defensive path: derive owned apps from active subscriptions as well, so
+        // My Apps still works even if UserApplications rows are missing/outdated.
+        var ownedSubscriptionApps = await db.Subscriptions
+            .AsNoTracking()
+            .Where(s =>
+                s.TenantId == tenantId &&
+                s.CreatedBy == userId.Value &&
+                s.IsActive != false &&
+                s.IsExpired == false &&
+                s.ExpiredOn > now &&
+                s.Product != null &&
+                s.Product.IsActive != false &&
+                (s.Product.IsApp == true || (s.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+            .OrderByDescending(s => s.ExpiredOn)
+            .Select(s => new SoftwareAppDto(
+                s.ProductId,
+                s.Product.SoftwareDriveUrl ?? s.Product.SiteUrl ?? s.Product.ProductId.ToString(),
+                s.Product.Title,
+                s.Product.ShortDescription ?? string.Empty,
+                s.Product.ProductDescription ?? s.Product.Whatisit,
+                s.Product.ProductCategory.Title,
+                db.ProductPlans
+                    .Where(pl => pl.ProductId == s.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                    .OrderBy(pl => pl.DurationInMonths)
+                    .Select(pl => pl.Price)
+                    .FirstOrDefault(),
+                s.Product.IsUpcoming,
+                true,
+                null,
+                null,
+                null,
+                null,
+                s.StartOn,
+                s.ExpiredOn,
+                s.IsExpired,
+                s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl
+            ))
+            .ToListAsync();
+
+        var tenantUser = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
+
+        var assignedApps = new List<SoftwareAppDto>();
+        if (tenantUser is not null)
+        {
+            var normalizedEmail = tenantUser.UserName?.Trim().ToLowerInvariant();
+            assignedApps = await db.AssignLicenses
+                .AsNoTracking()
+                .Where(x =>
+                    x.IsActive != false &&
+                    x.Employee != null &&
+                    ((tenantUser.EmployeeId.HasValue && x.EmpId == tenantUser.EmployeeId.Value) ||
+                     (!tenantUser.EmployeeId.HasValue &&
+                      !string.IsNullOrWhiteSpace(normalizedEmail) &&
+                      x.Employee.PrimaryEmail.ToLower() == normalizedEmail)))
+                .Select(x => x.Subscription)
+                .Where(s =>
+                    s != null &&
+                    s.TenantId == tenantId &&
+                    s.IsActive != false &&
+                    s.IsExpired == false &&
+                    s.ExpiredOn > now &&
+                    s.Product != null &&
+                    s.Product.IsActive != false &&
+                    (s.Product.IsApp == true || (s.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+                .OrderByDescending(s => s!.ExpiredOn)
+                .Select(s => new SoftwareAppDto(
+                    s!.ProductId,
+                    s.Product.SoftwareDriveUrl ?? s.Product.SiteUrl ?? s.Product.ProductId.ToString(),
+                    s.Product.Title,
+                    s.Product.ShortDescription ?? string.Empty,
+                    s.Product.ProductDescription ?? s.Product.Whatisit,
+                    s.Product.ProductCategory.Title,
+                    db.ProductPlans
+                        .Where(pl => pl.ProductId == s.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                        .OrderBy(pl => pl.DurationInMonths)
+                        .Select(pl => pl.Price)
+                        .FirstOrDefault(),
+                    s.Product.IsUpcoming,
+                    true,
+                    null,
+                    null,
+                    null,
+                    null,
+                    s.StartOn,
+                    s.ExpiredOn,
+                    s.IsExpired,
+                    s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl
+                ))
+                .ToListAsync();
+        }
+
+        var apps = directApps
+            .Concat(ownedSubscriptionApps)
+            .Concat(assignedApps)
+            .ToList();
+
+        // Final fallback: expose software bought in paid+confirmed orders even when
+        // subscription/user-application rows are delayed or missing.
+        var paidOrderApps = await db.OrderItems
+            .AsNoTracking()
+            .Where(i =>
+                i.Order != null &&
+                i.Order.UserId == userId.Value &&
+                i.Order.PaymentStatus == PaymentStatus.Paid &&
+                i.Order.Status == OrderStatus.Confirmed)
+            .Join(
+                db.Products.AsNoTracking(),
+                i => i.ProductId,
+                p => p.ProductId,
+                (i, p) => new { Item = i, Product = p })
+            .Where(x =>
+                x.Product.IsActive != false &&
+                (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+            .GroupBy(x => x.Product.ProductId)
+            .Select(g => g
+                .OrderByDescending(x => x.Item.Order!.CreatedAtUtc)
+                .Select(x => new SoftwareAppDto(
+                    x.Product.ProductId,
+                    x.Product.SoftwareDriveUrl ?? x.Product.SiteUrl ?? x.Product.ProductId.ToString(),
+                    x.Product.Title,
+                    x.Product.ShortDescription ?? string.Empty,
+                    x.Product.ProductDescription ?? x.Product.Whatisit,
+                    x.Product.ProductCategory.Title,
+                    db.ProductPlans
+                        .Where(pl => pl.ProductId == x.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                        .OrderBy(pl => pl.DurationInMonths)
+                        .Select(pl => pl.Price)
+                        .FirstOrDefault(),
+                    x.Product.IsUpcoming,
+                    true,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    x.Product.SiteUrl ?? x.Product.SoftwareDriveUrl
+                ))
+                .First())
+            .ToListAsync();
+
+        apps = apps
+            .Concat(paidOrderApps)
+            .GroupBy(x => x.SoftwareAppId)
+            .Select(g => g
+                .OrderByDescending(x => x.LicenseEndOn ?? DateTime.MinValue)
+                .First())
+            .ToList();
+
+        // Recalculate license windows from paid+confirmed orders only.
+        // This prevents refunded/returned orders from extending My Apps licenses.
+        var paidOrderItems = await db.OrderItems
+            .AsNoTracking()
+            .Where(i =>
+                i.Order != null &&
+                i.Order.UserId == userId.Value &&
+                i.Order.PaymentStatus == PaymentStatus.Paid &&
+                i.Order.Status == OrderStatus.Confirmed)
+            .Join(
+                db.Products.AsNoTracking(),
+                i => i.ProductId,
+                p => p.ProductId,
+                (i, p) => new
+                {
+                    Item = i,
+                    Product = p
+                })
+            .Where(x =>
+                x.Product.IsActive != false &&
+                (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+            .Select(x => new
+            {
+                x.Item.ProductId,
+                x.Item.UnitPrice,
+                OrderedAt = x.Item.Order!.CreatedAtUtc
+            })
+            .ToListAsync();
+
+        var softwareProductIds = paidOrderItems.Select(x => x.ProductId).Distinct().ToList();
+        var plansByProduct = await db.ProductPlans
+            .AsNoTracking()
+            .Where(pl => softwareProductIds.Contains(pl.ProductId) && pl.IsActive != false && pl.DurationInMonths > 0)
+            .GroupBy(pl => pl.ProductId)
+            .ToDictionaryAsync(g => g.Key, g => g.ToList());
+
+        var paidLicenseByProduct = new Dictionary<int, (DateTime startOn, DateTime endOn)>();
+        foreach (var group in paidOrderItems.GroupBy(x => x.ProductId))
+        {
+            var ordered = group.OrderBy(x => x.OrderedAt).ToList();
+            if (ordered.Count == 0)
+            {
+                continue;
+            }
+
+            if (!plansByProduct.TryGetValue(group.Key, out var plans) || plans.Count == 0)
+            {
+                continue;
+            }
+
+            var startOn = ordered[0].OrderedAt;
+            var endOn = startOn;
+            foreach (var item in ordered)
+            {
+                var matchedPlan = plans
+                    .OrderBy(p => Math.Abs(p.Price - item.UnitPrice))
+                    .ThenBy(p => p.DurationInMonths)
+                    .FirstOrDefault();
+                if (matchedPlan is null)
+                {
+                    continue;
+                }
+                endOn = endOn.AddMonths(Math.Max(1, matchedPlan.DurationInMonths));
+            }
+
+            paidLicenseByProduct[group.Key] = (startOn, endOn);
+        }
+
+        var assignedIds = assignedApps
+            .Select(x => x.SoftwareAppId)
+            .ToHashSet();
+
+        apps = apps
+            .Where(x => assignedIds.Contains(x.SoftwareAppId) || paidLicenseByProduct.ContainsKey(x.SoftwareAppId))
+            .Select(x =>
+            {
+                var canOpen = assignedIds.Contains(x.SoftwareAppId);
+                if (!paidLicenseByProduct.TryGetValue(x.SoftwareAppId, out var license))
+                {
+                    return x with
+                    {
+                        LaunchUrl = canOpen ? x.LaunchUrl : null
+                    };
+                }
+
+                var isExpired = license.endOn <= now;
+                return x with
+                {
+                    LicenseStartOn = license.startOn,
+                    LicenseEndOn = license.endOn,
+                    IsLicenseExpired = isExpired,
+                    LaunchUrl = canOpen ? x.LaunchUrl : null
+                };
+            })
+            .OrderBy(x => x.Name)
+            .ToList();
+
         return Ok(apps);
     }
 
     [Authorize]
-    [HttpPost("mine/{softwareAppId:int}")]
-    public async Task<IActionResult> Install(int softwareAppId)
+    [HttpPost("{softwareAppId:int}/launch")]
+    public async Task<ActionResult<object>> GetLaunchUrl(int softwareAppId)
     {
-        var tenantId = ResolveTenantId();
         var userId = ResolveUserId();
         if (!userId.HasValue)
         {
             return Unauthorized();
         }
 
+        var tenantId = await ResolveTenantIdAsync(userId);
+        var now = DateTime.UtcNow;
+
+        var user = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var tenantUser = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
+
+        var normalizedEmail = (tenantUser?.UserName ?? user.UserName ?? string.Empty).Trim().ToLowerInvariant();
+        var hasAssignedLicense = false;
+        if (tenantUser is not null)
+        {
+            hasAssignedLicense = await db.AssignLicenses
+                .AsNoTracking()
+                .Where(x =>
+                    x.Subscription != null &&
+                    x.Subscription.ProductId == softwareAppId &&
+                    x.Subscription.TenantId == tenantId &&
+                    x.Subscription.IsActive != false &&
+                    x.Subscription.IsExpired == false &&
+                    x.Subscription.ExpiredOn > now &&
+                    x.IsActive != false &&
+                    x.Employee != null &&
+                    ((tenantUser.EmployeeId.HasValue && x.EmpId == tenantUser.EmployeeId.Value) ||
+                     (!tenantUser.EmployeeId.HasValue &&
+                      !string.IsNullOrWhiteSpace(normalizedEmail) &&
+                      x.Employee.PrimaryEmail.ToLower() == normalizedEmail)))
+                .AnyAsync();
+        }
+
+        if (!hasAssignedLicense)
+        {
+            return Forbid();
+        }
+
+        var app = await db.Products
+            .AsNoTracking()
+            .Where(p => p.ProductId == softwareAppId && p.IsActive != false)
+            .Select(p => new
+            {
+                LaunchUrl = p.SiteUrl ?? p.SoftwareDriveUrl
+            })
+            .FirstOrDefaultAsync();
+
+        if (app is null || string.IsNullOrWhiteSpace(app.LaunchUrl))
+        {
+            return NotFound("Launch URL is not configured for this app.");
+        }
+
+        var launchToken = tokenService.CreateSoftwareLaunchToken(user, softwareAppId, app.LaunchUrl, TimeSpan.FromMinutes(5));
+        var finalUrl = AppendLaunchIdentity(app.LaunchUrl, normalizedEmail, launchToken);
+        return Ok(new { launchUrl = finalUrl });
+    }
+
+    private static string AppendLaunchIdentity(string rawLaunchUrl, string email, string token)
+    {
+        var separator = rawLaunchUrl.Contains('?') ? "&" : "?";
+        return $"{rawLaunchUrl}{separator}email={Uri.EscapeDataString(email)}&ssoToken={Uri.EscapeDataString(token)}";
+    }
+
+    [Authorize]
+    [HttpPost("mine/{softwareAppId:int}")]
+    public async Task<IActionResult> Install(int softwareAppId)
+    {
+        var userId = ResolveUserId();
+        if (!userId.HasValue)
+        {
+            return Unauthorized();
+        }
+        var tenantId = await ResolveTenantIdAsync(userId);
+
         var appExists = await db.Products
             .AsNoTracking()
             .AnyAsync(p =>
                 p.ProductId == softwareAppId &&
                 p.IsActive != false &&
-                p.IsApp == true);
+                (p.IsApp == true || (p.ProductCategory.Type ?? string.Empty).ToLower() == "software"));
         if (!appExists)
         {
             return NotFound("Software not found.");
@@ -178,12 +518,12 @@ public class SoftwareAppsController(AppDbContext db) : ControllerBase
     [HttpDelete("mine/{softwareAppId:int}")]
     public async Task<IActionResult> Uninstall(int softwareAppId)
     {
-        var tenantId = ResolveTenantId();
         var userId = ResolveUserId();
         if (!userId.HasValue)
         {
             return Unauthorized();
         }
+        var tenantId = await ResolveTenantIdAsync(userId);
 
         var existing = await db.UserApplications
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.UserId == userId.Value && x.ProductId == softwareAppId);

@@ -34,6 +34,7 @@ import { SupportPageComponent } from './pages/support.page';
 import { SoftwarePageComponent } from './pages/software.page';
 import { MyAppsPageComponent } from './pages/my-apps.page';
 import { AccountPageComponent } from './pages/account.page';
+import { AccountSecurityPageComponent } from './pages/account-security.page';
 
 export const routes: Routes = [
   { path: '', component: HomePageComponent },
@@ -56,6 +57,7 @@ export const routes: Routes = [
   { path: 'register', component: RegisterPageComponent },
   { path: 'profile', component: ProfilePageComponent },
   { path: 'account', component: AccountPageComponent },
+  { path: 'account/security', component: AccountSecurityPageComponent },
   {
     path: 'account/license',
     loadComponent: () => import('./pages/account-licenses.page').then((m) => m.AccountLicensesPageComponent)

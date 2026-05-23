@@ -26,6 +26,7 @@ public record TenantAddressDto(
 public record TenantUserDto(
     long UserId,
     int TenantId,
+    long? EmployeeId,
     string FirstName,
     string? LastName,
     string DisplayName,
@@ -113,6 +114,7 @@ public class CreateTenantUserRequest
     [MaxLength(30)] public string? Phone { get; set; }
     public int? CountryId { get; set; }
     public int? TimeZoneId { get; set; }
+    public long? EmployeeId { get; set; }
     public bool IsAdmin { get; set; }
     public bool? IsActive { get; set; } = true;
     public bool IsEmailVerified { get; set; } = false;

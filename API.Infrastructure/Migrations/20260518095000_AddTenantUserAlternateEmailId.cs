@@ -1,19 +1,20 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace API.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class AddProductLogoImageColumn : Migration
+    public partial class AddTenantUserAlternateEmailId : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<byte[]>(
-                name: "LogoFileName",
-                table: "Products",
-                type: "varbinary(max)",
+            migrationBuilder.AddColumn<string>(
+                name: "AlternateEmailId",
+                table: "TenantUsers",
+                type: "nvarchar(256)",
+                maxLength: 256,
                 nullable: true);
         }
 
@@ -21,8 +22,8 @@ namespace API.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "LogoFileName",
-                table: "Products");
+                name: "AlternateEmailId",
+                table: "TenantUsers");
         }
     }
 }

@@ -1,480 +1,1464 @@
-import { CurrencyPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
-import { ApiUser, Order, Product } from '../core/models';
+import {
+  ApiUser,
+  AssignLicenseItem,
+  CareerSubmission,
+  Order,
+  Product,
+  ProductCategory,
+  ProductSubcategory,
+  Subscription
+} from '../core/models';
+
+type AdminTab =
+  | 'dashboard'
+  | 'users'
+  | 'products'
+  | 'product-categories'
+  | 'product-subcategories'
+  | 'orders'
+  | 'user-subscriptions'
+  | 'assign-licenses'
+  | 'career-submissions';
+
+type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
 
 @Component({
   selector: 'app-admin-dashboard-page',
   standalone: true,
-  imports: [CurrencyPipe, FormsModule],
+  imports: [DatePipe],
   template: `
-    <section class="purple-admin-shell">
-      <header class="topbar">
-        <div class="brand">
-          <span class="brand-icon">?</span>
-          <h1>Purple</h1>
+    <section class="admin-shell" [class.sidebar-collapsed]="!menuOpen()">
+      <aside class="left-sidebar" [class.closed]="!menuOpen()">
+        <div class="sidebar-brand">
+          <span class="brand-dot"></span><span class="brand-line"></span><span class="brand-line"></span>
         </div>
-        <div class="top-actions">
-          <button type="button" class="hamburger" (click)="toggleMenu()" aria-label="Toggle menu">
-            <span></span><span></span><span></span>
-          </button>
-          <input type="text" placeholder="Search projects" aria-label="Search projects" />
-        </div>
-        <div class="profile">
-          <div class="avatar">DG</div>
-          <span>David Greymaax</span>
-        </div>
-      </header>
+        <button class="menu-btn" [class.active]="tab() === 'dashboard'" (click)="setTab('dashboard')"><span class="menu-ic">▦</span><span class="menu-label">Dashboard</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'users'" (click)="setTab('users')"><span class="menu-ic">👤</span><span class="menu-label">User</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'products'" (click)="setTab('products')"><span class="menu-ic">📦</span><span class="menu-label">Products</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'product-categories'" (click)="setTab('product-categories')"><span class="menu-ic">⚙️</span><span class="menu-label">Product Categories</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'product-subcategories'" (click)="setTab('product-subcategories')"><span class="menu-ic">☰</span><span class="menu-label">Product SubCategory</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'orders'" (click)="setTab('orders')"><span class="menu-ic">🛒</span><span class="menu-label">Orders</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'user-subscriptions'" (click)="setTab('user-subscriptions')"><span class="menu-ic">✦</span><span class="menu-label">User Subscription</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic">🪪</span><span class="menu-label">Assign Licenses</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic">📄</span><span class="menu-label">Career Submission</span></button>
+      </aside>
 
-      <div class="body-wrap">
-        <aside class="sidebar" [class.closed]="!menuOpen()">
-          <div class="side-user">
-            <div class="avatar">DG</div>
-            <div>
-              <strong>David Grey. H</strong>
-              <small>Project Manager</small>
-            </div>
-          </div>
-          <button type="button" [class.active]="tab() === 'overview'" (click)="setTab('overview')">Dashboard</button>
-          <button type="button" [class.active]="tab() === 'users'" (click)="setTab('users')">User</button>
-          <button type="button" [class.active]="tab() === 'products'" (click)="setTab('products')">Product</button>
-          <button type="button" [class.active]="tab() === 'product-categories'" (click)="setTab('product-categories')">Product Category</button>
-          <button type="button" [class.active]="tab() === 'orders'" (click)="setTab('orders')">Order</button>
-          <button type="button" [class.active]="tab() === 'assign-detail'" (click)="setTab('assign-detail')">Software Subscription Assign Detail</button>
-          <button type="button" [class.active]="tab() === 'careers'" (click)="setTab('careers')">Career Contact</button>
-        </aside>
-
-        <main class="main-content">
-          <div class="content-head">
-            <button type="button" class="menu-card-btn" (click)="toggleMenu()" aria-label="Toggle side menu">
+      <main class="dashboard-main">
+        <header class="top-strip">
+          <div class="top-left">
+            <button type="button" class="menu-toggle" (click)="toggleMenu()" aria-label="Toggle left menu">
               <span></span><span></span><span></span>
             </button>
-            <h2>{{ pageTitle() }}</h2>
-            <span>Overview</span>
           </div>
+          <div class="top-title">Prista Tech</div>
+          <div class="top-icons"><span></span><span></span><span></span></div>
+        </header>
 
-          @if (tab() === 'overview') {
-            <section class="stats-row">
-              <article class="stat-card sales">
-                <p>Weekly Sales</p>
-                <strong>{{ totalPurchase() | currency: 'INR' }}</strong>
-                <small>Increased by 60%</small>
-              </article>
-              <article class="stat-card orders">
-                <p>Weekly Orders</p>
-                <strong>{{ orders().length * 7 }}</strong>
-                <small>Decreased by 10%</small>
-              </article>
-              <article class="stat-card visitors">
-                <p>Visitors Online</p>
-                <strong>{{ users().length * 19 + 5 }}</strong>
-                <small>Increased by 5%</small>
-              </article>
-            </section>
+        <section class="title-band"></section>
 
-            <section class="charts-row">
-              <article class="panel">
-                <h3>Visit And Sales Statistics</h3>
-                <div class="bars">
-                  @for (item of orderStatusData(); track item.key) {
-                    <div class="bars-col">
-                      <span class="bar purple" [style.height.px]="24 + item.a"></span>
-                      <span class="bar coral" [style.height.px]="20 + item.b"></span>
-                      <span class="bar blue" [style.height.px]="16 + item.c"></span>
+        @if (tab() === 'dashboard') {
+          <section class="dashboard-grid">
+            <article class="stat-card red"><h4>Users</h4><strong>{{ users().length }}</strong><small>Total Users</small></article>
+            <article class="stat-card violet"><h4>Products</h4><strong>{{ products().length }}</strong><small>Total Products</small></article>
+            <article class="stat-card teal"><h4>Orders: Order Total {{ latestOrderYear() }}</h4><strong>{{ formatCurrency(totalYearAmount()) }}</strong><small>Year Total</small></article>
+            <article class="stat-card indigo"><h4>Order Total {{ latestOrderYear() }}/Month</h4><strong>{{ formatCurrency(totalMonthAmount()) }}</strong><small>Month Total</small></article>
+          </section>
+          <section class="analytics-grid">
+            <article class="panel">
+              <h5>Statistics</h5>
+              <div class="stats-filters">
+                <label>
+                  Year
+                  <div class="year-calendar-wrap">
+                    <button type="button" class="year-calendar-trigger" (click)="toggleStatsYearCalendar()">
+                      <span>{{ selectedOrderStatsYear() === 'all' ? 'All Years' : selectedOrderStatsYear() }}</span>
+                      <span class="year-calendar-icon">📅</span>
+                    </button>
+                    @if (statsYearCalendarOpen()) {
+                      <div class="year-calendar-pop">
+                        <div class="year-calendar-head">
+                          <button type="button" (click)="shiftStatsYearCalendar(-12)">‹</button>
+                          <strong>{{ statsYearCalendarStart() }} - {{ statsYearCalendarStart() + 11 }}</strong>
+                          <button type="button" (click)="shiftStatsYearCalendar(12)">›</button>
+                        </div>
+                        <div class="year-calendar-grid">
+                          <button type="button" class="year-chip all" [class.active]="selectedOrderStatsYear() === 'all'" (click)="pickStatsYear('all')">All Years</button>
+                          @for (year of statsYearCalendarYears(); track year) {
+                            <button type="button" class="year-chip" [class.active]="selectedOrderStatsYear() === year" (click)="pickStatsYear(year)">
+                              {{ year }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </label>
+                <label>
+                  Month
+                  <select [value]="selectedOrderStatsMonth()" (change)="selectedOrderStatsMonth.set($any($event.target).value)">
+                    <option value="all">All Months</option>
+                    @for (month of monthOptions; track month.value) {
+                      <option [value]="month.value">{{ month.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <div class="stats-chart-wrap">
+                <h6>Order Total Sales Month-wise (Jan-Dec, {{ selectedOrderStatsYear() === 'all' ? 'All Years' : selectedOrderStatsYear() }})</h6>
+                <div class="bars sales-bars-chart">
+                  @for (bar of orderMonthlySalesChart(); track bar.label) {
+                    <div class="sales-bar-col" [attr.title]="bar.label + ': ' + formatCurrency(bar.total)">
+                      <span class="sales-bar" [style.height.%]="bar.height"></span>
+                      <small>{{ bar.shortLabel }}</small>
                     </div>
                   }
                 </div>
-              </article>
-              <article class="panel right">
-                <h3>Traffic Sources</h3>
-                <div class="donut"></div>
-                <ul class="legend">
-                  <li><span class="dot b"></span>Search Engines <b>30%</b></li>
-                  <li><span class="dot g"></span>Direct Click <b>30%</b></li>
-                  <li><span class="dot p"></span>Bookmarks Click <b>40%</b></li>
+              </div>
+              <div class="stats-chart-wrap">
+                <h6>Order Total Sales Year-wise (All Years{{ selectedOrderStatsMonth() === 'all' ? '' : ', ' + selectedOrderStatsMonthLabel() }})</h6>
+                <div class="bars sales-bars-chart">
+                  @for (bar of orderYearlySalesChart(); track bar.label) {
+                    <div class="sales-bar-col" [attr.title]="bar.label + ': ' + formatCurrency(bar.total)">
+                      <span class="sales-bar" [style.height.%]="bar.height"></span>
+                      <small>{{ bar.shortLabel }}</small>
+                    </div>
+                  }
+                  @if (orderYearlySalesChart().length === 0) {
+                    <div class="sales-empty">No data</div>
+                  }
+                </div>
+              </div>
+            </article>
+            <article class="panel">
+              <h5>Order Status</h5>
+              <div class="order-status-filters">
+                <label>
+                  Year
+                  <div class="year-calendar-wrap">
+                    <button type="button" class="year-calendar-trigger" (click)="toggleOrderStatusYearCalendar()">
+                      <span>{{ selectedOrderStatusYear() === 'all' ? 'All Years' : selectedOrderStatusYear() }}</span>
+                      <span class="year-calendar-icon">📅</span>
+                    </button>
+                    @if (orderStatusYearCalendarOpen()) {
+                      <div class="year-calendar-pop">
+                        <div class="year-calendar-head">
+                          <button type="button" (click)="shiftOrderStatusYearCalendar(-12)">‹</button>
+                          <strong>{{ orderStatusYearCalendarStart() }} - {{ orderStatusYearCalendarStart() + 11 }}</strong>
+                          <button type="button" (click)="shiftOrderStatusYearCalendar(12)">›</button>
+                        </div>
+                        <div class="year-calendar-grid">
+                          <button type="button" class="year-chip all" [class.active]="selectedOrderStatusYear() === 'all'" (click)="pickOrderStatusYear('all')">All Years</button>
+                          @for (year of orderStatusYearCalendarYears(); track year) {
+                            <button type="button" class="year-chip" [class.active]="selectedOrderStatusYear() === year" (click)="pickOrderStatusYear(year)">
+                              {{ year }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </label>
+                <label>
+                  Month
+                  <select [value]="selectedOrderStatusMonth()" (change)="selectedOrderStatusMonth.set($any($event.target).value)">
+                    <option value="all">All Months</option>
+                    @for (month of monthOptions; track month.value) {
+                      <option [value]="month.value">{{ month.label }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Order Status
+                  <select [value]="selectedOrderStatusFilter()" (change)="selectedOrderStatusFilter.set($any($event.target).value)">
+                    <option value="all">All Statuses</option>
+                    @for (status of orderStatusMeta; track status.key) {
+                      <option [value]="status.key">{{ status.label }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  User
+                  <div class="user-search-wrap">
+                    <button type="button" class="user-search-trigger" (click)="toggleOrderStatusUserPicker()">
+                      <span>{{ selectedOrderStatusUserLabel() }}</span>
+                      <span>▾</span>
+                    </button>
+                    @if (orderStatusUserPickerOpen()) {
+                      <div class="user-search-pop">
+                        <input
+                          type="text"
+                          placeholder="Search user..."
+                          [value]="orderStatusUserSearch()"
+                          (input)="orderStatusUserSearch.set($any($event.target).value)"
+                        />
+                        <button type="button" class="user-option" [class.active]="selectedOrderStatusUserId() === 'all'" (click)="pickOrderStatusUser('all')">
+                          All Users
+                        </button>
+                        @for (user of filteredOrderStatusUserOptions(); track user.id) {
+                          <button type="button" class="user-option" [class.active]="selectedOrderStatusUserId() === user.id" (click)="pickOrderStatusUser(user.id)">
+                            {{ user.label }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </label>
+              </div>
+              <div class="order-status-view">
+                <div class="donut" [style.background]="orderStatusConicGradient()"></div>
+                <ul class="order-status-legend">
+                  @for (row of orderStatusRows(); track row.key) {
+                    <li>
+                      <span class="dot" [style.background]="row.color"></span>
+                      <span>{{ row.label }}</span>
+                      <b>{{ row.count }}</b>
+                    </li>
+                  }
+                  @if (orderStatusTotal() === 0) {
+                    <li><span>No data for selected filters</span><b>0</b></li>
+                  }
                 </ul>
-              </article>
-            </section>
-          }
-
-          @if (tab() === 'overview' || tab() === 'products' || tab() === 'orders') {
-            <section class="reports-grid">
-              <article class="report-card">
-                <div class="report-head">
-                  <h4>Product Sale Report</h4>
-                  <div class="filters">
-                    <select [value]="productYearFilter()" (change)="productYearFilter.set($any($event.target).value)">
-                      <option value="all">All Years</option>
-                      @for (year of availableYears(); track year) {
-                        <option [value]="year">{{ year }}</option>
-                      }
-                    </select>
-                    <select [value]="productMonthFilter()" (change)="productMonthFilter.set($any($event.target).value)">
-                      <option value="all">All Months</option>
-                      @for (m of monthOptions; track m.value) {
-                        <option [value]="m.value">{{ m.label }}</option>
-                      }
-                    </select>
+              </div>
+            </article>
+            <article class="panel sales-report-panel">
+              <h5>Product Sales Report</h5>
+              <div class="sales-filters">
+                <label>
+                  Product
+                  <select [value]="selectedSalesProductId()" (change)="selectedSalesProductId.set($any($event.target).value)">
+                    <option value="all">All Products</option>
+                    @for (item of salesProductOptions(); track item.value) {
+                      <option [value]="item.value">{{ item.label }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Year
+                  <div class="year-calendar-wrap">
+                    <button type="button" class="year-calendar-trigger" (click)="toggleYearCalendar()">
+                      <span>{{ selectedSalesYear() === 'all' ? 'All Years' : selectedSalesYear() }}</span>
+                      <span class="year-calendar-icon">📅</span>
+                    </button>
+                    @if (yearCalendarOpen()) {
+                      <div class="year-calendar-pop">
+                        <div class="year-calendar-head">
+                          <button type="button" (click)="shiftYearCalendar(-12)">‹</button>
+                          <strong>{{ yearCalendarStart() }} - {{ yearCalendarStart() + 11 }}</strong>
+                          <button type="button" (click)="shiftYearCalendar(12)">›</button>
+                        </div>
+                        <div class="year-calendar-grid">
+                          <button type="button" class="year-chip all" [class.active]="selectedSalesYear() === 'all'" (click)="pickSalesYear('all')">All Years</button>
+                          @for (year of yearCalendarYears(); track year) {
+                            <button type="button" class="year-chip" [class.active]="selectedSalesYear() === year" (click)="pickSalesYear(year)">
+                              {{ year }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
                   </div>
-                </div>
-                <div class="report-table">
-                  @for (row of productSalesReport(); track row.key) {
-                    <div><span>{{ row.name }}</span><b>{{ row.quantity }}</b><b>{{ row.amount | currency: 'INR' }}</b></div>
-                  }
-                  @if (productSalesReport().length === 0) { <p>No product sales</p> }
-                </div>
-              </article>
+                </label>
+                <label>
+                  Month
+                  <select [value]="selectedSalesMonth()" (change)="selectedSalesMonth.set($any($event.target).value)">
+                    <option value="all">All Months</option>
+                    @for (month of monthOptions; track month.value) {
+                      <option [value]="month.value">{{ month.label }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
 
-              <article class="report-card">
-                <div class="report-head">
-                  <h4>Software Sale Report</h4>
-                  <div class="filters">
-                    <select [value]="softwareYearFilter()" (change)="softwareYearFilter.set($any($event.target).value)">
-                      <option value="all">All Years</option>
-                      @for (year of availableYears(); track year) {
-                        <option [value]="year">{{ year }}</option>
-                      }
-                    </select>
-                    <select [value]="softwareMonthFilter()" (change)="softwareMonthFilter.set($any($event.target).value)">
-                      <option value="all">All Months</option>
-                      @for (m of monthOptions; track m.value) {
-                        <option [value]="m.value">{{ m.label }}</option>
-                      }
-                    </select>
+              <div class="sales-summary-grid">
+                <div class="sales-summary-card">
+                  <small>Total Sold Quantity</small>
+                  <strong>{{ totalSoldQuantity() }}</strong>
+                </div>
+                <div class="sales-summary-card">
+                  <small>Total Sales Amount</small>
+                  <strong>{{ formatCurrency(totalSoldAmount()) }}</strong>
+                </div>
+              </div>
+
+              <div class="sales-breakdown-grid">
+                <div class="sales-breakdown-card">
+                  <h6>Year-wise Sold</h6>
+                  <div class="sales-bars">
+                    @for (bar of yearWiseSoldChart(); track bar.label) {
+                      <div class="sales-bar-col" [attr.title]="bar.label + ': ' + bar.quantity">
+                        <span class="sales-bar" [style.height.%]="bar.height"></span>
+                        <small>{{ bar.shortLabel }}</small>
+                      </div>
+                    }
+                    @if (yearWiseSoldChart().length === 0) {
+                      <div class="sales-empty">No data</div>
+                    }
                   </div>
+                  <ul>
+                    @for (row of yearWiseSoldSummary(); track row.label) {
+                      <li><span>{{ row.label }}</span><b>{{ row.quantity }}</b></li>
+                    }
+                    @if (yearWiseSoldSummary().length === 0) {
+                      <li><span>No data</span><b>0</b></li>
+                    }
+                  </ul>
                 </div>
-                <div class="report-table">
-                  @for (row of softwareSalesReport(); track row.key) {
-                    <div><span>{{ row.name }}</span><b>{{ row.quantity }}</b><b>{{ row.amount | currency: 'INR' }}</b></div>
-                  }
-                  @if (softwareSalesReport().length === 0) { <p>No software sales</p> }
-                </div>
-              </article>
-
-              <article class="report-card">
-                <div class="report-head">
-                  <h4>Subscription Software-wise Report</h4>
-                  <div class="filters">
-                    <select [value]="subscriptionYearFilter()" (change)="subscriptionYearFilter.set($any($event.target).value)">
-                      <option value="all">All Years</option>
-                      @for (year of availableYears(); track year) {
-                        <option [value]="year">{{ year }}</option>
-                      }
-                    </select>
-                    <select [value]="subscriptionMonthFilter()" (change)="subscriptionMonthFilter.set($any($event.target).value)">
-                      <option value="all">All Months</option>
-                      @for (m of monthOptions; track m.value) {
-                        <option [value]="m.value">{{ m.label }}</option>
-                      }
-                    </select>
+                <div class="sales-breakdown-card">
+                  <h6>Month-wise Sold</h6>
+                  <div class="sales-bars">
+                    @for (bar of monthWiseSoldChart(); track bar.label) {
+                      <div class="sales-bar-col" [attr.title]="bar.label + ': ' + bar.quantity">
+                        <span class="sales-bar" [style.height.%]="bar.height"></span>
+                        <small>{{ bar.shortLabel }}</small>
+                      </div>
+                    }
+                    @if (monthWiseSoldChart().length === 0) {
+                      <div class="sales-empty">No data</div>
+                    }
                   </div>
+                  <ul>
+                    @for (row of monthWiseSoldSummary(); track row.label) {
+                      <li><span>{{ row.label }}</span><b>{{ row.quantity }}</b></li>
+                    }
+                    @if (monthWiseSoldSummary().length === 0) {
+                      <li><span>No data</span><b>0</b></li>
+                    }
+                  </ul>
                 </div>
-                <div class="report-table">
-                  @for (row of subscriptionSoftwareWiseReport(); track row.key) {
-                    <div><span>{{ row.name }}</span><b>{{ row.quantity }}</b><b>{{ row.amount | currency: 'INR' }}</b></div>
+              </div>
+
+              <div class="sales-table-wrap">
+                <table class="sales-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>Sold Qty</th>
+                      <th>Sales Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of productWiseSoldRows(); track row.productId) {
+                      <tr>
+                        <td>{{ row.productName }}</td>
+                        <td>{{ row.quantity }}</td>
+                        <td>{{ formatCurrency(row.amount) }}</td>
+                      </tr>
+                    }
+                    @if (productWiseSoldRows().length === 0) {
+                      <tr>
+                        <td colspan="3">No product sales for selected filters.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+        }
+
+        @if (tab() !== 'dashboard') {
+        <section class="table-panel">
+          <h3>{{ tableTitle() }}</h3>
+          <div class="table-actions">
+            <button type="button" class="crud-btn add" (click)="addCurrent()">Add</button>
+            <button type="button" class="crud-btn refresh" (click)="refreshCurrent()">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            @if (tab() === 'users') {
+              <table>
+                <thead>
+                  <tr>
+                    <th>Profile ID</th>
+                    <th>Profile Picture</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
+                    <th>Email</th>
+                    <th>Created Date</th>
+                    <th>Created By</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (user of pagedUsers(); track user.id) {
+                    <tr>
+                      <td>{{ user.id }}</td>
+                      <td>
+                        @if (user.profileImageDataUrl) {
+                          <img class="avatar-img" [src]="user.profileImageDataUrl" [alt]="user.fullName" />
+                        } @else {
+                          <span class="avatar-fallback" aria-hidden="true"></span>
+                        }
+                        {{ user.fullName }}
+                      </td>
+                      <td>{{ user.fullName.split(' ')[0] }}</td>
+                      <td>{{ user.fullName.split(' ').slice(1).join(' ') || 'User' }}</td>
+                      <td>{{ user.email }}</td>
+                      <td>{{ user.createdAtUtc | date:'dd MMM yyyy' }}</td>
+                      <td>{{ user.roles.includes('Admin') ? 'Admin' : 'System' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editUser(user)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteUser(user)">Delete</button></td>
+                    </tr>
                   }
-                  @if (subscriptionSoftwareWiseReport().length === 0) { <p>No subscription sales</p> }
-                </div>
-              </article>
+                </tbody>
+              </table>
+            }
 
-              <article class="report-card">
-                <div class="report-head">
-                  <h4>Sale Report (Month-wise / Year-wise)</h4>
-                  <div class="filters">
-                    <select [value]="saleYearFilter()" (change)="saleYearFilter.set($any($event.target).value)">
-                      <option value="all">All Years</option>
-                      @for (year of availableYears(); track year) {
-                        <option [value]="year">{{ year }}</option>
-                      }
-                    </select>
-                    <select [value]="saleMonthFilter()" (change)="saleMonthFilter.set($any($event.target).value)">
-                      <option value="all">All Months</option>
-                      @for (m of monthOptions; track m.value) {
-                        <option [value]="m.value">{{ m.label }}</option>
-                      }
-                    </select>
-                  </div>
-                </div>
-                <div class="report-table">
-                  @for (row of overallSalesReport(); track row.key) {
-                    <div><span>{{ row.name }}</span><b>{{ row.quantity }}</b><b>{{ row.amount | currency: 'INR' }}</b></div>
+            @if (tab() === 'products') {
+              <table>
+                <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Type</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedProducts(); track item.productId) {
+                    <tr>
+                      <td>{{ item.productId }}</td>
+                      <td>{{ item.title }}</td>
+                      <td>{{ item.productCategoryName }}</td>
+                      <td>{{ item.isApp ? 'Software' : 'Product' }}</td>
+                      <td>{{ item.price }}</td>
+                      <td>{{ item.isActive === false ? 'Inactive' : 'Active' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editProduct(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteProduct(item)">Delete</button></td>
+                    </tr>
                   }
-                  @if (overallSalesReport().length === 0) { <p>No sale data</p> }
-                </div>
-              </article>
-            </section>
-          }
+                </tbody>
+              </table>
+            }
 
-          @if (tab() === 'users') {
-            <section class="full-page-card">
-              <h3>User</h3>
-              <p>Total Users: {{ users().length }}</p>
-            </section>
-          }
-
-          @if (tab() === 'product-categories') {
-            <section class="full-page-card">
-              <h3>Product Category</h3>
-              <p>Category content shown in full page area.</p>
-            </section>
-          }
-
-          @if (tab() === 'careers') {
-            <section class="full-page-card">
-              <h3>Career Contact</h3>
-              <p>Career contact content shown in full page area.</p>
-            </section>
-          }
-
-          @if (tab() === 'assign-detail') {
-            <section class="full-page-card">
-              <h3>Software Subscription Assign Detail</h3>
-              <p>Assign-license details content shown in full page area.</p>
-              <button type="button" class="go-link" (click)="goToAssignDetail()">Open detailed assign-license page</button>
-            </section>
-          }
-
-          @if (tab() === 'users' || tab() === 'product-categories' || tab() === 'careers' || tab() === 'assign-detail') {
-            <section class="reports-grid">
-              <article class="report-card">
-                <div class="report-head">
-                  <h4>Product Sale Report</h4>
-                  <div class="filters">
-                    <select [value]="productYearFilter()" (change)="productYearFilter.set($any($event.target).value)">
-                      <option value="all">All Years</option>
-                      @for (year of availableYears(); track year) { <option [value]="year">{{ year }}</option> }
-                    </select>
-                    <select [value]="productMonthFilter()" (change)="productMonthFilter.set($any($event.target).value)">
-                      <option value="all">All Months</option>
-                      @for (m of monthOptions; track m.value) { <option [value]="m.value">{{ m.label }}</option> }
-                    </select>
-                  </div>
-                </div>
-                <div class="report-table">
-                  @for (row of productSalesReport(); track row.key) {
-                    <div><span>{{ row.name }}</span><b>{{ row.quantity }}</b><b>{{ row.amount | currency: 'INR' }}</b></div>
+            @if (tab() === 'product-categories') {
+              <table>
+                <thead><tr><th>ID</th><th>Title</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedProductCategories(); track item.productCategoryId) {
+                    <tr>
+                      <td>{{ item.productCategoryId }}</td>
+                      <td>{{ item.title }}</td>
+                      <td>{{ item.type || 'Product' }}</td>
+                      <td>{{ item.isActive === false ? 'Inactive' : 'Active' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editProductCategory(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteProductCategory(item)">Delete</button></td>
+                    </tr>
                   }
-                </div>
-              </article>
-            </section>
-          }
-        </main>
-      </div>
+                </tbody>
+              </table>
+            }
+
+            @if (tab() === 'product-subcategories') {
+              <table>
+                <thead><tr><th>ID</th><th>Title</th><th>Category ID</th><th>Category Name</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedProductSubcategories(); track item.productSubcategoryId) {
+                    <tr>
+                      <td>{{ item.productSubcategoryId }}</td>
+                      <td>{{ item.title }}</td>
+                      <td>{{ item.productCategoryId }}</td>
+                      <td>{{ item.productCategoryName }}</td>
+                      <td>{{ item.isActive === false ? 'Inactive' : 'Active' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editProductSubcategory(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteProductSubcategory(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+
+            @if (tab() === 'orders') {
+              <table>
+                <thead><tr><th>Order ID</th><th>User ID</th><th>Total</th><th>Status</th><th>Payment</th><th>Created</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedOrders(); track item.id) {
+                    <tr>
+                      <td>{{ item.id }}</td>
+                      <td>{{ item.userId }}</td>
+                      <td>{{ item.totalAmount }}</td>
+                      <td>{{ item.status }}</td>
+                      <td>{{ item.paymentStatus }}</td>
+                      <td>{{ item.createdAtUtc | date:'dd MMM yyyy' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editOrder(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteOrder(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+
+            @if (tab() === 'user-subscriptions') {
+              <table>
+                <thead><tr><th>Subscription ID</th><th>Product</th><th>Duration</th><th>Licenses</th><th>Start</th><th>Expiry</th><th>Active</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedSubscriptions(); track item.subscriptionId) {
+                    <tr>
+                      <td>{{ item.subscriptionId }}</td>
+                      <td>{{ item.productTitle }}</td>
+                      <td>{{ item.durationInMonths }} months</td>
+                      <td>{{ item.noOfLicenses }}</td>
+                      <td>{{ item.startOn | date:'dd MMM yyyy' }}</td>
+                      <td>{{ item.expiredOn | date:'dd MMM yyyy' }}</td>
+                      <td>{{ item.isActive === false ? 'No' : 'Yes' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editSubscription(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteSubscription(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+
+            @if (tab() === 'assign-licenses') {
+              <table>
+                <thead><tr><th>Assign ID</th><th>Employee ID</th><th>Subscription ID</th><th>Assigned On</th><th>Allowed</th><th>Assigned</th><th>Remaining</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedAssignLicenses(); track item.assignLicenseId) {
+                    <tr>
+                      <td>{{ item.assignLicenseId }}</td>
+                      <td>{{ item.empId }}</td>
+                      <td>{{ item.subscriptionId }}</td>
+                      <td>{{ item.assignedOn | date:'dd MMM yyyy' }}</td>
+                      <td>{{ item.allowedLicenses }}</td>
+                      <td>{{ item.assignedLicenses }}</td>
+                      <td>{{ item.remainingLicenses }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editAssignLicense(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteAssignLicense(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+
+            @if (tab() === 'career-submissions') {
+              <table>
+                <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Position</th><th>Experience</th><th>Submitted</th><th>Read</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedCareerSubmissions(); track item.careerSubmissionId) {
+                    <tr>
+                      <td>{{ item.careerSubmissionId }}</td>
+                      <td>{{ item.fullName }}</td>
+                      <td>{{ item.email }}</td>
+                      <td>{{ item.position }}</td>
+                      <td>{{ item.experienceYears }} yrs</td>
+                      <td>{{ item.createdAtUtc | date:'dd MMM yyyy' }}</td>
+                      <td>{{ item.isRead ? 'Yes' : 'No' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editCareerSubmission(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteCareerSubmission(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </div>
+          <div class="pagination-bar">
+            <button type="button" class="crud-btn" (click)="prevPage()" [disabled]="currentPage() <= 1">Previous</button>
+            <span>Page {{ currentPage() }} / {{ totalPages() }}</span>
+            <button type="button" class="crud-btn" (click)="nextPage()" [disabled]="currentPage() >= totalPages()">Next</button>
+          </div>
+        </section>
+        }
+      </main>
     </section>
   `,
   styles: `
-    :host { display: block; margin: 0; }
-    .purple-admin-shell { background: #efedf3; min-height: calc(100vh - 56px); }
-    .topbar { height: 70px; background: #fff; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; padding: 0 26px; }
-    .brand { display: inline-flex; align-items: center; gap: 10px; }
-    .brand-icon { color: #bb72f4; font-size: 16px; }
-    .brand h1 { margin: 0; color: #bb72f4; font-size: 40px; line-height: 1; font-weight: 800; }
-    .top-actions { display: inline-flex; align-items: center; gap: 14px; }
-    .hamburger, .menu-card-btn { border: 0; background: transparent; width: 26px; height: 26px; padding: 0; display: inline-flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; }
-    .hamburger span, .menu-card-btn span { display: block; height: 2px; background: #958fa6; border-radius: 999px; }
-    .top-actions input { border: 0; background: transparent; font-size: 14px; color: #9e97af; min-width: 260px; }
-    .profile { display: inline-flex; align-items: center; gap: 10px; color: #2b2833; font-size: 16px; font-weight: 600; }
-    .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(120deg, #61cfbf, #65a5ef); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; }
-    .body-wrap { position: relative; min-height: calc(100vh - 70px); }
-    .sidebar { position: absolute; inset: 0 auto 0 0; width: 260px; background: #f7f7f9; padding: 24px 0; transition: transform .22s ease; z-index: 2; }
-    .sidebar.closed { transform: translateX(-102%); }
-    .side-user { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; margin: 0 24px 18px; }
-    .side-user strong { font-size: 16px; color: #2f3040; }
-    .side-user small { color: #a29bb3; font-size: 13px; }
-    .sidebar button { width: 100%; border: 0; background: transparent; text-align: left; padding: 11px 24px; color: #44485a; font-size: 16px; cursor: pointer; }
-    .sidebar button.active { color: #b469f2; }
-    .main-content { margin-left: 0; padding: 20px 34px 30px; }
-    .content-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .menu-card-btn { width: 36px; height: 36px; border-radius: 6px; background: #a25cf0; padding: 9px; box-shadow: 0 8px 16px rgba(162, 92, 240, .35); }
-    .menu-card-btn span { background: #fff; }
-    .content-head h2 { margin: 0; font-size: 34px; color: #25262d; font-weight: 500; }
-    .content-head > span { font-size: 28px; color: #46444f; }
-    .stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-bottom: 24px; }
-    .stat-card { min-height: 220px; border-radius: 8px; padding: 30px; color: #fff; position: relative; overflow: hidden; }
-    .stat-card::before, .stat-card::after { content: ""; position: absolute; border-radius: 50%; background: rgba(255,255,255,.16); }
-    .stat-card::before { width: 190px; height: 190px; right: -70px; top: -65px; }
-    .stat-card::after { width: 180px; height: 180px; right: -24px; bottom: -96px; }
-    .stat-card p { position: relative; margin: 0 0 20px; font-size: 35px; }
-    .stat-card strong { position: relative; display: block; font-size: 46px; font-weight: 400; margin-bottom: 30px; }
-    .stat-card small { position: relative; font-size: 30px; color: rgba(255,255,255,.9); }
-    .sales { background: linear-gradient(120deg, #ecb282, #e27caf); }
-    .orders { background: linear-gradient(120deg, #72b6e6, #3e8edf); }
-    .visitors { background: linear-gradient(120deg, #66cdbd, #5bc5b2); }
-    .charts-row { display: grid; grid-template-columns: 1.45fr .95fr; gap: 22px; }
-    .panel { background: #fff; border-radius: 8px; padding: 28px; }
-    .panel h3 { margin: 0 0 16px; color: #25262d; font-size: 38px; font-weight: 500; }
-    .bars { height: 340px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 18px; align-items: end; border-bottom: 1px solid #ebe5f0; padding-bottom: 20px; }
-    .bars-col { display: flex; justify-content: center; align-items: end; gap: 6px; height: 100%; }
-    .bar { width: 10px; border-radius: 6px 6px 0 0; min-height: 20px; }
-    .bar.purple { background: #9a5de8; }
-    .bar.coral { background: #e89491; }
-    .bar.blue { background: #5caee6; }
-    .donut { width: 220px; height: 220px; margin: 8px auto 22px; border-radius: 50%; background: conic-gradient(#59b4e7 0 30%, #6bc9be 30% 60%, #e88a98 60% 100%); position: relative; }
-    .donut::after { content: ""; position: absolute; inset: 48px; border-radius: 50%; background: #fff; }
-    .legend { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; color: #8f8d97; font-size: 22px; }
-    .legend li { display: flex; align-items: center; gap: 8px; }
-    .legend b { margin-left: auto; font-weight: 500; }
-    .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
-    .dot.b { background: #59b4e7; } .dot.g { background: #6bc9be; } .dot.p { background: #e88a98; }
-    .reports-grid { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    .report-card { background: #fff; border-radius: 8px; padding: 18px; }
-    .report-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
-    .report-head h4 { margin: 0; font-size: 20px; color: #2b2c35; }
-    .filters { display: inline-flex; gap: 8px; }
-    .filters select { border: 1px solid #ddd6ea; border-radius: 6px; padding: 6px 8px; background: #fff; color: #464451; }
-    .report-table { display: grid; gap: 6px; }
-    .report-table > div { display: grid; grid-template-columns: 1fr 70px 130px; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: #f8f6fc; color: #4a4a57; }
-    .report-table p { margin: 0; color: #8d8a97; }
-    .full-page-card { background: #fff; border-radius: 8px; padding: 18px; margin-bottom: 16px; }
-    .full-page-card h3 { margin: 0 0 8px; color: #2b2c35; }
-    .go-link { margin-top: 10px; border: 1px solid #d7d0e7; background: #f7f3ff; color: #6f45b8; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
-    @media (max-width: 1100px) { .stats-row, .charts-row { grid-template-columns: 1fr; } .panel h3 { font-size: 28px; } }
-    @media (max-width: 800px) { .topbar { grid-template-columns: 1fr; height: auto; padding: 12px; } .top-actions input { min-width: 0; width: 100%; } .main-content { padding: 16px; } .content-head { grid-template-columns: auto 1fr; } .content-head > span { display: none; } .sidebar { width: 100%; max-width: 280px; } .reports-grid { grid-template-columns: 1fr; } .report-head { flex-direction: column; align-items: flex-start; } }
+    :host { display:block; }
+    .admin-shell { min-height: calc(100vh - 180px); width:100%; display:grid; grid-template-columns: 300px 1fr; gap:0; padding:0; margin:0; background:#ededed; transition:grid-template-columns .22s ease; }
+    .admin-shell.sidebar-collapsed { grid-template-columns: 86px 1fr; }
+    .left-sidebar { background:#f7f8fa; color:#243447; padding:12px 12px; border-right:1px solid #d7dbe2; border-top:0; border-left:0; border-bottom:0; border-radius:0; display:flex; flex-direction:column; gap:8px; overflow:auto; box-shadow:none; }
+    .left-sidebar.closed { padding:12px 8px; align-items:center; }
+    .sidebar-brand { height:42px; margin-bottom:4px; border-bottom:1px solid #eceff3; display:flex; align-items:center; justify-content:center; gap:3px; }
+    .brand-dot { width:8px; height:8px; background:#12b886; border-radius:2px; display:inline-block; }
+    .brand-line { width:12px; height:8px; background:#d1d5db; border-radius:2px; display:inline-block; }
+    .menu-btn { width:100%; border:0; text-align:left; background:#fff; color:#1f2937; border-radius:0; padding:11px 12px; font-size:14px; cursor:pointer; line-height:1.15; display:flex; align-items:center; gap:12px; border:1px solid #eceff3; }
+    .menu-btn.active { background:#e8f7f4; color:#0f766e; font-weight:700; border-color:#bfe8df; }
+    .menu-ic { width:22px; min-width:22px; text-align:center; font-size:18px; color:#34495e; }
+    .menu-label { white-space:nowrap; font-size:14px; }
+    .left-sidebar.closed .menu-label { display:none; }
+    .left-sidebar.closed .menu-btn { justify-content:center; padding:10px 6px; }
+    .dashboard-main { display:grid; grid-template-rows:auto auto 1fr; border:0; background:#eef1f6; min-width:0; }
+    .top-strip { background:#4455c7; padding:8px 12px; display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; color:#fff; }
+    .top-left { display:flex; align-items:center; gap:8px; }
+    .menu-toggle { width:34px; height:30px; border:1px solid rgba(255,255,255,.35); border-radius:6px; background:rgba(255,255,255,.12); display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:pointer; padding:0; margin-left:0; }
+    .menu-toggle span { width:16px; height:2px; background:#000; border-radius:999px; display:block; }
+    .brand-mini { font-size:13px; font-weight:600; }
+    .top-search { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25); border-radius:4px; height:28px; display:flex; align-items:center; padding:0 10px; font-size:12px; opacity:.9; }
+    .top-icons { display:flex; gap:6px; }
+    .top-icons span { width:20px; height:20px; border-radius:50%; background:rgba(255,255,255,.22); display:inline-block; }
+    .top-title { text-align:center; font-weight:700; font-size:20px; color:#fff; }
+    .title-band { text-align:left; font-size:14px; font-weight:700; padding:8px 16px; background:#fff; color:#2a3b52; border-bottom:1px solid #e2e8f0; }
+    .dashboard-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; padding:12px; }
+    .stat-card { border-radius:6px; padding:12px; color:#111827; min-height:88px; box-shadow:0 2px 8px rgba(28,39,66,.12); }
+    .stat-card h4 { margin:0 0 6px; font-size:14px; font-weight:700; color:#111827; }
+    .stat-card strong { display:block; font-size:24px; line-height:1.15; color:#111827; }
+    .stat-card small { opacity:1; font-size:12px; color:#111827; }
+    .stat-card.red { background:linear-gradient(135deg,#ef4444,#f97316); }
+    .stat-card.violet { background:linear-gradient(135deg,#6366f1,#8b5cf6); }
+    .stat-card.teal { background:linear-gradient(135deg,#0ea5a8,#14b8a6); }
+    .stat-card.indigo { background:linear-gradient(135deg,#334155,#4f46e5); }
+    .analytics-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:0 12px 12px; }
+    .panel { background:#fff; border:1px solid #dbe2ee; border-radius:6px; padding:12px; min-height:220px; }
+    .panel .bars,
+    .panel .line-area { max-width:100%; }
+    .panel .donut { margin:18px auto 10px; }
+    .panel .perf { margin:26px 0 6px; }
+    .panel h5 { margin:0 0 12px; color:#334155; font-size:14px; font-weight:700; }
+    .sales-report-panel { min-height: unset; }
+    .sales-filters { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:12px; }
+    .sales-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#334155; font-weight:600; }
+    .sales-filters select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#fff; color:#0f172a; font-size:13px; }
+    .year-calendar-wrap { position:relative; }
+    .year-calendar-trigger { width:100%; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#0f172a; font-size:13px; padding:6px 10px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+    .year-calendar-icon { font-size:14px; }
+    .year-calendar-pop { position:absolute; top:calc(100% + 6px); left:0; z-index:20; width:100%; min-width:280px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; box-shadow:0 10px 24px rgba(15, 23, 42, .18); padding:10px; }
+    .year-calendar-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+    .year-calendar-head strong { font-size:13px; color:#1e293b; }
+    .year-calendar-head button { border:1px solid #cbd5e1; background:#f8fafc; color:#334155; border-radius:6px; width:28px; height:28px; cursor:pointer; }
+    .year-calendar-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+    .year-chip { border:1px solid #cbd5e1; background:#fff; color:#1e293b; border-radius:6px; font-size:12px; padding:7px 6px; cursor:pointer; }
+    .year-chip.all { grid-column:span 4; font-weight:600; }
+    .year-chip.active { background:#e8f7f4; border-color:#80d6c9; color:#0f766e; font-weight:700; }
+    .sales-summary-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:12px; }
+    .sales-summary-card { border:1px solid #dbe2ee; background:#f8fafc; border-radius:8px; padding:10px; }
+    .sales-summary-card small { display:block; color:#475569; font-size:12px; }
+    .sales-summary-card strong { font-size:22px; color:#0f172a; }
+    .sales-breakdown-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin-bottom:12px; }
+    .sales-breakdown-card { border:1px solid #dbe2ee; border-radius:8px; padding:10px; background:#fff; }
+    .sales-breakdown-card h6 { margin:0 0 8px; font-size:13px; color:#334155; }
+    .sales-bars { height:150px; display:flex; align-items:flex-end; gap:8px; padding:8px 6px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; margin-bottom:8px; }
+    .sales-bar-col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px; height:100%; }
+    .sales-bar { width:100%; max-width:32px; min-height:8px; background:linear-gradient(180deg,#22c55e,#4f46e5); border-radius:6px 6px 0 0; display:block; }
+    .sales-bar-col small { width:100%; text-align:center; font-size:11px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sales-empty { width:100%; text-align:center; font-size:13px; color:#64748b; align-self:center; }
+    .sales-breakdown-card ul { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+    .sales-breakdown-card li { display:flex; align-items:center; justify-content:space-between; font-size:13px; color:#1e293b; border-bottom:1px dashed #e2e8f0; padding-bottom:4px; }
+    .sales-breakdown-card li:last-child { border-bottom:0; padding-bottom:0; }
+    .sales-breakdown-card b { color:#0f172a; }
+    .sales-table-wrap { overflow:auto; border:1px solid #cbd5e1; border-radius:8px; }
+    .sales-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .sales-table th, .sales-table td { border:1px solid #d5dbea; padding:8px 10px; }
+    .sales-table th { background:#334155; color:#fff; text-align:left; }
+    .sales-table td { background:#fff; color:#1f2937; }
+    .stats-chart-wrap { margin-bottom:12px; }
+    .stats-chart-wrap:last-child { margin-bottom:0; }
+    .stats-chart-wrap h6 { margin:0 0 8px; font-size:13px; color:#334155; }
+    .stats-filters { display:grid; grid-template-columns:repeat(2, minmax(0, 220px)); gap:10px; margin-bottom:12px; }
+    .stats-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#334155; font-weight:600; }
+    .stats-filters select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#fff; color:#0f172a; font-size:13px; }
+    .bars { height:170px; display:flex; align-items:flex-end; gap:10px; padding:8px 6px; }
+    .sales-bars-chart { border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; }
+    .line-area { height:170px; }
+    .line-area svg { width:100%; height:100%; }
+    .line-1 { fill:none; stroke:#6366f1; stroke-width:3; }
+    .line-2 { fill:none; stroke:#14b8a6; stroke-width:3; }
+    .donut { width:130px; height:130px; border-radius:50%; margin:14px auto; background:conic-gradient(#4257c9 0 62%, #ef5350 62% 78%, #e5e7eb 78% 100%); position:relative; }
+    .donut::after { content:''; position:absolute; inset:24px; background:#fff; border-radius:50%; }
+    .order-status-filters { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:10px; }
+    .order-status-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#334155; font-weight:600; }
+    .order-status-filters select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#fff; color:#0f172a; font-size:13px; }
+    .user-search-wrap { position:relative; }
+    .user-search-trigger { width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#fff; color:#0f172a; font-size:13px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+    .user-search-pop { position:absolute; top:calc(100% + 6px); left:0; z-index:25; width:100%; max-height:260px; overflow:auto; border:1px solid #cbd5e1; border-radius:8px; background:#fff; box-shadow:0 10px 24px rgba(15, 23, 42, .18); padding:8px; display:grid; gap:6px; }
+    .user-search-pop input { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; font-size:13px; }
+    .user-option { border:1px solid #e2e8f0; background:#fff; color:#1e293b; border-radius:6px; text-align:left; padding:7px 8px; font-size:13px; cursor:pointer; }
+    .user-option.active { background:#e8f7f4; border-color:#80d6c9; color:#0f766e; font-weight:700; }
+    .order-status-view { display:grid; grid-template-columns:160px 1fr; gap:12px; align-items:center; }
+    .order-status-legend { list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+    .order-status-legend li { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; font-size:13px; color:#1e293b; }
+    .order-status-legend .dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+    .assign-license-panel { min-height: unset; }
+    .assign-license-filters { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-bottom:10px; }
+    .assign-license-filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#334155; font-weight:600; }
+    .assign-license-filters select { border:1px solid #cbd5e1; border-radius:6px; padding:6px 8px; background:#fff; color:#0f172a; font-size:13px; }
+    .assign-bars { min-height:170px; }
+    .assign-bars .sales-bar-col b { font-size:12px; color:#0f172a; }
+    .perf { font-size:30px; font-weight:700; color:#1f2937; margin-top:34px; text-align:center; }
+    .table-panel { padding:12px; }
+    .table-panel h3 { margin:0 0 8px; font-size:28px; color:#2a2b31; }
+    .table-actions { display:flex; gap:8px; margin-bottom:8px; }
+    .row-actions { white-space:nowrap; min-width:140px; }
+    .crud-btn { border:1px solid #cfd6df; background:#fff; color:#1f2937; border-radius:6px; padding:5px 9px; cursor:pointer; font-size:13px; margin-right:6px; }
+    .crud-btn.add { background:#0b74e8; color:#fff; border-color:#0b74e8; }
+    .crud-btn.delete { color:#9f1239; border-color:#f2c5d1; }
+    .crud-btn.refresh { background:#eef5ff; color:#0d47a1; border-color:#bdd5ff; }
+    .table-wrap { overflow:auto; background:#fff; border:1px solid #c2c2c2; width:100%; }
+    .pagination-bar { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:10px; }
+    .pagination-bar span { color:#1f2937; font-size:14px; }
+    .crud-btn:disabled { opacity:.45; cursor:not-allowed; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { border:1px solid #8a4f80; padding:8px 10px; }
+    th { background:#8f1288; color:#fff; text-align:left; }
+    td { background:#f6f6f8; color:#222; }
+    .avatar-fallback {
+      width:32px;
+      height:32px;
+      border-radius:50%;
+      background:#eef1f5;
+      border:1px solid #8a4f80;
+      display:inline-block;
+      vertical-align:middle;
+      margin-right:8px;
+      position:relative;
+    }
+    .avatar-fallback::before {
+      content:'';
+      position:absolute;
+      left:50%;
+      top:7px;
+      width:8px;
+      height:8px;
+      border-radius:50%;
+      background:#5b6472;
+      transform:translateX(-50%);
+    }
+    .avatar-fallback::after {
+      content:'';
+      position:absolute;
+      left:50%;
+      bottom:5px;
+      width:14px;
+      height:9px;
+      border-radius:9px 9px 3px 3px;
+      background:#5b6472;
+      transform:translateX(-50%);
+    }
+    .avatar-img { width:32px; height:32px; border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:8px; border:1px solid #8a4f80; }
+    @media (max-width: 1200px) {
+      .admin-shell { grid-template-columns: 1fr; padding:0; }
+      .left-sidebar { display:none; }
+      .dashboard-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .analytics-grid { grid-template-columns: 1fr; }
+      .stats-filters { grid-template-columns: 1fr; }
+      .order-status-filters { grid-template-columns: 1fr; }
+      .order-status-view { grid-template-columns: 1fr; }
+      .assign-license-filters { grid-template-columns: 1fr; }
+      .sales-filters, .sales-summary-grid, .sales-breakdown-grid { grid-template-columns: 1fr; }
+      .year-calendar-pop { min-width:100%; }
+      table { font-size:13px; }
+      .title-band { font-size:20px; }
+      .menu-btn, .welcome { font-size:14px; }
+    }
   `
 })
 export class AdminDashboardPageComponent implements OnInit {
+  readonly pageSize = 10;
+  readonly tab = signal<AdminTab>('dashboard');
   readonly menuOpen = signal(true);
-  readonly tab = signal<'overview' | 'orders' | 'products' | 'product-categories' | 'users' | 'careers' | 'assign-detail'>('overview');
-  readonly orders = signal<Order[]>([]);
+  readonly pageByTab = signal<Record<PaginatedTab, number>>({
+    users: 1,
+    products: 1,
+    'product-categories': 1,
+    'product-subcategories': 1,
+    orders: 1,
+    'user-subscriptions': 1,
+    'assign-licenses': 1,
+    'career-submissions': 1
+  });
+
   readonly users = signal<ApiUser[]>([]);
   readonly products = signal<Product[]>([]);
-  readonly productYearFilter = signal('all');
-  readonly productMonthFilter = signal('all');
-  readonly softwareYearFilter = signal('all');
-  readonly softwareMonthFilter = signal('all');
-  readonly subscriptionYearFilter = signal('all');
-  readonly subscriptionMonthFilter = signal('all');
-  readonly saleYearFilter = signal('all');
-  readonly saleMonthFilter = signal('all');
-  readonly monthOptions = [
-    { value: '01', label: 'Jan' }, { value: '02', label: 'Feb' }, { value: '03', label: 'Mar' }, { value: '04', label: 'Apr' },
-    { value: '05', label: 'May' }, { value: '06', label: 'Jun' }, { value: '07', label: 'Jul' }, { value: '08', label: 'Aug' },
-    { value: '09', label: 'Sep' }, { value: '10', label: 'Oct' }, { value: '11', label: 'Nov' }, { value: '12', label: 'Dec' }
-  ];
-
-  readonly totalPurchase = computed(() =>
-    this.orders().reduce((sum, order) => sum + (Number(order.totalAmount) || 0), 0)
-  );
-
-  readonly orderStatusData = computed(() => {
-    const source = this.orders().slice(0, 8);
-    if (source.length === 0) {
-      return [
-        { key: 'jan', a: 60, b: 120, c: 80 },
-        { key: 'feb', a: 100, b: 40, c: 70 },
-        { key: 'mar', a: 50, b: 72, c: 61 },
-        { key: 'apr', a: 88, b: 95, c: 45 },
-        { key: 'may', a: 66, b: 67, c: 122 },
-        { key: 'jun', a: 122, b: 122, c: 52 },
-        { key: 'jul', a: 78, b: 52, c: 84 },
-        { key: 'aug', a: 62, b: 74, c: 96 }
-      ];
+  readonly productCategories = signal<ProductCategory[]>([]);
+  readonly productSubcategories = signal<ProductSubcategory[]>([]);
+  readonly orders = signal<Order[]>([]);
+  readonly subscriptions = signal<Subscription[]>([]);
+  readonly assignLicenses = signal<AssignLicenseItem[]>([]);
+  readonly careerSubmissions = signal<CareerSubmission[]>([]);
+  readonly currentPage = computed(() => this.tab() === 'dashboard' ? 1 : this.pageByTab()[this.tab() as PaginatedTab]);
+  readonly totalRows = computed(() => {
+    switch (this.tab()) {
+      case 'users': return this.users().length;
+      case 'products': return this.products().length;
+      case 'product-categories': return this.productCategories().length;
+      case 'product-subcategories': return this.productSubcategories().length;
+      case 'orders': return this.orders().length;
+      case 'user-subscriptions': return this.subscriptions().length;
+      case 'assign-licenses': return this.assignLicenses().length;
+      case 'career-submissions': return this.careerSubmissions().length;
+      default: return 0;
     }
-    return source.map((order, i) => ({
-      key: String(order.id ?? i),
-      a: 40 + ((order.id ?? i) % 80),
-      b: 30 + ((Number(order.totalAmount) || 0) % 140),
-      c: 35 + ((order.status ?? 1) * 18)
-    }));
   });
-  readonly availableYears = computed(() => {
-    const years = new Set<string>();
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalRows() / this.pageSize)));
+
+  readonly pagedUsers = computed(() => this.slicePage(this.users()));
+  readonly pagedProducts = computed(() => this.slicePage(this.products()));
+  readonly pagedProductCategories = computed(() => this.slicePage(this.productCategories()));
+  readonly pagedProductSubcategories = computed(() => this.slicePage(this.productSubcategories()));
+  readonly pagedOrders = computed(() => this.slicePage(this.orders()));
+  readonly pagedSubscriptions = computed(() => this.slicePage(this.subscriptions()));
+  readonly pagedAssignLicenses = computed(() => this.slicePage(this.assignLicenses()));
+  readonly pagedCareerSubmissions = computed(() => this.slicePage(this.careerSubmissions()));
+
+  readonly tableTitle = computed(() => {
+    const map: Record<AdminTab, string> = {
+      dashboard: 'Recent Registered User',
+      users: 'Users',
+      products: 'Products',
+      'product-categories': 'Product Categories',
+      'product-subcategories': 'Product SubCategories',
+      orders: 'Orders',
+      'user-subscriptions': 'User Subscriptions',
+      'assign-licenses': 'Assign Licenses',
+      'career-submissions': 'Career Submissions'
+    };
+    return map[this.tab()];
+  });
+  readonly orderYearTotals = computed(() => {
+    const grouped = new Map<string, number>();
     for (const order of this.orders()) {
       const d = new Date(order.createdAtUtc);
-      if (!Number.isNaN(d.getTime())) years.add(String(d.getUTCFullYear()));
+      if (Number.isNaN(d.getTime())) continue;
+      const key = String(d.getUTCFullYear());
+      grouped.set(key, (grouped.get(key) ?? 0) + (Number(order.totalAmount) || 0));
     }
-    return [...years].sort((a, b) => Number(b) - Number(a));
+    return [...grouped.entries()]
+      .sort((a, b) => Number(b[0]) - Number(a[0]))
+      .map(([label, total]) => ({ label, total }));
   });
-  readonly productSalesReport = computed(() => this.buildSalesReport(false, this.productYearFilter(), this.productMonthFilter()));
-  readonly softwareSalesReport = computed(() => this.buildSalesReport(true, this.softwareYearFilter(), this.softwareMonthFilter()));
-  readonly subscriptionSoftwareWiseReport = computed(() =>
-    this.buildSalesReport(true, this.subscriptionYearFilter(), this.subscriptionMonthFilter())
-  );
-  readonly overallSalesReport = computed(() => {
-    const rows = this.filterOrders(this.saleYearFilter(), this.saleMonthFilter());
-    const byMonth = new Map<string, { quantity: number; amount: number }>();
-    for (const order of rows) {
+  readonly orderMonthTotals = computed(() => {
+    const grouped = new Map<string, number>();
+    for (const order of this.orders()) {
       const d = new Date(order.createdAtUtc);
       if (Number.isNaN(d.getTime())) continue;
       const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      const current = byMonth.get(key) ?? { quantity: 0, amount: 0 };
-      current.quantity += order.items?.reduce((s, i) => s + (i.quantity || 0), 0) ?? 0;
-      current.amount += Number(order.totalAmount) || 0;
-      byMonth.set(key, current);
+      grouped.set(key, (grouped.get(key) ?? 0) + (Number(order.totalAmount) || 0));
     }
-    return [...byMonth.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => ({ key, name: key, quantity: value.quantity, amount: value.amount }));
+    return [...grouped.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([label, total]) => ({ label, total }));
   });
-
-  constructor(private readonly api: ApiService, private readonly router: Router) {}
-
-  ngOnInit(): void {
-    this.api.getOrders().subscribe({
-      next: (data) => this.orders.set(data),
-      error: () => this.orders.set([])
-    });
-    this.api.getUsers().subscribe({
-      next: (data) => this.users.set(data),
-      error: () => this.users.set([])
-    });
-    this.api.getProducts(true).subscribe({
-      next: (data) => this.products.set(data),
-      error: () => this.products.set([])
-    });
-  }
-
-  toggleMenu(): void {
-    this.menuOpen.update((value) => !value);
-  }
-
-  setTab(next: 'overview' | 'orders' | 'products' | 'product-categories' | 'users' | 'careers' | 'assign-detail'): void {
-    this.tab.set(next);
-  }
-
-  goToAssignDetail(): void {
-    void this.router.navigate(['/account/user']);
-  }
-
-  readonly pageTitle = computed(() => {
-    const t = this.tab();
-    if (t === 'overview') return 'Dashboard';
-    if (t === 'users') return 'User';
-    if (t === 'products') return 'Product';
-    if (t === 'product-categories') return 'Product Category';
-    if (t === 'orders') return 'Order';
-    if (t === 'assign-detail') return 'Software Subscription Assign Detail';
-    return 'Career Contact';
-  });
-
-  private filterOrders(year: string, month: string): Order[] {
-    return this.orders().filter((order) => {
+  readonly orderMonthlySalesChart = computed(() => {
+    const selectedYear = this.selectedOrderStatsYear();
+    const monthlyTotals = new Map<string, number>();
+    for (const order of this.orders()) {
       const d = new Date(order.createdAtUtc);
+      if (Number.isNaN(d.getTime())) continue;
+      const year = String(d.getUTCFullYear());
+      if (selectedYear !== 'all' && selectedYear !== year) continue;
+      const monthValue = String(d.getUTCMonth() + 1).padStart(2, '0');
+      monthlyTotals.set(monthValue, (monthlyTotals.get(monthValue) ?? 0) + (Number(order.totalAmount) || 0));
+    }
+
+    const points: Array<{ label: string; shortLabel: string; total: number }> = [];
+    for (let i = 0; i < 12; i += 1) {
+      const monthValue = String(i + 1).padStart(2, '0');
+      const shortMonth = this.monthOptions[i]?.label.slice(0, 3) ?? monthValue;
+      points.push({
+        label: selectedYear === 'all' ? shortMonth : `${shortMonth} ${selectedYear}`,
+        shortLabel: shortMonth,
+        total: monthlyTotals.get(monthValue) ?? 0
+      });
+    }
+
+    const maxTotal = Math.max(...points.map((x) => x.total), 0);
+    return points.map((row) => ({
+      ...row,
+      height: maxTotal > 0 ? Math.max(8, Math.round((row.total / maxTotal) * 100)) : 8
+    }));
+  });
+  readonly orderYearlySalesChart = computed(() => {
+    const monthFilter = this.selectedOrderStatsMonth();
+    const grouped = new Map<string, number>();
+
+    for (const order of this.orders()) {
+      const d = new Date(order.createdAtUtc);
+      if (Number.isNaN(d.getTime())) continue;
+      const year = String(d.getUTCFullYear());
+      const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+      if (monthFilter !== 'all' && monthFilter !== month) continue;
+      grouped.set(year, (grouped.get(year) ?? 0) + (Number(order.totalAmount) || 0));
+    }
+
+    const rows = [...grouped.entries()]
+      .sort((a, b) => Number(a[0]) - Number(b[0]))
+      .map(([label, total]) => ({ label, total }));
+    const maxTotal = Math.max(...rows.map((x) => x.total), 0);
+    return rows.map((row) => ({
+      ...row,
+      shortLabel: row.label,
+      height: maxTotal > 0 ? Math.max(8, Math.round((row.total / maxTotal) * 100)) : 8
+    }));
+  });
+  readonly totalYearAmount = computed(() => this.orderYearTotals().reduce((sum, x) => sum + x.total, 0));
+  readonly totalMonthAmount = computed(() => this.orderMonthTotals().reduce((sum, x) => sum + x.total, 0));
+  readonly orderYearWiseText = computed(() =>
+    this.orderYearTotals().map((x) => `${x.label}: ${this.formatCurrency(x.total)}`).join(' | ') || 'No data'
+  );
+  readonly orderMonthWiseText = computed(() =>
+    this.orderMonthTotals().map((x) => `${x.label}: ${this.formatCurrency(x.total)}`).join(' | ') || 'No data'
+  );
+  readonly latestOrderYear = computed(() => this.orderYearTotals()[0]?.label ?? new Date().getUTCFullYear().toString());
+  readonly monthOptions = [
+    { value: '01', label: 'January' }, { value: '02', label: 'February' }, { value: '03', label: 'March' }, { value: '04', label: 'April' },
+    { value: '05', label: 'May' }, { value: '06', label: 'June' }, { value: '07', label: 'July' }, { value: '08', label: 'August' },
+    { value: '09', label: 'September' }, { value: '10', label: 'October' }, { value: '11', label: 'November' }, { value: '12', label: 'December' }
+  ];
+  readonly selectedOrderStatsYear = signal('all');
+  readonly selectedOrderStatsMonth = signal('all');
+  readonly selectedOrderStatusYear = signal('all');
+  readonly selectedOrderStatusMonth = signal('all');
+  readonly selectedOrderStatusFilter = signal('all');
+  readonly selectedOrderStatusUserId = signal('all');
+  readonly orderStatusUserPickerOpen = signal(false);
+  readonly orderStatusUserSearch = signal('');
+  readonly orderStatusYearCalendarOpen = signal(false);
+  readonly orderStatusYearCalendarStart = signal(Math.floor(new Date().getUTCFullYear() / 12) * 12);
+  readonly orderStatusYearCalendarYears = computed(() =>
+    Array.from({ length: 12 }, (_, i) => String(this.orderStatusYearCalendarStart() + i))
+  );
+  readonly selectedAssignEmpId = signal('all');
+  readonly selectedAssignSubscriptionId = signal('all');
+  readonly selectedAssignYear = signal('all');
+  readonly selectedAssignMonth = signal('all');
+  readonly statsYearCalendarOpen = signal(false);
+  readonly statsYearCalendarStart = signal(Math.floor(new Date().getUTCFullYear() / 12) * 12);
+  readonly statsYearCalendarYears = computed(() =>
+    Array.from({ length: 12 }, (_, i) => String(this.statsYearCalendarStart() + i))
+  );
+  readonly selectedOrderStatsMonthLabel = computed(() =>
+    this.monthOptions.find((m) => m.value === this.selectedOrderStatsMonth())?.label ?? 'All Months'
+  );
+  readonly orderStatusYearOptions = computed(() =>
+    [...new Set(this.orders()
+      .map((o) => new Date(o.createdAtUtc))
+      .filter((d) => !Number.isNaN(d.getTime()))
+      .map((d) => String(d.getUTCFullYear())))]
+      .sort((a, b) => Number(b) - Number(a))
+  );
+  readonly orderStatusUserOptions = computed(() => {
+    const nonAdminUserIds = new Set(
+      this.users()
+        .filter((u) => !(u.roles ?? []).includes('Admin'))
+        .map((u) => String(u.id))
+    );
+    const orderUserIds = new Set(this.orders().map((o) => String(o.userId)));
+    return this.users()
+      .filter((u) => nonAdminUserIds.has(String(u.id)) && orderUserIds.has(String(u.id)))
+      .map((u) => ({ id: String(u.id), label: `${u.fullName} (${u.email})` }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  });
+  readonly filteredOrderStatusUserOptions = computed(() => {
+    const q = this.orderStatusUserSearch().trim().toLowerCase();
+    if (!q) return this.orderStatusUserOptions();
+    return this.orderStatusUserOptions().filter((u) =>
+      u.label.toLowerCase().includes(q) || u.id.toLowerCase().includes(q)
+    );
+  });
+  readonly selectedOrderStatusUserLabel = computed(() => {
+    if (this.selectedOrderStatusUserId() === 'all') return 'All Users';
+    return this.orderStatusUserOptions().find((u) => u.id === this.selectedOrderStatusUserId())?.label ?? 'All Users';
+  });
+  readonly filteredOrdersForStatus = computed(() => {
+    const selectedYear = this.selectedOrderStatusYear();
+    const selectedMonth = this.selectedOrderStatusMonth();
+    const selectedStatus = this.selectedOrderStatusFilter();
+    const selectedUserId = this.selectedOrderStatusUserId();
+    const nonAdminUserIds = new Set(
+      this.users()
+        .filter((u) => !(u.roles ?? []).includes('Admin'))
+        .map((u) => String(u.id))
+    );
+    return this.orders().filter((order) => {
+      if (!nonAdminUserIds.has(String(order.userId))) return false;
+      const d = new Date(order.createdAtUtc);
+      if (Number.isNaN(d.getTime())) return false;
+      const year = String(d.getUTCFullYear());
+      const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+      if (selectedYear !== 'all' && selectedYear !== year) return false;
+      if (selectedMonth !== 'all' && selectedMonth !== month) return false;
+      if (selectedStatus !== 'all' && String(Number(order.status) || 0) !== selectedStatus) return false;
+      if (selectedUserId !== 'all' && String(order.userId) !== selectedUserId) return false;
+      return true;
+    });
+  });
+  readonly orderStatusMeta = [
+    { key: 1, label: 'Pending', color: '#6366f1' },
+    { key: 2, label: 'Confirmed', color: '#0ea5a8' },
+    { key: 3, label: 'Shipped', color: '#22c55e' },
+    { key: 4, label: 'Delivered', color: '#3b82f6' },
+    { key: 5, label: 'Cancelled', color: '#ef4444' },
+    { key: 6, label: 'Returned', color: '#f59e0b' }
+  ] as const;
+  readonly orderStatusRows = computed(() => {
+    return this.orderStatusMeta.map((m) => ({
+      ...m,
+      count: this.filteredOrdersForStatus().filter((o) => Number(o.status) === m.key).length
+    }));
+  });
+  readonly orderStatusTotal = computed(() =>
+    this.orderStatusRows().reduce((sum, row) => sum + row.count, 0)
+  );
+  readonly orderStatusConicGradient = computed(() => {
+    const rows = this.orderStatusRows();
+    const total = this.orderStatusTotal();
+    if (total <= 0) {
+      return 'conic-gradient(#e5e7eb 0 100%)';
+    }
+
+    let from = 0;
+    const segments: string[] = [];
+    for (const row of rows) {
+      if (row.count <= 0) continue;
+      const angle = (row.count / total) * 360;
+      const to = from + angle;
+      segments.push(`${row.color} ${from}deg ${to}deg`);
+      from = to;
+    }
+    if (from < 360) {
+      segments.push(`#e5e7eb ${from}deg 360deg`);
+    }
+    return `conic-gradient(${segments.join(', ')})`;
+  });
+  readonly assignEmpOptions = computed(() =>
+    [...new Set(this.assignLicenses().map((x) => String(x.empId)).filter((x) => x.length > 0))]
+      .sort((a, b) => Number(a) - Number(b))
+  );
+  readonly assignSubscriptionOptions = computed(() =>
+    [...new Set(this.assignLicenses().map((x) => String(x.subscriptionId)).filter((x) => x.length > 0))]
+      .sort((a, b) => Number(a) - Number(b))
+  );
+  readonly assignYearOptions = computed(() =>
+    [...new Set(this.assignLicenses()
+      .map((x) => new Date(x.assignedOn))
+      .filter((d) => !Number.isNaN(d.getTime()))
+      .map((d) => String(d.getUTCFullYear())))]
+      .sort((a, b) => Number(b) - Number(a))
+  );
+  readonly filteredAssignLicenses = computed(() => {
+    const empId = this.selectedAssignEmpId();
+    const subscriptionId = this.selectedAssignSubscriptionId();
+    const year = this.selectedAssignYear();
+    const month = this.selectedAssignMonth();
+    return this.assignLicenses().filter((row) => {
+      if (empId !== 'all' && String(row.empId) !== empId) return false;
+      if (subscriptionId !== 'all' && String(row.subscriptionId) !== subscriptionId) return false;
+      const d = new Date(row.assignedOn);
       if (Number.isNaN(d.getTime())) return false;
       const y = String(d.getUTCFullYear());
       const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-      return (year === 'all' || y === year) && (month === 'all' || m === month);
+      if (year !== 'all' && y !== year) return false;
+      if (month !== 'all' && m !== month) return false;
+      return true;
+    });
+  });
+  readonly assignLicenseChartBars = computed(() => {
+    const rows = this.filteredAssignLicenses();
+    const totals = [
+      { label: 'Allowed', value: rows.reduce((sum, x) => sum + (Number(x.allowedLicenses) || 0), 0) },
+      { label: 'Assigned', value: rows.reduce((sum, x) => sum + (Number(x.assignedLicenses) || 0), 0) },
+      { label: 'Remaining', value: rows.reduce((sum, x) => sum + (Number(x.remainingLicenses) || 0), 0) }
+    ];
+    const maxValue = Math.max(...totals.map((x) => x.value), 0);
+    return totals.map((x) => ({
+      ...x,
+      height: maxValue > 0 ? Math.max(8, Math.round((x.value / maxValue) * 100)) : 8
+    }));
+  });
+  readonly selectedSalesProductId = signal('all');
+  readonly selectedSalesYear = signal('all');
+  readonly selectedSalesMonth = signal('all');
+  readonly yearCalendarOpen = signal(false);
+  readonly yearCalendarStart = signal(Math.floor(new Date().getUTCFullYear() / 12) * 12);
+  readonly salesProductOptions = computed(() =>
+    this.products()
+      .map((p) => ({ value: String(p.productId), label: p.title }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  );
+  readonly salesYearOptions = computed(() =>
+    [...new Set(this.orders()
+      .map((o) => new Date(o.createdAtUtc))
+      .filter((d) => !Number.isNaN(d.getTime()))
+      .map((d) => String(d.getUTCFullYear())))]
+      .sort((a, b) => Number(b) - Number(a))
+  );
+  readonly yearCalendarYears = computed(() =>
+    Array.from({ length: 12 }, (_, i) => String(this.yearCalendarStart() + i))
+  );
+  readonly filteredSoldItems = computed(() => {
+    const productMap = new Map(this.products().map((p) => [p.productId, p.title]));
+    const selectedProduct = this.selectedSalesProductId();
+    const selectedYear = this.selectedSalesYear();
+    const selectedMonth = this.selectedSalesMonth();
+    const rows: Array<{ productId: number; productName: string; quantity: number; amount: number; year: string; monthKey: string; monthLabel: string }> = [];
+
+    for (const order of this.orders()) {
+      const d = new Date(order.createdAtUtc);
+      if (Number.isNaN(d.getTime())) continue;
+
+      const year = String(d.getUTCFullYear());
+      const monthKey = String(d.getUTCMonth() + 1).padStart(2, '0');
+      if (selectedYear !== 'all' && selectedYear !== year) continue;
+      if (selectedMonth !== 'all' && selectedMonth !== monthKey) continue;
+
+      for (const item of order.items ?? []) {
+        const id = Number(item.productId) || 0;
+        if (selectedProduct !== 'all' && selectedProduct !== String(id)) continue;
+        const monthLabel = this.monthOptions.find((m) => m.value === monthKey)?.label ?? monthKey;
+        rows.push({
+          productId: id,
+          productName: productMap.get(id) ?? `Product #${id}`,
+          quantity: Number(item.quantity) || 0,
+          amount: (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
+          year,
+          monthKey,
+          monthLabel
+        });
+      }
+    }
+
+    return rows;
+  });
+  readonly totalSoldQuantity = computed(() =>
+    this.filteredSoldItems().reduce((sum, row) => sum + row.quantity, 0)
+  );
+  readonly totalSoldAmount = computed(() =>
+    this.filteredSoldItems().reduce((sum, row) => sum + row.amount, 0)
+  );
+  readonly yearWiseSoldSummary = computed(() => {
+    const grouped = new Map<string, number>();
+    for (const row of this.filteredSoldItems()) {
+      grouped.set(row.year, (grouped.get(row.year) ?? 0) + row.quantity);
+    }
+    return [...grouped.entries()]
+      .sort((a, b) => Number(b[0]) - Number(a[0]))
+      .map(([label, quantity]) => ({ label, quantity }));
+  });
+  readonly monthWiseSoldSummary = computed(() => {
+    const grouped = new Map<string, { quantity: number; label: string }>();
+    for (const row of this.filteredSoldItems()) {
+      const key = `${row.year}-${row.monthKey}`;
+      const label = `${row.monthLabel} ${row.year}`;
+      const current = grouped.get(key) ?? { quantity: 0, label };
+      current.quantity += row.quantity;
+      grouped.set(key, current);
+    }
+    return [...grouped.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([, value]) => ({ label: value.label, quantity: value.quantity }));
+  });
+  readonly yearWiseSoldChart = computed(() => {
+    const rows = this.yearWiseSoldSummary();
+    const maxQty = Math.max(...rows.map((x) => x.quantity), 0);
+    return rows.map((row) => ({
+      ...row,
+      shortLabel: row.label,
+      height: maxQty > 0 ? Math.max(8, Math.round((row.quantity / maxQty) * 100)) : 0
+    }));
+  });
+  readonly monthWiseSoldChart = computed(() => {
+    const rows = this.monthWiseSoldSummary().slice(0, 12);
+    const maxQty = Math.max(...rows.map((x) => x.quantity), 0);
+    return rows.map((row) => ({
+      ...row,
+      shortLabel: row.label.split(' ')[0],
+      height: maxQty > 0 ? Math.max(8, Math.round((row.quantity / maxQty) * 100)) : 0
+    }));
+  });
+  readonly productWiseSoldRows = computed(() => {
+    const grouped = new Map<number, { productName: string; quantity: number; amount: number }>();
+    for (const row of this.filteredSoldItems()) {
+      const current = grouped.get(row.productId) ?? { productName: row.productName, quantity: 0, amount: 0 };
+      current.quantity += row.quantity;
+      current.amount += row.amount;
+      grouped.set(row.productId, current);
+    }
+    return [...grouped.entries()]
+      .map(([productId, value]) => ({ productId, ...value }))
+      .sort((a, b) => b.quantity - a.quantity || a.productName.localeCompare(b.productName));
+  });
+
+  constructor(private readonly api: ApiService, private readonly route: ActivatedRoute, private readonly router: Router) {}
+
+  ngOnInit(): void {
+    const tabFromQuery = this.route.snapshot.queryParamMap.get('tab') as AdminTab | null;
+    if (tabFromQuery && ['dashboard', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions'].includes(tabFromQuery)) {
+      this.tab.set(tabFromQuery);
+    }
+
+    this.reloadUsers();
+    this.reloadProducts();
+    this.reloadProductCategories();
+    this.reloadProductSubcategories();
+    this.reloadOrders();
+    this.reloadSubscriptions();
+    this.reloadAssignLicenses();
+    this.reloadCareerSubmissions();
+  }
+
+  setTab(next: AdminTab): void {
+    this.tab.set(next);
+    if (next !== 'dashboard') {
+      this.ensureValidPage(next);
+    }
+  }
+
+  toggleMenu(): void {
+    this.menuOpen.update((v) => !v);
+  }
+
+  refreshCurrent(): void {
+    switch (this.tab()) {
+      case 'users': this.reloadUsers(); break;
+      case 'products': this.reloadProducts(); break;
+      case 'product-categories': this.reloadProductCategories(); break;
+      case 'product-subcategories': this.reloadProductSubcategories(); break;
+      case 'orders': this.reloadOrders(); break;
+      case 'user-subscriptions': this.reloadSubscriptions(); break;
+      case 'assign-licenses': this.reloadAssignLicenses(); break;
+      case 'career-submissions': this.reloadCareerSubmissions(); break;
+      default: break;
+    }
+  }
+
+  prevPage(): void {
+    if (this.tab() === 'dashboard') return;
+    const tab = this.tab() as PaginatedTab;
+    this.pageByTab.update((state) => ({ ...state, [tab]: Math.max(1, (state[tab] ?? 1) - 1) }));
+  }
+
+  nextPage(): void {
+    if (this.tab() === 'dashboard') return;
+    const tab = this.tab() as PaginatedTab;
+    this.pageByTab.update((state) => ({ ...state, [tab]: Math.min(this.totalPages(), (state[tab] ?? 1) + 1) }));
+  }
+
+  addCurrent(): void {
+    switch (this.tab()) {
+      case 'users': this.addUser(); break;
+      case 'products': this.addProduct(); break;
+      case 'product-categories': this.addProductCategory(); break;
+      case 'product-subcategories': this.addProductSubcategory(); break;
+      case 'orders': this.addOrder(); break;
+      case 'user-subscriptions': this.addSubscription(); break;
+      case 'assign-licenses': this.addAssignLicense(); break;
+      case 'career-submissions': this.addCareerSubmission(); break;
+      default: break;
+    }
+  }
+
+  toggleYearCalendar(): void {
+    this.yearCalendarOpen.update((v) => !v);
+  }
+
+  shiftYearCalendar(delta: number): void {
+    this.yearCalendarStart.update((v) => v + delta);
+  }
+
+  pickSalesYear(year: string): void {
+    this.selectedSalesYear.set(year);
+    this.yearCalendarOpen.set(false);
+  }
+
+  toggleStatsYearCalendar(): void {
+    this.statsYearCalendarOpen.update((v) => !v);
+  }
+
+  shiftStatsYearCalendar(delta: number): void {
+    this.statsYearCalendarStart.update((v) => v + delta);
+  }
+
+  pickStatsYear(year: string): void {
+    this.selectedOrderStatsYear.set(year);
+    this.statsYearCalendarOpen.set(false);
+  }
+
+  toggleOrderStatusYearCalendar(): void {
+    this.orderStatusYearCalendarOpen.update((v) => !v);
+  }
+
+  shiftOrderStatusYearCalendar(delta: number): void {
+    this.orderStatusYearCalendarStart.update((v) => v + delta);
+  }
+
+  pickOrderStatusYear(year: string): void {
+    this.selectedOrderStatusYear.set(year);
+    this.orderStatusYearCalendarOpen.set(false);
+  }
+
+  toggleOrderStatusUserPicker(): void {
+    this.orderStatusUserPickerOpen.update((v) => !v);
+  }
+
+  pickOrderStatusUser(userId: string): void {
+    this.selectedOrderStatusUserId.set(userId);
+    this.orderStatusUserPickerOpen.set(false);
+    this.orderStatusUserSearch.set('');
+  }
+
+  formatCurrency(amount: number): string {
+    const safe = Number.isFinite(amount) ? amount : 0;
+    return `₹${safe.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  }
+
+  addUser(): void {
+    void this.router.navigate(['/admin/users/new']);
+  }
+
+  editUser(user: ApiUser): void {
+    void this.router.navigate(['/admin/users', user.id]);
+  }
+
+  deleteUser(user: ApiUser): void {
+    if (!this.confirmDelete(`user "${user.fullName}"`)) return;
+    this.api.deleteUser(user.id).subscribe({ next: () => this.reloadUsers() });
+  }
+
+  addProduct(): void {
+    void this.router.navigate(['/admin/products/new']);
+  }
+
+  editProduct(item: Product): void {
+    void this.router.navigate(['/admin/products', item.productId]);
+  }
+
+  deleteProduct(item: Product): void {
+    if (!this.confirmDelete(`product "${item.title}"`)) return;
+    this.api.deleteProduct(item.productId).subscribe({ next: () => this.reloadProducts() });
+  }
+
+  addProductCategory(): void {
+    void this.router.navigate(['/admin/product-categories/new']);
+  }
+
+  editProductCategory(item: ProductCategory): void {
+    void this.router.navigate(['/admin/product-categories', item.productCategoryId]);
+  }
+
+  deleteProductCategory(item: ProductCategory): void {
+    if (!this.confirmDelete(`product category "${item.title}"`)) return;
+    this.api.deleteProductCategory(item.productCategoryId).subscribe({ next: () => this.reloadProductCategories() });
+  }
+
+  addProductSubcategory(): void {
+    void this.router.navigate(['/admin/product-subcategories/new']);
+  }
+
+  editProductSubcategory(item: ProductSubcategory): void {
+    void this.router.navigate(['/admin/product-subcategories', item.productSubcategoryId]);
+  }
+
+  deleteProductSubcategory(item: ProductSubcategory): void {
+    if (!this.confirmDelete(`product subcategory "${item.title}"`)) return;
+    this.api.deleteProductSubcategory(item.productSubcategoryId).subscribe({ next: () => this.reloadProductSubcategories() });
+  }
+
+  addOrder(): void {
+    void this.router.navigate(['/checkout']);
+  }
+
+  editOrder(item: Order): void {
+    void this.router.navigate(['/orders', item.id], { queryParams: { from: 'admin', tab: 'orders' } });
+  }
+
+  deleteOrder(item: Order): void {
+    if (!this.confirmDelete(`order #${item.id}`)) return;
+    this.api.deleteOrder(item.id).subscribe({ next: () => this.reloadOrders() });
+  }
+
+  addSubscription(): void {
+    void this.router.navigate(['/account/license']);
+  }
+
+  editSubscription(item: Subscription): void {
+    void this.router.navigate(['/account/license']);
+  }
+
+  deleteSubscription(item: Subscription): void {
+    if (!this.confirmDelete(`subscription #${item.subscriptionId}`)) return;
+    this.subscriptions.update((rows) => rows.filter((x) => x.subscriptionId !== item.subscriptionId));
+  }
+
+  addAssignLicense(): void {
+    void this.router.navigate(['/account/user/add']);
+  }
+
+  editAssignLicense(item: AssignLicenseItem): void {
+    void this.router.navigate(['/account/user', item.assignLicenseId, 'edit']);
+  }
+
+  deleteAssignLicense(item: AssignLicenseItem): void {
+    if (!this.confirmDelete(`assigned license #${item.assignLicenseId}`)) return;
+    this.api.deleteAssignLicense(item.assignLicenseId).subscribe({ next: () => this.reloadAssignLicenses() });
+  }
+
+  addCareerSubmission(): void {
+    void this.router.navigate(['/career']);
+  }
+
+  editCareerSubmission(item: CareerSubmission): void {
+    this.api.setCareerSubmissionRead(item.careerSubmissionId, !item.isRead).subscribe({ next: () => this.reloadCareerSubmissions() });
+  }
+
+  deleteCareerSubmission(item: CareerSubmission): void {
+    if (!this.confirmDelete(`career submission #${item.careerSubmissionId}`)) return;
+    this.api.deleteCareerSubmission(item.careerSubmissionId).subscribe({ next: () => this.reloadCareerSubmissions() });
+  }
+
+  private confirmDelete(target: string): boolean {
+    return window.confirm(`Delete ${target}?\n\nYes: click OK\nNo: click Cancel`);
+  }
+
+  private reloadUsers(): void {
+    this.api.getUsers().subscribe({
+      next: (data) => {
+        this.users.set(data);
+        if (this.selectedOrderStatusUserId() !== 'all' && !this.orderStatusUserOptions().some((u) => u.id === this.selectedOrderStatusUserId())) {
+          this.selectedOrderStatusUserId.set('all');
+        }
+        this.ensureValidPage('users');
+      },
+      error: () => this.users.set([])
     });
   }
 
-  private buildSalesReport(isSoftware: boolean, year: string, month: string): Array<{ key: string; name: string; quantity: number; amount: number }> {
-    const productMap = new Map(this.products().map((p) => [p.productId, p]));
-    const rows = new Map<number, { name: string; quantity: number; amount: number }>();
-    for (const order of this.filterOrders(year, month)) {
-      for (const item of order.items ?? []) {
-        const product = productMap.get(item.productId);
-        if (!product) continue;
-        if ((product.isApp ?? false) !== isSoftware) continue;
-        const current = rows.get(item.productId) ?? { name: product.title, quantity: 0, amount: 0 };
-        current.quantity += Number(item.quantity) || 0;
-        current.amount += (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0);
-        rows.set(item.productId, current);
-      }
+  private reloadProducts(): void {
+    this.api.getProducts(true).subscribe({ next: (data) => { this.products.set(data); this.ensureValidPage('products'); }, error: () => this.products.set([]) });
+  }
+
+  private reloadProductCategories(): void {
+    this.api.getProductCategories(true).subscribe({ next: (data) => { this.productCategories.set(data); this.ensureValidPage('product-categories'); }, error: () => this.productCategories.set([]) });
+  }
+
+  private reloadProductSubcategories(): void {
+    this.api.getProductSubcategories(undefined, true).subscribe({ next: (data) => { this.productSubcategories.set(data); this.ensureValidPage('product-subcategories'); }, error: () => this.productSubcategories.set([]) });
+  }
+
+  private reloadOrders(): void {
+    this.api.getOrders().subscribe({
+      next: (data) => {
+        this.orders.set(data);
+        const years = this.salesYearOptions();
+        if (this.selectedOrderStatsYear() !== 'all' && years.length > 0 && !years.includes(this.selectedOrderStatsYear())) {
+          this.selectedOrderStatsYear.set(years[0]);
+        }
+        this.ensureValidPage('orders');
+      },
+      error: () => this.orders.set([])
+    });
+  }
+
+  private reloadSubscriptions(): void {
+    this.api.getAssignableSubscriptions().subscribe({ next: (data) => { this.subscriptions.set(data); this.ensureValidPage('user-subscriptions'); }, error: () => this.subscriptions.set([]) });
+  }
+
+  private reloadAssignLicenses(): void {
+    this.api.getAssignLicenses().subscribe({ next: (data) => { this.assignLicenses.set(data); this.ensureValidPage('assign-licenses'); }, error: () => this.assignLicenses.set([]) });
+  }
+
+  private reloadCareerSubmissions(): void {
+    this.api.getCareerSubmissions().subscribe({ next: (data) => { this.careerSubmissions.set(data); this.ensureValidPage('career-submissions'); }, error: () => this.careerSubmissions.set([]) });
+  }
+
+  private slicePage<T>(rows: T[]): T[] {
+    if (this.tab() === 'dashboard') return rows;
+    const page = this.currentPage();
+    const start = (page - 1) * this.pageSize;
+    return rows.slice(start, start + this.pageSize);
+  }
+
+  private ensureValidPage(tab: PaginatedTab): void {
+    const total = this.getRowCountForTab(tab);
+    const maxPage = Math.max(1, Math.ceil(total / this.pageSize));
+    this.pageByTab.update((state) => ({ ...state, [tab]: Math.min(state[tab] ?? 1, maxPage) }));
+  }
+
+  private getRowCountForTab(tab: PaginatedTab): number {
+    switch (tab) {
+      case 'users': return this.users().length;
+      case 'products': return this.products().length;
+      case 'product-categories': return this.productCategories().length;
+      case 'product-subcategories': return this.productSubcategories().length;
+      case 'orders': return this.orders().length;
+      case 'user-subscriptions': return this.subscriptions().length;
+      case 'assign-licenses': return this.assignLicenses().length;
+      case 'career-submissions': return this.careerSubmissions().length;
     }
-    return [...rows.entries()]
-      .map(([key, value]) => ({ key: String(key), ...value }))
-      .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
   }
 }

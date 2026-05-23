@@ -1,9 +1,9 @@
-import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, ViewChild, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { appConfigValues } from '../core/config';
-import { GoogleIdentityService } from '../core/google-identity.service';
 
 @Component({
   selector: 'app-login-page',
@@ -32,11 +32,26 @@ import { GoogleIdentityService } from '../core/google-identity.service';
         autocapitalize="off"
         spellcheck="false"
       />
-      <div class="oauth-divider"><span>or</span></div>
-      <div id="google-login-button" class="google-btn-wrap"></div>
+      @if (awaitingTwoFactor()) {
+        <label>Two-step verification code</label>
+        <input
+          [(ngModel)]="twoFactorCode"
+          type="text"
+          name="login_two_factor_code"
+          autocomplete="one-time-code"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Enter 6-digit code"
+        />
+        <p class="message">Method: {{ twoFactorMethodLabel() }}</p>
+      }
       <div class="action-row">
         <button type="button" class="home-btn" routerLink="/">Home</button>
-        <button type="button" class="login-btn" (click)="login()" [disabled]="loading()">Login</button>
+        @if (!awaitingTwoFactor()) {
+          <button type="button" class="login-btn" (click)="login()" [disabled]="loading()">Login</button>
+        } @else {
+          <button type="button" class="login-btn" (click)="verifyTwoFactor()" [disabled]="loading()">Verify</button>
+        }
       </div>
       <div class="alt-row bottom-row">
         <button type="button" class="text-link" (click)="openForgot()">Forgot password?</button>
@@ -104,18 +119,6 @@ import { GoogleIdentityService } from '../core/google-identity.service';
       gap: .55rem;
     }
     .action-row button { margin: 0; }
-    .oauth-divider {
-      margin: .2rem 0 0;
-      display: grid;
-      place-items: center;
-      color: rgba(240, 251, 255, .85);
-      font-weight: 700;
-      font-size: .85rem;
-    }
-    .google-btn-wrap {
-      justify-self: center;
-      min-height: 40px;
-    }
     .alt-row { display: flex; align-items: center; margin-top: .35rem; }
     .bottom-row { justify-content: space-between; gap: 1rem; margin-top: .65rem; }
     .text-link {
@@ -166,7 +169,7 @@ import { GoogleIdentityService } from '../core/google-identity.service';
     }
   `
 })
-export class LoginPageComponent implements AfterViewInit, OnInit {
+export class LoginPageComponent implements OnInit {
   @ViewChild('emailInput') private emailInput?: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') private passwordInput?: ElementRef<HTMLInputElement>;
 
@@ -178,13 +181,16 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
   readonly showForgot = signal(false);
   readonly forgotLoading = signal(false);
   readonly forgotMessage = signal('');
+  readonly awaitingTwoFactor = signal(false);
+  readonly twoFactorMethodLabel = signal('');
+  private twoFactorToken = '';
+  twoFactorCode = '';
   private returnUrl = '/';
 
   constructor(
     private readonly auth: AuthService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
-    private readonly googleIdentity: GoogleIdentityService
+    private readonly router: Router
   ) {}
 
   ngOnInit(): void {
@@ -193,21 +199,27 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
     this.returnUrl = requestedReturnUrl.startsWith('/') ? requestedReturnUrl : '/';
   }
 
-  ngAfterViewInit(): void {
-    this.resetAutofilledValuesSoon();
-    void this.googleIdentity
-      .renderButton('google-login-button', appConfigValues.googleClientId, (credential) => this.googleLogin(credential))
-      .catch(() => {
-        this.message.set('Google login is not configured.');
-      });
-  }
+  ngAfterViewInit(): void { this.resetAutofilledValuesSoon(); }
 
   login(): void {
+    const email = this.email.trim();
+    if (!email || !this.password) {
+      this.message.set('Please enter email and password.');
+      return;
+    }
+
     this.loading.set(true);
     this.message.set('');
-    this.auth.login(this.email.trim(), this.password).subscribe({
-      next: () => {
+    this.auth.login(email, this.password).subscribe({
+      next: (res) => {
         this.loading.set(false);
+        if (res.requiresTwoFactor && res.twoFactorToken) {
+          this.awaitingTwoFactor.set(true);
+          this.twoFactorToken = res.twoFactorToken;
+          this.twoFactorMethodLabel.set(this.formatTwoFactorMethod(res.twoFactorMethod));
+          this.message.set('Enter the verification code to continue.');
+          return;
+        }
         if (this.auth.isAdmin()) {
           void this.router.navigate(['/admin'], { queryParams: { tab: 'products' } });
           return;
@@ -220,18 +232,25 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
           this.message.set(`API unreachable on ${appConfigValues.apiBaseUrl}.`);
           return;
         }
-
-        this.message.set('Login failed.');
+        this.message.set(this.resolveLoginErrorMessage(err));
       }
     });
   }
 
-  private googleLogin(idToken: string): void {
+  verifyTwoFactor(): void {
+    const code = this.twoFactorCode.trim();
+    if (!this.twoFactorToken || !code) {
+      this.message.set('Enter the two-step verification code.');
+      return;
+    }
+
     this.loading.set(true);
-    this.message.set('');
-    this.auth.googleLogin(idToken).subscribe({
+    this.auth.verifyTwoFactor(this.twoFactorToken, code).subscribe({
       next: () => {
         this.loading.set(false);
+        this.awaitingTwoFactor.set(false);
+        this.twoFactorToken = '';
+        this.twoFactorCode = '';
         if (this.auth.isAdmin()) {
           void this.router.navigate(['/admin'], { queryParams: { tab: 'products' } });
           return;
@@ -240,12 +259,7 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        if (err?.status === 0) {
-          this.message.set(`API unreachable on ${appConfigValues.apiBaseUrl}.`);
-          return;
-        }
-
-        this.message.set('Google login failed.');
+        this.message.set(typeof err?.error === 'string' ? err.error : 'Invalid verification code.');
       }
     });
   }
@@ -287,8 +301,20 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
   private resetForm(): void {
     this.email = '';
     this.password = '';
+    this.twoFactorCode = '';
+    this.awaitingTwoFactor.set(false);
+    this.twoFactorMethodLabel.set('');
+    this.twoFactorToken = '';
     this.loading.set(false);
     this.message.set('');
+  }
+
+  private formatTwoFactorMethod(method?: string): string {
+    const value = (method ?? '').toLowerCase();
+    if (value === 'email') return 'Send code to Gmail';
+    if (value === 'third_party_app') return 'Third-party app';
+    if (value === 'google_authenticator') return 'Google Authenticator';
+    return 'Two-step authentication';
   }
 
   private resetAutofilledValuesSoon(): void {
@@ -306,5 +332,34 @@ export class LoginPageComponent implements AfterViewInit, OnInit {
 
       this.resetForm();
     }, 0);
+  }
+
+  private resolveLoginErrorMessage(error: unknown): string {
+    if (!(error instanceof HttpErrorResponse)) {
+      return 'Login failed. Please try again.';
+    }
+
+    const raw = error.error;
+    if (typeof raw === 'string' && raw.trim()) {
+      return raw.trim();
+    }
+
+    if (raw && typeof raw === 'object') {
+      const errorObject = raw as { message?: unknown; errors?: Record<string, unknown> };
+      if (typeof errorObject.message === 'string' && errorObject.message.trim()) {
+        return errorObject.message.trim();
+      }
+
+      const validation = errorObject.errors;
+      if (validation && typeof validation === 'object') {
+        const firstList = Object.values(validation).find((v) => Array.isArray(v) && v.length > 0) as unknown[] | undefined;
+        const firstMessage = firstList?.find((item) => typeof item === 'string') as string | undefined;
+        if (firstMessage?.trim()) {
+          return firstMessage.trim();
+        }
+      }
+    }
+
+    return 'Login failed. Please verify your credentials.';
   }
 }

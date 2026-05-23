@@ -66,7 +66,7 @@ export class App implements OnDestroy {
       return;
     }
 
-    this.mySubscriptionsSub = this.api.getMySubscriptions().subscribe({
+    this.mySubscriptionsSub = this.api.getMySubscriptions(true).subscribe({
       next: (items) => this.hasPaidSoftwareSubscription.set(this.containsActivePaidSubscription(items ?? [])),
       error: () => this.hasPaidSoftwareSubscription.set(false)
     });

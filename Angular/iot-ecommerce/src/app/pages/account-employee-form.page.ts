@@ -14,6 +14,7 @@ import { DepartmentItem, DesignationItem, SiteItem } from '../core/models';
     <section class="form-shell">
       <p class="breadcrumb"><a routerLink="/account">Account</a> / <a routerLink="/account/employee">Employees</a> / <span>{{ isEdit ? 'Update' : 'Add' }}</span></p>
       <h2>{{ isEdit ? 'Update Employee' : 'Add Employee' }}</h2>
+      <p class="note">Employee login user will be created only after app license assignment.</p>
       <form (ngSubmit)="save()" class="form-card">
         <label>Employee Code <input [(ngModel)]="empCode" name="empCode" required /></label>
         <label>First Name <input [(ngModel)]="firstName" name="firstName" required /></label>
@@ -45,7 +46,7 @@ import { DepartmentItem, DesignationItem, SiteItem } from '../core/models';
       </form>
     </section>
   `,
-  styles: [`.form-shell{max-width:760px;margin:0 auto;padding:1rem}.form-card{display:grid;gap:.8rem;padding:1rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff}label{display:grid;gap:.35rem}input,select{padding:.45rem;border:1px solid #c7ced8;border-radius:.3rem}.actions{display:flex;gap:.6rem}.actions button{padding:.45rem .8rem}.error{color:#b00020}`]
+  styles: [`.form-shell{max-width:760px;margin:0 auto;padding:1rem}.note{margin:.25rem 0 .85rem;color:#425466;font-size:.92rem}.form-card{display:grid;gap:.8rem;padding:1rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff}label{display:grid;gap:.35rem}input,select{padding:.45rem;border:1px solid #c7ced8;border-radius:.3rem}.actions{display:flex;gap:.6rem}.actions button{padding:.45rem .8rem}.error{color:#b00020}`]
 })
 export class AccountEmployeeFormPageComponent implements OnInit {
   private readonly api = inject(ApiService);

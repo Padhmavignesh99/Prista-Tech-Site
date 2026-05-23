@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, computed, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { catchError, finalize, of } from 'rxjs';
+import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { AuthService } from '../core/auth.service';
 
@@ -10,11 +12,13 @@ import { AuthService } from '../core/auth.service';
   imports: [CommonModule, RouterLink],
   template: `
     <section class="my-shell">
-      <p class="breadcrumb">
-        <a routerLink="/account">Account</a>
-        <span class="sep">/</span>
-        <span class="active">My Apps</span>
-      </p>
+      @if (showAccountBreadcrumb()) {
+        <p class="breadcrumb">
+          <a routerLink="/account">Account</a>
+          <span class="sep">/</span>
+          <span class="active">My Apps</span>
+        </p>
+      }
       <header class="my-header">
         <h1>My Applications</h1>
         <div class="my-actions">
@@ -42,15 +46,23 @@ import { AuthService } from '../core/auth.service';
                   License valid until: {{ formatDate(app.licenseEndOn) }}
                 </p>
               }
+              @if (remainingLicenses(app.softwareAppId) !== null) {
+                <p class="remaining-line">
+                  Remaining Licenses: {{ remainingLicenses(app.softwareAppId) }}
+                </p>
+              }
               <div class="card-actions">
-                <a
-                  class="btn"
-                  [href]="app.launchUrl || '#'"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  (click)="onOpen($event, app.launchUrl)">
-                  Open
-                </a>
+                @if (app.launchUrl) {
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="isOpening(app.softwareAppId)"
+                    (click)="onOpen(app.softwareAppId)">
+                    {{ isOpening(app.softwareAppId) ? 'Opening...' : 'Open' }}
+                  </button>
+                } @else {
+                  <span class="btn subscribed" aria-disabled="true">Subscribed</span>
+                }
               </div>
             </article>
           }
@@ -129,6 +141,7 @@ import { AuthService } from '../core/auth.service';
     .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
     .license-line { margin: 0; font-size: .9rem; color: #065f46; font-weight: 700; }
     .license-line.expired { color: #b91c1c; }
+    .remaining-line { margin: 0; font-size: .9rem; color: #1d4ed8; font-weight: 700; }
     .card-actions {
       margin-top: auto;
       display: grid;
@@ -150,6 +163,14 @@ import { AuthService } from '../core/auth.service';
       align-items: center;
     }
     .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
+    .btn.subscribed {
+      background: #fff5f5;
+      color: #a30808;
+      box-shadow: none;
+      border: 1px solid #f4c7c7;
+      cursor: default;
+      pointer-events: none;
+    }
     .btn.ghost {
       background: #fff;
       color: #ff0000;
@@ -178,24 +199,55 @@ import { AuthService } from '../core/auth.service';
   `
 })
 export class MyAppsPageComponent implements OnInit {
+  readonly showAccountBreadcrumb = signal(false);
+  readonly remainingByProductId = signal<Map<number, number>>(new Map<number, number>());
+  readonly openingAppIds = signal<Set<number>>(new Set<number>());
+
   constructor(
     readonly apps: SoftwareAppsService,
-    private readonly auth: AuthService
+    private readonly api: ApiService,
+    private readonly auth: AuthService,
+    private readonly route: ActivatedRoute
   ) {}
 
   readonly installedApps = computed(() => this.apps.subscribedApps());
 
   ngOnInit(): void {
+    this.showAccountBreadcrumb.set(this.route.snapshot.queryParamMap.get('from') === 'account');
     void this.apps.refreshApps();
     if (this.auth.isAuthenticated()) {
       void this.apps.refreshMyApps();
+      this.api.getAssignableSubscriptions()
+        .pipe(catchError(() => of([])))
+        .subscribe((subs: any) => {
+          const map = new Map<number, number>();
+          for (const sub of (subs ?? [])) {
+            const productId = Number(sub?.productId || 0);
+            if (productId <= 0) continue;
+            map.set(productId, Math.max(0, Number(sub?.noOfLicenses || 0)));
+          }
+          this.remainingByProductId.set(map);
+        });
     }
   }
 
-  onOpen(event: Event, url?: string): void {
-    if (!url) {
-      event.preventDefault();
+  onOpen(softwareAppId: number): void {
+    if ((softwareAppId || 0) <= 0 || this.isOpening(softwareAppId)) {
+      return;
     }
+
+    this.setOpening(softwareAppId, true);
+    this.api.getSoftwareAppLaunchUrl(softwareAppId)
+      .pipe(
+        catchError(() => of('')),
+        finalize(() => this.setOpening(softwareAppId, false))
+      )
+      .subscribe((launchUrl) => {
+        if (!launchUrl) {
+          return;
+        }
+        window.open(launchUrl, '_blank', 'noopener,noreferrer');
+      });
   }
 
   formatDate(value?: string): string {
@@ -207,5 +259,29 @@ export class MyAppsPageComponent implements OnInit {
       return value;
     }
     return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
+  }
+
+  remainingLicenses(productId: number): number | null {
+    const fromAssignable = this.remainingByProductId().get(productId);
+    if (Number.isFinite(fromAssignable as number)) {
+      return fromAssignable as number;
+    }
+    return this.apps.getRemainingLicensesForProduct(productId);
+  }
+
+  isOpening(softwareAppId: number): boolean {
+    return this.openingAppIds().has(softwareAppId);
+  }
+
+  private setOpening(softwareAppId: number, opening: boolean): void {
+    this.openingAppIds.update((current) => {
+      const next = new Set(current);
+      if (opening) {
+        next.add(softwareAppId);
+      } else {
+        next.delete(softwareAppId);
+      }
+      return next;
+    });
   }
 }

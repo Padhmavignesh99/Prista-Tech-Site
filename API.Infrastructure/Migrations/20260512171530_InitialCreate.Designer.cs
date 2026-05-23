@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace API.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260510133605_AddProductLogoImageColumn")]
-    partial class AddProductLogoImageColumn
+    [Migration("20260512171530_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1625,16 +1625,16 @@ namespace API.Infrastructure.Migrations
                         new
                         {
                             TenantTypeId = 2,
-                            Code = "BUSINESS",
+                            Code = "USER",
                             IsActive = true,
-                            Name = "Business"
+                            Name = "User"
                         },
                         new
                         {
                             TenantTypeId = 3,
-                            Code = "ENTERPRISE",
+                            Code = "BUSINESS",
                             IsActive = true,
-                            Name = "Enterprise"
+                            Name = "Business"
                         });
                 });
 

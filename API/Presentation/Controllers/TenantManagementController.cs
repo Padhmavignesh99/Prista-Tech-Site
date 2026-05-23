@@ -13,6 +13,8 @@ namespace API.Controllers;
 [Authorize]
 public class TenantManagementController(AppDbContext db) : ControllerBase
 {
+    private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
+
     [HttpGet("tenant-types")]
     [AllowAnonymous]
     public async Task<ActionResult<List<TenantTypeDto>>> GetTenantTypes()
@@ -242,6 +244,14 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
                 return BadRequest("Invalid time zone.");
             }
         }
+        if (request.EmployeeId.HasValue)
+        {
+            var employeeExists = await db.Employees.AnyAsync(x => x.EmpId == request.EmployeeId.Value);
+            if (!employeeExists)
+            {
+                return BadRequest("Invalid employee.");
+            }
+        }
 
         var normalizedUsername = request.UserName!.Trim().ToLowerInvariant();
         var duplicate = await db.TenantUsers.AnyAsync(x => x.TenantId == tenantId && x.UserName == normalizedUsername);
@@ -261,7 +271,8 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
             CountryId = request.CountryId,
             TimeZoneId = request.TimeZoneId,
-            IsAdmin = request.IsAdmin,
+            EmployeeId = request.EmployeeId,
+            IsAdmin = request.IsAdmin && !ShouldForceStandardUser(normalizedUsername),
             IsActive = request.IsActive ?? true,
             IsEmailVerified = request.IsEmailVerified,
             CreatedOn = DateTime.UtcNow
@@ -313,6 +324,7 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
         new(
             user.UserId,
             user.TenantId,
+            user.EmployeeId,
             user.FirstName,
             user.LastName,
             user.DisplayName,
@@ -336,4 +348,7 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
         }
         return slug.Trim('-');
     }
+
+    private static bool ShouldForceStandardUser(string? email) =>
+        string.Equals((email ?? string.Empty).Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
 }

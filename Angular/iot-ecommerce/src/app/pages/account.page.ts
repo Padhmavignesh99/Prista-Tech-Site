@@ -1,8 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { Subscription } from '../core/models';
+import { Order, SoftwareApp, Subscription } from '../core/models';
 
 type AccountTile = {
   title: string;
@@ -125,12 +126,15 @@ type AccountTile = {
 export class AccountPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
-  private readonly hasPaidSubscription = signal(false);
+  private readonly hasLicenseAdminAccess = signal(false);
+  private readonly isEmployeeUser = signal(false);
+  private readonly employeeOnlyTiles = new Set(['My Orders', 'My Apps', 'My Wishlist', 'Addresses', 'Security']);
 
   private readonly allTiles: AccountTile[] = [
     { title: 'My Orders', tint: '#1f9d83', icon: '&#128230;', route: '/my-orders' },
-    { title: 'My Apps', tint: '#2f8ce6', icon: '&#128187;', route: '/my-apps' },
+    { title: 'My Apps', tint: '#2f8ce6', icon: '&#128187;', route: '/my-apps', queryParams: { from: 'account' } },
     { title: 'My Wishlist', tint: '#c64232', icon: '&#10084;', route: '/wishlist' },
+    { title: 'Security', tint: '#0f7589', icon: '&#128274;', route: '/account/security' },
     { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
     { title: 'Addresses', tint: '#69cf61', icon: '&#127968;', route: '/account/address' },
     { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license', requiresPaidSubscription: true },
@@ -141,20 +145,53 @@ export class AccountPageComponent implements OnInit {
     { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPaidSubscription: true }
   ];
 
-  readonly tiles = computed(() => this.allTiles.filter((tile) =>
-    (!tile.adminOnly || this.auth.isAdmin())
-    && (!tile.requiresPaidSubscription || this.hasPaidSubscription())
-  ));
+  readonly tiles = computed(() => this.allTiles.filter((tile) => {
+    if (tile.title === 'Security') {
+      return true;
+    }
+
+    const restrictToEmployeeMenus = this.isEmployeeUser() && !this.hasLicenseAdminAccess();
+    if (restrictToEmployeeMenus) {
+      return this.employeeOnlyTiles.has(tile.title);
+    }
+
+    return (!tile.adminOnly || this.auth.isAdmin())
+      && (!tile.requiresPaidSubscription || this.hasLicenseAdminAccess());
+  }));
 
   ngOnInit(): void {
     if (!this.auth.isAuthenticated()) {
-      this.hasPaidSubscription.set(false);
+      this.hasLicenseAdminAccess.set(false);
+      this.isEmployeeUser.set(false);
       return;
     }
 
-    this.api.getMySubscriptions().subscribe({
-      next: (items) => this.hasPaidSubscription.set(this.containsSoftwarePurchase(items ?? [])),
-      error: () => this.hasPaidSubscription.set(false)
+    this.api.getMyProfile().pipe(catchError(() => of(null))).subscribe({
+      next: (profile) => {
+        const employeeLinked = !!profile?.employeeId && profile.employeeId > 0;
+        this.isEmployeeUser.set(employeeLinked && !this.auth.isAdmin());
+      },
+      error: () => {
+        this.isEmployeeUser.set(false);
+      }
+    });
+
+    forkJoin({
+      subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
+      myApps: this.api.getMySoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
+      allApps: this.api.getSoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
+      orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
+    }).subscribe({
+      next: (res) => {
+        this.hasLicenseAdminAccess.set(this.hasLicenseAdminAccessByOwnership(
+          res.subscriptions ?? [],
+          res.allApps ?? [],
+          res.orders ?? []
+        ));
+      },
+      error: () => {
+        this.hasLicenseAdminAccess.set(false);
+      }
     });
   }
 
@@ -172,5 +209,32 @@ export class AccountPageComponent implements OnInit {
       }
       return isPaid;
     });
+  }
+
+  private hasLicenseAdminAccessByOwnership(
+    subscriptions: Subscription[],
+    allApps: SoftwareApp[],
+    orders: Order[]
+  ): boolean {
+    const currentUserId = this.auth.currentUserId();
+    const ownedSubscriptions = (subscriptions ?? []).filter((x) => {
+      const createdBy = Number(x.createdBy || 0);
+      return currentUserId > 0 && createdBy > 0 && createdBy === currentUserId;
+    });
+
+    if (this.containsSoftwarePurchase(ownedSubscriptions)) {
+      return true;
+    }
+
+    const softwareIds = new Set((allApps ?? []).map((x) => x.softwareAppId).filter((x) => x > 0));
+    if (softwareIds.size === 0) {
+      return false;
+    }
+
+    return (orders ?? []).some((order) =>
+      order.status === 2 &&
+      order.paymentStatus === 2 &&
+      (order.items ?? []).some((item) => softwareIds.has(item.productId))
+    );
   }
 }

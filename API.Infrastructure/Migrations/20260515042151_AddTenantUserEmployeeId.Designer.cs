@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace API.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260510131739_RemoveProductImageColumns")]
-    partial class RemoveProductImageColumns
+    [Migration("20260515042151_AddTenantUserEmployeeId")]
+    partial class AddTenantUserEmployeeId
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -868,6 +868,9 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<byte[]>("LogoFileName")
+                        .HasColumnType("varbinary(max)");
+
                     b.Property<int>("ProductCategoryId")
                         .HasColumnType("int");
 
@@ -903,12 +906,12 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("ShowUserReviewForm")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("ShowUserReviews")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SiteUrl")
                         .HasMaxLength(500)
@@ -1622,16 +1625,16 @@ namespace API.Infrastructure.Migrations
                         new
                         {
                             TenantTypeId = 2,
-                            Code = "BUSINESS",
+                            Code = "USER",
                             IsActive = true,
-                            Name = "Business"
+                            Name = "User"
                         },
                         new
                         {
                             TenantTypeId = 3,
-                            Code = "ENTERPRISE",
+                            Code = "BUSINESS",
                             IsActive = true,
-                            Name = "Enterprise"
+                            Name = "Business"
                         });
                 });
 
@@ -1655,6 +1658,9 @@ namespace API.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(180)
                         .HasColumnType("nvarchar(180)");
+
+                    b.Property<long?>("EmployeeId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
@@ -1703,6 +1709,8 @@ namespace API.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.HasIndex("CountryId");
+
+                    b.HasIndex("EmployeeId");
 
                     b.HasIndex("TimeZoneId");
 
@@ -2436,6 +2444,11 @@ namespace API.Infrastructure.Migrations
                         .HasForeignKey("CountryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("API.Models.Employee", "Employee")
+                        .WithMany("TenantUsers")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("API.Models.Tenant", "Tenant")
                         .WithMany("TenantUsers")
                         .HasForeignKey("TenantId")
@@ -2448,6 +2461,8 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Country");
+
+                    b.Navigation("Employee");
 
                     b.Navigation("Tenant");
 
@@ -2568,6 +2583,8 @@ namespace API.Infrastructure.Migrations
             modelBuilder.Entity("API.Models.Employee", b =>
                 {
                     b.Navigation("AssignLicenses");
+
+                    b.Navigation("TenantUsers");
                 });
 
             modelBuilder.Entity("API.Models.Location", b =>

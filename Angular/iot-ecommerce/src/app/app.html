@@ -45,6 +45,7 @@
           (click)="toggleTechnologiesMega()">
           Technologies
         </button>
+        <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
         @if (auth.isAdmin()) {
           <button type="button" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active">Admin</button>
         }

@@ -38,6 +38,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<CareerSubmission> CareerSubmissions => Set<CareerSubmission>();
@@ -60,6 +61,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
     public DbSet<UserInvite> UserInvites => Set<UserInvite>();
     public DbSet<UserApplication> UserApplications => Set<UserApplication>();
+    public DbSet<UserTwoFactorCode> UserTwoFactorCodes => Set<UserTwoFactorCode>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -72,8 +74,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => x.Code).IsUnique();
             entity.HasData(
                 new TenantType { TenantTypeId = 1, Code = "ADMIN", Name = "Admin", IsActive = true },
-                new TenantType { TenantTypeId = 2, Code = "BUSINESS", Name = "Business", IsActive = true },
-                new TenantType { TenantTypeId = 3, Code = "ENTERPRISE", Name = "Enterprise", IsActive = true }
+                new TenantType { TenantTypeId = 2, Code = "USER", Name = "User", IsActive = true },
+                new TenantType { TenantTypeId = 3, Code = "BUSINESS", Name = "Business", IsActive = true }
             );
         });
 
@@ -244,12 +246,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.LastName).HasMaxLength(120);
             entity.Property(x => x.DisplayName).HasMaxLength(180).IsRequired();
             entity.Property(x => x.UserName).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.AlternateEmailId).HasMaxLength(256);
             entity.Property(x => x.Password).HasMaxLength(500);
             entity.Property(x => x.Phone).HasMaxLength(30);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.IsEmailVerified).HasDefaultValue(false);
+            entity.Property(x => x.TwoFactorEnabled).HasDefaultValue(false);
+            entity.Property(x => x.TwoFactorMethod).HasMaxLength(32);
+            entity.Property(x => x.TwoFactorSecret).HasMaxLength(128);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.UserName }).IsUnique();
+            entity.HasIndex(x => x.EmployeeId);
 
             entity.HasOne(x => x.Tenant)
                 .WithMany(t => t.TenantUsers)
@@ -263,6 +270,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(tz => tz.TenantUsers)
                 .HasForeignKey(x => x.TimeZoneId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Employee)
+                .WithMany(e => e.TenantUsers)
+                .HasForeignKey(x => x.EmployeeId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasData(
                 new TenantUser
@@ -549,6 +560,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<UserTwoFactorCode>(entity =>
+        {
+            entity.HasKey(x => x.UserTwoFactorCodeId);
+            entity.Property(x => x.ChallengeToken).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Method).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Code).HasMaxLength(12);
+            entity.Property(x => x.ExpiresAtUtc).IsRequired();
+            entity.Property(x => x.IsUsed).HasDefaultValue(false);
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => x.ChallengeToken).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.Method, x.IsUsed });
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.TwoFactorCodes)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<UserAddress>(entity =>
         {
             entity.Property(a => a.AddressLine).HasMaxLength(300).IsRequired();
@@ -685,6 +713,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(s => s.Products)
                 .HasForeignKey(p => p.SubcategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProductImage>(entity =>
+        {
+            entity.HasKey(i => i.ProductImageId);
+            entity.Property(i => i.ImageData).HasColumnType("varbinary(max)").IsRequired();
+            entity.Property(i => i.SortOrder).HasDefaultValue(0);
+            entity.Property(i => i.IsActive).HasDefaultValue(true);
+            entity.HasIndex(i => new { i.ProductId, i.SortOrder });
+            entity.HasOne(i => i.Product)
+                .WithMany(p => p.ProductImages)
+                .HasForeignKey(i => i.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<ProductSubcategory>(entity =>

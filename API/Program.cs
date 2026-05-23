@@ -21,6 +21,20 @@ using (var scope = app.Services.CreateScope())
     try
     {
         db.Database.Migrate();
+        // Safety net: if app points to an older DB (or a DB where a migration was skipped),
+        // make sure newly required TenantUsers columns exist before seeding/querying.
+        db.Database.ExecuteSqlRaw(
+            """
+            IF COL_LENGTH('dbo.TenantUsers', 'AlternateEmailId') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD AlternateEmailId nvarchar(256) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'TwoFactorEnabled') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD TwoFactorEnabled bit NOT NULL CONSTRAINT DF_TenantUsers_TwoFactorEnabled DEFAULT(0);
+            IF COL_LENGTH('dbo.TenantUsers', 'TwoFactorMethod') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD TwoFactorMethod nvarchar(32) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'TwoFactorSecret') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD TwoFactorSecret nvarchar(128) NULL;
+            """
+        );
     }
     catch (Exception ex)
     {

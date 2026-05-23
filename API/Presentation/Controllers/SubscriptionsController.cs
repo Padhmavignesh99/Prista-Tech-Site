@@ -25,10 +25,27 @@ public class SubscriptionsController(
         {
             return Unauthorized();
         }
-
-        var subs = await db.Subscriptions
+        var now = DateTime.UtcNow;
+        var paidConfirmedOrderIds = await db.Orders
             .AsNoTracking()
-            .Where(s => s.TenantId == context.TenantId && s.CreatedBy == context.TenantUserId)
+            .Where(o =>
+                o.UserId == context.IdentityUserId &&
+                o.PaymentStatus == PaymentStatus.Paid &&
+                o.Status == OrderStatus.Confirmed)
+            .Select(o => (long)o.Id)
+            .ToListAsync();
+
+        var directSubs = await db.Subscriptions
+            .AsNoTracking()
+            .Where(s =>
+                s.TenantId == context.TenantId &&
+                (
+                    s.CreatedBy == context.TenantUserId ||
+                    paidConfirmedOrderIds.Contains(s.PaymentId)
+                ) &&
+                s.IsActive != false &&
+                s.IsExpired == false &&
+                s.ExpiredOn > now)
             .Include(s => s.Product)
             .Include(s => s.ProductPlan)
             .OrderByDescending(s => s.StartOn)
@@ -40,7 +57,7 @@ public class SubscriptionsController(
                 s.ProductPlanId,
                 s.DurationInMonths,
                 s.NoOfLicenses,
-                s.ProductPlan.NoOfLicensesAssigned,
+                Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
                 s.StartOn,
                 s.ExpiredOn,
                 s.IsExpired,
@@ -50,6 +67,187 @@ public class SubscriptionsController(
                 s.CreatedBy
             ))
             .ToListAsync();
+
+        var assignedSubs = new List<SubscriptionResponseDto>();
+        var currentTenantUser = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == context.IdentityUserId && x.TenantId == context.TenantId);
+
+        if (currentTenantUser is not null && !string.IsNullOrWhiteSpace(currentTenantUser.UserName))
+        {
+            var normalizedEmail = currentTenantUser.UserName.Trim().ToLower();
+            var employeeIds = await db.Employees
+                .AsNoTracking()
+                .Where(e => e.PrimaryEmail.ToLower() == normalizedEmail)
+                .Select(e => e.EmpId)
+                .ToListAsync();
+
+            if (employeeIds.Count > 0)
+            {
+                assignedSubs = await db.AssignLicenses
+                    .AsNoTracking()
+                    .Where(x => employeeIds.Contains(x.EmpId) && x.IsActive != false)
+                    .Select(x => x.Subscription)
+                    .Where(s =>
+                        s != null &&
+                        s.TenantId == context.TenantId &&
+                        s.IsActive != false &&
+                        s.IsExpired == false &&
+                        s.ExpiredOn > now)
+                    .Include(s => s!.Product)
+                    .Include(s => s!.ProductPlan)
+                    .OrderByDescending(s => s!.StartOn)
+                    .Select(s => new SubscriptionResponseDto(
+                        s!.SubscriptionId,
+                        s.TenantId,
+                        s.ProductId,
+                        s.Product.Title,
+                        s.ProductPlanId,
+                        s.DurationInMonths,
+                        s.NoOfLicenses,
+                        Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
+                        s.StartOn,
+                        s.ExpiredOn,
+                        s.IsExpired,
+                        s.IsActive,
+                        s.PaymentId,
+                        s.RazorPayPaymentId,
+                        s.CreatedBy
+                    ))
+                    .ToListAsync();
+            }
+        }
+
+        var subs = directSubs
+            .Concat(assignedSubs)
+            .GroupBy(s => s.SubscriptionId)
+            .Select(g => g.First())
+            .OrderByDescending(s => s.StartOn)
+            .ToList();
+
+        if (subs.Count == 0 && paidConfirmedOrderIds.Count > 0)
+        {
+            var existingProductIds = await db.Subscriptions
+                .AsNoTracking()
+                .Where(s => s.TenantId == context.TenantId)
+                .Select(s => s.ProductId)
+                .Distinct()
+                .ToListAsync();
+            var existingProductIdSet = existingProductIds.ToHashSet();
+
+            var paidItems = await db.OrderItems
+                .AsNoTracking()
+                .Where(i => paidConfirmedOrderIds.Contains((long)i.OrderId))
+                .Join(
+                    db.Products.AsNoTracking(),
+                    i => i.ProductId,
+                    p => p.ProductId,
+                    (i, p) => new
+                    {
+                        Item = i,
+                        Product = p,
+                        OrderedOn = i.Order!.CreatedAtUtc
+                    })
+                .Where(x =>
+                    !existingProductIdSet.Contains(x.Product.ProductId) &&
+                    x.Product.IsActive != false &&
+                    (x.Product.IsApp == true || string.Equals(x.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
+                .ToListAsync();
+
+            var grouped = paidItems.GroupBy(x => x.Product.ProductId).ToList();
+            var createdAny = false;
+            foreach (var group in grouped)
+            {
+                var plans = await db.ProductPlans
+                    .AsNoTracking()
+                    .Where(p => p.ProductId == group.Key && p.IsActive != false && p.DurationInMonths > 0)
+                    .ToListAsync();
+                if (plans.Count == 0) continue;
+
+                var ordered = group.OrderBy(x => x.OrderedOn).ToList();
+                var startOn = ordered.First().OrderedOn;
+                var totalLicenses = 0;
+                var totalMonths = 0;
+
+                foreach (var row in ordered)
+                {
+                    var matchedPlan = plans
+                        .OrderBy(p => Math.Abs((double)(p.Price - row.Item.UnitPrice)))
+                        .ThenBy(p => p.DurationInMonths)
+                        .First();
+
+                    var quantity = Math.Max(1, row.Item.Quantity);
+                    var licensesPerPlan = Math.Max(1, matchedPlan.NoOfLicensesAssigned);
+                    totalLicenses += licensesPerPlan * quantity;
+                    totalMonths += Math.Max(1, matchedPlan.DurationInMonths);
+                }
+
+                var durationMonths = Math.Max(1, totalMonths);
+                var expiredOn = startOn.AddMonths(durationMonths);
+                var nowUtc = DateTime.UtcNow;
+
+                db.Subscriptions.Add(new Subscription
+                {
+                    TenantId = context.TenantId,
+                    ProductId = group.Key,
+                    ProductPlanId = plans.OrderBy(p => p.DurationInMonths).ThenBy(p => p.ProductPlanId).First().ProductPlanId,
+                    PaymentId = 0,
+                    RazorPayPaymentId = string.Empty,
+                    NoOfLicenses = Math.Max(1, totalLicenses),
+                    DurationInMonths = durationMonths,
+                    StartOn = startOn,
+                    ExpiredOn = expiredOn,
+                    IsExpired = expiredOn <= nowUtc,
+                    IsActive = expiredOn > nowUtc,
+                    CreatedBy = context.TenantUserId
+                });
+                createdAny = true;
+            }
+
+            if (createdAny)
+            {
+                await db.SaveChangesAsync();
+                directSubs = await db.Subscriptions
+                    .AsNoTracking()
+                    .Where(s =>
+                        s.TenantId == context.TenantId &&
+                        (
+                            s.CreatedBy == context.TenantUserId ||
+                            paidConfirmedOrderIds.Contains(s.PaymentId)
+                        ) &&
+                        s.IsActive != false &&
+                        s.IsExpired == false &&
+                        s.ExpiredOn > now)
+                    .Include(s => s.Product)
+                    .Include(s => s.ProductPlan)
+                    .OrderByDescending(s => s.StartOn)
+                    .Select(s => new SubscriptionResponseDto(
+                        s.SubscriptionId,
+                        s.TenantId,
+                        s.ProductId,
+                        s.Product.Title,
+                        s.ProductPlanId,
+                        s.DurationInMonths,
+                        s.NoOfLicenses,
+                        Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
+                        s.StartOn,
+                        s.ExpiredOn,
+                        s.IsExpired,
+                        s.IsActive,
+                        s.PaymentId,
+                        s.RazorPayPaymentId,
+                        s.CreatedBy
+                    ))
+                    .ToListAsync();
+
+                subs = directSubs
+                    .Concat(assignedSubs)
+                    .GroupBy(s => s.SubscriptionId)
+                    .Select(g => g.First())
+                    .OrderByDescending(s => s.StartOn)
+                    .ToList();
+            }
+        }
 
         return Ok(subs);
     }
@@ -234,20 +432,11 @@ public class SubscriptionsController(
             return null;
         }
 
-        var claimTenantId = ResolveTenantId();
-        var tenantId = claimTenantId > 0 ? claimTenantId : tenantUser.TenantId;
-        if (tenantId <= 0)
-        {
-            tenantId = 1;
-        }
+        // Always anchor tenant context to the authenticated user's DB record.
+        // JWT tenant claim can become stale after DB resets/migrations.
+        var tenantId = tenantUser.TenantId > 0 ? tenantUser.TenantId : 1;
 
         return new CurrentTenantUserContext(tenantId, tenantUser.UserId, tenantUser.UserId);
-    }
-
-    private int ResolveTenantId()
-    {
-        var claim = User.FindFirstValue("tenantId");
-        return int.TryParse(claim, out var id) && id > 0 ? id : 0;
     }
 
     private long? ResolveUserId()

@@ -60,7 +60,9 @@ public static class ApiMappingExtensions
     public static UserResponseDto ToDto(this TenantUser user, IEnumerable<string> roles) =>
         new(
             user.UserId.ToString(),
+            user.EmployeeId,
             user.UserName,
+            user.AlternateEmailId,
             user.DisplayName,
             user.Photo is null ? null : $"data:image/png;base64,{Convert.ToBase64String(user.Photo)}",
             user.IsActive == true,
@@ -129,6 +131,12 @@ public static class ApiMappingExtensions
             product.ProductCategory?.Title ?? string.Empty,
             product.SubcategoryId,
             product.LogoFileName is null ? null : Convert.ToBase64String(product.LogoFileName),
+            product.ProductImages
+                .Where(i => i.IsActive != false && i.ImageData != null && i.ImageData.Length > 0)
+                .OrderBy(i => i.SortOrder)
+                .ThenBy(i => i.ProductImageId)
+                .Select(i => Convert.ToBase64String(i.ImageData))
+                .ToList(),
             product.ProductPdf is null ? null : Convert.ToBase64String(product.ProductPdf),
             product.IsApp,
             product.SiteUrl,

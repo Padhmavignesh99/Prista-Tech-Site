@@ -41,4 +41,5 @@ public partial class Employee
     public virtual AddressState? State { get; set; }
     public virtual TimeZone? TimeZone { get; set; }
     public virtual ICollection<AssignLicense> AssignLicenses { get; } = new List<AssignLicense>();
+    public virtual ICollection<TenantUser> TenantUsers { get; } = new List<TenantUser>();
 }
