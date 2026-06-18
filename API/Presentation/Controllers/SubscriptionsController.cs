@@ -25,6 +25,7 @@ public class SubscriptionsController(
         {
             return Unauthorized();
         }
+        var isUserTenant = await IsUserTenantAsync(context.TenantId);
         var now = DateTime.UtcNow;
         var paidConfirmedOrderIds = await db.Orders
             .AsNoTracking()
@@ -56,8 +57,8 @@ public class SubscriptionsController(
                 s.Product.Title,
                 s.ProductPlanId,
                 s.DurationInMonths,
-                s.NoOfLicenses,
-                Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
+                isUserTenant ? 1 : s.NoOfLicenses,
+                isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
                 s.StartOn,
                 s.ExpiredOn,
                 s.IsExpired,
@@ -104,8 +105,8 @@ public class SubscriptionsController(
                         s.Product.Title,
                         s.ProductPlanId,
                         s.DurationInMonths,
-                        s.NoOfLicenses,
-                        Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
+                        isUserTenant ? 1 : s.NoOfLicenses,
+                        isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
                         s.StartOn,
                         s.ExpiredOn,
                         s.IsExpired,
@@ -171,13 +172,14 @@ public class SubscriptionsController(
 
                 foreach (var row in ordered)
                 {
-                    var matchedPlan = plans
-                        .OrderBy(p => Math.Abs((double)(p.Price - row.Item.UnitPrice)))
-                        .ThenBy(p => p.DurationInMonths)
-                        .First();
+                    var matchedPlan = ResolvePaidPlan(plans, row.Item.UnitPrice);
+                    if (matchedPlan.Plan is null)
+                    {
+                        continue;
+                    }
 
                     var quantity = Math.Max(1, row.Item.Quantity);
-                    var licensesPerPlan = Math.Max(1, matchedPlan.NoOfLicensesAssigned);
+                    var licensesPerPlan = isUserTenant ? 1 : Math.Max(1, matchedPlan.LicenseCount);
                     totalLicenses += licensesPerPlan * quantity;
                     totalMonths += Math.Max(1, matchedPlan.DurationInMonths);
                 }
@@ -193,7 +195,7 @@ public class SubscriptionsController(
                     ProductPlanId = plans.OrderBy(p => p.DurationInMonths).ThenBy(p => p.ProductPlanId).First().ProductPlanId,
                     PaymentId = 0,
                     RazorPayPaymentId = string.Empty,
-                    NoOfLicenses = Math.Max(1, totalLicenses),
+                    NoOfLicenses = isUserTenant ? 1 : Math.Max(1, totalLicenses),
                     DurationInMonths = durationMonths,
                     StartOn = startOn,
                     ExpiredOn = expiredOn,
@@ -228,8 +230,8 @@ public class SubscriptionsController(
                         s.Product.Title,
                         s.ProductPlanId,
                         s.DurationInMonths,
-                        s.NoOfLicenses,
-                        Math.Max(Math.Max(1, s.NoOfLicenses), Math.Max(1, s.ProductPlan.NoOfLicensesAssigned)),
+                        isUserTenant ? 1 : s.NoOfLicenses,
+                        isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
                         s.StartOn,
                         s.ExpiredOn,
                         s.IsExpired,
@@ -281,7 +283,8 @@ public class SubscriptionsController(
 
         var now = DateTime.UtcNow;
         var expires = now.AddMonths(plan.DurationInMonths);
-        var planLicenseLimit = Math.Max(1, plan.NoOfLicensesAssigned);
+        var isUserTenant = await IsUserTenantAsync(context.TenantId);
+        var planLicenseLimit = isUserTenant ? 1 : Math.Max(1, plan.NoOfLicensesAssigned);
 
         var sub = new Subscription
         {
@@ -290,7 +293,7 @@ public class SubscriptionsController(
             ProductPlanId = plan.ProductPlanId,
             PaymentId = 0,
             RazorPayPaymentId = string.Empty,
-            NoOfLicenses = Math.Min(Math.Max(1, request.NoOfLicenses), planLicenseLimit),
+            NoOfLicenses = isUserTenant ? 1 : Math.Min(Math.Max(1, request.NoOfLicenses), planLicenseLimit),
             DurationInMonths = plan.DurationInMonths,
             StartOn = now,
             ExpiredOn = expires,
@@ -446,6 +449,54 @@ public class SubscriptionsController(
     }
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];
+
+    private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
+        IEnumerable<ProductPlan> plans,
+        decimal unitPrice)
+    {
+        return plans
+            .SelectMany(plan =>
+            {
+                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                {
+                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                };
+
+                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
+                    plan.GroupPlanPrice.HasValue &&
+                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
+                {
+                    choices.Add((
+                        plan,
+                        true,
+                        plan.GroupPlanPrice.Value,
+                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
+                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
+                }
+
+                return choices;
+            })
+            .OrderBy(x => Math.Abs(x.Price - unitPrice))
+            .ThenByDescending(x => x.IsGroupPlan)
+            .ThenBy(x => x.DurationInMonths)
+            .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
+            .FirstOrDefault();
+    }
+
+    private async Task<bool> IsUserTenantAsync(int tenantId)
+    {
+        var tenantTypeCode = await db.Tenants
+            .AsNoTracking()
+            .Where(t => t.TenantId == tenantId)
+            .Join(
+                db.TenantTypes.AsNoTracking(),
+                t => t.TenantTypeId,
+                tt => tt.TenantTypeId,
+                (t, tt) => tt.Code)
+            .FirstOrDefaultAsync();
+
+        return string.Equals(tenantTypeCode, "USER", StringComparison.OrdinalIgnoreCase);
+    }
 
     private sealed record CurrentTenantUserContext(int TenantId, long IdentityUserId, long TenantUserId);
 }

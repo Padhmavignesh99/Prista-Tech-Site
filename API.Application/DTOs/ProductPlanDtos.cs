@@ -19,5 +19,14 @@ public class UpsertProductPlanRequest
     [Range(typeof(decimal), "0", "999999999")]
     public decimal? Discount { get; set; }
 
+    [Range(1, 120)]
+    public int? GroupPlanMonth { get; set; }
+
+    [Range(typeof(decimal), "0", "999999999")]
+    public decimal? GroupPlanPrice { get; set; }
+
+    [Range(1, 100000)]
+    public int? GroupNoOfLicenses { get; set; }
+
     public bool? IsActive { get; set; } = true;
 }

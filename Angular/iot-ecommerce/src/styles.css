@@ -215,6 +215,7 @@ button:active,
 
 .content-shell {
   perspective: 1000px;
+  overflow-anchor: none;
 }
 
 .page-container {
@@ -226,6 +227,11 @@ button:active,
   padding: 1rem;
   padding-bottom: 1rem;
   min-height: calc(100vh - 260px);
+  overflow-anchor: none;
+}
+
+.content-shell :is(app-account-page, app-account-groups-page, app-account-group-create-page, app-account-group-add-member-page, app-account-group-chat-page, app-account-addresses-page, app-account-security-page, app-account-licenses-page, app-account-sites-page, app-account-site-form-page, app-account-departments-page, app-account-department-form-page, app-account-designations-page, app-account-designation-form-page, app-account-employees-page, app-account-employee-form-page, app-account-assign-licenses-page, app-account-assign-license-form-page, app-user-orders-page, app-my-apps-page, app-wishlist-page, app-notifications-page) {
+  overflow-anchor: none;
 }
 
 .page-container:has(app-admin-product-form-page) {
@@ -273,6 +279,222 @@ select:focus,
 a:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* App-wide search box design */
+.content-shell .search-wrap,
+.content-shell .search-box,
+.content-shell .search-select,
+.content-shell .group-search,
+.content-shell .employee-search,
+.content-shell .member-search-input,
+.content-shell .filter-right label.search,
+.content-shell .top-controls .product-search-control,
+.content-shell .toolbar .order-search-control,
+.content-shell .products-toolbar label:has(input[placeholder*="Search"]),
+.content-shell .products-toolbar label:has(input[placeholder*="search"]) {
+  border: 2px solid #d9d2ff !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-shadow: 0 18px 36px rgba(79, 70, 229, 0.12), 0 0 0 5px rgba(79, 70, 229, 0.05) !important;
+  height: 58px !important;
+  min-height: 58px !important;
+  overflow: hidden !important;
+}
+
+.content-shell .search-wrap,
+.content-shell .search-select {
+  display: grid !important;
+  grid-template-columns: 54px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+}
+
+.content-shell .group-search,
+.content-shell .employee-search,
+.content-shell .search-box,
+.content-shell .filter-right label.search,
+.content-shell .top-controls .product-search-control,
+.content-shell .toolbar .order-search-control,
+.content-shell .products-toolbar label:has(input[placeholder*="Search"]),
+.content-shell .products-toolbar label:has(input[placeholder*="search"]) {
+  display: grid !important;
+  grid-template-columns: 54px minmax(0, 1fr) !important;
+  align-items: center !important;
+}
+
+.content-shell .filter-right label.search::before,
+.content-shell .top-controls .product-search-control::before,
+.content-shell .toolbar .order-search-control::before,
+.content-shell .products-toolbar label:has(input[placeholder*="Search"])::before,
+.content-shell .products-toolbar label:has(input[placeholder*="search"])::before,
+.content-shell .search-wrap::before,
+.content-shell .search-select::before {
+  content: "⌕";
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: #64748b;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.content-shell .group-search > span,
+.content-shell .employee-search > span,
+.content-shell .search-box > span {
+  display: grid !important;
+  place-items: center !important;
+  height: 100% !important;
+  color: #64748b !important;
+  font-size: 1.25rem !important;
+  line-height: 1 !important;
+}
+
+.content-shell .search-wrap input,
+.content-shell .search-box input,
+.content-shell .search-select input,
+.content-shell .group-search input,
+.content-shell .employee-search input,
+.content-shell .member-search-input,
+.content-shell .filter-right label.search input,
+.content-shell .top-controls .product-search-control input,
+.content-shell .toolbar .order-search-control input,
+.content-shell .products-toolbar label:has(input[placeholder*="Search"]) input,
+.content-shell .products-toolbar label:has(input[placeholder*="search"]) input {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  width: 100% !important;
+  padding: 0 1rem !important;
+  color: #1f2937 !important;
+  font-size: 1rem !important;
+}
+
+.content-shell .search-wrap input::placeholder,
+.content-shell .search-box input::placeholder,
+.content-shell .search-select input::placeholder,
+.content-shell .group-search input::placeholder,
+.content-shell .employee-search input::placeholder,
+.content-shell .member-search-input::placeholder,
+.content-shell .filter-right label.search input::placeholder,
+.content-shell .top-controls .product-search-control input::placeholder,
+.content-shell .toolbar .order-search-control input::placeholder,
+.content-shell .products-toolbar input[placeholder*="Search"]::placeholder,
+.content-shell .products-toolbar input[placeholder*="search"]::placeholder {
+  color: #7c8798 !important;
+}
+
+.content-shell .search-btn,
+.content-shell .filter-btn {
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: #ffffff !important;
+  color: #ff0000 !important;
+  min-width: 92px !important;
+  min-height: 42px !important;
+  padding: 0 1rem !important;
+  font-size: .78rem !important;
+  font-weight: 900 !important;
+  letter-spacing: 0 !important;
+  text-transform: uppercase !important;
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.08) !important;
+}
+
+.content-shell .search-wrap .search-btn {
+  margin-right: .5rem !important;
+  font-size: 0 !important;
+}
+
+.content-shell .search-wrap .search-btn::before {
+  content: "SEARCH";
+  font-size: .78rem;
+}
+
+.content-shell .search-select .toggle-btn {
+  min-width: 48px !important;
+  min-height: 42px !important;
+  margin-right: .45rem !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: #3f2bd4 !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 18px rgba(63, 43, 212, 0.24) !important;
+}
+
+.content-shell .toolbar select,
+.content-shell .top-controls select,
+.content-shell .filter-left .select-wrap {
+  height: 58px !important;
+  min-height: 58px !important;
+  border-radius: 8px !important;
+}
+
+.content-shell .filter-left .select-wrap select {
+  height: 54px !important;
+  min-height: 54px !important;
+}
+
+.content-shell .employee-toolbar {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  gap: .75rem !important;
+  align-items: center !important;
+}
+
+.content-shell .toolbar,
+.content-shell .top-controls,
+.content-shell .filters {
+  align-items: end !important;
+}
+
+.content-shell .filter-btn,
+.content-shell .toolbar .btn-inline {
+  height: 58px !important;
+  min-height: 58px !important;
+  align-self: end !important;
+}
+
+.content-shell .search-wrap:focus-within,
+.content-shell .search-box:focus-within,
+.content-shell .search-select:focus-within,
+.content-shell .group-search:focus-within,
+.content-shell .employee-search:focus-within,
+.content-shell .member-search-input:focus,
+.content-shell .filter-right label.search:focus-within,
+.content-shell .top-controls .product-search-control:focus-within,
+.content-shell .toolbar .order-search-control:focus-within,
+.content-shell .products-toolbar label:has(input[placeholder*="Search"]):focus-within,
+.content-shell .products-toolbar label:has(input[placeholder*="search"]):focus-within {
+  border-color: #8b7cf6 !important;
+  box-shadow: 0 20px 40px rgba(79, 70, 229, 0.17), 0 0 0 5px rgba(79, 70, 229, 0.12) !important;
+}
+
+@media (max-width: 700px) {
+  .content-shell .search-wrap,
+  .content-shell .search-select {
+    grid-template-columns: 46px minmax(0, 1fr) auto !important;
+  }
+
+  .content-shell .group-search,
+  .content-shell .search-box,
+  .content-shell .filter-right label.search,
+  .content-shell .top-controls .product-search-control,
+  .content-shell .toolbar .order-search-control,
+  .content-shell .products-toolbar label:has(input[placeholder*="Search"]),
+  .content-shell .products-toolbar label:has(input[placeholder*="search"]) {
+    grid-template-columns: 46px minmax(0, 1fr) !important;
+  }
+
+  .content-shell .employee-toolbar {
+    grid-template-columns: 1fr !important;
+  }
+
+  .content-shell .filter-btn {
+    width: auto !important;
+    justify-self: end !important;
+  }
 }
 
 .content-shell section,

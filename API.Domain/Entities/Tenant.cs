@@ -42,4 +42,5 @@ public partial class Tenant
     public virtual TenantType TenantType { get; set; } = null!;
 
     public virtual ICollection<TenantUser> TenantUsers { get; } = new List<TenantUser>();
+    public virtual ICollection<OrganizationGroup> OrganizationGroups { get; } = new List<OrganizationGroup>();
 }

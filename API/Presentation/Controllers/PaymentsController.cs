@@ -282,13 +282,9 @@ public class PaymentsController(
                 continue;
             }
 
-            var matchedPlan = allPlans
-                .Where(p => p.ProductId == item.ProductId)
-                .OrderBy(p => Math.Abs(p.Price - item.UnitPrice))
-                .ThenBy(p => p.DurationInMonths)
-                .FirstOrDefault();
+            var matchedPlan = ResolvePaidPlan(allPlans.Where(p => p.ProductId == item.ProductId), item.UnitPrice);
 
-            if (matchedPlan is null)
+            if (matchedPlan.Plan is null)
             {
                 continue;
             }
@@ -315,10 +311,10 @@ public class PaymentsController(
             {
                 TenantId = context.TenantId,
                 ProductId = item.ProductId,
-                ProductPlanId = matchedPlan.ProductPlanId,
+                ProductPlanId = matchedPlan.Plan.ProductPlanId,
                 PaymentId = order.Id,
                 RazorPayPaymentId = order.RazorpayPaymentId ?? string.Empty,
-                NoOfLicenses = Math.Max(1, matchedPlan.NoOfLicensesAssigned) * Math.Max(1, item.Quantity),
+                NoOfLicenses = Math.Max(1, matchedPlan.LicenseCount) * Math.Max(1, item.Quantity),
                 DurationInMonths = durationMonths,
                 StartOn = startOn,
                 ExpiredOn = expiredOn,
@@ -360,6 +356,39 @@ public class PaymentsController(
             return;
         }
 
+    }
+
+    private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
+        IEnumerable<ProductPlan> plans,
+        decimal unitPrice)
+    {
+        return plans
+            .SelectMany(plan =>
+            {
+                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                {
+                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                };
+
+                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
+                    plan.GroupPlanPrice.HasValue &&
+                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
+                {
+                    choices.Add((
+                        plan,
+                        true,
+                        plan.GroupPlanPrice.Value,
+                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
+                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
+                }
+
+                return choices;
+            })
+            .OrderBy(x => Math.Abs(x.Price - unitPrice))
+            .ThenByDescending(x => x.IsGroupPlan)
+            .ThenBy(x => x.DurationInMonths)
+            .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
+            .FirstOrDefault();
     }
 
     private async Task<CurrentTenantUserContext?> ResolveCurrentTenantUserContext(long identityUserId)

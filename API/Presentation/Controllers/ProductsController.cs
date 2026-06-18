@@ -131,7 +131,24 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                     .Where(pl => pl.IsActive != false)
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Discount ?? 0m)
-                    .FirstOrDefault()
+                    .FirstOrDefault(),
+                ProductPlans = p.ProductPlans
+                    .Where(pl => pl.IsActive != false)
+                    .OrderBy(pl => pl.DurationInMonths)
+                    .ThenBy(pl => pl.ProductPlanId)
+                    .Select(pl => new ProductPlanResponseDto(
+                        pl.ProductPlanId,
+                        pl.ProductId,
+                        pl.DurationInMonths,
+                        p.IsApp == true ? 1 : pl.NoOfLicensesAssigned,
+                        pl.Price,
+                        pl.Discount,
+                        pl.GroupPlanMonth,
+                        pl.GroupPlanPrice,
+                        pl.GroupNoOfLicenses,
+                        pl.IsActive
+                    ))
+                    .ToList()
             })
             .ToListAsync();
 
@@ -180,7 +197,8 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ShowUserReviews,
                 p.ShowUserReviewForm,
                 p.IsUpcoming,
-                p.IsActive
+                p.IsActive,
+                p.ProductPlans
             );
         });
 

@@ -37,6 +37,10 @@ public class AuthController(
         var normalizedAlternateEmail = string.IsNullOrWhiteSpace(request.AlternateEmailId)
             ? null
             : request.AlternateEmailId.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(normalizedAlternateEmail) && normalizedAlternateEmail == normalizedEmail)
+        {
+            return BadRequest(new { message = "Email and alternate email id cannot be the same." });
+        }
         if (await dbContext.TenantUsers.AnyAsync(u => u.UserName == normalizedEmail))
         {
             return BadRequest(new { message = "Email already exists." });

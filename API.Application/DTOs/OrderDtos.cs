@@ -9,6 +9,8 @@ public class CheckoutItemRequest
 
     public int? ProductPlanId { get; set; }
 
+    public bool IsGroupPlan { get; set; }
+
     [Range(1, 100)]
     public int Quantity { get; set; }
 }

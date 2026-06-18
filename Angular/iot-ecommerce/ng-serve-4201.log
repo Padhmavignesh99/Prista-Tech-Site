@@ -1,0 +1,109 @@
+
+> iot-ecommerce@0.0.0 start
+> ng serve --proxy-config proxy.conf.json --host localhost --port 4201
+
+[33m>[39m Building...
+[32m√[39m Building...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m                           [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m                            [2m | [22m  [36m1.82 MB[39m[2m | [22m
+[32mchunk-ITVWORO7.js[39m  [2m | [22m[2m-[22m                               [2m | [22m [36m71.30 kB[39m[2m | [22m
+[32mstyles.css[39m         [2m | [22m[2mstyles[22m                          [2m | [22m [36m17.51 kB[39m[2m | [22m
+[32mchunk-UYY7TCHU.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m7.27 kB[39m[2m | [22m
+[32mchunk-QBLEL4JQ.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m4.59 kB[39m[2m | [22m
+[32mchunk-7Q4RCG3Q.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m1.63 kB[39m[2m | [22m
+[32mchunk-NOZAA5KV.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m1.20 kB[39m[2m | [22m
+
+[1m [22m                  [2m | [22m[1mInitial total[22m                   [2m | [22m  [1m1.93 MB[22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m                           [2m | [22m [1mRaw size[22m
+[32mchunk-SYQX627A.js[39m  [2m | [22m[2maccount-groups-page[22m             [2m | [22m[36m137.79 kB[39m[2m | [22m
+[32mchunk-QSYXWC4R.js[39m  [2m | [22m[2maccount-group-add-member-page[22m   [2m | [22m [36m45.74 kB[39m[2m | [22m
+[32mchunk-ERLXKBHN.js[39m  [2m | [22m[2maccount-group-chat-page[22m         [2m | [22m [36m45.01 kB[39m[2m | [22m
+[32mchunk-JR57VYWB.js[39m  [2m | [22m[2maccount-assign-license-form-page[22m[2m | [22m [36m43.63 kB[39m[2m | [22m
+[32mchunk-RERK325W.js[39m  [2m | [22m[2maccount-group-create-page[22m       [2m | [22m [36m42.99 kB[39m[2m | [22m
+[32mchunk-4QE62ZGR.js[39m  [2m | [22m[2maccount-licenses-page[22m           [2m | [22m [36m28.62 kB[39m[2m | [22m
+[32mchunk-CBJQ5Q57.js[39m  [2m | [22m[2maccount-assign-licenses-page[22m    [2m | [22m [36m27.56 kB[39m[2m | [22m
+[32mchunk-2NN53DRT.js[39m  [2m | [22m[2maccount-employee-form-page[22m      [2m | [22m [36m22.95 kB[39m[2m | [22m
+[32mchunk-ROAWCR23.js[39m  [2m | [22m[2maccount-employees-page[22m          [2m | [22m [36m21.34 kB[39m[2m | [22m
+[32mchunk-HTA2JMKQ.js[39m  [2m | [22m[2maccount-addresses-page[22m          [2m | [22m [36m18.45 kB[39m[2m | [22m
+[32mchunk-GNVADSHD.js[39m  [2m | [22m[2maccount-sites-page[22m              [2m | [22m [36m17.82 kB[39m[2m | [22m
+[32mchunk-SXEITTAB.js[39m  [2m | [22m[2maccount-departments-page[22m        [2m | [22m [36m15.85 kB[39m[2m | [22m
+[32mchunk-ECAHZO5B.js[39m  [2m | [22m[2maccount-designations-page[22m       [2m | [22m [36m15.83 kB[39m[2m | [22m
+[32mchunk-JOSWI3L5.js[39m  [2m | [22m[2maccount-site-form-page[22m          [2m | [22m [36m10.84 kB[39m[2m | [22m
+[32mchunk-3HKZWCVK.js[39m  [2m | [22m[2maccount-designation-form-page[22m   [2m | [22m  [36m9.37 kB[39m[2m | [22m
+[2m...and 1 more lazy chunks files. Use "--verbose" to show all the files.[22m
+
+Application bundle generation complete. [22.356 seconds] - 2026-06-09T04:34:58.664Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m4201[22m/[39m
+[33m>[39m Changes detected. Rebuilding...
+[32m√[39m Changes detected. Rebuilding...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m[2m | [22m[1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m [2m | [22m [36m1.82 MB[39m[2m | [22m
+
+Application bundle generation complete. [6.080 seconds] - 2026-06-09T04:41:08.977Z
+
+Component update sent to client(s).
+[33m>[39m Changes detected. Rebuilding...
+[32m√[39m Changes detected. Rebuilding...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m[2m | [22m[1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m [2m | [22m [36m1.82 MB[39m[2m | [22m
+
+Application bundle generation complete. [3.397 seconds] - 2026-06-09T05:40:31.915Z
+
+Component update sent to client(s).
+[33m>[39m Changes detected. Rebuilding...
+[32m√[39m Changes detected. Rebuilding...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m                           [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m                            [2m | [22m  [36m1.82 MB[39m[2m | [22m
+[32mchunk-UTHFJJZP.js[39m  [2m | [22m[2m-[22m                               [2m | [22m [36m71.32 kB[39m[2m | [22m
+[32mchunk-CS4JPBBD.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m7.27 kB[39m[2m | [22m
+[32mchunk-ENBKHYEZ.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m4.59 kB[39m[2m | [22m
+[32mchunk-WCAZDR3D.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m1.63 kB[39m[2m | [22m
+[32mchunk-U3URKCP6.js[39m  [2m | [22m[2m-[22m                               [2m | [22m  [36m1.20 kB[39m[2m | [22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m                           [2m | [22m [1mRaw size[22m
+[32mchunk-T2JVJZHL.js[39m  [2m | [22m[2maccount-groups-page[22m             [2m | [22m[36m137.79 kB[39m[2m | [22m
+[32mchunk-VC2N52EL.js[39m  [2m | [22m[2maccount-group-add-member-page[22m   [2m | [22m [36m45.74 kB[39m[2m | [22m
+[32mchunk-ELA2RIXN.js[39m  [2m | [22m[2maccount-group-chat-page[22m         [2m | [22m [36m45.01 kB[39m[2m | [22m
+[32mchunk-B6IIJZGB.js[39m  [2m | [22m[2maccount-assign-license-form-page[22m[2m | [22m [36m43.63 kB[39m[2m | [22m
+[32mchunk-FP2CVS3E.js[39m  [2m | [22m[2maccount-group-create-page[22m       [2m | [22m [36m42.99 kB[39m[2m | [22m
+[32mchunk-ZSEYYJIR.js[39m  [2m | [22m[2maccount-licenses-page[22m           [2m | [22m [36m28.62 kB[39m[2m | [22m
+[32mchunk-FC2FRI4V.js[39m  [2m | [22m[2maccount-assign-licenses-page[22m    [2m | [22m [36m27.56 kB[39m[2m | [22m
+[32mchunk-TO2JFAKW.js[39m  [2m | [22m[2maccount-employee-form-page[22m      [2m | [22m [36m22.95 kB[39m[2m | [22m
+[32mchunk-Z37Y53KB.js[39m  [2m | [22m[2maccount-employees-page[22m          [2m | [22m [36m21.34 kB[39m[2m | [22m
+[32mchunk-KQWINXI6.js[39m  [2m | [22m[2maccount-addresses-page[22m          [2m | [22m [36m18.45 kB[39m[2m | [22m
+[32mchunk-TTJBRWNW.js[39m  [2m | [22m[2maccount-sites-page[22m              [2m | [22m [36m17.82 kB[39m[2m | [22m
+[32mchunk-5N5OEVAS.js[39m  [2m | [22m[2maccount-departments-page[22m        [2m | [22m [36m15.85 kB[39m[2m | [22m
+[32mchunk-AZZKUW2D.js[39m  [2m | [22m[2maccount-designations-page[22m       [2m | [22m [36m15.83 kB[39m[2m | [22m
+[32mchunk-AGWYJ2ZJ.js[39m  [2m | [22m[2maccount-site-form-page[22m          [2m | [22m [36m10.84 kB[39m[2m | [22m
+[32mchunk-CQLMM2WH.js[39m  [2m | [22m[2maccount-designation-form-page[22m   [2m | [22m  [36m9.37 kB[39m[2m | [22m
+[2m...and 1 more lazy chunks files. Use "--verbose" to show all the files.[22m
+
+Application bundle generation complete. [2.928 seconds] - 2026-06-09T17:22:53.362Z
+
+Page reload sent to client(s).
+[33m>[39m Changes detected. Rebuilding...
+[32m√[39m Changes detected. Rebuilding...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m              [2m | [22m [1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m               [2m | [22m  [36m1.82 MB[39m[2m | [22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m              [2m | [22m [1mRaw size[22m
+[32mchunk-6CXDLNWK.js[39m  [2m | [22m[2maccount-groups-page[22m[2m | [22m[36m137.99 kB[39m[2m | [22m
+
+Application bundle generation complete. [1.295 seconds] - 2026-06-09T17:23:11.713Z
+
+Page reload sent to client(s).
+[33m>[39m Changes detected. Rebuilding...
+[32m√[39m Changes detected. Rebuilding...
+[1mInitial chunk files[22m[2m | [22m[1mNames[22m                  [2m | [22m[1mRaw size[22m
+[32mmain.js[39m            [2m | [22m[2mmain[22m                   [2m | [22m [36m1.82 MB[39m[2m | [22m
+
+[1mLazy chunk files[22m   [2m | [22m[1mNames[22m                  [2m | [22m[1mRaw size[22m
+[32mchunk-FR7VFLFN.js[39m  [2m | [22m[2maccount-group-chat-page[22m[2m | [22m[36m45.22 kB[39m[2m | [22m
+
+Application bundle generation complete. [0.730 seconds] - 2026-06-09T17:23:27.764Z
+
+Page reload sent to client(s).

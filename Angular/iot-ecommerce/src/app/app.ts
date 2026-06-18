@@ -5,12 +5,13 @@ import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, R
 import { Subscription } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
-import { Product, ProductCategory, Subscription as UserSubscription } from './core/models';
+import { GroupItem, Product, ProductCategory, Subscription as UserSubscription } from './core/models';
 import { ChatbotWidgetComponent } from './shared/chatbot-widget.component';
 import { ToastComponent } from './shared/toast.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
 import { appConfigValues } from './core/config';
 import { CartService } from './core/cart.service';
+import { AppNotification, NotificationsService } from './core/notifications.service';
 
 @Component({
   selector: 'app-root',
@@ -24,6 +25,7 @@ export class App implements OnDestroy {
   readonly footerProducts = signal<Product[]>([]);
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly softwareCategories = signal<ProductCategory[]>([]);
+  readonly profileGroups = signal<GroupItem[]>([]);
   readonly whatsappNumber = '919000000000';
   readonly firstMessageTemplate =
     'Hi PristaTech,'
@@ -39,6 +41,7 @@ export class App implements OnDestroy {
     + `&su=${encodeURIComponent(this.supportEmailSubject)}`
     + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
   menuOpen = false;
+  notificationOpen = false;
   mobileMenuOpen = false;
   mobileDrawerView: 'root' | 'products' | 'solutions' | 'support' | 'technologies' = 'root';
   productsNavAnimating = false;
@@ -50,11 +53,14 @@ export class App implements OnDestroy {
   supportMegaOpen = false;
   headerHidden = false;
   private lastScrollY = 0;
+  private accountScrollResetTimer: ReturnType<typeof window.setInterval> | null = null;
+  private accountScrollResetStopTimer: ReturnType<typeof window.setTimeout> | null = null;
   private readonly routerEventsSub: Subscription;
   private footerProductsSub: Subscription | null = null;
   private productCategoriesSub: Subscription | null = null;
   private navProductsFallbackSub: Subscription | null = null;
   private mySubscriptionsSub: Subscription | null = null;
+  private profileGroupsSub: Subscription | null = null;
   readonly hasPaidSoftwareSubscription = signal(false);
   private readonly syncSubscriptionState = effect(() => {
     const isAuthenticated = this.auth.isAuthenticated();
@@ -73,23 +79,33 @@ export class App implements OnDestroy {
   });
   @ViewChild('menuTrigger') menuTrigger?: ElementRef<HTMLElement>;
   @ViewChild('menuPopover') menuPopover?: ElementRef<HTMLElement>;
+  @ViewChild('notificationTrigger') notificationTrigger?: ElementRef<HTMLElement>;
+  @ViewChild('notificationPopover') notificationPopover?: ElementRef<HTMLElement>;
 
   constructor(
     private readonly api: ApiService,
     readonly auth: AuthService,
     readonly cart: CartService,
+    readonly notifications: NotificationsService,
     private readonly router: Router,
     @Inject(DOCUMENT) private readonly document: Document
   ) {
+    if (typeof window !== 'undefined' && window.history.scrollRestoration) {
+      window.history.scrollRestoration = 'manual';
+    }
+
     this.routerEventsSub = this.router.events.subscribe((event) => {
       if (!(event instanceof NavigationStart)) {
         if (event instanceof NavigationEnd) {
           this.updateBodyClasses();
+          this.startAccountMenuScrollReset(event.urlAfterRedirects || event.url);
         }
         return;
       }
 
+      this.startAccountMenuScrollReset(event.url);
       this.closeMenu();
+      this.closeNotifications();
       this.closeMobileMenu();
       this.closeAllMegas();
       this.productViewAnimating = /^\/products\/[^/]+$/.test(event.url);
@@ -130,12 +146,119 @@ export class App implements OnDestroy {
 
   toggleMenu(): void {
     this.closeMobileMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.menuOpen = !this.menuOpen;
+    if (this.menuOpen) {
+      this.loadProfileGroups();
+    }
   }
 
   closeMenu(): void {
     this.menuOpen = false;
+  }
+
+  toggleNotifications(): void {
+    this.closeMobileMenu();
+    this.closeMenu();
+    this.closeAllMegas();
+    this.notificationOpen = !this.notificationOpen;
+    if (this.notificationOpen) {
+      this.notifications.markDisplayedUnreadAsRead();
+    }
+  }
+
+  closeNotifications(): void {
+    this.notificationOpen = false;
+  }
+
+  private startAccountMenuScrollReset(url: string): void {
+    if (!this.isAccountMenuUrl(url) || typeof window === 'undefined') {
+      this.stopAccountMenuScrollReset();
+      return;
+    }
+
+    this.stopAccountMenuScrollReset();
+    this.resetAccountMenuScroll();
+
+    window.requestAnimationFrame(() => this.resetAccountMenuScroll());
+    window.setTimeout(() => this.resetAccountMenuScroll(), 0);
+    window.setTimeout(() => this.resetAccountMenuScroll(), 75);
+    window.setTimeout(() => this.resetAccountMenuScroll(), 200);
+
+    this.accountScrollResetTimer = window.setInterval(() => this.resetAccountMenuScroll(), 80);
+    this.accountScrollResetStopTimer = window.setTimeout(() => this.stopAccountMenuScrollReset(), 1200);
+  }
+
+  private resetAccountMenuScroll(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const root = this.document.documentElement;
+    const body = this.document.body;
+    const scrollingElement = this.document.scrollingElement;
+    const contentShell = this.document.querySelector('.content-shell') as HTMLElement | null;
+    const pageContainer = this.document.querySelector('.page-container') as HTMLElement | null;
+
+    window.scrollTo(0, 0);
+    root.scrollTop = 0;
+    body.scrollTop = 0;
+    scrollingElement?.scrollTo(0, 0);
+    contentShell?.scrollTo(0, 0);
+    pageContainer?.scrollTo(0, 0);
+    this.headerHidden = false;
+    this.lastScrollY = 0;
+  }
+
+  private stopAccountMenuScrollReset(): void {
+    if (this.accountScrollResetTimer) {
+      window.clearInterval(this.accountScrollResetTimer);
+      this.accountScrollResetTimer = null;
+    }
+    if (this.accountScrollResetStopTimer) {
+      window.clearTimeout(this.accountScrollResetStopTimer);
+      this.accountScrollResetStopTimer = null;
+    }
+  }
+
+  private isAccountMenuUrl(url: string): boolean {
+    const path = url.split('?')[0]?.split('#')[0] ?? url;
+    return path === '/account' ||
+      path.startsWith('/account/') ||
+      path === '/my-orders' ||
+      path === '/my-apps' ||
+      path === '/wishlist' ||
+      path === '/notifications';
+  }
+
+  openNotification(itemId: number, actionUrl?: string): void {
+    this.notifications.markRead(itemId);
+    this.closeNotifications();
+    if (actionUrl) {
+      void this.router.navigateByUrl(actionUrl);
+    }
+  }
+
+  acceptGroupInviteNotification(item: AppNotification): void {
+    this.notifications.acceptGroupInvite(item);
+  }
+
+  deleteGroupInviteNotification(item: AppNotification): void {
+    this.notifications.deleteGroupInvite(item);
+  }
+
+  inviteInitials(item: AppNotification): string {
+    const name = (item.groupName || item.title || 'Group').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    const first = parts[0]?.[0] ?? 'G';
+    const second = parts.length > 1 ? parts[1]?.[0] : parts[0]?.[1];
+    return `${first}${second ?? ''}`.toUpperCase();
+  }
+
+  openNotificationsPage(): void {
+    this.closeNotifications();
+    void this.router.navigateByUrl('/notifications');
   }
 
   userInitial(): string {
@@ -151,8 +274,16 @@ export class App implements OnDestroy {
     return name.includes('@') ? name : fallback;
   }
 
+  initialsFromName(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    const first = parts[0]?.[0] ?? 'G';
+    const second = parts.length > 1 ? parts[1]?.[0] : parts[0]?.[1];
+    return `${first}${second ?? ''}`.toUpperCase();
+  }
+
   toggleMobileMenu(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.mobileMenuOpen = !this.mobileMenuOpen;
     if (this.mobileMenuOpen) {
       this.mobileDrawerView = 'root';
@@ -188,6 +319,7 @@ export class App implements OnDestroy {
 
   openProductMega(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.productMegaOpen = true;
   }
@@ -206,6 +338,7 @@ export class App implements OnDestroy {
 
   openSoftwareMega(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.softwareMegaOpen = true;
   }
@@ -224,6 +357,7 @@ export class App implements OnDestroy {
 
   openSolutionsMega(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.solutionsMegaOpen = true;
   }
@@ -242,6 +376,7 @@ export class App implements OnDestroy {
 
   openTechnologiesMega(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.technologiesMegaOpen = true;
   }
@@ -260,6 +395,7 @@ export class App implements OnDestroy {
 
   openSupportMega(): void {
     this.closeMenu();
+    this.closeNotifications();
     this.closeAllMegas();
     this.supportMegaOpen = true;
   }
@@ -349,6 +485,23 @@ export class App implements OnDestroy {
       this.mySubscriptionsSub.unsubscribe();
       this.mySubscriptionsSub = null;
     }
+    if (this.profileGroupsSub) {
+      this.profileGroupsSub.unsubscribe();
+      this.profileGroupsSub = null;
+    }
+  }
+
+  private loadProfileGroups(): void {
+    if (!this.auth.isAuthenticated()) {
+      this.profileGroups.set([]);
+      return;
+    }
+
+    this.profileGroupsSub?.unsubscribe();
+    this.profileGroupsSub = this.api.getGroups().subscribe({
+      next: (groups) => this.profileGroups.set(groups ?? []),
+      error: () => this.profileGroups.set([])
+    });
   }
 
   private containsActivePaidSubscription(items: UserSubscription[]): boolean {
@@ -435,6 +588,14 @@ export class App implements OnDestroy {
       const clickedPopover = !!(targetNode && this.menuPopover?.nativeElement.contains(targetNode));
       if (!clickedTrigger && !clickedPopover) {
         this.closeMenu();
+      }
+    }
+
+    if (this.notificationOpen) {
+      const clickedTrigger = !!(targetNode && this.notificationTrigger?.nativeElement.contains(targetNode));
+      const clickedPopover = !!(targetNode && this.notificationPopover?.nativeElement.contains(targetNode));
+      if (!clickedTrigger && !clickedPopover) {
+        this.closeNotifications();
       }
     }
 

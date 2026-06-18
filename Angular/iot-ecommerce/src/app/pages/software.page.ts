@@ -112,6 +112,16 @@ import { ApiService } from '../core/api.service';
       font-family: 'Manrope', 'Segoe UI', sans-serif;
       background: #fff;
     }
+    .apps-header {
+      position: sticky;
+      top: var(--sticky-title-top, calc(var(--header-offset, 0rem) + var(--header-height, 5.3rem)));
+      z-index: 2500;
+      margin: -1.5rem -2rem 1.1rem;
+      padding: 1rem 2rem .85rem;
+      background: #fff;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
     .apps-header h1 { margin: 0; font-size: 2.05rem; letter-spacing: -0.02em; }
     .apps-sub { margin: .35rem 0 0; color: rgba(15, 23, 42, 0.72); }
 

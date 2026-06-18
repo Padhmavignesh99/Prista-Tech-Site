@@ -6,8 +6,11 @@ using API.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using API.Presentation.Hubs;
 
 namespace API.Controllers;
 
@@ -16,13 +19,131 @@ namespace API.Controllers;
 [Authorize]
 public class OrganizationController(
     AppDbContext db,
-    IUserEmailService userEmailService) : ControllerBase
+    IUserEmailService userEmailService,
+    IHubContext<GroupChatHub> groupChatHub) : ControllerBase
 {
+    private const int MaxGroupMembers = 30;
+
+    private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
+        IEnumerable<ProductPlan> plans,
+        decimal unitPrice)
+    {
+        return plans
+            .SelectMany(plan =>
+            {
+                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                {
+                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                };
+
+                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
+                    plan.GroupPlanPrice.HasValue &&
+                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
+                {
+                    choices.Add((
+                        plan,
+                        true,
+                        plan.GroupPlanPrice.Value,
+                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
+                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
+                }
+
+                return choices;
+            })
+            .OrderBy(x => Math.Abs(x.Price - unitPrice))
+            .ThenByDescending(x => x.IsGroupPlan)
+            .ThenBy(x => x.DurationInMonths)
+            .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
+            .FirstOrDefault();
+    }
+
     private static bool IsUniqueConstraintViolation(DbUpdateException ex, string indexName)
     {
         return ex.InnerException is SqlException sqlEx
             && (sqlEx.Number == 2601 || sqlEx.Number == 2627)
             && sqlEx.Message.Contains(indexName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ToProfileImageDataUrl(byte[]? bytes)
+    {
+        return bytes is { Length: > 0 }
+            ? $"data:image/png;base64,{Convert.ToBase64String(bytes)}"
+            : null;
+    }
+
+    private static bool TryDecodeImageDataUrl(string? dataUrl, out byte[]? bytes)
+    {
+        bytes = null;
+        if (string.IsNullOrWhiteSpace(dataUrl))
+        {
+            return true;
+        }
+
+        var value = dataUrl.Trim();
+        var commaIndex = value.IndexOf(',');
+        if (commaIndex >= 0)
+        {
+            value = value[(commaIndex + 1)..];
+        }
+
+        try
+        {
+            bytes = Convert.FromBase64String(value);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private static EmployeeDto ToEmployeeDto(Employee employee, byte[]? linkedUserPhoto = null)
+    {
+        return new EmployeeDto(
+            employee.EmpId,
+            employee.EmpCode,
+            employee.FirstName,
+            employee.LastName,
+            employee.PrimaryEmail,
+            employee.DepartmentId,
+            employee.DesignationId,
+            employee.LocationId,
+            employee.Password,
+            employee.ConfirmPassword,
+            ToProfileImageDataUrl(employee.Photo ?? linkedUserPhoto),
+            employee.IsActive);
+    }
+
+    private static UserNotification CreateNotification(
+        long userId,
+        string title,
+        string message,
+        string? actionLabel = null,
+        string? actionUrl = null)
+    {
+        return new UserNotification
+        {
+            UserId = userId,
+            Title = title,
+            Message = message,
+            Category = "Group",
+            ActionLabel = actionLabel,
+            ActionUrl = actionUrl,
+            IsRead = false,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    private static GroupChatMessageDto ToGroupChatMessageDto(OrganizationGroupChatMessage message, long currentUserId)
+    {
+        return new GroupChatMessageDto(
+            message.OrganizationGroupChatMessageId,
+            message.OrganizationGroupId,
+            message.SenderUserId,
+            message.SenderUser.DisplayName,
+            message.Message,
+            message.CreatedAtUtc,
+            message.SenderUserId == currentUserId);
     }
 
     private long? CurrentUserId()
@@ -72,6 +193,88 @@ public class OrganizationController(
         return await db.TenantUsers
             .OrderBy(x => x.UserId)
             .FirstOrDefaultAsync(x => x.TenantId == tenantId);
+    }
+
+    private async Task<long> ResolveCurrentEmployeeIdAsync(TenantUser currentTenantUser)
+    {
+        var linkedEmployeeId = currentTenantUser.EmployeeId.GetValueOrDefault();
+        if (linkedEmployeeId > 0)
+        {
+            return await db.Employees.AsNoTracking()
+                .Where(x => x.EmpId == linkedEmployeeId && x.IsActive != false)
+                .Select(x => x.EmpId)
+                .FirstOrDefaultAsync();
+        }
+
+        var currentEmail = currentTenantUser.UserName.Trim().ToLowerInvariant();
+        return await db.Employees.AsNoTracking()
+            .Where(x => x.PrimaryEmail.ToLower() == currentEmail && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .FirstOrDefaultAsync();
+    }
+
+    private async Task<bool> CanManageGroupMembersAsync(OrganizationGroup group, TenantUser currentTenantUser)
+    {
+        if (group.CreatedByUserId == currentTenantUser.UserId)
+        {
+            return true;
+        }
+
+        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
+        return currentEmployeeId > 0 && await db.OrganizationGroupMembers.AsNoTracking()
+            .AnyAsync(x =>
+                x.OrganizationGroupId == group.OrganizationGroupId &&
+                x.EmpId == currentEmployeeId &&
+                x.IsAdmin &&
+                x.IsActive != false);
+    }
+
+    private async Task<bool> CanAccessGroupAsync(OrganizationGroup group, TenantUser currentTenantUser)
+    {
+        if (group.CreatedByUserId == currentTenantUser.UserId)
+        {
+            return true;
+        }
+
+        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
+        return currentEmployeeId > 0 && await db.OrganizationGroupMembers.AsNoTracking()
+            .AnyAsync(x =>
+                x.OrganizationGroupId == group.OrganizationGroupId &&
+                x.EmpId == currentEmployeeId &&
+                x.IsActive != false);
+    }
+
+    private async Task<bool> CurrentTenantIsBusinessAsync(int tenantId)
+    {
+        return await db.Tenants
+            .AsNoTracking()
+            .Include(x => x.TenantType)
+            .AnyAsync(x =>
+                x.TenantId == tenantId &&
+                x.TenantType != null &&
+                x.TenantType.Code.ToUpper() == "BUSINESS");
+    }
+
+    private static string CreateGroupInviteCode(int groupId)
+    {
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
+            .Replace('+', '-')
+            .Replace('/', '_')
+            .TrimEnd('=');
+        return $"GRP-{groupId}-{token}";
+    }
+
+    private static int ParseGroupIdFromInviteCode(string? inviteCode)
+    {
+        var value = inviteCode?.Trim() ?? string.Empty;
+        if (!value.StartsWith("GRP-", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        var secondDash = value.IndexOf('-', 4);
+        var rawId = secondDash > 4 ? value[4..secondDash] : value[4..];
+        return int.TryParse(rawId, out var groupId) ? groupId : 0;
     }
 
     private async Task<Subscription?> ResolveAssignableSubscriptionAsync(long requestedSubscriptionId, int tenantId, DateTime nowUtc)
@@ -256,6 +459,23 @@ public class OrganizationController(
         return employee;
     }
 
+    private async Task<int> EnsureDefaultDepartmentIdAsync()
+    {
+        var departmentId = await db.Departments.AsNoTracking()
+            .OrderBy(x => x.DepartmentId)
+            .Select(x => x.DepartmentId)
+            .FirstOrDefaultAsync();
+        if (departmentId > 0)
+        {
+            return departmentId;
+        }
+
+        var department = new Department { Name = "General", IsActive = true };
+        db.Departments.Add(department);
+        await db.SaveChangesAsync();
+        return department.DepartmentId;
+    }
+
     private async Task SyncAssignedLicenseToUserApplicationAsync(long empId, long subscriptionId, bool isActive)
     {
         var assignment = await db.AssignLicenses
@@ -319,6 +539,950 @@ public class OrganizationController(
             .Select(x => new DepartmentDto(x.DepartmentId, x.Name, x.IsActive))
             .ToListAsync();
         return Ok(items);
+    }
+
+    [HttpGet("learning-groups")]
+    public async Task<ActionResult<List<DepartmentDto>>> GetLearningGroups()
+    {
+        var items = await db.Departments.AsNoTracking()
+            .Where(x => x.IsActive != false)
+            .OrderBy(x => x.Name)
+            .Select(x => new DepartmentDto(x.DepartmentId, x.Name, x.IsActive))
+            .ToListAsync();
+        return Ok(items);
+    }
+
+    [HttpGet("group-invite-candidates")]
+    public async Task<IActionResult> GetGroupInviteCandidates()
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var users = await db.TenantUsers.AsNoTracking()
+            .Where(x => x.IsActive != false)
+            .OrderBy(x => x.DisplayName)
+            .ToListAsync();
+
+        return Ok(users.Select(x => new
+        {
+            id = x.UserId.ToString(),
+            employeeId = x.EmployeeId,
+            email = x.UserName,
+            alternateEmailId = x.AlternateEmailId,
+            fullName = x.DisplayName,
+            profileImageDataUrl = ToProfileImageDataUrl(x.Photo),
+            isActive = x.IsActive != false,
+            createdAtUtc = x.CreatedOn,
+            roles = x.IsAdmin ? new[] { "Admin" } : new[] { "User" }
+        }));
+    }
+
+    [HttpGet("groups")]
+    public async Task<ActionResult<List<GroupDto>>> GetGroups()
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
+
+        var groups = await db.OrganizationGroups.AsNoTracking()
+            .Where(x =>
+                x.IsActive != false &&
+                ((x.TenantId == currentTenantUser.TenantId && x.CreatedByUserId == currentTenantUser.UserId) ||
+                 (currentEmployeeId > 0 && db.OrganizationGroupMembers.Any(m =>
+                    m.OrganizationGroupId == x.OrganizationGroupId &&
+                    m.EmpId == currentEmployeeId &&
+                    m.IsActive != false))))
+            .OrderBy(x => x.Name)
+            .Select(x => new
+            {
+                Group = x,
+                EmployeeCount = db.OrganizationGroupMembers.Count(m =>
+                    m.OrganizationGroupId == x.OrganizationGroupId &&
+                    m.IsActive != false &&
+                    db.Employees.Any(e => e.EmpId == m.EmpId && e.IsActive != false))
+            })
+            .ToListAsync();
+
+        var invites = await db.UserInvites.AsNoTracking()
+            .Where(x => x.IsAccepted != true && x.InviteCode != null && x.InviteCode.StartsWith("GRP-"))
+            .Select(x => new { x.InviteCode, x.Email })
+            .ToListAsync();
+        var pendingByGroup = invites
+            .Select(x => ParseGroupIdFromInviteCode(x.InviteCode))
+            .Where(x => x > 0)
+            .GroupBy(x => x)
+            .ToDictionary(x => x.Key, x => x.Count());
+        var groupIds = groups.Select(x => x.Group.OrganizationGroupId).ToList();
+        var groupMemberRows = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => groupIds.Contains(x.OrganizationGroupId) && x.IsActive != false)
+            .Select(x => new { x.OrganizationGroupId, x.EmpId, x.IsAdmin })
+            .ToListAsync();
+        var adminEmployeeIdsByGroup = groupMemberRows
+            .Where(x => x.IsAdmin)
+            .GroupBy(x => x.OrganizationGroupId)
+            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => m.EmpId).ToList() })
+            .ToDictionary(x => x.GroupId, x => x.EmployeeIds);
+        var memberEmployeeIdsByGroup = groupMemberRows
+            .GroupBy(x => x.OrganizationGroupId)
+            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => m.EmpId).Distinct().ToList() })
+            .ToDictionary(x => x.GroupId, x => x.EmployeeIds);
+        var inviteEmails = invites
+            .Select(x => x.Email.Trim().ToLowerInvariant())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct()
+            .ToList();
+        var employeesByEmail = await db.Employees.AsNoTracking()
+            .Where(x => inviteEmails.Contains(x.PrimaryEmail.ToLower()))
+            .Select(x => new { Email = x.PrimaryEmail, EmployeeId = x.EmpId })
+            .ToListAsync();
+        var employeeIdByEmail = employeesByEmail
+            .GroupBy(x => x.Email.Trim().ToLowerInvariant())
+            .ToDictionary(x => x.Key, x => x.First().EmployeeId);
+        var pendingInviteEmployeeIdsByGroup = invites
+            .Select(x => new
+            {
+                GroupId = ParseGroupIdFromInviteCode(x.InviteCode),
+                Email = x.Email.Trim().ToLowerInvariant()
+            })
+            .Where(x => x.GroupId > 0 && employeeIdByEmail.ContainsKey(x.Email))
+            .GroupBy(x => x.GroupId)
+            .ToDictionary(
+                x => x.Key,
+                x => x.Select(row => employeeIdByEmail[row.Email]).Distinct().ToList());
+
+        return Ok(groups.Select(x =>
+        {
+            var adminEmployeeIds = adminEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>();
+            var canManageMembers = x.Group.CreatedByUserId == currentTenantUser.UserId ||
+                (currentEmployeeId > 0 && adminEmployeeIds.Contains(currentEmployeeId));
+            return new GroupDto(
+            x.Group.OrganizationGroupId,
+            x.Group.Name,
+            x.Group.About ?? string.Empty,
+            x.Group.Privacy,
+            x.Group.Color,
+            ToProfileImageDataUrl(x.Group.Photo),
+            x.Group.RequireAdminApproval,
+            x.Group.OnlyAdminsCanPost,
+            x.Group.MuteByDefault,
+            x.Group.IsActive,
+            x.Group.CreatedByUserId,
+            adminEmployeeIds,
+            memberEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
+            pendingInviteEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
+            x.EmployeeCount,
+            pendingByGroup.TryGetValue(x.Group.OrganizationGroupId, out var pending) ? pending : 0,
+            canManageMembers);
+        }).ToList());
+    }
+
+    [HttpPost("groups")]
+    public async Task<ActionResult<GroupDto>> CreateGroup(CreateGroupRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return BadRequest("Group name is required.");
+        }
+        if (await db.OrganizationGroups.AnyAsync(x =>
+            x.TenantId == currentTenantUser.TenantId &&
+            x.Name.ToLower() == name.ToLower()))
+        {
+            return BadRequest("Group name already exists.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var creatorEmployee = await EnsureCurrentTenantUserEmployeeAsync(currentTenantUser);
+        var privacy = string.Equals(request.Privacy, "open", StringComparison.OrdinalIgnoreCase) ? "open" : "closed";
+        if (!TryDecodeImageDataUrl(request.GroupPhotoDataUrl, out var groupPhotoBytes))
+        {
+            return BadRequest("Group photo must be a valid image.");
+        }
+        if (groupPhotoBytes is { Length: > 2 * 1024 * 1024 })
+        {
+            return BadRequest("Group photo cannot exceed 2 MB.");
+        }
+
+        var entity = new OrganizationGroup
+        {
+            TenantId = currentTenantUser.TenantId,
+            Name = name,
+            About = string.IsNullOrWhiteSpace(request.About) ? null : request.About.Trim(),
+            Privacy = privacy,
+            Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim(),
+            Photo = groupPhotoBytes,
+            RequireAdminApproval = request.RequireAdminApproval,
+            OnlyAdminsCanPost = request.OnlyAdminsCanPost,
+            MuteByDefault = request.MuteByDefault,
+            IsActive = request.IsActive ?? true,
+            CreatedByUserId = currentTenantUser.UserId,
+            CreatedOn = DateTime.UtcNow
+        };
+        db.OrganizationGroups.Add(entity);
+        await db.SaveChangesAsync();
+
+        var requestedMemberIds = (request.MemberEmployeeIds ?? new List<long>())
+            .Where(x => x > 0)
+            .Append(creatorEmployee.EmpId)
+            .Distinct()
+            .ToList();
+        if (requestedMemberIds.Count > MaxGroupMembers)
+        {
+            return BadRequest($"Group members cannot exceed {MaxGroupMembers}.");
+        }
+
+        var requestedAdminIds = (request.AdminEmployeeIds ?? new List<long>())
+            .Where(x => x > 0)
+            .Append(creatorEmployee.EmpId)
+            .Distinct()
+            .ToHashSet();
+
+        var employees = await db.Employees
+            .Where(x => requestedMemberIds.Contains(x.EmpId))
+            .ToListAsync();
+        foreach (var employee in employees)
+        {
+            db.OrganizationGroupMembers.Add(new OrganizationGroupMember
+            {
+                OrganizationGroupId = entity.OrganizationGroupId,
+                EmpId = employee.EmpId,
+                IsAdmin = requestedAdminIds.Contains(employee.EmpId),
+                IsMuted = request.MuteByDefault,
+                IsActive = true,
+                AddedByUserId = currentTenantUser.UserId,
+                AddedOn = DateTime.UtcNow
+            });
+        }
+
+        currentTenantUser.EmployeeId = creatorEmployee.EmpId;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return Ok(new GroupDto(
+            entity.OrganizationGroupId,
+            entity.Name,
+            entity.About ?? string.Empty,
+            entity.Privacy,
+            entity.Color,
+            ToProfileImageDataUrl(entity.Photo),
+            entity.RequireAdminApproval,
+            entity.OnlyAdminsCanPost,
+            entity.MuteByDefault,
+            entity.IsActive,
+            entity.CreatedByUserId,
+            requestedAdminIds.ToList(),
+            employees.Select(x => x.EmpId).ToList(),
+            new List<long>(),
+            employees.Count,
+            0,
+            true));
+    }
+
+    [HttpDelete("groups/{groupId:int}")]
+    public async Task<IActionResult> DeleteGroup(int groupId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.TenantId == currentTenantUser.TenantId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        group.IsActive = false;
+        group.ModifiedByUserId = currentTenantUser.UserId;
+        group.ModifiedOn = DateTime.UtcNow;
+
+        var members = await db.OrganizationGroupMembers
+            .Where(x => x.OrganizationGroupId == groupId && x.IsActive != false)
+            .ToListAsync();
+        foreach (var member in members)
+        {
+            member.IsActive = false;
+        }
+
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpPut("groups/{groupId:int}")]
+    public async Task<ActionResult<GroupDto>> UpdateGroup(int groupId, UpdateGroupRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.TenantId == currentTenantUser.TenantId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return BadRequest("Group name is required.");
+        }
+        if (await db.OrganizationGroups.AnyAsync(x =>
+            x.OrganizationGroupId != group.OrganizationGroupId &&
+            x.TenantId == currentTenantUser.TenantId &&
+            x.IsActive != false &&
+            x.Name.ToLower() == name.ToLower()))
+        {
+            return BadRequest("Group name already exists.");
+        }
+
+        if (!TryDecodeImageDataUrl(request.GroupPhotoDataUrl, out var groupPhotoBytes))
+        {
+            return BadRequest("Group photo must be a valid image.");
+        }
+        if (groupPhotoBytes is { Length: > 2 * 1024 * 1024 })
+        {
+            return BadRequest("Group photo cannot exceed 2 MB.");
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        group.Name = name;
+        group.About = string.IsNullOrWhiteSpace(request.About) ? null : request.About.Trim();
+        group.Privacy = string.Equals(request.Privacy, "open", StringComparison.OrdinalIgnoreCase) ? "open" : "closed";
+        group.Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim();
+        group.Photo = groupPhotoBytes;
+        group.RequireAdminApproval = request.RequireAdminApproval;
+        group.OnlyAdminsCanPost = request.OnlyAdminsCanPost;
+        group.MuteByDefault = request.MuteByDefault;
+        group.IsActive = request.IsActive ?? true;
+        group.ModifiedByUserId = currentTenantUser.UserId;
+        group.ModifiedOn = nowUtc;
+
+        var activeMembers = await db.OrganizationGroupMembers
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+            .ToListAsync();
+        var activeMemberIds = activeMembers.Select(x => x.EmpId).ToHashSet();
+        var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
+            .Where(activeMemberIds.Contains)
+            .ToHashSet();
+        foreach (var member in activeMembers)
+        {
+            member.IsAdmin = adminEmployeeIds.Contains(member.EmpId);
+            member.IsMuted = request.MuteByDefault;
+        }
+
+        await db.SaveChangesAsync();
+
+        var invites = await db.UserInvites.AsNoTracking()
+            .Where(x => x.IsAccepted != true && x.InviteCode != null && x.InviteCode.StartsWith("GRP-"))
+            .Select(x => x.InviteCode)
+            .ToListAsync();
+        var pendingInvites = invites.Count(x => ParseGroupIdFromInviteCode(x) == group.OrganizationGroupId);
+
+        return Ok(new GroupDto(
+            group.OrganizationGroupId,
+            group.Name,
+            group.About ?? string.Empty,
+            group.Privacy,
+            group.Color,
+            ToProfileImageDataUrl(group.Photo),
+            group.RequireAdminApproval,
+            group.OnlyAdminsCanPost,
+            group.MuteByDefault,
+            group.IsActive,
+            group.CreatedByUserId,
+            activeMembers.Where(x => x.IsAdmin).Select(x => x.EmpId).ToList(),
+            activeMembers.Select(x => x.EmpId).Distinct().ToList(),
+            new List<long>(),
+            activeMembers.Count,
+            pendingInvites,
+            true));
+    }
+
+    [HttpPost("groups/{groupId:int}/members")]
+    public async Task<ActionResult<GroupDto>> AddGroupMembers(int groupId, AddGroupMembersRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.TenantId == currentTenantUser.TenantId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var requestedEmployeeIds = (request.EmployeeIds ?? new List<long>())
+            .Where(x => x > 0)
+            .Distinct()
+            .ToList();
+        if (requestedEmployeeIds.Count == 0)
+        {
+            return BadRequest("Select at least one employee.");
+        }
+
+        var validEmployeeIds = await db.Employees.AsNoTracking()
+            .Where(x => requestedEmployeeIds.Contains(x.EmpId) && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .ToListAsync();
+        if (validEmployeeIds.Count == 0)
+        {
+            return BadRequest("Selected employees were not found.");
+        }
+
+        var activeMemberIds = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .Distinct()
+            .ToListAsync();
+        if (activeMemberIds.Union(validEmployeeIds).Count() > MaxGroupMembers)
+        {
+            return BadRequest($"Group members cannot exceed {MaxGroupMembers}.");
+        }
+
+        var validEmployeeIdSet = validEmployeeIds.ToHashSet();
+        var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
+            .Where(validEmployeeIdSet.Contains)
+            .ToHashSet();
+
+        var existingMembers = await db.OrganizationGroupMembers
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && validEmployeeIds.Contains(x.EmpId))
+            .ToListAsync();
+        var existingByEmployeeId = existingMembers.ToDictionary(x => x.EmpId);
+        var nowUtc = DateTime.UtcNow;
+
+        foreach (var empId in validEmployeeIds)
+        {
+            if (existingByEmployeeId.TryGetValue(empId, out var existingMember))
+            {
+                existingMember.IsActive = true;
+                existingMember.IsAdmin = adminEmployeeIds.Contains(empId);
+                if (request.IsMuted.HasValue)
+                {
+                    existingMember.IsMuted = request.IsMuted.Value;
+                }
+                continue;
+            }
+
+            db.OrganizationGroupMembers.Add(new OrganizationGroupMember
+            {
+                OrganizationGroupId = group.OrganizationGroupId,
+                EmpId = empId,
+                IsAdmin = adminEmployeeIds.Contains(empId),
+                IsMuted = request.IsMuted ?? group.MuteByDefault,
+                IsActive = true,
+                AddedByUserId = currentTenantUser.UserId,
+                AddedOn = nowUtc
+            });
+        }
+
+        group.ModifiedByUserId = currentTenantUser.UserId;
+        group.ModifiedOn = nowUtc;
+        await db.SaveChangesAsync();
+
+        var employeeCount = await db.OrganizationGroupMembers.CountAsync(m =>
+            m.OrganizationGroupId == group.OrganizationGroupId &&
+            m.IsActive != false &&
+            db.Employees.Any(e => e.EmpId == m.EmpId && e.IsActive != false));
+        var groupAdminEmployeeIds = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsAdmin && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .ToListAsync();
+        var memberEmployeeIds = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .Distinct()
+            .ToListAsync();
+
+        var invites = await db.UserInvites.AsNoTracking()
+            .Where(x => x.IsAccepted != true && x.InviteCode != null && x.InviteCode.StartsWith("GRP-"))
+            .Select(x => x.InviteCode)
+            .ToListAsync();
+        var pendingInvites = invites.Count(x => ParseGroupIdFromInviteCode(x) == group.OrganizationGroupId);
+
+        return Ok(new GroupDto(
+            group.OrganizationGroupId,
+            group.Name,
+            group.About ?? string.Empty,
+            group.Privacy,
+            group.Color,
+            ToProfileImageDataUrl(group.Photo),
+            group.RequireAdminApproval,
+            group.OnlyAdminsCanPost,
+            group.MuteByDefault,
+            group.IsActive,
+            group.CreatedByUserId,
+            groupAdminEmployeeIds,
+            memberEmployeeIds,
+            new List<long>(),
+            employeeCount,
+            pendingInvites,
+            true));
+    }
+
+    [HttpDelete("groups/{groupId:int}/members/{empId:long}")]
+    public async Task<ActionResult<GroupDto>> DeleteGroupMember(int groupId, long empId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.TenantId == currentTenantUser.TenantId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == group.OrganizationGroupId &&
+            x.EmpId == empId &&
+            x.IsActive != false);
+        if (member is null)
+        {
+            return NotFound("Group member not found.");
+        }
+
+        member.IsActive = false;
+        group.ModifiedByUserId = currentTenantUser.UserId;
+        group.ModifiedOn = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+
+        var activeMembers = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+            .ToListAsync();
+        var invites = await db.UserInvites.AsNoTracking()
+            .Where(x => x.IsAccepted != true && x.InviteCode != null && x.InviteCode.StartsWith("GRP-"))
+            .Select(x => x.InviteCode)
+            .ToListAsync();
+        var pendingInvites = invites.Count(x => ParseGroupIdFromInviteCode(x) == group.OrganizationGroupId);
+
+        return Ok(new GroupDto(
+            group.OrganizationGroupId,
+            group.Name,
+            group.About ?? string.Empty,
+            group.Privacy,
+            group.Color,
+            ToProfileImageDataUrl(group.Photo),
+            group.RequireAdminApproval,
+            group.OnlyAdminsCanPost,
+            group.MuteByDefault,
+            group.IsActive,
+            group.CreatedByUserId,
+            activeMembers.Where(x => x.IsAdmin).Select(x => x.EmpId).ToList(),
+            activeMembers.Select(x => x.EmpId).Distinct().ToList(),
+            new List<long>(),
+            activeMembers.Count,
+            pendingInvites,
+            true));
+    }
+
+    [HttpGet("groups/{groupId:int}/chat")]
+    public async Task<ActionResult<List<GroupChatMessageDto>>> GetGroupChatMessages(int groupId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanAccessGroupAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var messages = await db.OrganizationGroupChatMessages.AsNoTracking()
+            .Include(x => x.SenderUser)
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Take(100)
+            .OrderBy(x => x.CreatedAtUtc)
+            .ToListAsync();
+
+        return Ok(messages.Select(x => ToGroupChatMessageDto(x, currentTenantUser.UserId)).ToList());
+    }
+
+    [HttpPost("groups/{groupId:int}/chat")]
+    public async Task<ActionResult<GroupChatMessageDto>> CreateGroupChatMessage(int groupId, CreateGroupChatMessageRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+        if (!await CanAccessGroupAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+        if (group.OnlyAdminsCanPost && !await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var messageText = request.Message?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(messageText))
+        {
+            return BadRequest("Message is required.");
+        }
+        if (messageText.Length > 2000)
+        {
+            return BadRequest("Message must be 2000 characters or less.");
+        }
+
+        var message = new OrganizationGroupChatMessage
+        {
+            OrganizationGroupId = group.OrganizationGroupId,
+            SenderUserId = currentTenantUser.UserId,
+            Message = messageText,
+            CreatedAtUtc = DateTime.UtcNow,
+            IsActive = true
+        };
+        db.OrganizationGroupChatMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        message.SenderUser = currentTenantUser;
+        var broadcastMessage = new GroupChatMessageDto(
+            message.OrganizationGroupChatMessageId,
+            message.OrganizationGroupId,
+            message.SenderUserId,
+            currentTenantUser.DisplayName,
+            message.Message,
+            message.CreatedAtUtc,
+            false);
+        await groupChatHub.Clients
+            .Group(GroupChatHub.GroupName(group.OrganizationGroupId))
+            .SendAsync("GroupMessageReceived", broadcastMessage);
+
+        return Ok(ToGroupChatMessageDto(message, currentTenantUser.UserId));
+    }
+
+    [HttpPost("groups/{groupId:int}/invites")]
+    public async Task<ActionResult<GroupInviteDto>> CreateGroupInvite(int groupId, CreateGroupInviteRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var requestedEmployeeId = request.EmployeeId.GetValueOrDefault();
+        var invitedEmployee = requestedEmployeeId > 0
+            ? await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.EmpId == requestedEmployeeId && x.IsActive != false)
+            : null;
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) && invitedEmployee is not null)
+        {
+            email = invitedEmployee.PrimaryEmail.Trim().ToLowerInvariant();
+        }
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return BadRequest("Invite email is required.");
+        }
+        var invitedUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
+            x.TenantId == currentTenantUser.TenantId &&
+            ((requestedEmployeeId > 0 && x.EmployeeId == requestedEmployeeId) ||
+             x.UserName == email));
+        invitedUser ??= await db.TenantUsers.FirstOrDefaultAsync(x =>
+            x.UserName == email);
+        var recipientEmail = email;
+
+        var group = await db.OrganizationGroups.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.OrganizationGroupId == groupId &&
+                x.TenantId == currentTenantUser.TenantId &&
+                x.IsActive != false);
+        if (group is null)
+        {
+            return BadRequest("Group not found.");
+        }
+        if (!await CanManageGroupMembersAsync(group, currentTenantUser))
+        {
+            return Forbid();
+        }
+
+        var activeMemberCount = await db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == groupId && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .Distinct()
+            .CountAsync();
+        var pendingInviteCount = (await db.UserInvites.AsNoTracking()
+            .Where(x => x.IsAccepted != true && x.InviteCode != null && x.InviteCode.StartsWith($"GRP-{groupId}-"))
+            .Select(x => x.Email)
+            .ToListAsync())
+            .Select(x => x.Trim().ToLowerInvariant())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct()
+            .Count();
+        if (activeMemberCount + pendingInviteCount >= MaxGroupMembers)
+        {
+            return BadRequest($"Group members cannot exceed {MaxGroupMembers}.");
+        }
+
+        var resolvedEmployeeId = requestedEmployeeId > 0
+            ? requestedEmployeeId
+            : invitedUser?.EmployeeId.GetValueOrDefault() ?? 0;
+        if (resolvedEmployeeId > 0)
+        {
+            var alreadyMember = await db.OrganizationGroupMembers.AnyAsync(x =>
+                x.OrganizationGroupId == groupId &&
+                x.EmpId == resolvedEmployeeId &&
+                x.IsActive != false);
+            if (alreadyMember)
+            {
+                return BadRequest("This user already joined the selected group.");
+            }
+        }
+
+        var alreadyPending = await db.UserInvites.AnyAsync(x =>
+            x.Email == recipientEmail &&
+            x.IsAccepted != true &&
+            x.InviteCode != null &&
+            x.InviteCode.StartsWith($"GRP-{groupId}-"));
+        if (alreadyPending)
+        {
+            return BadRequest("Invited");
+        }
+
+        var invite = new UserInvite
+        {
+            UserId = currentTenantUser.UserId,
+            Email = recipientEmail,
+            InviteCode = CreateGroupInviteCode(groupId),
+            CreatedOn = DateTime.UtcNow,
+            IsAccepted = false
+        };
+        db.UserInvites.Add(invite);
+        await db.SaveChangesAsync();
+
+        userEmailService.QueueGroupInviteEmail(recipientEmail, group.Name, currentTenantUser.DisplayName);
+        return Ok(new GroupInviteDto(
+            invite.UserInviteId,
+            group.OrganizationGroupId,
+            group.Name,
+            invite.Email,
+            invite.CreatedOn,
+            false,
+            currentTenantUser.DisplayName));
+    }
+
+    [HttpGet("group-invites/mine")]
+    public async Task<ActionResult<List<GroupInviteDto>>> GetMyGroupInvites()
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var email = currentTenantUser.UserName.Trim().ToLowerInvariant();
+        var invites = await db.UserInvites.AsNoTracking()
+            .Include(x => x.User)
+            .Where(x => x.Email == email && x.InviteCode != null && x.InviteCode.StartsWith("GRP-"))
+            .OrderByDescending(x => x.CreatedOn)
+            .ToListAsync();
+
+        var groupIds = invites.Select(x => ParseGroupIdFromInviteCode(x.InviteCode)).Where(x => x > 0).Distinct().ToList();
+        var groups = await db.OrganizationGroups.AsNoTracking()
+            .Where(x => groupIds.Contains(x.OrganizationGroupId))
+            .ToDictionaryAsync(x => x.OrganizationGroupId, x => x.Name);
+
+        return Ok(invites.Select(x =>
+        {
+            var groupId = ParseGroupIdFromInviteCode(x.InviteCode);
+            return new GroupInviteDto(
+                x.UserInviteId,
+                groupId,
+                groups.TryGetValue(groupId, out var groupName) ? groupName : "Group",
+                x.Email,
+                x.CreatedOn,
+                x.IsAccepted == true,
+                x.User.DisplayName);
+        }).ToList());
+    }
+
+    [HttpPost("group-invites/{userInviteId:long}/accept")]
+    public async Task<ActionResult<GroupInviteDto>> AcceptGroupInvite(long userInviteId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var email = currentTenantUser.UserName.Trim().ToLowerInvariant();
+        var invite = await db.UserInvites
+            .Include(x => x.User)
+            .FirstOrDefaultAsync(x => x.UserInviteId == userInviteId && x.Email == email);
+        if (invite is null)
+        {
+            return NotFound();
+        }
+        if (invite.IsAccepted == true)
+        {
+            return BadRequest("Invite already accepted.");
+        }
+
+        var groupId = ParseGroupIdFromInviteCode(invite.InviteCode);
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId &&
+            x.IsActive != false);
+        if (group is null)
+        {
+            return BadRequest("Group not found.");
+        }
+
+        var employee = await db.Employees.FirstOrDefaultAsync(x => x.PrimaryEmail.ToLower() == email);
+        if (employee is null)
+        {
+            var parts = (currentTenantUser.DisplayName ?? email).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var firstName = parts.FirstOrDefault() ?? currentTenantUser.FirstName;
+            var lastName = parts.Length > 1 ? string.Join(' ', parts.Skip(1)) : currentTenantUser.LastName;
+            var designationId = await db.Designations.AsNoTracking().OrderBy(x => x.DesignationId).Select(x => x.DesignationId).FirstOrDefaultAsync();
+            var locationId = await db.Locations.AsNoTracking().OrderBy(x => x.LocationId).Select(x => x.LocationId).FirstOrDefaultAsync();
+            if (designationId <= 0 || locationId <= 0)
+            {
+                return BadRequest("Business setup is incomplete. Create a designation and site before accepting invites.");
+            }
+            var departmentId = await EnsureDefaultDepartmentIdAsync();
+            employee = new Employee
+            {
+                EmpCode = $"INV-{currentTenantUser.UserId}",
+                FirstName = firstName,
+                LastName = string.IsNullOrWhiteSpace(lastName) ? null : lastName,
+                PrimaryEmail = email,
+                Gender = "Unknown",
+                Dob = DateTime.UtcNow.Date,
+                DesignationId = designationId,
+                DepartmentId = departmentId,
+                LocationId = locationId,
+                Password = "SelfRegistered",
+                ConfirmPassword = "SelfRegistered",
+                AddressLine1 = "NA",
+                IsActive = true,
+                IsAppUser = false,
+                CreatedOn = DateTime.UtcNow
+            };
+            db.Employees.Add(employee);
+        }
+        else
+        {
+            employee.IsActive = true;
+        }
+
+        await db.SaveChangesAsync();
+        currentTenantUser.EmployeeId = employee.EmpId;
+        var existingMember = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == group.OrganizationGroupId &&
+            x.EmpId == employee.EmpId);
+        var isAlreadyActiveMember = existingMember is not null && existingMember.IsActive != false;
+        if (!isAlreadyActiveMember)
+        {
+            var activeMemberCount = await db.OrganizationGroupMembers.AsNoTracking()
+                .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+                .Select(x => x.EmpId)
+                .Distinct()
+                .CountAsync();
+            if (activeMemberCount >= MaxGroupMembers)
+            {
+                return BadRequest($"Group members cannot exceed {MaxGroupMembers}.");
+            }
+        }
+
+        if (existingMember is null)
+        {
+            db.OrganizationGroupMembers.Add(new OrganizationGroupMember
+            {
+                OrganizationGroupId = group.OrganizationGroupId,
+                EmpId = employee.EmpId,
+                IsAdmin = false,
+                IsMuted = group.MuteByDefault,
+                IsActive = true,
+                AddedByUserId = invite.UserId,
+                AddedOn = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            existingMember.IsActive = true;
+            existingMember.IsAdmin = false;
+            existingMember.IsMuted = group.MuteByDefault;
+            existingMember.AddedByUserId = invite.UserId;
+            existingMember.AddedOn = DateTime.UtcNow;
+        }
+        invite.IsAccepted = true;
+        db.UserNotifications.Add(CreateNotification(
+            invite.UserId,
+            "Invited user join to group",
+            $"{currentTenantUser.DisplayName} joined {group.Name}.",
+            "View Group",
+            "/account/groups"));
+        db.UserNotifications.Add(CreateNotification(
+            currentTenantUser.UserId,
+            "You are joined in group using group link",
+            $"You joined {group.Name}.",
+            "View Group",
+            "/account/groups"));
+        await db.SaveChangesAsync();
+
+        return Ok(new GroupInviteDto(
+            invite.UserInviteId,
+            group.OrganizationGroupId,
+            group.Name,
+            invite.Email,
+            invite.CreatedOn,
+            true,
+            invite.User.DisplayName));
+    }
+
+    [HttpDelete("group-invites/{userInviteId:long}")]
+    public async Task<IActionResult> DeleteGroupInvite(long userInviteId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var email = currentTenantUser.UserName.Trim().ToLowerInvariant();
+        var invite = await db.UserInvites
+            .FirstOrDefaultAsync(x =>
+                x.UserInviteId == userInviteId &&
+                x.Email == email &&
+                x.InviteCode != null &&
+                x.InviteCode.StartsWith("GRP-"));
+        if (invite is null)
+        {
+            return NotFound();
+        }
+        if (invite.IsAccepted == true)
+        {
+            return BadRequest("Joined invites cannot be deleted.");
+        }
+
+        db.UserInvites.Remove(invite);
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 
     [HttpGet("departments/{departmentId:int}")]
@@ -586,22 +1750,38 @@ public class OrganizationController(
             await EnsureCurrentTenantUserEmployeeAsync(currentTenantUser);
         }
 
-        var items = await db.Employees.AsNoTracking()
+        var employees = await db.Employees.AsNoTracking()
             .OrderBy(x => x.EmpId)
-            .Select(x => new EmployeeDto(x.EmpId, x.EmpCode, x.FirstName, x.LastName, x.PrimaryEmail, x.DepartmentId, x.DesignationId, x.LocationId, x.Password, x.ConfirmPassword, x.IsActive))
             .ToListAsync();
+
+        var employeeIds = employees.Select(x => x.EmpId).ToList();
+        var linkedUserPhotos = await db.TenantUsers.AsNoTracking()
+            .Where(x => x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value) && x.Photo != null)
+            .Select(x => new { EmployeeId = x.EmployeeId!.Value, x.Photo })
+            .ToListAsync();
+        var photosByEmployeeId = linkedUserPhotos
+            .GroupBy(x => x.EmployeeId)
+            .ToDictionary(x => x.Key, x => x.First().Photo);
+
+        var items = employees
+            .Select(x => ToEmployeeDto(x, photosByEmployeeId.GetValueOrDefault(x.EmpId)))
+            .ToList();
         return Ok(items);
     }
 
     [HttpGet("employees/{empId:long}")]
     public async Task<ActionResult<EmployeeDto>> GetEmployeeById(long empId)
     {
-        var item = await db.Employees.AsNoTracking()
+        var employee = await db.Employees.AsNoTracking()
             .Where(x => x.EmpId == empId)
-            .Select(x => new EmployeeDto(x.EmpId, x.EmpCode, x.FirstName, x.LastName, x.PrimaryEmail, x.DepartmentId, x.DesignationId, x.LocationId, x.Password, x.ConfirmPassword, x.IsActive))
             .FirstOrDefaultAsync();
-        if (item is null) return NotFound();
-        return Ok(item);
+        if (employee is null) return NotFound();
+
+        var linkedUserPhoto = await db.TenantUsers.AsNoTracking()
+            .Where(x => x.EmployeeId == empId && x.Photo != null)
+            .Select(x => x.Photo)
+            .FirstOrDefaultAsync();
+        return Ok(ToEmployeeDto(employee, linkedUserPhoto));
     }
 
     [HttpPost("employees")]
@@ -649,7 +1829,7 @@ public class OrganizationController(
         await db.SaveChangesAsync();
         var employeeName = string.Join(" ", new[] { entity.FirstName?.Trim(), entity.LastName?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
         userEmailService.QueueEmployeeCreatedEmail(entity.PrimaryEmail, entity.Password, employeeName);
-        return Ok(new EmployeeDto(entity.EmpId, entity.EmpCode, entity.FirstName, entity.LastName, entity.PrimaryEmail, entity.DepartmentId, entity.DesignationId, entity.LocationId, entity.Password, entity.ConfirmPassword, entity.IsActive));
+        return Ok(ToEmployeeDto(entity));
     }
 
     [HttpPut("employees/{empId:long}")]
@@ -697,7 +1877,7 @@ public class OrganizationController(
         await db.SaveChangesAsync();
         var employeeName = string.Join(" ", new[] { entity.FirstName?.Trim(), entity.LastName?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
         userEmailService.QueueEmployeeUpdatedEmail(entity.PrimaryEmail, employeeName);
-        return Ok(new EmployeeDto(entity.EmpId, entity.EmpCode, entity.FirstName, entity.LastName, entity.PrimaryEmail, entity.DepartmentId, entity.DesignationId, entity.LocationId, entity.Password, entity.ConfirmPassword, entity.IsActive));
+        return Ok(ToEmployeeDto(entity));
     }
 
     [HttpDelete("employees/{empId:long}")]
@@ -785,7 +1965,7 @@ public class OrganizationController(
                 s.ProductPlanId,
                 s.DurationInMonths,
                 s.NoOfLicenses,
-                Math.Max(0, s.NoOfLicenses),
+                Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
                 s.StartOn,
                 s.ExpiredOn,
                 s.IsExpired,
@@ -853,13 +2033,14 @@ public class OrganizationController(
 
                     foreach (var row in ordered)
                     {
-                        var matchedPlan = plans
-                            .OrderBy(p => Math.Abs((double)(p.Price - row.Item.UnitPrice)))
-                            .ThenBy(p => p.DurationInMonths)
-                            .First();
+                        var matchedPlan = ResolvePaidPlan(plans, row.Item.UnitPrice);
+                        if (matchedPlan.Plan is null)
+                        {
+                            continue;
+                        }
 
                         var quantity = Math.Max(1, row.Item.Quantity);
-                        var licensesPerPlan = Math.Max(1, matchedPlan.NoOfLicensesAssigned);
+                        var licensesPerPlan = Math.Max(1, matchedPlan.LicenseCount);
                         totalLicenses += licensesPerPlan * quantity;
                         totalMonths += Math.Max(1, matchedPlan.DurationInMonths);
                         cursor = cursor.AddMonths(Math.Max(1, matchedPlan.DurationInMonths));
@@ -915,7 +2096,7 @@ public class OrganizationController(
                             s.ProductPlanId,
                             s.DurationInMonths,
                             s.NoOfLicenses,
-                            Math.Max(0, s.NoOfLicenses),
+                            Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
                             s.StartOn,
                             s.ExpiredOn,
                             s.IsExpired,
@@ -930,6 +2111,37 @@ public class OrganizationController(
         }
 
         return Ok(subscriptions);
+    }
+
+    private async Task AddLicenseAssignedNotificationsAsync(int tenantId, IReadOnlyDictionary<long, int> licensesByEmployeeId)
+    {
+        if (licensesByEmployeeId.Count == 0) return;
+
+        var employeeIds = licensesByEmployeeId.Keys.ToList();
+        var users = await db.TenantUsers
+            .Where(x => x.TenantId == tenantId && x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value))
+            .ToListAsync();
+
+        foreach (var user in users)
+        {
+            var employeeId = user.EmployeeId ?? 0;
+            if (!licensesByEmployeeId.TryGetValue(employeeId, out var licenseCount) || licenseCount <= 0)
+            {
+                continue;
+            }
+
+            db.UserNotifications.Add(new UserNotification
+            {
+                UserId = user.UserId,
+                Title = "License assigned",
+                Message = $"{licenseCount} Licenses is Assigned to you",
+                Category = "License",
+                ActionLabel = "Open apps",
+                ActionUrl = "/my-apps",
+                IsRead = false,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
     }
 
     [HttpGet("assignLicenses/{assignLicenseId:long}")]
@@ -995,6 +2207,10 @@ public class OrganizationController(
         subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
         employee.IsAppUser = true;
         await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, entity.IsActive ?? true);
+        await db.SaveChangesAsync();
+        await AddLicenseAssignedNotificationsAsync(
+            currentTenantUser.TenantId,
+            new Dictionary<long, int> { [entity.EmpId] = 1 });
         await db.SaveChangesAsync();
         await SyncAssignedLicenseToUserApplicationAsync(entity.EmpId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
@@ -1128,5 +2344,144 @@ public class OrganizationController(
         db.AssignLicenses.Remove(entity);
         await db.SaveChangesAsync();
         return NoContent();
+    }
+
+    [HttpPost("assignLicenses/group")]
+    public async Task<ActionResult<GroupLicenseAssignResultDto>> AssignLicenseToGroup(GroupLicenseAssignRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var group = await db.OrganizationGroups.AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.OrganizationGroupId == request.GroupId &&
+                x.TenantId == currentTenantUser.TenantId &&
+                x.IsActive != false);
+        if (group is null)
+        {
+            return BadRequest("Learning group not found.");
+        }
+
+        var now = DateTime.UtcNow;
+        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
+        if (subscription is null)
+        {
+            return BadRequest("Subscription not found.");
+        }
+
+        var employeeIdsQuery = db.OrganizationGroupMembers.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false)
+            .Select(x => x.EmpId);
+
+        var employeesQuery = db.Employees.Where(x => employeeIdsQuery.Contains(x.EmpId));
+        if (!request.IncludeInactiveEmployees)
+        {
+            employeesQuery = employeesQuery.Where(x => x.IsActive != false);
+        }
+
+        var employees = await employeesQuery
+            .OrderBy(x => x.EmpId)
+            .ToListAsync();
+        if (employees.Count == 0)
+        {
+            return Ok(new GroupLicenseAssignResultDto(group.OrganizationGroupId, group.Name, subscription.SubscriptionId, 0, 0, 0, Math.Max(0, subscription.NoOfLicenses)));
+        }
+
+        var existingAssignments = await db.AssignLicenses
+            .AsNoTracking()
+            .Where(x => x.SubscriptionId == subscription.SubscriptionId)
+            .Select(x => x.EmpId)
+            .ToListAsync();
+        var existingSet = existingAssignments.ToHashSet();
+
+        var assigned = 0;
+        var skipped = 0;
+        var newlyAssignedEmployeeIds = new List<long>();
+        foreach (var employee in employees)
+        {
+            if (Math.Max(0, subscription.NoOfLicenses) <= 0)
+            {
+                skipped++;
+                continue;
+            }
+
+            if (existingSet.Contains(employee.EmpId))
+            {
+                skipped++;
+                continue;
+            }
+
+            var entity = new AssignLicense
+            {
+                EmpId = employee.EmpId,
+                SubscriptionId = subscription.SubscriptionId,
+                IsActive = request.IsActive ?? true,
+                AssignedOn = DateTime.UtcNow
+            };
+            db.AssignLicenses.Add(entity);
+            subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
+            employee.IsAppUser = true;
+            await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, entity.IsActive ?? true);
+            assigned++;
+            newlyAssignedEmployeeIds.Add(employee.EmpId);
+        }
+
+        await db.SaveChangesAsync();
+        if (newlyAssignedEmployeeIds.Count > 0)
+        {
+            var notificationCounts = newlyAssignedEmployeeIds
+                .GroupBy(x => x)
+                .ToDictionary(x => x.Key, x => x.Count());
+            await AddLicenseAssignedNotificationsAsync(currentTenantUser.TenantId, notificationCounts);
+            await db.SaveChangesAsync();
+        }
+
+        var assignedRecords = await db.AssignLicenses.AsNoTracking()
+            .Where(x => x.SubscriptionId == subscription.SubscriptionId && x.EmpId != 0)
+            .ToListAsync();
+        foreach (var row in assignedRecords.Where(x => employees.Any(e => e.EmpId == x.EmpId)))
+        {
+            await SyncAssignedLicenseToUserApplicationAsync(row.EmpId, row.SubscriptionId, row.IsActive ?? true);
+        }
+        await db.SaveChangesAsync();
+
+        return Ok(new GroupLicenseAssignResultDto(
+            group.OrganizationGroupId,
+            group.Name,
+            subscription.SubscriptionId,
+            employees.Count,
+            assigned,
+            skipped,
+            Math.Max(0, subscription.NoOfLicenses)));
+    }
+
+    [AllowAnonymous]
+    [HttpPost("business-access-request")]
+    public async Task<IActionResult> CreateBusinessAccessRequest(BusinessAccessRequest request)
+    {
+        var company = request.CompanyName?.Trim() ?? string.Empty;
+        var contact = request.ContactName?.Trim() ?? string.Empty;
+        var email = request.WorkEmail?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(company) || string.IsNullOrWhiteSpace(contact) || string.IsNullOrWhiteSpace(email))
+        {
+            return BadRequest("Company name, contact name, and work email are required.");
+        }
+
+        var message = $"Company: {company}\nContact: {contact}\nWork Email: {email}\nPhone: {request.Phone?.Trim()}\nTeam Size: {request.TeamSize?.Trim()}\nDetails: {request.Message?.Trim()}";
+        var submission = new CareerSubmission
+        {
+            FullName = contact,
+            Email = email,
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Position = "Business Portal Access Request",
+            ExperienceYears = 0,
+            Message = message,
+            CreatedAtUtc = DateTime.UtcNow,
+            IsRead = false
+        };
+        db.CareerSubmissions.Add(submission);
+        await db.SaveChangesAsync();
+
+        return Ok(new { message = "Business access request submitted successfully. Admin team will contact you." });
     }
 }

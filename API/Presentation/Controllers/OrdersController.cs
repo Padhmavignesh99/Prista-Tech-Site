@@ -88,7 +88,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
                 return BadRequest("Quantity should be greater than zero.");
             }
 
-            var unitPrice = ResolveCheckoutUnitPrice(products[item.ProductId], item.ProductPlanId);
+            var unitPrice = ResolveCheckoutUnitPrice(products[item.ProductId], item.ProductPlanId, item.IsGroupPlan);
             if (unitPrice < 0)
             {
                 return BadRequest($"Invalid product plan selected for productId {item.ProductId}.");
@@ -131,7 +131,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         return Ok(order.ToDto());
     }
 
-    private static decimal ResolveCheckoutUnitPrice(Product product, int? selectedProductPlanId)
+    private static decimal ResolveCheckoutUnitPrice(Product product, int? selectedProductPlanId, bool isGroupPlan)
     {
         var plans = product.ProductPlans.Where(p => p.IsActive != false).ToList();
         if (plans.Count == 0)
@@ -146,7 +146,19 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
                 var selectedPlan = plans.FirstOrDefault(p =>
                     p.ProductPlanId == selectedProductPlanId.Value &&
                     p.DurationInMonths > 0);
-                return selectedPlan?.Price ?? -1;
+                if (selectedPlan is null)
+                {
+                    return -1;
+                }
+                if (isGroupPlan)
+                {
+                    var hasGroupPlan =
+                        selectedPlan.GroupPlanMonth.GetValueOrDefault() > 0 &&
+                        selectedPlan.GroupPlanPrice.HasValue &&
+                        selectedPlan.GroupNoOfLicenses.GetValueOrDefault() > 0;
+                    return hasGroupPlan ? selectedPlan.GroupPlanPrice!.Value : -1;
+                }
+                return selectedPlan.Price;
             }
 
             return plans

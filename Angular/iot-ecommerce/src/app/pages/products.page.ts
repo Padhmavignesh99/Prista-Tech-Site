@@ -29,7 +29,7 @@ type ProductSectionId =
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="products-shell">
+    <section class="products-shell" [class.all-products-mode]="isAllProductsMode()">
       <div class="products-hero">
         <div class="hero-card">
           <div class="products-head">
@@ -125,35 +125,37 @@ type ProductSectionId =
           </div>
         </div>
 
-        <div class="filter-group">
-          <p class="filter-title">SensorTypes</p>
-          <div class="check-list">
-            @for (sensorType of sensorTypeOptions(); track sensorType) {
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  [checked]="selectedSensorTypes().includes(sensorType)"
-                  (change)="toggleSensorFilter(sensorType)" />
-                <span>{{ sensorType }}</span>
-              </label>
-            }
+        @if (showProductAttributeFilters()) {
+          <div class="filter-group">
+            <p class="filter-title">SensorTypes</p>
+            <div class="check-list">
+              @for (sensorType of sensorTypeOptions(); track sensorType) {
+                <label class="check-item">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedSensorTypes().includes(sensorType)"
+                    (change)="toggleSensorFilter(sensorType)" />
+                  <span>{{ sensorType }}</span>
+                </label>
+              }
+            </div>
           </div>
-        </div>
 
-        <div class="filter-group">
-          <p class="filter-title">InterfaceType</p>
-          <div class="check-list">
-            @for (interfaceType of interfaceTypeOptions(); track interfaceType) {
-              <label class="check-item">
-                <input
-                  type="checkbox"
-                  [checked]="selectedInterfaceTypes().includes(interfaceType)"
-                  (change)="toggleInterfaceFilter(interfaceType)" />
-                <span>{{ interfaceType }}</span>
-              </label>
-            }
+          <div class="filter-group">
+            <p class="filter-title">InterfaceType</p>
+            <div class="check-list">
+              @for (interfaceType of interfaceTypeOptions(); track interfaceType) {
+                <label class="check-item">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedInterfaceTypes().includes(interfaceType)"
+                    (change)="toggleInterfaceFilter(interfaceType)" />
+                  <span>{{ interfaceType }}</span>
+                </label>
+              }
+            </div>
           </div>
-        </div>
+        }
       </ng-template>
 
       <div class="sort-overlay" [class.open]="sortMenuOpen()" (click)="closeSortMenu()"></div>
@@ -310,9 +312,10 @@ type ProductSectionId =
 
                 <div class="product-list-area">
                   <div class="top-controls">
-                    <label>
-                      Search
+                    <label class="product-search-control">
+                      <span class="sr-only">Search products</span>
                       <input
+                        type="text"
                         [ngModel]="searchText()"
                         (ngModelChange)="onSearchChange(($event || '').toString())"
                         placeholder="Search products" />
@@ -448,10 +451,12 @@ type ProductSectionId =
                   </aside>
 
                   <div class="product-list-area">
+                    <h2 class="all-products-title">{{ headerTitle() }}</h2>
                     <div class="top-controls">
-                      <label>
-                        Search
+                      <label class="product-search-control">
+                        <span class="sr-only">Search products</span>
                         <input
+                          type="text"
                           [ngModel]="searchText()"
                           (ngModelChange)="onSearchChange(($event || '').toString())"
                           placeholder="Search products" />
@@ -604,10 +609,12 @@ type ProductSectionId =
 
     .products-shell { background: #fff; border: 0; border-radius: 0; padding: 0; margin-top: 0; }
     .products-shell button { color: #000; }
+    .products-shell.all-products-mode .products-hero { display: none; }
+    .products-shell.all-products-mode .products-layout { padding-top: 1rem; }
     .products-hero {
       position: sticky;
-      top: 70px;
-      z-index: 50;
+      top: var(--sticky-title-top, calc(var(--header-offset, 0rem) + var(--header-height, 5.3rem)));
+      z-index: 2500;
       padding: 1.1rem 2.2rem 0;
       margin: 0 0 1.2rem;
       border-radius: 0;
@@ -1161,6 +1168,20 @@ type ProductSectionId =
     #related-links { order: 9; }
     .video-modal { order: 10; }
     .product-list-area { min-width: 0; }
+    .all-products-title {
+      position: sticky;
+      top: var(--sticky-title-top, calc(var(--header-offset, 0rem) + var(--header-height, 5.3rem)));
+      z-index: 2500;
+      margin: 0 0 1rem;
+      padding: .9rem 0 .8rem;
+      background: #fff;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+      color: #173e4a;
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
     .top-controls {
       display: grid;
       grid-template-columns: minmax(260px, 1.4fr) minmax(200px, 1fr) auto;
@@ -1750,6 +1771,10 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly sortMenuOpen = signal(false);
   readonly categoryFilterFromRoute = signal(false);
   readonly selectedFilterChips = computed(() => {
+    if (!this.showProductAttributeFilters()) {
+      return [];
+    }
+
     const sensorChips = this.selectedSensorTypes()
       .map((value) => ({
         key: `sensor-${value}`,
@@ -2439,11 +2464,13 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
     return value !== null && value < bounds.max;
   });
   readonly isAllProductsMode = computed(() => !this.categoryOnly() && this.categoryTypeFilter() === 'product');
+  readonly showProductAttributeFilters = computed(() => this.categoryTypeFilter() !== 'software');
   readonly filteredProducts = computed(() => {
     const query = this.searchText().trim().toLowerCase();
     const selectedCategoryIds = this.selectedCategoryIds();
-    const selectedSensorTypes = this.selectedSensorTypes();
-    const selectedInterfaceTypes = this.selectedInterfaceTypes();
+    const showProductAttributeFilters = this.showProductAttributeFilters();
+    const selectedSensorTypes = showProductAttributeFilters ? this.selectedSensorTypes() : [];
+    const selectedInterfaceTypes = showProductAttributeFilters ? this.selectedInterfaceTypes() : [];
     const bounds = this.priceBounds();
     const selectedMaxPrice = this.selectedMaxPrice();
     const effectiveMaxPrice = bounds.min !== null && bounds.max !== null && selectedMaxPrice !== null

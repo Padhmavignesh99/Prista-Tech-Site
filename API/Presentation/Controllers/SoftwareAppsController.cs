@@ -83,7 +83,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 null,
                 null,
                 null,
-                p.SiteUrl ?? p.SoftwareDriveUrl
+                p.SiteUrl ?? p.SoftwareDriveUrl,
+                null,
+                null
             ))
             .ToListAsync();
 
@@ -140,7 +142,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 p.Subscription != null ? p.Subscription.StartOn : null,
                 p.Subscription != null ? p.Subscription.ExpiredOn : null,
                 p.Subscription != null ? p.Subscription.IsExpired : null,
-                p.Product.SiteUrl ?? p.Product.SoftwareDriveUrl
+                p.Product.SiteUrl ?? p.Product.SoftwareDriveUrl,
+                (p.Subscription!.AssignLicenses.Count > 0 ||
+                 p.Subscription.NoOfLicenses > p.Subscription.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                Math.Max(1, p.Subscription.NoOfLicenses + p.Subscription.AssignLicenses.Count)
             ))
             .ToListAsync();
 
@@ -179,7 +184,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 s.StartOn,
                 s.ExpiredOn,
                 s.IsExpired,
-                s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl
+                s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl,
+                (s.AssignLicenses.Count > 0 ||
+                 s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count)
             ))
             .ToListAsync();
 
@@ -232,7 +240,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     s.StartOn,
                     s.ExpiredOn,
                     s.IsExpired,
-                    s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl
+                    s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl,
+                    (s.AssignLicenses.Count > 0 ||
+                     s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                    Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count)
                 ))
                 .ToListAsync();
         }
@@ -283,7 +294,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     null,
                     null,
                     false,
-                    x.Product.SiteUrl ?? x.Product.SoftwareDriveUrl
+                    x.Product.SiteUrl ?? x.Product.SoftwareDriveUrl,
+                    null,
+                    null
                 ))
                 .First())
             .ToListAsync();
@@ -333,6 +346,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             .ToDictionaryAsync(g => g.Key, g => g.ToList());
 
         var paidLicenseByProduct = new Dictionary<int, (DateTime startOn, DateTime endOn)>();
+        var paidPlanByProduct = new Dictionary<int, (string planType, int licenseCount)>();
         foreach (var group in paidOrderItems.GroupBy(x => x.ProductId))
         {
             var ordered = group.OrderBy(x => x.OrderedAt).ToList();
@@ -348,20 +362,20 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
             var startOn = ordered[0].OrderedAt;
             var endOn = startOn;
+            var licenseCount = 1;
             foreach (var item in ordered)
             {
-                var matchedPlan = plans
-                    .OrderBy(p => Math.Abs(p.Price - item.UnitPrice))
-                    .ThenBy(p => p.DurationInMonths)
-                    .FirstOrDefault();
-                if (matchedPlan is null)
+                var matchedPlan = ResolvePaidPlan(plans, item.UnitPrice);
+                if (matchedPlan.Plan is null)
                 {
                     continue;
                 }
                 endOn = endOn.AddMonths(Math.Max(1, matchedPlan.DurationInMonths));
+                licenseCount = Math.Max(licenseCount, matchedPlan.LicenseCount);
             }
 
             paidLicenseByProduct[group.Key] = (startOn, endOn);
+            paidPlanByProduct[group.Key] = (licenseCount > 1 ? "Group Plan" : "Individual Plan", licenseCount);
         }
 
         var assignedIds = assignedApps
@@ -382,18 +396,54 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 }
 
                 var isExpired = license.endOn <= now;
+                var hasPaidPlan = paidPlanByProduct.TryGetValue(x.SoftwareAppId, out var paidPlan);
                 return x with
                 {
                     LicenseStartOn = license.startOn,
                     LicenseEndOn = license.endOn,
                     IsLicenseExpired = isExpired,
-                    LaunchUrl = canOpen ? x.LaunchUrl : null
+                    LaunchUrl = canOpen ? x.LaunchUrl : null,
+                    PlanType = x.PlanType ?? (hasPaidPlan ? paidPlan.planType : null),
+                    LicenseCount = x.LicenseCount ?? (hasPaidPlan ? paidPlan.licenseCount : null)
                 };
             })
             .OrderBy(x => x.Name)
             .ToList();
 
         return Ok(apps);
+    }
+
+    private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
+        IEnumerable<ProductPlan> plans,
+        decimal unitPrice)
+    {
+        return plans
+            .SelectMany(plan =>
+            {
+                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                {
+                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                };
+
+                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
+                    plan.GroupPlanPrice.HasValue &&
+                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
+                {
+                    choices.Add((
+                        plan,
+                        true,
+                        plan.GroupPlanPrice.Value,
+                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
+                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
+                }
+
+                return choices;
+            })
+            .OrderBy(x => Math.Abs(x.Price - unitPrice))
+            .ThenByDescending(x => x.IsGroupPlan)
+            .ThenBy(x => x.DurationInMonths)
+            .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
+            .FirstOrDefault();
     }
 
     [Authorize]

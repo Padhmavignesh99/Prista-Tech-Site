@@ -233,6 +233,55 @@ public class UserEmailService(
         });
     }
 
+    public void QueueGroupInviteEmail(string toEmail, string groupName, string? invitedBy = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(groupName))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeGroup = groupName.Trim();
+        var safeInvitedBy = invitedBy?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = $"Invitation to join {safeGroup}";
+                var inviterLine = string.IsNullOrWhiteSpace(safeInvitedBy)
+                    ? "A business admin"
+                    : WebUtility.HtmlEncode(safeInvitedBy);
+                var html = $"""
+                    <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+                      <h2 style="margin:0 0 8px 0">Group invitation</h2>
+                      <p style="margin:0 0 16px 0">{inviterLine} invited you to join <b>{WebUtility.HtmlEncode(safeGroup)}</b> on PristaTech.</p>
+                      <p style="margin:0 0 16px 0">Login to your PristaTech account and open Account &gt; Groups to accept the invite.</p>
+                      <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+                      <p style="margin:0;color:#666;font-size:12px">If you were not expecting this invitation, you can ignore this email.</p>
+                    </div>
+                    """;
+                var text = $"{safeInvitedBy ?? "A business admin"} invited you to join {safeGroup} on PristaTech. Login and open Account > Groups to accept the invite.";
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: null),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending group invite email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
     private static string BuildWelcomeText(string email, string? fullName)
     {
         var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();

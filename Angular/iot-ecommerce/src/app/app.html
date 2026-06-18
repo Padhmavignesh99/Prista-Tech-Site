@@ -1,4 +1,4 @@
-<div class="app-shell" [class.auth-route]="hideChromeLayout" [class.home-route]="isHomeRoute">
+<div class="app-shell" [class.auth-route]="hideChromeLayout" [class.home-route]="isHomeRoute" [class.header-is-hidden]="headerHidden">
   @if (hideChromeLayout) {
     <div class="auth-route-bg" aria-hidden="true"></div>
   }
@@ -47,11 +47,90 @@
         </button>
         <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
         @if (auth.isAdmin()) {
-          <button type="button" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active">Admin</button>
+          <button type="button" routerLink="/admin" routerLinkActive="active">Admin</button>
         }
       </nav>
       <div class="session">
         @if (auth.isAuthenticated()) {
+          <div class="notification-menu">
+            <button
+              #notificationTrigger
+              type="button"
+              class="notification-link"
+              (click)="toggleNotifications()"
+              [attr.aria-expanded]="notificationOpen"
+              aria-haspopup="menu"
+              aria-label="Notifications">
+              <img class="notification-header-icon" src="/account-notifications-bell-icon.png" alt="" aria-hidden="true" />
+              @if (notifications.unreadCount() > 0) {
+                <span class="notification-count">{{ notifications.unreadCount() }}</span>
+              }
+            </button>
+            @if (notificationOpen) {
+              <div #notificationPopover class="notification-popover" role="menu" (click)="$event.stopPropagation()">
+                <div class="notification-popover-head">
+                  <h3>Notifications</h3>
+                  <button type="button" (click)="notifications.markAllRead()">Mark all read</button>
+                </div>
+                <div class="notification-tabs" aria-label="Notification filters">
+                  <button type="button" class="active">All</button>
+                  <button type="button">Unread</button>
+                  <button type="button">Orders</button>
+                </div>
+                <div class="notification-list">
+                  @for (item of notifications.recentItems(); track item.id) {
+                    @if (item.isGroupInviteRequest) {
+                      <article class="notification-item request-item" [class.unread]="item.unread">
+                        <span class="notification-avatar request-avatar">{{ inviteInitials(item) }}</span>
+                        <span class="notification-body">
+                          <span class="notification-title-row">
+                            <span class="notification-title">{{ item.groupName || 'Group request' }}</span>
+                            <span class="notification-time">{{ item.time }}</span>
+                          </span>
+                          <span class="notification-text">{{ item.invitedBy || 'Business admin' }} sent you a group invite request.</span>
+                          <span class="notification-actions">
+                            <button
+                              type="button"
+                              class="notification-confirm"
+                              (click)="acceptGroupInviteNotification(item)"
+                              [disabled]="notifications.activeInviteActionId() === item.groupInviteId">
+                              {{ notifications.activeInviteActionId() === item.groupInviteId ? 'Joining...' : 'Confirm' }}
+                            </button>
+                            <button
+                              type="button"
+                              class="notification-delete"
+                              (click)="deleteGroupInviteNotification(item)"
+                              [disabled]="notifications.activeInviteActionId() === item.groupInviteId">
+                              Delete Request
+                            </button>
+                          </span>
+                        </span>
+                      </article>
+                    } @else {
+                      <button
+                        type="button"
+                        class="notification-item"
+                        [class.unread]="item.unread"
+                        (click)="openNotification(item.id, item.actionUrl)">
+                        <span class="notification-avatar">{{ item.avatarText }}</span>
+                        <span class="notification-body">
+                          <span class="notification-title-row">
+                            <span class="notification-title">{{ item.title }}</span>
+                            @if (item.unread) {
+                              <span class="notification-dot" aria-label="Unread"></span>
+                            }
+                          </span>
+                          <span class="notification-text">{{ item.message }}</span>
+                          <span class="notification-time">{{ item.time }}</span>
+                        </span>
+                      </button>
+                    }
+                  }
+                </div>
+                <button type="button" class="notification-view-all" (click)="openNotificationsPage()">View all notifications</button>
+              </div>
+            }
+          </div>
           <div class="user-menu">
             <button #menuTrigger class="profile-link" type="button" (click)="toggleMenu()" aria-label="User menu">
               @if (auth.currentUserImage()) {
@@ -76,6 +155,13 @@
                 <div class="menu-divider" aria-hidden="true"></div>
                 <a class="menu-item" routerLink="/profile" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#128100;</span>Profile</a>
                 <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
+                <div class="menu-group-row">
+                  <a class="menu-item" routerLink="/account/groups" (click)="closeMenu()">
+                    <img class="menu-item-image-icon" src="/account-groups-icon.png" alt="" aria-hidden="true" />
+                    <span class="menu-item-text">Groups</span>
+                    <span class="menu-item-count">{{ profileGroups().length }}</span>
+                  </a>
+                </div>
                 <a class="menu-item" href="#" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Logout</a>
               </div>
             }
@@ -362,6 +448,7 @@
         @if (auth.isAuthenticated()) {
           <button type="button" class="drawer-link" routerLink="/my-orders" routerLinkActive="active" (click)="closeMobileMenu()">My Orders</button>
           <button type="button" class="drawer-link" routerLink="/wishlist" routerLinkActive="active" (click)="closeMobileMenu()">My Wishlist</button>
+          <button type="button" class="drawer-link" routerLink="/notifications" routerLinkActive="active" (click)="closeMobileMenu()">Notifications</button>
           <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
           <button type="button" class="drawer-link" routerLink="/account/address" routerLinkActive="active" (click)="closeMobileMenu()">Addresses</button>
           @if (hasPaidSoftwareSubscription()) {
@@ -373,7 +460,7 @@
           }
         }
         @if (auth.isAdmin()) {
-          <button type="button" class="drawer-link" routerLink="/admin" [queryParams]="{ tab: 'products' }" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
+          <button type="button" class="drawer-link" routerLink="/admin" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
         }
         @if (!auth.isAuthenticated()) {
           <button type="button" class="drawer-link" routerLink="/login" routerLinkActive="active" (click)="closeMobileMenu()">Login</button>

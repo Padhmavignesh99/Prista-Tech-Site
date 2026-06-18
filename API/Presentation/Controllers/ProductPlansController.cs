@@ -24,9 +24,12 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
                 p.ProductPlanId,
                 p.ProductId,
                 p.DurationInMonths,
-                p.NoOfLicensesAssigned,
+                p.Product.IsApp == true ? 1 : p.NoOfLicensesAssigned,
                 p.Price,
                 p.Discount,
+                p.GroupPlanMonth,
+                p.GroupPlanPrice,
+                p.GroupNoOfLicenses,
                 p.IsActive
             ))
             .ToListAsync();
@@ -55,9 +58,12 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
             {
                 p.ProductPlanId,
                 DurationInMonths = p.DurationInMonths,
-                NoOfLicensesAssigned = p.NoOfLicensesAssigned,
+                NoOfLicensesAssigned = product.IsApp == true ? 1 : p.NoOfLicensesAssigned,
                 Price = p.Price,
                 Discount = p.Discount,
+                GroupPlanMonth = p.GroupPlanMonth,
+                GroupPlanPrice = p.GroupPlanPrice,
+                GroupNoOfLicenses = p.GroupNoOfLicenses,
                 IsActive = p.IsActive ?? true
             })
             .ToList();
@@ -101,6 +107,13 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
         {
             return BadRequest("NoOfLicensesAssigned must be at least 1.");
         }
+        if (normalized.Any(p =>
+            (p.GroupPlanMonth.HasValue && p.GroupPlanMonth < 1) ||
+            (p.GroupPlanPrice.HasValue && p.GroupPlanPrice < 0) ||
+            (p.GroupNoOfLicenses.HasValue && p.GroupNoOfLicenses < 1)))
+        {
+            return BadRequest("Group plan month, price, and license count must be valid when provided.");
+        }
 
         var existing = await db.ProductPlans
             .Where(p => p.ProductId == productId)
@@ -116,8 +129,8 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
             .Where(p => !idsInPayload.Contains(p.ProductPlanId))
             .ToList();
 
-        var updates = new List<(Models.ProductPlan Entity, int DurationInMonths, int NoOfLicensesAssigned, decimal Price, decimal? Discount, bool IsActive)>();
-        var creates = new List<(int DurationInMonths, int NoOfLicensesAssigned, decimal Price, decimal? Discount, bool IsActive)>();
+        var updates = new List<(Models.ProductPlan Entity, int DurationInMonths, int NoOfLicensesAssigned, decimal Price, decimal? Discount, int? GroupPlanMonth, decimal? GroupPlanPrice, int? GroupNoOfLicenses, bool IsActive)>();
+        var creates = new List<(int DurationInMonths, int NoOfLicensesAssigned, decimal Price, decimal? Discount, int? GroupPlanMonth, decimal? GroupPlanPrice, int? GroupNoOfLicenses, bool IsActive)>();
 
         foreach (var plan in normalized)
         {
@@ -128,11 +141,11 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
                     return BadRequest($"Invalid productPlanId: {plan.ProductPlanId.Value}.");
                 }
 
-                updates.Add((entity, plan.DurationInMonths, plan.NoOfLicensesAssigned, plan.Price, plan.Discount, plan.IsActive));
+                updates.Add((entity, plan.DurationInMonths, plan.NoOfLicensesAssigned, plan.Price, plan.Discount, plan.GroupPlanMonth, plan.GroupPlanPrice, plan.GroupNoOfLicenses, plan.IsActive));
             }
             else
             {
-                creates.Add((plan.DurationInMonths, plan.NoOfLicensesAssigned, plan.Price, plan.Discount, plan.IsActive));
+                creates.Add((plan.DurationInMonths, plan.NoOfLicensesAssigned, plan.Price, plan.Discount, plan.GroupPlanMonth, plan.GroupPlanPrice, plan.GroupNoOfLicenses, plan.IsActive));
             }
         }
 
@@ -157,16 +170,19 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
                 db.ProductPlans.RemoveRange(existingToDelete);
             }
 
-            foreach (var (entity, durationInMonths, noOfLicensesAssigned, price, discount, isActive) in updates)
+            foreach (var (entity, durationInMonths, noOfLicensesAssigned, price, discount, groupPlanMonth, groupPlanPrice, groupNoOfLicenses, isActive) in updates)
             {
                 entity.DurationInMonths = durationInMonths;
                 entity.NoOfLicensesAssigned = noOfLicensesAssigned;
                 entity.Price = price;
                 entity.Discount = discount;
+                entity.GroupPlanMonth = groupPlanMonth;
+                entity.GroupPlanPrice = groupPlanPrice;
+                entity.GroupNoOfLicenses = groupNoOfLicenses;
                 entity.IsActive = isActive;
             }
 
-            foreach (var (durationInMonths, noOfLicensesAssigned, price, discount, isActive) in creates)
+            foreach (var (durationInMonths, noOfLicensesAssigned, price, discount, groupPlanMonth, groupPlanPrice, groupNoOfLicenses, isActive) in creates)
             {
                 db.ProductPlans.Add(new Models.ProductPlan
                 {
@@ -175,6 +191,9 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
                     NoOfLicensesAssigned = noOfLicensesAssigned,
                     Price = price,
                     Discount = discount,
+                    GroupPlanMonth = groupPlanMonth,
+                    GroupPlanPrice = groupPlanPrice,
+                    GroupNoOfLicenses = groupNoOfLicenses,
                     IsActive = isActive
                 });
             }
@@ -196,9 +215,12 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
                 p.ProductPlanId,
                 p.ProductId,
                 p.DurationInMonths,
-                p.NoOfLicensesAssigned,
+                product.IsApp == true ? 1 : p.NoOfLicensesAssigned,
                 p.Price,
                 p.Discount,
+                p.GroupPlanMonth,
+                p.GroupPlanPrice,
+                p.GroupNoOfLicenses,
                 p.IsActive
             ))
             .ToListAsync();

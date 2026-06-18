@@ -4,7 +4,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AdminUserAddressDraftService, DraftUserAddress } from '../core/admin-user-address-draft.service';
 import { ApiService } from '../core/api.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
-import { UserAddress } from '../core/models';
+import {
+  TENANT_TYPE_ADMIN_CODE,
+  TENANT_TYPE_BUSINESS_CODE,
+  TENANT_TYPE_USER_CODE,
+  TenantTypeItem,
+  UserAddress
+} from '../core/models';
 import { ToastService } from '../core/toast.service';
 
 @Component({
@@ -23,8 +29,9 @@ import { ToastService } from '../core/toast.service';
           <input [(ngModel)]="password" type="password" placeholder="Password" />
         }
         <select [(ngModel)]="role">
-          <option value="User">User</option>
-          <option value="Admin">Admin</option>
+          @for (tenantType of tenantTypeOptions(); track tenantType.code) {
+            <option [value]="tenantType.code">{{ tenantType.name }}</option>
+          }
         </select>
         @if (isEdit()) {
           <label class="check-row">
@@ -184,12 +191,22 @@ export class AdminUserFormPageComponent implements OnInit {
   readonly draftAddresses = computed(() => this.drafts.items());
   readonly userAddresses = signal<UserAddress[]>([]);
   readonly addressCount = computed(() => (this.isEdit() ? this.userAddresses().length : this.draftAddresses().length));
+  readonly tenantTypes = signal<TenantTypeItem[]>([]);
+  readonly tenantTypeOptions = computed(() => {
+    const activeTenantTypes = this.tenantTypes().filter((item) => item.isActive !== false);
+    return activeTenantTypes.length ? activeTenantTypes : this.defaultTenantTypes;
+  });
+  private readonly defaultTenantTypes: TenantTypeItem[] = [
+    { tenantTypeId: 1, code: TENANT_TYPE_ADMIN_CODE, name: 'Admin', isActive: true },
+    { tenantTypeId: 2, code: TENANT_TYPE_USER_CODE, name: 'User', isActive: true },
+    { tenantTypeId: 3, code: TENANT_TYPE_BUSINESS_CODE, name: 'Business', isActive: true }
+  ];
   userId = '';
   fullName = '';
   email = '';
   alternateEmailId = '';
   password = '';
-  role: 'User' | 'Admin' = 'User';
+  role = TENANT_TYPE_USER_CODE;
   isActive = true;
 
   constructor(
@@ -202,6 +219,7 @@ export class AdminUserFormPageComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.loadTenantTypes();
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     if (!id) {
       this.isEdit.set(false);
@@ -216,7 +234,7 @@ export class AdminUserFormPageComponent implements OnInit {
         this.fullName = user.fullName;
         this.email = user.email;
         this.alternateEmailId = user.alternateEmailId ?? '';
-        this.role = user.roles.includes('Admin') ? 'Admin' : 'User';
+        this.role = user.roles.includes('Admin') ? TENANT_TYPE_ADMIN_CODE : TENANT_TYPE_USER_CODE;
         this.isActive = user.isActive;
         this.loading.set(false);
         this.loadUserAddresses();
@@ -249,7 +267,7 @@ export class AdminUserFormPageComponent implements OnInit {
     this.loading.set(true);
 
     if (this.isEdit()) {
-      this.api.updateUser(this.userId, { fullName: this.fullName.trim(), alternateEmailId: this.alternateEmailId.trim() || undefined, isActive: this.isActive, role: this.role }).subscribe({
+      this.api.updateUser(this.userId, { fullName: this.fullName.trim(), alternateEmailId: this.alternateEmailId.trim() || undefined, isActive: this.isActive, role: this.roleForApi() }).subscribe({
         next: () => {
           this.loading.set(false);
           this.toast.show('User updated successfully.');
@@ -269,7 +287,7 @@ export class AdminUserFormPageComponent implements OnInit {
         email: this.email.trim(),
         alternateEmailId: this.alternateEmailId.trim() || undefined,
         password: this.password,
-        role: this.role
+        role: this.roleForApi()
       })
       .subscribe({
         next: (res: any) => {
@@ -379,6 +397,22 @@ export class AdminUserFormPageComponent implements OnInit {
         this.userAddresses.set([]);
       }
     });
+  }
+
+  private loadTenantTypes(): void {
+    this.api.getTenantTypes().subscribe({
+      next: (tenantTypes) => {
+        this.tenantTypes.set(tenantTypes);
+        if (!this.tenantTypeOptions().some((item) => item.code === this.role)) {
+          this.role = TENANT_TYPE_USER_CODE;
+        }
+      },
+      error: () => this.tenantTypes.set([])
+    });
+  }
+
+  private roleForApi(): string {
+    return this.role.toUpperCase() === TENANT_TYPE_ADMIN_CODE ? 'Admin' : 'User';
   }
 
   private createDraftAddresses(createdUserId: string, drafts: DraftUserAddress[], index: number): void {

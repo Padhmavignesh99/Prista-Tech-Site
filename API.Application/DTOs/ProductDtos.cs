@@ -60,7 +60,8 @@ public record ProductResponseDto(
     bool ShowUserReviews,
     bool ShowUserReviewForm,
     bool IsUpcoming,
-    bool? IsActive
+    bool? IsActive,
+    IReadOnlyList<ProductPlanResponseDto> ProductPlans
 );
 
 public class UpsertProductRequest

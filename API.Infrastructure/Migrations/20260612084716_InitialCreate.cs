@@ -385,50 +385,6 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "TenantUsers",
-                columns: table => new
-                {
-                    UserId = table.Column<long>(type: "bigint", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    TenantId = table.Column<int>(type: "int", nullable: false),
-                    FirstName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
-                    LastName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
-                    DisplayName = table.Column<string>(type: "nvarchar(180)", maxLength: 180, nullable: false),
-                    UserName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
-                    Password = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
-                    Photo = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
-                    Phone = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
-                    CountryId = table.Column<int>(type: "int", nullable: true),
-                    TimeZoneId = table.Column<int>(type: "int", nullable: true),
-                    IsAdmin = table.Column<bool>(type: "bit", nullable: false),
-                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
-                    IsEmailVerified = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
-                    CreatedOn = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_TenantUsers", x => x.UserId);
-                    table.ForeignKey(
-                        name: "FK_TenantUsers_AddressCountries_CountryId",
-                        column: x => x.CountryId,
-                        principalTable: "AddressCountries",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_TenantUsers_Tenants_TenantId",
-                        column: x => x.TenantId,
-                        principalTable: "Tenants",
-                        principalColumn: "TenantId",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_TenantUsers_TimeZones_TimeZoneId",
-                        column: x => x.TimeZoneId,
-                        principalTable: "TimeZones",
-                        principalColumn: "TimeZoneId",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "Variables",
                 columns: table => new
                 {
@@ -547,6 +503,28 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "ProductImages",
+                columns: table => new
+                {
+                    ProductImageId = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    ProductId = table.Column<int>(type: "int", nullable: false),
+                    ImageData = table.Column<byte[]>(type: "varbinary(max)", nullable: false),
+                    SortOrder = table.Column<int>(type: "int", nullable: false, defaultValue: 0),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_ProductImages", x => x.ProductImageId);
+                    table.ForeignKey(
+                        name: "FK_ProductImages_Products_ProductId",
+                        column: x => x.ProductId,
+                        principalTable: "Products",
+                        principalColumn: "ProductId",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "ProductPlans",
                 columns: table => new
                 {
@@ -557,6 +535,9 @@ namespace API.Infrastructure.Migrations
                     NoOfLicensesAssigned = table.Column<int>(type: "int", nullable: false, defaultValue: 1),
                     Price = table.Column<decimal>(type: "decimal(18,2)", nullable: false),
                     Discount = table.Column<decimal>(type: "decimal(18,2)", nullable: true),
+                    GroupPlanMonth = table.Column<int>(type: "int", nullable: true),
+                    GroupPlanPrice = table.Column<decimal>(type: "decimal(18,2)", nullable: true),
+                    GroupNoOfLicenses = table.Column<int>(type: "int", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: true)
                 },
                 constraints: table =>
@@ -591,6 +572,62 @@ namespace API.Infrastructure.Migrations
                         principalTable: "Products",
                         principalColumn: "ProductId",
                         onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "TenantUsers",
+                columns: table => new
+                {
+                    UserId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    TenantId = table.Column<int>(type: "int", nullable: false),
+                    FirstName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
+                    LastName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
+                    DisplayName = table.Column<string>(type: "nvarchar(180)", maxLength: 180, nullable: false),
+                    UserName = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
+                    AlternateEmailId = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
+                    Password = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    Photo = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
+                    Phone = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
+                    CountryId = table.Column<int>(type: "int", nullable: true),
+                    TimeZoneId = table.Column<int>(type: "int", nullable: true),
+                    EmployeeId = table.Column<long>(type: "bigint", nullable: true),
+                    IsAdmin = table.Column<bool>(type: "bit", nullable: false),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
+                    IsEmailVerified = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    TwoFactorEnabled = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    TwoFactorMethod = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: true),
+                    TwoFactorSecret = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: true),
+                    CreatedOn = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
+                },
+                constraints: table =>
+                {
+                    table.CheckConstraint("CK_TenantUsers_UserName_AlternateEmailId_Different", "[AlternateEmailId] IS NULL OR LOWER([UserName]) <> LOWER([AlternateEmailId])");
+                    table.PrimaryKey("PK_TenantUsers", x => x.UserId);
+                    table.ForeignKey(
+                        name: "FK_TenantUsers_AddressCountries_CountryId",
+                        column: x => x.CountryId,
+                        principalTable: "AddressCountries",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_TenantUsers_Employees_EmployeeId",
+                        column: x => x.EmployeeId,
+                        principalTable: "Employees",
+                        principalColumn: "EmpId",
+                        onDelete: ReferentialAction.SetNull);
+                    table.ForeignKey(
+                        name: "FK_TenantUsers_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "Tenants",
+                        principalColumn: "TenantId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_TenantUsers_TimeZones_TimeZoneId",
+                        column: x => x.TimeZoneId,
+                        principalTable: "TimeZones",
+                        principalColumn: "TimeZoneId",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -669,6 +706,44 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "OrganizationGroups",
+                columns: table => new
+                {
+                    OrganizationGroupId = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    TenantId = table.Column<int>(type: "int", nullable: false),
+                    Name = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    About = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
+                    Privacy = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: false, defaultValue: "closed"),
+                    Color = table.Column<string>(type: "nvarchar(20)", maxLength: 20, nullable: true),
+                    Photo = table.Column<byte[]>(type: "varbinary(max)", nullable: true),
+                    RequireAdminApproval = table.Column<bool>(type: "bit", nullable: false, defaultValue: true),
+                    OnlyAdminsCanPost = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    MuteByDefault = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
+                    CreatedByUserId = table.Column<long>(type: "bigint", nullable: false),
+                    CreatedOn = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()"),
+                    ModifiedByUserId = table.Column<long>(type: "bigint", nullable: true),
+                    ModifiedOn = table.Column<DateTime>(type: "datetime2", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OrganizationGroups", x => x.OrganizationGroupId);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroups_TenantUsers_CreatedByUserId",
+                        column: x => x.CreatedByUserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroups_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "Tenants",
+                        principalColumn: "TenantId",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "PasswordResets",
                 columns: table => new
                 {
@@ -688,6 +763,54 @@ namespace API.Infrastructure.Migrations
                         principalTable: "TenantUsers",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Subscriptions",
+                columns: table => new
+                {
+                    SubscriptionId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    TenantId = table.Column<int>(type: "int", nullable: false),
+                    ProductId = table.Column<int>(type: "int", nullable: false),
+                    ProductPlanId = table.Column<int>(type: "int", nullable: false),
+                    PaymentId = table.Column<long>(type: "bigint", nullable: false),
+                    RazorPayPaymentId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    NoOfLicenses = table.Column<int>(type: "int", nullable: false),
+                    DurationInMonths = table.Column<int>(type: "int", nullable: false),
+                    StartOn = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    ExpiredOn = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    IsExpired = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedBy = table.Column<long>(type: "bigint", nullable: false),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Subscriptions", x => x.SubscriptionId);
+                    table.ForeignKey(
+                        name: "FK_Subscriptions_ProductPlans_ProductPlanId",
+                        column: x => x.ProductPlanId,
+                        principalTable: "ProductPlans",
+                        principalColumn: "ProductPlanId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Subscriptions_Products_ProductId",
+                        column: x => x.ProductId,
+                        principalTable: "Products",
+                        principalColumn: "ProductId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_Subscriptions_TenantUsers_CreatedBy",
+                        column: x => x.CreatedBy,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_Subscriptions_Tenants_TenantId",
+                        column: x => x.TenantId,
+                        principalTable: "Tenants",
+                        principalColumn: "TenantId",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -754,51 +877,54 @@ namespace API.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Subscriptions",
+                name: "UserNotifications",
                 columns: table => new
                 {
-                    SubscriptionId = table.Column<long>(type: "bigint", nullable: false)
+                    UserNotificationId = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    TenantId = table.Column<int>(type: "int", nullable: false),
-                    ProductId = table.Column<int>(type: "int", nullable: false),
-                    ProductPlanId = table.Column<int>(type: "int", nullable: false),
-                    PaymentId = table.Column<long>(type: "bigint", nullable: false),
-                    RazorPayPaymentId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
-                    NoOfLicenses = table.Column<int>(type: "int", nullable: false),
-                    DurationInMonths = table.Column<int>(type: "int", nullable: false),
-                    StartOn = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    ExpiredOn = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    IsExpired = table.Column<bool>(type: "bit", nullable: false),
-                    CreatedBy = table.Column<long>(type: "bigint", nullable: false),
-                    IsActive = table.Column<bool>(type: "bit", nullable: true)
+                    UserId = table.Column<long>(type: "bigint", nullable: false),
+                    Title = table.Column<string>(type: "nvarchar(160)", maxLength: 160, nullable: false),
+                    Message = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: false),
+                    Category = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false, defaultValue: "License"),
+                    ActionLabel = table.Column<string>(type: "nvarchar(80)", maxLength: 80, nullable: true),
+                    ActionUrl = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
+                    IsRead = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_Subscriptions", x => x.SubscriptionId);
+                    table.PrimaryKey("PK_UserNotifications", x => x.UserNotificationId);
                     table.ForeignKey(
-                        name: "FK_Subscriptions_ProductPlans_ProductPlanId",
-                        column: x => x.ProductPlanId,
-                        principalTable: "ProductPlans",
-                        principalColumn: "ProductPlanId",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_Subscriptions_Products_ProductId",
-                        column: x => x.ProductId,
-                        principalTable: "Products",
-                        principalColumn: "ProductId",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_Subscriptions_TenantUsers_CreatedBy",
-                        column: x => x.CreatedBy,
+                        name: "FK_UserNotifications_TenantUsers_UserId",
+                        column: x => x.UserId,
                         principalTable: "TenantUsers",
                         principalColumn: "UserId",
-                        onDelete: ReferentialAction.Restrict);
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "UserTwoFactorCodes",
+                columns: table => new
+                {
+                    UserTwoFactorCodeId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    UserId = table.Column<long>(type: "bigint", nullable: false),
+                    ChallengeToken = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
+                    Method = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    Code = table.Column<string>(type: "nvarchar(12)", maxLength: 12, nullable: true),
+                    ExpiresAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    IsUsed = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_UserTwoFactorCodes", x => x.UserTwoFactorCodeId);
                     table.ForeignKey(
-                        name: "FK_Subscriptions_Tenants_TenantId",
-                        column: x => x.TenantId,
-                        principalTable: "Tenants",
-                        principalColumn: "TenantId",
-                        onDelete: ReferentialAction.Restrict);
+                        name: "FK_UserTwoFactorCodes_TenantUsers_UserId",
+                        column: x => x.UserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -920,6 +1046,72 @@ namespace API.Infrastructure.Migrations
                         principalTable: "Orders",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OrganizationGroupChatMessages",
+                columns: table => new
+                {
+                    OrganizationGroupChatMessageId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    OrganizationGroupId = table.Column<int>(type: "int", nullable: false),
+                    SenderUserId = table.Column<long>(type: "bigint", nullable: false),
+                    Message = table.Column<string>(type: "nvarchar(2000)", maxLength: 2000, nullable: false),
+                    CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()"),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OrganizationGroupChatMessages", x => x.OrganizationGroupChatMessageId);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupChatMessages_OrganizationGroups_OrganizationGroupId",
+                        column: x => x.OrganizationGroupId,
+                        principalTable: "OrganizationGroups",
+                        principalColumn: "OrganizationGroupId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupChatMessages_TenantUsers_SenderUserId",
+                        column: x => x.SenderUserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "OrganizationGroupMembers",
+                columns: table => new
+                {
+                    OrganizationGroupMemberId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    OrganizationGroupId = table.Column<int>(type: "int", nullable: false),
+                    EmpId = table.Column<long>(type: "bigint", nullable: false),
+                    IsAdmin = table.Column<bool>(type: "bit", nullable: false),
+                    IsMuted = table.Column<bool>(type: "bit", nullable: false),
+                    IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
+                    AddedByUserId = table.Column<long>(type: "bigint", nullable: false),
+                    AddedOn = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_OrganizationGroupMembers", x => x.OrganizationGroupMemberId);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupMembers_Employees_EmpId",
+                        column: x => x.EmpId,
+                        principalTable: "Employees",
+                        principalColumn: "EmpId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupMembers_OrganizationGroups_OrganizationGroupId",
+                        column: x => x.OrganizationGroupId,
+                        principalTable: "OrganizationGroups",
+                        principalColumn: "OrganizationGroupId",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupMembers_TenantUsers_AddedByUserId",
+                        column: x => x.AddedByUserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1073,12 +1265,12 @@ namespace API.Infrastructure.Migrations
 
             migrationBuilder.InsertData(
                 table: "TenantUsers",
-                columns: new[] { "UserId", "CountryId", "CreatedOn", "DisplayName", "FirstName", "IsActive", "IsAdmin", "IsEmailVerified", "LastName", "Password", "Phone", "Photo", "TenantId", "TimeZoneId", "UserName" },
+                columns: new[] { "UserId", "AlternateEmailId", "CountryId", "CreatedOn", "DisplayName", "EmployeeId", "FirstName", "IsActive", "IsAdmin", "IsEmailVerified", "LastName", "Password", "Phone", "Photo", "TenantId", "TimeZoneId", "TwoFactorMethod", "TwoFactorSecret", "UserName" },
                 values: new object[,]
                 {
-                    { 1L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin", "Prista", true, true, true, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin@pristatech.com" },
-                    { 2L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Two", "Prista", true, true, true, "Admin Two", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin2@pristatech.com" },
-                    { 3L, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Three", "Prista", true, true, true, "Admin Three", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, "admin3@pristatech.com" }
+                    { 1L, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin", null, "Prista", true, true, true, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin@pristatech.com" },
+                    { 2L, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Two", null, "Prista", true, true, true, "Admin Two", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin2@pristatech.com" },
+                    { 3L, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Three", null, "Prista", true, true, true, "Admin Three", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin3@pristatech.com" }
                 });
 
             migrationBuilder.CreateIndex(
@@ -1269,6 +1461,43 @@ namespace API.Infrastructure.Migrations
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc",
+                table: "OrganizationGroupChatMessages",
+                columns: new[] { "OrganizationGroupId", "CreatedAtUtc" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroupChatMessages_SenderUserId",
+                table: "OrganizationGroupChatMessages",
+                column: "SenderUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroupMembers_AddedByUserId",
+                table: "OrganizationGroupMembers",
+                column: "AddedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroupMembers_EmpId",
+                table: "OrganizationGroupMembers",
+                column: "EmpId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroupMembers_OrganizationGroupId_EmpId",
+                table: "OrganizationGroupMembers",
+                columns: new[] { "OrganizationGroupId", "EmpId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroups_CreatedByUserId",
+                table: "OrganizationGroups",
+                column: "CreatedByUserId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OrganizationGroups_TenantId_Name",
+                table: "OrganizationGroups",
+                columns: new[] { "TenantId", "Name" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_PasswordResets_UserId",
                 table: "PasswordResets",
                 column: "UserId");
@@ -1288,6 +1517,11 @@ namespace API.Infrastructure.Migrations
                 table: "ProductCategories",
                 column: "Title",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ProductImages_ProductId_SortOrder",
+                table: "ProductImages",
+                columns: new[] { "ProductId", "SortOrder" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_ProductPlans_ProductId_DurationInMonths",
@@ -1389,6 +1623,11 @@ namespace API.Infrastructure.Migrations
                 column: "CountryId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_TenantUsers_EmployeeId",
+                table: "TenantUsers",
+                column: "EmployeeId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_TenantUsers_TenantId_UserName",
                 table: "TenantUsers",
                 columns: new[] { "TenantId", "UserName" },
@@ -1446,10 +1685,26 @@ namespace API.Infrastructure.Migrations
                 column: "UserId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_UserNotifications_UserId_IsRead_CreatedAtUtc",
+                table: "UserNotifications",
+                columns: new[] { "UserId", "IsRead", "CreatedAtUtc" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Users_TenantUserId",
                 table: "Users",
                 column: "TenantUserId",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UserTwoFactorCodes_ChallengeToken",
+                table: "UserTwoFactorCodes",
+                column: "ChallengeToken",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UserTwoFactorCodes_UserId_Method_IsUsed",
+                table: "UserTwoFactorCodes",
+                columns: new[] { "UserId", "Method", "IsUsed" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Variables_CreatedBy",
@@ -1485,10 +1740,19 @@ namespace API.Infrastructure.Migrations
                 name: "OrderItems");
 
             migrationBuilder.DropTable(
+                name: "OrganizationGroupChatMessages");
+
+            migrationBuilder.DropTable(
+                name: "OrganizationGroupMembers");
+
+            migrationBuilder.DropTable(
                 name: "PasswordResets");
 
             migrationBuilder.DropTable(
                 name: "PaymentTransactions");
+
+            migrationBuilder.DropTable(
+                name: "ProductImages");
 
             migrationBuilder.DropTable(
                 name: "ProductReviews");
@@ -1506,13 +1770,19 @@ namespace API.Infrastructure.Migrations
                 name: "UserInvites");
 
             migrationBuilder.DropTable(
+                name: "UserNotifications");
+
+            migrationBuilder.DropTable(
+                name: "UserTwoFactorCodes");
+
+            migrationBuilder.DropTable(
                 name: "Variables");
 
             migrationBuilder.DropTable(
-                name: "Employees");
+                name: "Carts");
 
             migrationBuilder.DropTable(
-                name: "Carts");
+                name: "OrganizationGroups");
 
             migrationBuilder.DropTable(
                 name: "Orders");
@@ -1524,6 +1794,24 @@ namespace API.Infrastructure.Migrations
                 name: "Devices");
 
             migrationBuilder.DropTable(
+                name: "ProductPlans");
+
+            migrationBuilder.DropTable(
+                name: "TenantUsers");
+
+            migrationBuilder.DropTable(
+                name: "Products");
+
+            migrationBuilder.DropTable(
+                name: "Employees");
+
+            migrationBuilder.DropTable(
+                name: "Tenants");
+
+            migrationBuilder.DropTable(
+                name: "ProductSubcategories");
+
+            migrationBuilder.DropTable(
                 name: "Departments");
 
             migrationBuilder.DropTable(
@@ -1533,37 +1821,22 @@ namespace API.Infrastructure.Migrations
                 name: "Locations");
 
             migrationBuilder.DropTable(
-                name: "ProductPlans");
-
-            migrationBuilder.DropTable(
-                name: "TenantUsers");
-
-            migrationBuilder.DropTable(
-                name: "Users");
-
-            migrationBuilder.DropTable(
-                name: "AddressStates");
-
-            migrationBuilder.DropTable(
-                name: "Products");
-
-            migrationBuilder.DropTable(
-                name: "Tenants");
-
-            migrationBuilder.DropTable(
                 name: "TimeZones");
 
             migrationBuilder.DropTable(
-                name: "ProductSubcategories");
-
-            migrationBuilder.DropTable(
-                name: "AddressCountries");
+                name: "Users");
 
             migrationBuilder.DropTable(
                 name: "TenantTypes");
 
             migrationBuilder.DropTable(
                 name: "ProductCategories");
+
+            migrationBuilder.DropTable(
+                name: "AddressStates");
+
+            migrationBuilder.DropTable(
+                name: "AddressCountries");
         }
     }
 }

@@ -8,6 +8,9 @@ public class ProductPlan
     public int NoOfLicensesAssigned { get; set; } = 1;
     public decimal Price { get; set; }
     public decimal? Discount { get; set; }
+    public int? GroupPlanMonth { get; set; }
+    public decimal? GroupPlanPrice { get; set; }
+    public int? GroupNoOfLicenses { get; set; }
     public bool? IsActive { get; set; } = true;
 
     public virtual Product Product { get; set; } = null!;

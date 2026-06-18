@@ -72,6 +72,18 @@ import { ToastService } from '../core/toast.service';
                       <span>Discount <span class="req">*</span></span>
                       <input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" />
                     </label>
+                    <label class="mini">
+                      <span>Group Plan Month</span>
+                      <input type="number" min="0" step="1" [(ngModel)]="plan.groupPlanMonth" />
+                    </label>
+                    <label class="mini">
+                      <span>Group Plan Price</span>
+                      <input type="number" min="0" step="0.01" [(ngModel)]="plan.groupPlanPrice" />
+                    </label>
+                    <label class="mini">
+                      <span>Group No. of Licenses</span>
+                      <input type="number" min="0" step="1" [(ngModel)]="plan.groupNoOfLicenses" />
+                    </label>
                     <button type="button" class="remove-btn" (click)="removePlan(i)" [disabled]="productPlans.length <= 1">Remove Plan</button>
                   </div>
                 }
@@ -598,7 +610,17 @@ export class AdminProductFormPageComponent implements OnInit {
   productPdfBase64 = '';
   productId: number | null = null;
 
-  productPlans: Array<{ _key: string; productPlanId?: number; price: number; discount: number; durationInMonths: number; noOfLicensesAssigned: number }> = [];
+  productPlans: Array<{
+    _key: string;
+    productPlanId?: number;
+    price: number;
+    discount: number;
+    durationInMonths: number;
+    noOfLicensesAssigned: number;
+    groupPlanMonth: number;
+    groupPlanPrice: number;
+    groupNoOfLicenses: number;
+  }> = [];
 
   isHomeBanner = false;
   isSmallBanner = false;
@@ -662,7 +684,10 @@ export class AdminProductFormPageComponent implements OnInit {
           price: 0,
           discount: 0,
           durationInMonths: this.isApp() ? 1 : 0,
-          noOfLicensesAssigned: 1
+          noOfLicensesAssigned: 1,
+          groupPlanMonth: 0,
+          groupPlanPrice: 0,
+          groupNoOfLicenses: 0
         }
       ];
     }
@@ -672,7 +697,10 @@ export class AdminProductFormPageComponent implements OnInit {
       price: Number(p.price) || 0,
       discount: Number(p.discount) || 0,
       durationInMonths: this.isApp() ? Math.max(1, Number(p.durationInMonths) || 0) : Math.max(0, Number(p.durationInMonths) || 0),
-      noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 0)
+      noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 0),
+      groupPlanMonth: Number(p.groupPlanMonth) > 0 ? Math.max(1, Number(p.groupPlanMonth)) : 0,
+      groupPlanPrice: Number(p.groupPlanPrice) > 0 ? Number(p.groupPlanPrice) : 0,
+      groupNoOfLicenses: Number(p.groupNoOfLicenses) > 0 ? Math.max(1, Number(p.groupNoOfLicenses)) : 0
     }));
 
     if (this.isApp() && normalized.length > 3) {
@@ -770,11 +798,23 @@ export class AdminProductFormPageComponent implements OnInit {
       price: Number(p.price),
       discount: Number(p.discount),
       durationInMonths: Number(p.durationInMonths),
-      noOfLicensesAssigned: Number(p.noOfLicensesAssigned)
+      noOfLicensesAssigned: Number(p.noOfLicensesAssigned),
+      groupPlanMonth: Number(p.groupPlanMonth) > 0 ? Number(p.groupPlanMonth) : undefined,
+      groupPlanPrice: Number(p.groupPlanPrice) > 0 ? Number(p.groupPlanPrice) : undefined,
+      groupNoOfLicenses: Number(p.groupNoOfLicenses) > 0 ? Number(p.groupNoOfLicenses) : undefined
     }));
 
     if (normalizedPlans.some((p) => !Number.isFinite(p.price) || p.price < 0 || !Number.isFinite(p.durationInMonths) || p.durationInMonths < 0 || !Number.isFinite(p.discount) || p.discount < 0 || !Number.isFinite(p.noOfLicensesAssigned) || p.noOfLicensesAssigned < 1)) {
       this.toast.show('Please enter valid price, duration, license count, and discount for all product plans.');
+      return;
+    }
+
+    if (normalizedPlans.some((p) => {
+      const hasGroupValue = Number(p.groupPlanMonth) > 0 || Number(p.groupPlanPrice) > 0 || Number(p.groupNoOfLicenses) > 0;
+      const hasAllGroupValues = Number(p.groupPlanMonth) > 0 && Number(p.groupPlanPrice) > 0 && Number(p.groupNoOfLicenses) > 0;
+      return hasGroupValue && !hasAllGroupValues;
+    })) {
+      this.toast.show('Enter group plan month, price, and license count together.');
       return;
     }
 
@@ -840,6 +880,9 @@ export class AdminProductFormPageComponent implements OnInit {
           discount: p.discount || 0,
           durationInMonths: p.durationInMonths,
           noOfLicensesAssigned: p.noOfLicensesAssigned,
+          groupPlanMonth: p.groupPlanMonth,
+          groupPlanPrice: p.groupPlanPrice,
+          groupNoOfLicenses: p.groupNoOfLicenses,
           isActive: true
         }));
 
@@ -1067,7 +1110,10 @@ export class AdminProductFormPageComponent implements OnInit {
                 price: p.price,
                 discount: p.discount ?? 0,
                 durationInMonths: p.durationInMonths,
-                noOfLicensesAssigned: p.noOfLicensesAssigned
+                noOfLicensesAssigned: p.noOfLicensesAssigned,
+                groupPlanMonth: p.groupPlanMonth ?? 0,
+                groupPlanPrice: p.groupPlanPrice ?? 0,
+                groupNoOfLicenses: p.groupNoOfLicenses ?? 0
               }));
             } else {
               this.productPlans = [
@@ -1076,7 +1122,10 @@ export class AdminProductFormPageComponent implements OnInit {
                   price: Number(product.price) || 0,
                   discount: Number(product.discountPrice) || 0,
                   durationInMonths: product.isApp ? 1 : 0,
-                  noOfLicensesAssigned: 1
+                  noOfLicensesAssigned: 1,
+                  groupPlanMonth: 0,
+                  groupPlanPrice: 0,
+                  groupNoOfLicenses: 0
                 }
               ];
             }
@@ -1111,7 +1160,10 @@ export class AdminProductFormPageComponent implements OnInit {
         price: this.productPlans.at(-1)?.price ?? 0,
         discount: 0,
         durationInMonths: this.isApp() ? Math.max(1, Number(this.productPlans.at(-1)?.durationInMonths) || 0) : 0,
-        noOfLicensesAssigned: Math.max(1, Number(this.productPlans.at(-1)?.noOfLicensesAssigned) || 1)
+        noOfLicensesAssigned: Math.max(1, Number(this.productPlans.at(-1)?.noOfLicensesAssigned) || 1),
+        groupPlanMonth: this.productPlans.at(-1)?.groupPlanMonth ?? 0,
+        groupPlanPrice: this.productPlans.at(-1)?.groupPlanPrice ?? 0,
+        groupNoOfLicenses: this.productPlans.at(-1)?.groupNoOfLicenses ?? 0
       }
     ];
 

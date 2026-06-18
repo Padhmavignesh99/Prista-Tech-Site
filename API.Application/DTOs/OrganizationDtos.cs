@@ -18,6 +18,7 @@ public record EmployeeDto(
     int SiteId,
     string Password,
     string ConfirmPassword,
+    string? ProfileImageDataUrl,
     bool? IsActive);
 public record AssignLicenseDto(
     long AssignLicenseId,
@@ -28,11 +29,89 @@ public record AssignLicenseDto(
     int AllowedLicenses,
     int AssignedLicenses,
     int RemainingLicenses);
+public record GroupLicenseAssignResultDto(
+    int GroupId,
+    string GroupName,
+    long SubscriptionId,
+    int RequestedUsers,
+    int AssignedUsers,
+    int SkippedUsers,
+    int RemainingLicenses);
+public record GroupDto(
+    int GroupId,
+    string Name,
+    string About,
+    string Privacy,
+    string? Color,
+    string? GroupPhotoDataUrl,
+    bool RequireAdminApproval,
+    bool OnlyAdminsCanPost,
+    bool MuteByDefault,
+    bool? IsActive,
+    long CreatedByUserId,
+    List<long> AdminEmployeeIds,
+    List<long> MemberEmployeeIds,
+    List<long> PendingInviteEmployeeIds,
+    int EmployeeCount,
+    int PendingInvites,
+    bool CanManageMembers);
+public record GroupInviteDto(
+    long UserInviteId,
+    int GroupId,
+    string GroupName,
+    string Email,
+    DateTime CreatedOn,
+    bool IsAccepted,
+    string InvitedBy);
+public record GroupChatMessageDto(
+    long MessageId,
+    int GroupId,
+    long SenderUserId,
+    string SenderName,
+    string Message,
+    DateTime CreatedAtUtc,
+    bool Mine);
 
 public class UpsertDepartmentRequest
 {
     public string Name { get; set; } = string.Empty;
     public bool? IsActive { get; set; } = true;
+}
+
+public class CreateGroupRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string About { get; set; } = string.Empty;
+    public bool? IsActive { get; set; } = true;
+    public List<long> MemberEmployeeIds { get; set; } = new();
+    public List<long> AdminEmployeeIds { get; set; } = new();
+    public bool RequireAdminApproval { get; set; } = true;
+    public bool OnlyAdminsCanPost { get; set; } = false;
+    public bool MuteByDefault { get; set; } = false;
+    public string Privacy { get; set; } = "closed";
+    public string? Color { get; set; }
+    public string? GroupPhotoDataUrl { get; set; }
+}
+
+public class UpdateGroupRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string About { get; set; } = string.Empty;
+    public bool? IsActive { get; set; } = true;
+    public List<long> AdminEmployeeIds { get; set; } = new();
+    public bool RequireAdminApproval { get; set; } = true;
+    public bool OnlyAdminsCanPost { get; set; } = false;
+    public bool MuteByDefault { get; set; } = false;
+    public string Privacy { get; set; } = "closed";
+    public string? Color { get; set; }
+    public string? GroupPhotoDataUrl { get; set; }
+}
+
+public class AddGroupMembersRequest
+{
+    public List<long> EmployeeIds { get; set; } = new();
+    public List<long> AdminEmployeeIds { get; set; } = new();
+    public bool? IsMuted { get; set; }
 }
 
 public class UpsertDesignationRequest
@@ -71,4 +150,33 @@ public class UpsertAssignLicenseRequest
     public long EmpId { get; set; }
     public long SubscriptionId { get; set; }
     public bool? IsActive { get; set; } = true;
+}
+
+public class GroupLicenseAssignRequest
+{
+    public int GroupId { get; set; }
+    public long SubscriptionId { get; set; }
+    public bool? IsActive { get; set; } = true;
+    public bool IncludeInactiveEmployees { get; set; } = false;
+}
+
+public class CreateGroupInviteRequest
+{
+    public string Email { get; set; } = string.Empty;
+    public long? EmployeeId { get; set; }
+}
+
+public class CreateGroupChatMessageRequest
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+public class BusinessAccessRequest
+{
+    public string CompanyName { get; set; } = string.Empty;
+    public string ContactName { get; set; } = string.Empty;
+    public string WorkEmail { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string TeamSize { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
 }

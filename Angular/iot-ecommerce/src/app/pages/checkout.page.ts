@@ -389,6 +389,7 @@ export class CheckoutPageComponent implements OnInit {
     const items = this.cart.items().map((i) => ({
       productId: i.productId,
       productPlanId: i.productPlanId,
+      isGroupPlan: i.isGroupPlan === true,
       quantity: i.quantity
     }));
     if (items.length === 0) {

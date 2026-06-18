@@ -1,0 +1,13 @@
+D:\AI\CodeX\E-Commerence\Angular\iot-ecommerce\node_modules\rxjs\dist\cjs\internal\util\reportUnhandledError.js:13
+            throw err;
+            ^
+
+Error: Port 4200 is already in use. Use '--port' to specify a different port.
+    at createInUseError (D:\AI\CodeX\E-Commerence\Angular\iot-ecommerce\node_modules\@angular\build\src\utils\check-port.js:51:12)
+    at Server.<anonymous> (D:\AI\CodeX\E-Commerence\Angular\iot-ecommerce\node_modules\@angular\build\src\utils\check-port.js:68:24)
+    at Object.onceWrapper (node:events:639:26)
+    at Server.emit (node:events:524:28)
+    at emitErrorNT (node:net:1944:8)
+    at process.processTicksAndRejections (node:internal/process/task_queues:82:21)
+
+Node.js v20.19.5

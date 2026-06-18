@@ -105,6 +105,7 @@ export interface Product {
   showUserReviewForm: boolean;
   isUpcoming: boolean;
   isActive?: boolean;
+  productPlans: ProductPlan[];
 }
 
 export interface ProductUpsertPayload {
@@ -153,6 +154,9 @@ export interface ProductPlan {
   noOfLicensesAssigned: number;
   price: number;
   discount?: number;
+  groupPlanMonth?: number;
+  groupPlanPrice?: number;
+  groupNoOfLicenses?: number;
   isActive?: boolean;
 }
 
@@ -192,6 +196,8 @@ export interface SoftwareApp {
   licenseEndOn?: string;
   isLicenseExpired?: boolean;
   launchUrl?: string;
+  planType?: string;
+  licenseCount?: number;
   logoFileNameBase64?: string;
 }
 
@@ -420,6 +426,7 @@ export interface EmployeeItem {
   siteId: number;
   password?: string;
   confirmPassword?: string;
+  profileImageDataUrl?: string;
   isActive?: boolean;
 }
 
@@ -440,4 +447,54 @@ export interface AssignLicenseItem {
   allowedLicenses: number;
   assignedLicenses: number;
   remainingLicenses: number;
+}
+
+export interface GroupLicenseAssignResult {
+  groupId: number;
+  groupName: string;
+  subscriptionId: number;
+  requestedUsers: number;
+  assignedUsers: number;
+  skippedUsers: number;
+  remainingLicenses: number;
+}
+
+export interface GroupItem {
+  groupId: number;
+  name: string;
+  about: string;
+  privacy: string;
+  color?: string;
+  groupPhotoDataUrl?: string;
+  requireAdminApproval: boolean;
+  onlyAdminsCanPost: boolean;
+  muteByDefault: boolean;
+  isActive?: boolean;
+  createdByUserId?: number;
+  adminEmployeeIds: number[];
+  memberEmployeeIds: number[];
+  pendingInviteEmployeeIds: number[];
+  employeeCount: number;
+  pendingInvites: number;
+  canManageMembers: boolean;
+}
+
+export interface GroupInviteItem {
+  userInviteId: number;
+  groupId: number;
+  groupName: string;
+  email: string;
+  createdOn: string;
+  isAccepted: boolean;
+  invitedBy: string;
+}
+
+export interface GroupChatMessageItem {
+  messageId: number;
+  groupId: number;
+  senderUserId: number;
+  senderName: string;
+  message: string;
+  createdAtUtc: string;
+  mine: boolean;
 }

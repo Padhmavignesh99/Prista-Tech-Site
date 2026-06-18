@@ -9,10 +9,12 @@ type AccountTile = {
   title: string;
   icon: string;
   tint: string;
+  imageUrl?: string;
   route?: string;
   queryParams?: Record<string, string | number | boolean>;
   adminOnly?: boolean;
-  requiresPaidSubscription?: boolean;
+  requiresPurchasedSubscription?: boolean;
+  requiresBusinessSubscription?: boolean;
 };
 
 @Component({
@@ -21,21 +23,35 @@ type AccountTile = {
   imports: [RouterLink],
   template: `
     <section class="account-shell">
-      <h2>Account</h2>
+      <div class="account-head">
+        <h2>Account</h2>
+        <a class="create-group-btn" routerLink="/account/groups/create">
+          <span aria-hidden="true">+</span>
+          Create Group
+        </a>
+      </div>
 
       <div class="tiles-grid">
         @for (tile of tiles(); track tile.title) {
           @if (tile.route) {
             <a class="tile" [routerLink]="tile.route" [queryParams]="tile.queryParams">
               <div class="tile-media">
-                <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
+                @if (tile.imageUrl) {
+                  <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
+                } @else {
+                  <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
+                }
               </div>
               <p>{{ tile.title }}</p>
             </a>
           } @else {
             <div class="tile tile-disabled">
               <div class="tile-media">
-                <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
+                @if (tile.imageUrl) {
+                  <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
+                } @else {
+                  <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
+                }
               </div>
               <p>{{ tile.title }}</p>
             </div>
@@ -52,9 +68,47 @@ type AccountTile = {
       color: #2f2f2f;
     }
     .account-shell h2 {
-      margin: 0 0 1rem;
+      margin: 0;
       font-size: 2rem;
       font-weight: 500;
+    }
+    .account-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin: 0 0 1rem;
+    }
+    .create-group-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: .45rem;
+      border: 1px solid #0d9488;
+      border-radius: .45rem;
+      background: #0d9488;
+      color: #fff;
+      padding: .7rem 1rem;
+      text-decoration: none;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background .12s ease, border-color .12s ease, transform .12s ease;
+    }
+    .create-group-btn:hover {
+      background: #0f766e;
+      border-color: #0f766e;
+      transform: translateY(-1px);
+    }
+    .create-group-btn span {
+      display: grid;
+      place-items: center;
+      width: 1.25rem;
+      height: 1.25rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .18);
+      font-size: 1.2rem;
+      line-height: 1;
     }
     .tiles-grid {
       display: grid;
@@ -62,6 +116,7 @@ type AccountTile = {
       gap: .8rem;
     }
     .tile {
+      position: relative;
       border: 1px solid #d7d7d7;
       border-radius: .85rem;
       background: #f5f5f5;
@@ -71,12 +126,6 @@ type AccountTile = {
       display: grid;
       gap: .75rem;
       min-height: 234px;
-      transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
-    }
-    .tile:hover {
-      transform: translateY(-2px);
-      border-color: #c8c8c8;
-      box-shadow: 0 10px 22px rgba(21, 39, 58, .08);
     }
     .tile-disabled {
       opacity: .94;
@@ -102,6 +151,97 @@ type AccountTile = {
       height: 100%;
       fill: currentColor;
     }
+    .tile-image {
+      width: 158px;
+      height: 132px;
+      object-fit: contain;
+      object-position: center;
+      display: block;
+      mix-blend-mode: multiply;
+      border-radius: .45rem;
+      filter: saturate(1.04);
+    }
+    .account-shell .tile-icon,
+    .account-shell .tile-icon:hover,
+    .account-shell .tile-image,
+    .account-shell .tile-image:hover {
+      transform: none !important;
+      box-shadow: none !important;
+      transition: none !important;
+    }
+    .account-shell .tile-image:hover {
+      filter: saturate(1.04) !important;
+    }
+    .tile-image[src="/account-my-orders.png"] {
+      width: 150px;
+      height: 150px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-my-orders.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-wishlist-icon.png"] {
+      width: 150px;
+      height: 150px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-wishlist-icon.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-my-apps-laptop-icon.png"] {
+      width: 185px;
+      height: 150px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-my-apps-laptop-icon.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-notifications-bell-icon.png"] {
+      width: 150px;
+      height: 158px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-notifications-bell-icon.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-security-icon.png"] {
+      width: 150px;
+      height: 160px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-security-icon.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-address-icon.png"] {
+      width: 170px;
+      height: 160px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-address-icon.png"]:hover {
+      filter: none !important;
+    }
+    .tile-image[src="/account-groups-icon.png"] {
+      width: 145px;
+      height: 160px;
+      border-radius: 0;
+      filter: none !important;
+      mix-blend-mode: normal;
+    }
+    .tile-image[src="/account-groups-icon.png"]:hover {
+      filter: none !important;
+    }
     .tile p {
       margin: 0;
       font-size: 1.05rem;
@@ -116,65 +256,73 @@ type AccountTile = {
       .tile { min-height: 212px; }
       .tile-media { min-height: 148px; }
       .tile-icon { width: 76px; height: 76px; }
+      .tile-image { width: 136px; height: 114px; }
     }
     @media (max-width: 560px) {
       .tiles-grid { grid-template-columns: 1fr; }
+      .account-head { align-items: stretch; flex-direction: column; }
       .account-shell h2 { font-size: 1.6rem; }
+      .create-group-btn { justify-content: center; }
     }
   `
 })
 export class AccountPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
-  private readonly hasLicenseAdminAccess = signal(false);
-  private readonly isEmployeeUser = signal(false);
-  private readonly employeeOnlyTiles = new Set(['My Orders', 'My Apps', 'My Wishlist', 'Addresses', 'Security']);
+  private readonly hasPurchasedSoftwareAccess = signal(false);
+  private readonly hasBusinessLicenseAccess = signal(false);
+  private readonly standardUserTiles = new Set([
+    'My Orders',
+    'My Apps',
+    'My Wishlist',
+    'Notifications',
+    'Security',
+    'Purchased Licenses',
+    'Addresses',
+    'Groups'
+  ]);
 
   private readonly allTiles: AccountTile[] = [
-    { title: 'My Orders', tint: '#1f9d83', icon: '&#128230;', route: '/my-orders' },
-    { title: 'My Apps', tint: '#2f8ce6', icon: '&#128187;', route: '/my-apps', queryParams: { from: 'account' } },
-    { title: 'My Wishlist', tint: '#c64232', icon: '&#10084;', route: '/wishlist' },
-    { title: 'Security', tint: '#0f7589', icon: '&#128274;', route: '/account/security' },
+    { title: 'My Orders', tint: '#1f9d83', icon: '', imageUrl: '/account-my-orders.png', route: '/my-orders' },
+    { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
+    { title: 'My Wishlist', tint: '#c64232', icon: '', imageUrl: '/account-wishlist-icon.png', route: '/wishlist' },
+    { title: 'Notifications', tint: '#ef0000', icon: '', imageUrl: '/account-notifications-bell-icon.png', route: '/notifications' },
+    { title: 'Security', tint: '#0f7589', icon: '', imageUrl: '/account-security-icon.png', route: '/account/security' },
     { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
-    { title: 'Addresses', tint: '#69cf61', icon: '&#127968;', route: '/account/address' },
-    { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license', requiresPaidSubscription: true },
-    { title: 'Sites', tint: '#c96f46', icon: '&#128205;', route: '/account/location', requiresPaidSubscription: true },
-    { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresPaidSubscription: true },
-    { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresPaidSubscription: true },
-    { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresPaidSubscription: true },
-    { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPaidSubscription: true }
+    { title: 'Addresses', tint: '#69cf61', icon: '', imageUrl: '/account-address-icon.png', route: '/account/address' },
+    { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license' },
+    { title: 'Sites', tint: '#c96f46', icon: '&#128205;', route: '/account/location', requiresBusinessSubscription: true },
+    { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresBusinessSubscription: true },
+    { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresBusinessSubscription: true },
+    { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresBusinessSubscription: true },
+    { title: 'Groups', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: '/account/groups' },
+    { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPurchasedSubscription: true }
   ];
 
   readonly tiles = computed(() => this.allTiles.filter((tile) => {
-    if (tile.title === 'Security') {
+    if (this.standardUserTiles.has(tile.title)) {
       return true;
     }
 
-    const restrictToEmployeeMenus = this.isEmployeeUser() && !this.hasLicenseAdminAccess();
-    if (restrictToEmployeeMenus) {
-      return this.employeeOnlyTiles.has(tile.title);
+    if (tile.requiresPurchasedSubscription) {
+      return this.hasPurchasedSoftwareAccess();
+    }
+
+    const isNormalUser = !this.auth.isAdmin() && !this.hasBusinessLicenseAccess();
+    if (isNormalUser) {
+      return false;
     }
 
     return (!tile.adminOnly || this.auth.isAdmin())
-      && (!tile.requiresPaidSubscription || this.hasLicenseAdminAccess());
+      && (!tile.requiresBusinessSubscription || this.hasBusinessLicenseAccess());
   }));
 
   ngOnInit(): void {
     if (!this.auth.isAuthenticated()) {
-      this.hasLicenseAdminAccess.set(false);
-      this.isEmployeeUser.set(false);
+      this.hasPurchasedSoftwareAccess.set(false);
+      this.hasBusinessLicenseAccess.set(false);
       return;
     }
-
-    this.api.getMyProfile().pipe(catchError(() => of(null))).subscribe({
-      next: (profile) => {
-        const employeeLinked = !!profile?.employeeId && profile.employeeId > 0;
-        this.isEmployeeUser.set(employeeLinked && !this.auth.isAdmin());
-      },
-      error: () => {
-        this.isEmployeeUser.set(false);
-      }
-    });
 
     forkJoin({
       subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
@@ -183,14 +331,14 @@ export class AccountPageComponent implements OnInit {
       orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
     }).subscribe({
       next: (res) => {
-        this.hasLicenseAdminAccess.set(this.hasLicenseAdminAccessByOwnership(
-          res.subscriptions ?? [],
-          res.allApps ?? [],
-          res.orders ?? []
-        ));
+        const ownedSubscriptions = this.ownedSubscriptions(res.subscriptions ?? []);
+        const hasSoftwarePurchase = this.hasSoftwarePurchaseByOwnership(ownedSubscriptions, res.allApps ?? [], res.orders ?? []);
+        this.hasPurchasedSoftwareAccess.set(hasSoftwarePurchase);
+        this.hasBusinessLicenseAccess.set(hasSoftwarePurchase && this.hasBusinessLicensePlan(ownedSubscriptions));
       },
       error: () => {
-        this.hasLicenseAdminAccess.set(false);
+        this.hasPurchasedSoftwareAccess.set(false);
+        this.hasBusinessLicenseAccess.set(false);
       }
     });
   }
@@ -211,17 +359,19 @@ export class AccountPageComponent implements OnInit {
     });
   }
 
-  private hasLicenseAdminAccessByOwnership(
-    subscriptions: Subscription[],
-    allApps: SoftwareApp[],
-    orders: Order[]
-  ): boolean {
+  private ownedSubscriptions(subscriptions: Subscription[]): Subscription[] {
     const currentUserId = this.auth.currentUserId();
-    const ownedSubscriptions = (subscriptions ?? []).filter((x) => {
+    return (subscriptions ?? []).filter((x) => {
       const createdBy = Number(x.createdBy || 0);
       return currentUserId > 0 && createdBy > 0 && createdBy === currentUserId;
     });
+  }
 
+  private hasSoftwarePurchaseByOwnership(
+    ownedSubscriptions: Subscription[],
+    allApps: SoftwareApp[],
+    orders: Order[]
+  ): boolean {
     if (this.containsSoftwarePurchase(ownedSubscriptions)) {
       return true;
     }
@@ -236,5 +386,17 @@ export class AccountPageComponent implements OnInit {
       order.paymentStatus === 2 &&
       (order.items ?? []).some((item) => softwareIds.has(item.productId))
     );
+  }
+
+  private hasBusinessLicensePlan(subscriptions: Subscription[]): boolean {
+    const now = Date.now();
+    return subscriptions.some((item) => {
+      const endMs = Date.parse(item.expiredOn);
+      const notExpired = !Number.isFinite(endMs) || endMs >= now;
+      if (!notExpired || item.isExpired || item.isActive === false) {
+        return false;
+      }
+      return Math.max(Number(item.noOfLicensesAssigned || 0), Number(item.noOfLicenses || 0)) > 1;
+    });
   }
 }

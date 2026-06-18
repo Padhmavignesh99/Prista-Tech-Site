@@ -52,4 +52,8 @@ public partial class TenantUser
 
     public virtual ICollection<UserInvite> UserInvites { get; } = new List<UserInvite>();
     public virtual ICollection<UserTwoFactorCode> TwoFactorCodes { get; } = new List<UserTwoFactorCode>();
+    public virtual ICollection<UserNotification> Notifications { get; } = new List<UserNotification>();
+    public virtual ICollection<OrganizationGroup> CreatedOrganizationGroups { get; } = new List<OrganizationGroup>();
+    public virtual ICollection<OrganizationGroupMember> AddedOrganizationGroupMembers { get; } = new List<OrganizationGroupMember>();
+    public virtual ICollection<OrganizationGroupChatMessage> OrganizationGroupChatMessages { get; } = new List<OrganizationGroupChatMessage>();
 }

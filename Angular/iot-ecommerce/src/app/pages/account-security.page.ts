@@ -13,6 +13,12 @@ import { TwoFactorSecurityStatus } from '../core/models';
   imports: [FormsModule, RouterLink],
   template: `
     <section class="security-wrap">
+      <p class="breadcrumb">
+        <a routerLink="/account">Account</a>
+        <span class="sep">/</span>
+        <span class="active">Security</span>
+      </p>
+
       @if (status(); as currentStatus) {
         @if (!currentStatus.twoFactorEnabled) {
           <article class="auth-modal">
@@ -83,24 +89,48 @@ import { TwoFactorSecurityStatus } from '../core/models';
   `,
   styles: `
     .security-wrap {
-      min-height: calc(100vh - 230px);
-      background: #ececec;
-      padding: 1rem .75rem 1.25rem;
+      min-height: calc(100vh - 110px);
+      background: #fff;
+      padding: .9rem .75rem 1.2rem;
       display: grid;
-      place-items: start center;
-      overflow: auto;
+      grid-template-rows: auto 1fr;
+      align-items: start;
+      color: #2f2f2f;
+    }
+    .breadcrumb {
+      margin: 0 0 .75rem;
+      font-size: 1.24rem;
+      font-weight: 500;
+      color: #2f2f2f;
+      line-height: 1.2;
+    }
+    .breadcrumb a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .breadcrumb .sep {
+      padding: 0 .45rem;
+      color: #444;
+      font-weight: 400;
+    }
+    .breadcrumb .active {
+      color: #e30000;
     }
     .auth-modal {
-      width: min(100%, 560px);
-      background: #f3f3f3;
-      border: 1px solid #d2d2d2;
-      border-radius: 18px;
+      width: 100%;
+      min-height: calc(100vh - 190px);
+      background: #f7f8fa;
+      border: 1px solid #e5e8ec;
+      border-radius: .45rem;
       overflow: hidden;
       color: #1f1f1f;
+      display: grid;
+      grid-template-rows: auto 1fr;
     }
     .modal-head {
-      padding: 1.35rem 1.85rem 1.25rem;
-      border-bottom: 1px solid #d8d8d8;
+      padding: .75rem .9rem;
+      border-bottom: 1px solid #e5e8ec;
+      background: #f5f6f8;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -108,29 +138,35 @@ import { TwoFactorSecurityStatus } from '../core/models';
     }
     .modal-head h1 {
       margin: 0;
-      font-size: 39px;
-      line-height: 1.08;
+      font-size: 1.4rem;
+      line-height: 1.2;
       font-weight: 700;
-      letter-spacing: -.01em;
       font-family: 'Segoe UI', Tahoma, sans-serif;
     }
     .close-btn {
       border: none;
       background: transparent;
-      font-size: 40px;
+      font-size: 1.8rem;
       line-height: 1;
-      color: #2f2f2f;
+      color: #e30000;
       cursor: pointer;
+      width: 2.4rem;
+      height: 2.4rem;
+      border-radius: .4rem;
+      display: grid;
+      place-items: center;
     }
     .modal-body {
-      padding: 1.45rem 1.85rem 1.6rem;
+      padding: 1rem;
       display: grid;
-      gap: 1.05rem;
+      gap: .85rem;
+      align-content: start;
+      max-width: 980px;
     }
     .step-text {
       margin: 0;
-      font-size: 35px;
-      line-height: 1.32;
+      font-size: 1rem;
+      line-height: 1.45;
       color: #2e2e2e;
       font-family: 'Segoe UI', Tahoma, sans-serif;
     }
@@ -142,16 +178,17 @@ import { TwoFactorSecurityStatus } from '../core/models';
       margin-top: .15rem;
     }
     .qr-box {
-      border: 1px solid #dbdbdb;
-      border-radius: 18px;
-      background: #f3f3f3;
-      padding: 1.45rem 1rem 1.1rem;
+      border: 1px solid #e1e5eb;
+      border-radius: .45rem;
+      background: #fff;
+      padding: 1rem;
       display: grid;
       justify-items: center;
-      gap: .95rem;
+      gap: .75rem;
+      width: min(100%, 340px);
     }
     .qr-stage {
-      width: min(100%, 260px);
+      width: min(100%, 220px);
       aspect-ratio: 1/1;
       display: grid;
       place-items: center;
@@ -173,14 +210,14 @@ import { TwoFactorSecurityStatus } from '../core/models';
       background: transparent;
       color: #0b62d6;
       text-decoration: underline;
-      font-size: 33px;
+      font-size: .95rem;
       cursor: pointer;
       font-family: 'Segoe UI', Tahoma, sans-serif;
     }
     .manual-key {
       margin: 0;
       color: #343434;
-      font-size: 27px;
+      font-size: .95rem;
       word-break: break-all;
       text-align: center;
     }
@@ -190,11 +227,12 @@ import { TwoFactorSecurityStatus } from '../core/models';
       border: 1px solid #cecece;
       border-radius: 12px;
       background: #f6f6f6;
-      padding: .95rem 1rem;
-      font-size: 39px;
+      padding: .68rem .85rem;
+      font-size: 1rem;
       color: #2b2b2b;
       outline: none;
       font-family: 'Segoe UI', Tahoma, sans-serif;
+      max-width: 340px;
     }
     .code-input::placeholder {
       color: #8d8d8d;
@@ -208,8 +246,8 @@ import { TwoFactorSecurityStatus } from '../core/models';
     .cancel-btn,
     .verify-btn {
       border-radius: 999px;
-      padding: .62rem 1.45rem;
-      font-size: 37px;
+      padding: .55rem 1.2rem;
+      font-size: .95rem;
       font-weight: 600;
       font-family: 'Segoe UI', Tahoma, sans-serif;
       cursor: pointer;
@@ -229,12 +267,14 @@ import { TwoFactorSecurityStatus } from '../core/models';
       cursor: not-allowed;
     }
     .status-card {
-      width: min(100%, 560px);
-      background: #f3f3f3;
-      border: 1px solid #d0d0d0;
-      border-radius: 14px;
+      width: 100%;
+      min-height: calc(100vh - 190px);
+      background: #f7f8fa;
+      border: 1px solid #e5e8ec;
+      border-radius: .45rem;
       padding: 1.1rem;
       display: grid;
+      align-content: start;
       gap: .65rem;
     }
     .status-card h2 {
@@ -267,7 +307,7 @@ import { TwoFactorSecurityStatus } from '../core/models';
     }
     @media (max-width: 820px) {
       .security-wrap {
-        min-height: calc(100vh - 200px);
+        min-height: calc(100vh - 110px);
         padding: .75rem .5rem 1rem;
       }
       .auth-modal {
@@ -277,7 +317,7 @@ import { TwoFactorSecurityStatus } from '../core/models';
         padding: 1rem;
       }
       .modal-head h1 {
-        font-size: 2rem;
+        font-size: 1.2rem;
       }
       .modal-body {
         padding: 1rem;

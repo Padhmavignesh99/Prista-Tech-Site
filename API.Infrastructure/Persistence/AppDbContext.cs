@@ -62,6 +62,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserInvite> UserInvites => Set<UserInvite>();
     public DbSet<UserApplication> UserApplications => Set<UserApplication>();
     public DbSet<UserTwoFactorCode> UserTwoFactorCodes => Set<UserTwoFactorCode>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
+    public DbSet<OrganizationGroup> OrganizationGroups => Set<OrganizationGroup>();
+    public DbSet<OrganizationGroupMember> OrganizationGroupMembers => Set<OrganizationGroupMember>();
+    public DbSet<OrganizationGroupChatMessage> OrganizationGroupChatMessages => Set<OrganizationGroupChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -176,6 +180,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
             entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
             entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.GroupPlanPrice).HasColumnType("decimal(18,2)");
             entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
             entity.HasOne(x => x.Product)
                 .WithMany(p => p.ProductPlans)
@@ -257,6 +262,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.UserName }).IsUnique();
             entity.HasIndex(x => x.EmployeeId);
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_TenantUsers_UserName_AlternateEmailId_Different",
+                "[AlternateEmailId] IS NULL OR LOWER([UserName]) <> LOWER([AlternateEmailId])"));
 
             entity.HasOne(x => x.Tenant)
                 .WithMany(t => t.TenantUsers)
@@ -335,6 +343,68 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.HasIndex(x => x.Name).IsUnique();
+        });
+
+        builder.Entity<OrganizationGroup>(entity =>
+        {
+            entity.HasKey(x => x.OrganizationGroupId);
+            entity.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.About).HasMaxLength(1000);
+            entity.Property(x => x.Privacy).HasMaxLength(20).HasDefaultValue("closed").IsRequired();
+            entity.Property(x => x.Color).HasMaxLength(20);
+            entity.Property(x => x.Photo).HasColumnType("varbinary(max)");
+            entity.Property(x => x.RequireAdminApproval).HasDefaultValue(true);
+            entity.Property(x => x.OnlyAdminsCanPost).HasDefaultValue(false);
+            entity.Property(x => x.MuteByDefault).HasDefaultValue(false);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+            entity.HasOne(x => x.Tenant)
+                .WithMany(t => t.OrganizationGroups)
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.CreatedByUser)
+                .WithMany(u => u.CreatedOrganizationGroups)
+                .HasForeignKey(x => x.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OrganizationGroupMember>(entity =>
+        {
+            entity.HasKey(x => x.OrganizationGroupMemberId);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.AddedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.EmpId }).IsUnique();
+            entity.HasOne(x => x.OrganizationGroup)
+                .WithMany(g => g.Members)
+                .HasForeignKey(x => x.OrganizationGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Employee)
+                .WithMany(e => e.OrganizationGroupMembers)
+                .HasForeignKey(x => x.EmpId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.AddedByUser)
+                .WithMany(u => u.AddedOrganizationGroupMembers)
+                .HasForeignKey(x => x.AddedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OrganizationGroupChatMessage>(entity =>
+        {
+            entity.HasKey(x => x.OrganizationGroupChatMessageId);
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.CreatedAtUtc });
+            entity.HasIndex(x => x.SenderUserId);
+            entity.HasOne(x => x.OrganizationGroup)
+                .WithMany(g => g.ChatMessages)
+                .HasForeignKey(x => x.OrganizationGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.SenderUser)
+                .WithMany(u => u.OrganizationGroupChatMessages)
+                .HasForeignKey(x => x.SenderUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Designation>(entity =>
@@ -573,6 +643,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => new { x.UserId, x.Method, x.IsUsed });
             entity.HasOne(x => x.User)
                 .WithMany(u => u.TwoFactorCodes)
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserNotification>(entity =>
+        {
+            entity.HasKey(x => x.UserNotificationId);
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Message).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(40).HasDefaultValue("License").IsRequired();
+            entity.Property(x => x.ActionLabel).HasMaxLength(80);
+            entity.Property(x => x.ActionUrl).HasMaxLength(300);
+            entity.Property(x => x.IsRead).HasDefaultValue(false);
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAtUtc });
+            entity.HasOne(x => x.User)
+                .WithMany(u => u.Notifications)
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });

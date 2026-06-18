@@ -12,53 +12,69 @@ import { appConfigValues } from '../core/config';
   template: `
     <div class="mini-box">
       <h3>Login</h3>
-      <label>Email</label>
-      <input
-        #emailInput
-        [(ngModel)]="email"
-        type="email"
-        name="login_email"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-      />
-      <label>Password</label>
-      <input
-        #passwordInput
-        [(ngModel)]="password"
-        type="password"
-        name="login_password"
-        autocomplete="new-password"
-        autocapitalize="off"
-        spellcheck="false"
-      />
-      @if (awaitingTwoFactor()) {
-        <label>Two-step verification code</label>
+      <form class="login-form" (ngSubmit)="login()">
+        <label>Email</label>
         <input
-          [(ngModel)]="twoFactorCode"
-          type="text"
-          name="login_two_factor_code"
-          autocomplete="one-time-code"
+          #emailInput
+          [(ngModel)]="email"
+          type="email"
+          name="login_email"
+          autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
-          placeholder="Enter 6-digit code"
         />
-        <p class="message">Method: {{ twoFactorMethodLabel() }}</p>
-      }
-      <div class="action-row">
-        <button type="button" class="home-btn" routerLink="/">Home</button>
-        @if (!awaitingTwoFactor()) {
-          <button type="button" class="login-btn" (click)="login()" [disabled]="loading()">Login</button>
-        } @else {
-          <button type="button" class="login-btn" (click)="verifyTwoFactor()" [disabled]="loading()">Verify</button>
-        }
-      </div>
+        <label>Password</label>
+        <input
+          #passwordInput
+          [(ngModel)]="password"
+          type="password"
+          name="login_password"
+          autocomplete="new-password"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <div class="action-row">
+          <button type="button" class="home-btn" routerLink="/">Home</button>
+          <button type="submit" class="login-btn" [disabled]="loading()">Login</button>
+        </div>
+      </form>
       <div class="alt-row bottom-row">
         <button type="button" class="text-link" (click)="openForgot()">Forgot password?</button>
         <button type="button" class="text-link register-link" routerLink="/register">New User? Register</button>
       </div>
       @if (message()) {
         <p class="message">{{ message() }}</p>
+      }
+      @if (awaitingTwoFactor()) {
+        <div class="identity-backdrop" (click)="cancelTwoFactor()">
+          <section class="identity-card" role="dialog" aria-modal="true" aria-labelledby="identity-title" (click)="$event.stopPropagation()">
+            <button type="button" class="identity-close" aria-label="Close verification" (click)="cancelTwoFactor()">x</button>
+            <h2 id="identity-title">Verify your identity</h2>
+            <p class="identity-copy">{{ twoFactorInstruction() }}</p>
+            <label class="code-field">
+              <span>One-time code</span>
+              <input
+                #twoFactorInput
+                [(ngModel)]="twoFactorCode"
+                type="text"
+                name="login_two_factor_code"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                autocapitalize="off"
+                spellcheck="false"
+                maxlength="12"
+                (keydown.enter)="verifyTwoFactor()"
+              />
+            </label>
+            @if (message()) {
+              <p class="identity-message">{{ message() }}</p>
+            }
+            <button type="button" class="identity-continue" (click)="verifyTwoFactor()" [disabled]="loading()">
+              {{ loading() ? 'Verifying...' : 'Continue' }}
+            </button>
+            <button type="button" class="identity-link" (click)="cancelTwoFactor()">Try another method</button>
+          </section>
+        </div>
       }
       @if (showForgot()) {
         <div class="modal-backdrop" (click)="closeForgot()">
@@ -104,6 +120,7 @@ import { appConfigValues } from '../core/config';
       color: #f0fbff;
     }
     h3 { margin: 0 0 .15rem; font-size: 1.45rem; color: #f4fcff; }
+    .login-form { display: grid; gap: .42rem; }
     label { font-weight: 700; font-size: .92rem; color: #fff; }
     input {
       border: 1px solid rgba(197, 232, 252, .84);
@@ -138,6 +155,129 @@ import { appConfigValues } from '../core/config';
     .register-link { text-align: right; }
     .text-link:hover { color: #ffffff !important; text-decoration-thickness: 2px; }
     .message { margin: 0; font-weight: 600; color: #f6feff; }
+    .identity-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, .72);
+      backdrop-filter: blur(3px);
+      padding: 1.2rem;
+    }
+    .identity-card {
+      position: relative;
+      width: min(92vw, 470px);
+      min-height: 470px;
+      background: #fff;
+      color: #111;
+      border: 1px solid rgba(17, 17, 17, .08);
+      border-radius: .45rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .2);
+      padding: 3.8rem 1.35rem 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .identity-close {
+      position: absolute;
+      top: .85rem;
+      right: .9rem;
+      width: 2rem;
+      height: 2rem;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #111;
+      font-size: 1.05rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .identity-close:hover { background: #f2f2f2; }
+    .identity-card h2 {
+      margin: 0;
+      max-width: 100%;
+      color: #000;
+      font-size: clamp(1.8rem, 4vw, 2.35rem);
+      font-weight: 700;
+      line-height: 1.15;
+      text-align: center;
+    }
+    .identity-copy {
+      width: min(100%, 340px);
+      margin: 1.3rem 0 2.25rem;
+      color: #4d5562;
+      font-size: 1.05rem;
+      line-height: 1.45;
+      text-align: center;
+    }
+    .code-field {
+      position: relative;
+      width: min(100%, 425px);
+      display: block;
+      color: #315eff;
+      font-size: .95rem;
+      font-weight: 500;
+    }
+    .code-field span {
+      position: absolute;
+      left: 1.35rem;
+      top: -.7rem;
+      z-index: 1;
+      background: #fff;
+      padding: 0 .35rem;
+    }
+    .code-field input {
+      width: 100%;
+      height: 4.05rem;
+      border: 1.5px solid #315eff;
+      border-radius: 1.65rem;
+      background: #fff;
+      color: #111;
+      font-size: 1.25rem;
+      letter-spacing: 0;
+      padding: 0 1.45rem;
+      outline: none;
+    }
+    .code-field input:focus {
+      border-color: #315eff;
+      box-shadow: 0 0 0 3px rgba(49, 94, 255, .14);
+    }
+    .identity-message {
+      width: min(100%, 425px);
+      min-height: 1.35rem;
+      margin: .8rem 0 0;
+      color: #b42318;
+      font-size: .95rem;
+      font-weight: 600;
+      text-align: center;
+    }
+    .identity-continue {
+      width: min(100%, 425px);
+      height: 4.05rem;
+      margin-top: 1.9rem;
+      border: 0;
+      border-radius: 1.65rem;
+      background: #111;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .identity-continue:disabled {
+      cursor: wait;
+      opacity: .7;
+    }
+    .identity-link {
+      margin-top: 1.7rem;
+      border: 0;
+      background: transparent;
+      color: #111;
+      font-size: 1rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .identity-link:hover { text-decoration: underline; text-underline-offset: 3px; }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -166,12 +306,17 @@ import { appConfigValues } from '../core/config';
         left: .8rem;
         width: auto;
       }
+      .identity-card {
+        min-height: 440px;
+        padding-top: 3.4rem;
+      }
     }
   `
 })
 export class LoginPageComponent implements OnInit {
   @ViewChild('emailInput') private emailInput?: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') private passwordInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('twoFactorInput') private twoFactorInput?: ElementRef<HTMLInputElement>;
 
   email = '';
   password = '';
@@ -217,11 +362,12 @@ export class LoginPageComponent implements OnInit {
           this.awaitingTwoFactor.set(true);
           this.twoFactorToken = res.twoFactorToken;
           this.twoFactorMethodLabel.set(this.formatTwoFactorMethod(res.twoFactorMethod));
-          this.message.set('Enter the verification code to continue.');
+          this.message.set('');
+          this.focusTwoFactorInputSoon();
           return;
         }
         if (this.auth.isAdmin()) {
-          void this.router.navigate(['/admin'], { queryParams: { tab: 'products' } });
+          void this.router.navigate(['/admin']);
           return;
         }
         void this.router.navigateByUrl(this.returnUrl);
@@ -252,7 +398,7 @@ export class LoginPageComponent implements OnInit {
         this.twoFactorToken = '';
         this.twoFactorCode = '';
         if (this.auth.isAdmin()) {
-          void this.router.navigate(['/admin'], { queryParams: { tab: 'products' } });
+          void this.router.navigate(['/admin']);
           return;
         }
         void this.router.navigateByUrl(this.returnUrl);
@@ -262,6 +408,14 @@ export class LoginPageComponent implements OnInit {
         this.message.set(typeof err?.error === 'string' ? err.error : 'Invalid verification code.');
       }
     });
+  }
+
+  cancelTwoFactor(): void {
+    this.awaitingTwoFactor.set(false);
+    this.twoFactorToken = '';
+    this.twoFactorCode = '';
+    this.loading.set(false);
+    this.message.set('');
   }
 
   openForgot(): void {
@@ -315,6 +469,21 @@ export class LoginPageComponent implements OnInit {
     if (value === 'third_party_app') return 'Third-party app';
     if (value === 'google_authenticator') return 'Google Authenticator';
     return 'Two-step authentication';
+  }
+
+  twoFactorInstruction(): string {
+    const method = this.twoFactorMethodLabel();
+    if (method === 'Send code to Gmail') {
+      return 'Check your email for a one-time password code';
+    }
+    if (method === 'Google Authenticator' || method === 'Third-party app') {
+      return 'Check your preferred one-time password application for a code';
+    }
+    return 'Enter your one-time password code to continue';
+  }
+
+  private focusTwoFactorInputSoon(): void {
+    setTimeout(() => this.twoFactorInput?.nativeElement.focus(), 0);
   }
 
   private resetAutofilledValuesSoon(): void {

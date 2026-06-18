@@ -164,7 +164,24 @@ public static class ApiMappingExtensions
             product.ShowUserReviews,
             product.ShowUserReviewForm,
             product.IsUpcoming,
-            product.IsActive
+            product.IsActive,
+            product.ProductPlans
+                .Where(p => p.IsActive != false)
+                .OrderBy(p => p.DurationInMonths)
+                .ThenBy(p => p.ProductPlanId)
+                .Select(p => new ProductPlanResponseDto(
+                    p.ProductPlanId,
+                    p.ProductId,
+                    p.DurationInMonths,
+                    product.IsApp == true ? 1 : p.NoOfLicensesAssigned,
+                    p.Price,
+                    p.Discount,
+                    p.GroupPlanMonth,
+                    p.GroupPlanPrice,
+                    p.GroupNoOfLicenses,
+                    p.IsActive
+                ))
+                .ToList()
         );
 
     private static decimal ResolveDisplayPrice(Product product)

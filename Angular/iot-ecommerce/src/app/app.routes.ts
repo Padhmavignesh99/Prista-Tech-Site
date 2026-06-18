@@ -35,6 +35,7 @@ import { SoftwarePageComponent } from './pages/software.page';
 import { MyAppsPageComponent } from './pages/my-apps.page';
 import { AccountPageComponent } from './pages/account.page';
 import { AccountSecurityPageComponent } from './pages/account-security.page';
+import { NotificationsPageComponent } from './pages/notifications.page';
 
 export const routes: Routes = [
   { path: '', component: HomePageComponent },
@@ -56,6 +57,7 @@ export const routes: Routes = [
   { path: 'reset-password', component: ResetPasswordPageComponent },
   { path: 'register', component: RegisterPageComponent },
   { path: 'profile', component: ProfilePageComponent },
+  { path: 'notifications', component: NotificationsPageComponent },
   { path: 'account', component: AccountPageComponent },
   { path: 'account/security', component: AccountSecurityPageComponent },
   {
@@ -101,6 +103,30 @@ export const routes: Routes = [
   {
     path: 'account/employee',
     loadComponent: () => import('./pages/account-employees.page').then((m) => m.AccountEmployeesPageComponent)
+  },
+  {
+    path: 'account/groups',
+    loadComponent: () => import('./pages/account-groups.page').then((m) => m.AccountGroupsPageComponent)
+  },
+  {
+    path: 'account/groups/create',
+    loadComponent: () => import('./pages/account-group-create.page').then((m) => m.AccountGroupCreatePageComponent)
+  },
+  {
+    path: 'account/groups/add-member',
+    loadComponent: () => import('./pages/account-group-add-member.page').then((m) => m.AccountGroupAddMemberPageComponent)
+  },
+  {
+    path: 'account/groups/assign-license',
+    loadComponent: () => import('./pages/account-assign-group-license.page').then((m) => m.AccountAssignGroupLicensePageComponent)
+  },
+  {
+    path: 'account/groups/:groupId/chat',
+    loadComponent: () => import('./pages/account-group-chat.page').then((m) => m.AccountGroupChatPageComponent)
+  },
+  {
+    path: 'account/groups/:groupId/add-member',
+    loadComponent: () => import('./pages/account-group-add-member.page').then((m) => m.AccountGroupAddMemberPageComponent)
   },
   {
     path: 'account/employee/add',

@@ -4,6 +4,7 @@ export interface CartItem {
   lineKey: string;
   productId: number;
   isSoftware?: boolean;
+  isGroupPlan?: boolean;
   productPlanId?: number;
   planName?: string;
   durationInMonths?: number;
@@ -43,12 +44,22 @@ export class CartService {
       return;
     }
 
-    const items = [...this.itemsSignal()];
-    const lineKey = this.resolveLineKey(item.productId, item.productPlanId);
-    const existing = items.find((i) => i.lineKey === lineKey);
+    let items = [...this.itemsSignal()];
+    const lineKey = this.resolveLineKey(item.productId, item.productPlanId, item.isGroupPlan);
     const normalizedShipping = this.toNonNegative(item.shippingPrice);
     const normalizedDiscount = this.toNonNegative(item.discountPrice);
     const normalizedGst = this.toNonNegative(item.gstTax);
+    const isSoftwarePlan = this.isSoftwareLike(item);
+
+    if (isSoftwarePlan) {
+      items = items.filter((i) =>
+        Number(i.productId) !== Number(item.productId) ||
+        !this.isSoftwareLike(i) ||
+        (i.isGroupPlan === true) !== (item.isGroupPlan === true)
+      );
+    }
+
+    const existing = isSoftwarePlan ? undefined : items.find((i) => i.lineKey === lineKey);
 
     if (existing) {
       existing.quantity += qty;
@@ -112,10 +123,18 @@ export class CartService {
     return Number.isFinite(next) && next > 0 ? next : 0;
   }
 
-  private resolveLineKey(productId: number, productPlanId?: number): string {
+  private resolveLineKey(productId: number, productPlanId?: number, isGroupPlan?: boolean): string {
+    const planScope = isGroupPlan === true ? 'group' : 'individual';
     return Number.isFinite(productPlanId) && Number(productPlanId) > 0
-      ? `${Number(productId)}:${Number(productPlanId)}`
+      ? `${Number(productId)}:${Number(productPlanId)}:${planScope}`
       : `${Number(productId)}`;
+  }
+
+  private isSoftwareLike(item: Pick<CartItem, 'isSoftware' | 'productPlanId' | 'durationInMonths' | 'planName'>): boolean {
+    return item.isSoftware === true
+      || (Number.isFinite(Number(item.productPlanId)) && Number(item.productPlanId) > 0)
+      || (Number.isFinite(Number(item.durationInMonths)) && Number(item.durationInMonths) > 0)
+      || !!item.planName;
   }
 
   private matchesTarget(item: CartItem, target: string | number): boolean {
@@ -148,11 +167,10 @@ export class CartService {
           if (Array.isArray(parsed)) {
             const restored = parsed
               .map((item) => ({
-                lineKey: typeof item.lineKey === 'string' && item.lineKey.trim()
-                  ? item.lineKey.trim()
-                  : this.resolveLineKey(Number(item.productId), Number(item.productPlanId)),
+                lineKey: this.resolveLineKey(Number(item.productId), Number(item.productPlanId), item.isGroupPlan === true),
                 productId: Number(item.productId),
                 isSoftware: item.isSoftware === true,
+                isGroupPlan: item.isGroupPlan === true,
                 productPlanId: Number.isFinite(Number(item.productPlanId)) && Number(item.productPlanId) > 0
                   ? Number(item.productPlanId)
                   : undefined,

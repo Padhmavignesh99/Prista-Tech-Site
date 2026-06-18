@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError, map, shareReplay, tap } from 'rxjs/operators';
 import { appConfigValues } from './config';
+import { AuthService } from './auth.service';
 import {
   AddressCountry,
   AddressState,
@@ -16,6 +17,10 @@ import {
   DesignationItem,
   DeviceItem,
   EmployeeItem,
+  GroupChatMessageItem,
+  GroupInviteItem,
+  GroupItem,
+  GroupLicenseAssignResult,
   LocationItem,
   NewsItem,
   OrgUserItem,
@@ -76,6 +81,12 @@ import {
   toCancellationReviewPayload,
   toCheckoutPayload,
   mapEmailSendResult,
+  mapGroupChatMessage,
+  mapGroupChatMessages,
+  mapGroupInvite,
+  mapGroupInvites,
+  mapGroups,
+  mapGroupLicenseAssignResult,
   mapSoftwareApps,
   mapSites,
   mapProductPlans,
@@ -111,7 +122,10 @@ export class ApiService {
   private readonly userListCache = new Map<string, Observable<unknown>>();
   private mySubscriptionsCache$?: Observable<Subscription[]>;
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    private readonly auth: AuthService
+  ) {}
 
   private clearProductCaches(): void {
     this.productListCache.clear();
@@ -126,7 +140,8 @@ export class ApiService {
   }
 
   private getCachedOrgList<T>(cacheKey: string, url: string, mapper: (res: unknown) => T): Observable<T> {
-    const existing = this.orgListCache.get(cacheKey) as Observable<T> | undefined;
+    const scopedCacheKey = this.currentUserScopedCacheKey(cacheKey);
+    const existing = this.orgListCache.get(scopedCacheKey) as Observable<T> | undefined;
     if (existing) {
       return existing;
     }
@@ -134,13 +149,19 @@ export class ApiService {
     const request$ = this.http.get<unknown>(url).pipe(
       map((res) => mapper(res)),
       catchError((error) => {
-        this.orgListCache.delete(cacheKey);
+        this.orgListCache.delete(scopedCacheKey);
         return throwError(() => error);
       }),
       shareReplay(1)
     );
-    this.orgListCache.set(cacheKey, request$);
+    this.orgListCache.set(scopedCacheKey, request$);
     return request$;
+  }
+
+  private currentUserScopedCacheKey(cacheKey: string): string {
+    const userId = this.auth.currentUserId();
+    const email = (this.auth.currentUserEmail() || '').trim().toLowerCase();
+    return `${userId || email || 'anonymous'}:${cacheKey}`;
   }
 
   private getCachedUserList<T>(cacheKey: string, url: string, mapper: (res: unknown) => T): Observable<T> {
@@ -166,7 +187,7 @@ export class ApiService {
     shippingAddressId: number | null,
     shippingPrice: number,
     discountPrice: number,
-    items: Array<{ productId: number; productPlanId?: number; quantity: number }>
+    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
   ): Observable<Order> {
     return this.http
       .post<unknown>(
@@ -411,7 +432,7 @@ export class ApiService {
       .pipe(map((res) => mapProductPlans(res)));
   }
 
-  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; isActive?: boolean }>): Observable<ProductPlan[]> {
+  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; groupPlanMonth?: number; groupPlanPrice?: number; groupNoOfLicenses?: number; isActive?: boolean }>): Observable<ProductPlan[]> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/productplans/${Number(productId)}`, plans)
       .pipe(map((res) => mapProductPlans(res)));
@@ -613,6 +634,137 @@ export class ApiService {
       (res) => mapEmployees(res)
     );
   }
+
+  getGroups(forceRefresh = false): Observable<GroupItem[]> {
+    if (forceRefresh) {
+      this.clearOrgCaches();
+    }
+    return this.getCachedOrgList(
+      'groups',
+      `${appConfigValues.apiBaseUrl}/organization/groups`,
+      (res) => mapGroups(res)
+    );
+  }
+
+  getGroupInviteCandidates(): Observable<ApiUser[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/group-invite-candidates`)
+      .pipe(map((res) => mapUsers(res)));
+  }
+
+  createGroup(payload: {
+    name: string;
+    about?: string;
+    isActive?: boolean;
+    memberEmployeeIds?: number[];
+    adminEmployeeIds?: number[];
+    requireAdminApproval?: boolean;
+    onlyAdminsCanPost?: boolean;
+    muteByDefault?: boolean;
+    privacy?: string;
+    color?: string;
+    groupPhotoDataUrl?: string | null;
+  }): Observable<GroupItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups`, payload)
+      .pipe(
+        map((res) => mapGroups([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  updateGroup(groupId: number, payload: {
+    name: string;
+    about?: string;
+    isActive?: boolean;
+    adminEmployeeIds?: number[];
+    requireAdminApproval?: boolean;
+    onlyAdminsCanPost?: boolean;
+    muteByDefault?: boolean;
+    privacy?: string;
+    color?: string;
+    groupPhotoDataUrl?: string | null;
+  }): Observable<GroupItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}`, payload)
+      .pipe(
+        map((res) => mapGroups([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  addGroupMembers(groupId: number, payload: {
+    employeeIds: number[];
+    adminEmployeeIds?: number[];
+    isMuted?: boolean;
+  }): Observable<GroupItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/members`, payload)
+      .pipe(
+        map((res) => mapGroups([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  deleteGroupMember(groupId: number, empId: number): Observable<GroupItem> {
+    return this.http
+      .delete<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/members/${Number(empId)}`)
+      .pipe(
+        map((res) => mapGroups([res])[0]),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  deleteGroup(groupId: number): Observable<void> {
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}`)
+      .pipe(tap(() => this.clearOrgCaches()));
+  }
+
+  sendGroupInvite(groupId: number, email: string, employeeId?: number): Observable<GroupInviteItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/invites`, { email, employeeId })
+      .pipe(
+        map((res) => mapGroupInvite(res)),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  getMyGroupInvites(): Observable<GroupInviteItem[]> {
+    return this.getCachedOrgList(
+      'groupInvites',
+      `${appConfigValues.apiBaseUrl}/organization/group-invites/mine`,
+      (res) => mapGroupInvites(res)
+    );
+  }
+
+  acceptGroupInvite(userInviteId: number): Observable<GroupInviteItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/group-invites/${Number(userInviteId)}/accept`, {})
+      .pipe(
+        map((res) => mapGroupInvite(res)),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  deleteGroupInvite(userInviteId: number): Observable<void> {
+    return this.http
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/group-invites/${Number(userInviteId)}`)
+      .pipe(tap(() => this.clearOrgCaches()));
+  }
+
+  getGroupChatMessages(groupId: number): Observable<GroupChatMessageItem[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat`)
+      .pipe(map((res) => mapGroupChatMessages(res)));
+  }
+
+  sendGroupChatMessage(groupId: number, message: string): Observable<GroupChatMessageItem> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat`, { message })
+      .pipe(map((res) => mapGroupChatMessage(res)));
+  }
+
   getEmployeeById(id: number): Observable<EmployeeItem> {
     return this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/employees/${id}`)
@@ -712,6 +864,33 @@ export class ApiService {
     return this.http
       .delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`)
       .pipe(tap(() => this.clearOrgCaches()));
+  }
+
+  assignLicenseToGroup(payload: {
+    groupId: number;
+    subscriptionId: number;
+    isActive?: boolean;
+    includeInactiveEmployees?: boolean;
+  }): Observable<GroupLicenseAssignResult> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/group`, payload)
+      .pipe(
+        map((res) => mapGroupLicenseAssignResult(res)),
+        tap(() => this.clearOrgCaches())
+      );
+  }
+
+  submitBusinessAccessRequest(payload: {
+    companyName: string;
+    contactName: string;
+    workEmail: string;
+    phone?: string;
+    teamSize?: string;
+    message?: string;
+  }): Observable<ApiMessage> {
+    return this.http
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/business-access-request`, payload)
+      .pipe(map((res) => mapMessage(res)));
   }
 
   getTenantCountries(): Observable<TenantCountryItem[]> {

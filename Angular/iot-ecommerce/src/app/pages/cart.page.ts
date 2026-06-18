@@ -38,16 +38,19 @@ import { ToastService } from '../core/toast.service';
             @for (item of cart.items(); track item.lineKey) {
               <div class="item-row">
                 <div class="col product">
-                  <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
-                  <div class="info">
-                    <div class="name">{{ item.name }}</div>
-                    @if (item.planName || item.durationInMonths) {
-                      <div class="plan-meta">
-                        {{ item.planName || 'Plan' }}
-                        @if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }
-                      </div>
-                    }
-                  </div>
+                  <button type="button" class="product-link" (click)="openItemDetails(item)">
+                    <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
+                    <span class="info">
+                      <span class="name">{{ item.name }}</span>
+                      @if (item.planName || item.durationInMonths) {
+                        <span class="plan-meta">
+                          <span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>
+                          {{ item.planName || 'Plan' }}
+                          @if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }
+                        </span>
+                      }
+                    </span>
+                  </button>
                 </div>
                 <div class="col qty">
                   @if (isSoftwareItem(item)) {
@@ -170,10 +173,15 @@ import { ToastService } from '../core/toast.service';
     .item-row { padding: .85rem 0; border-bottom: 1px solid #efefef; gap: .3rem; }
     .col { display: flex; align-items: center; gap: .6rem; }
     .product { gap: .8rem; }
+    .product-link { border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: .8rem; text-align: left; cursor: pointer; min-width: 0; color: inherit; }
+    .product-link:hover .name, .product-link:focus-visible .name { color: #e30000; text-decoration: underline; }
+    .product-link:focus-visible { outline: 2px solid #e30000; outline-offset: 4px; border-radius: .35rem; }
     .thumb { width: 60px; height: 60px; object-fit: cover; border-radius: .45rem; border: 1px solid #e2e5ea; }
     .info { display: grid; gap: .25rem; }
     .name { font-weight: 700; color: #1e1f26; }
-    .plan-meta { color: #5f6775; font-size: .83rem; font-weight: 600; }
+    .plan-meta { color: #5f6775; font-size: .83rem; font-weight: 600; display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+    .plan-kind { border-radius:999px; background:#fff1f2; color:#dc2626; padding:.12rem .45rem; font-size:.72rem; font-weight:800; }
+    .plan-kind.group { background:#ecfdf5; color:#047857; }
     .text-link { border: none; background: transparent; color: #5d64d8; cursor: pointer; padding: 0; font-weight: 700; }
     .qty { justify-content: center; }
     .qty-btn { width: 30px; height: 30px; border: 1px solid #d9dce3; background: #fafafa; cursor: pointer; font-weight: 800; }
@@ -389,6 +397,16 @@ export class CartPageComponent {
 
   continueShopping(): void {
     void this.router.navigateByUrl('/');
+  }
+
+  openItemDetails(item: { productId: number; isSoftware?: boolean; productPlanId?: number; durationInMonths?: number; planName?: string }): void {
+    const productId = Number(item.productId);
+    if (!Number.isFinite(productId) || productId <= 0) return;
+    if (this.isSoftwareItem(item)) {
+      void this.router.navigate(['/products', productId], { queryParams: { from: 'software' } });
+      return;
+    }
+    void this.router.navigate(['/products', productId]);
   }
 }
 

@@ -33,6 +33,100 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE dbo.TenantUsers ADD TwoFactorMethod nvarchar(32) NULL;
             IF COL_LENGTH('dbo.TenantUsers', 'TwoFactorSecret') IS NULL
                 ALTER TABLE dbo.TenantUsers ADD TwoFactorSecret nvarchar(128) NULL;
+
+            IF OBJECT_ID(N'dbo.OrganizationGroups', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.OrganizationGroups
+                (
+                    OrganizationGroupId int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroups PRIMARY KEY,
+                    TenantId int NOT NULL,
+                    Name nvarchar(200) NOT NULL,
+                    About nvarchar(1000) NULL,
+                    Privacy nvarchar(20) NOT NULL CONSTRAINT DF_OrganizationGroups_Privacy DEFAULT(N'closed'),
+                    Color nvarchar(20) NULL,
+                    Photo varbinary(max) NULL,
+                    RequireAdminApproval bit NOT NULL CONSTRAINT DF_OrganizationGroups_RequireAdminApproval DEFAULT(1),
+                    OnlyAdminsCanPost bit NOT NULL CONSTRAINT DF_OrganizationGroups_OnlyAdminsCanPost DEFAULT(0),
+                    MuteByDefault bit NOT NULL CONSTRAINT DF_OrganizationGroups_MuteByDefault DEFAULT(0),
+                    IsActive bit NULL CONSTRAINT DF_OrganizationGroups_IsActive DEFAULT(1),
+                    CreatedByUserId bigint NOT NULL,
+                    CreatedOn datetime2 NOT NULL CONSTRAINT DF_OrganizationGroups_CreatedOn DEFAULT(GETUTCDATE()),
+                    ModifiedByUserId bigint NULL,
+                    ModifiedOn datetime2 NULL,
+                    CONSTRAINT FK_OrganizationGroups_Tenants_TenantId FOREIGN KEY (TenantId) REFERENCES dbo.Tenants(TenantId) ON DELETE CASCADE,
+                    CONSTRAINT FK_OrganizationGroups_TenantUsers_CreatedByUserId FOREIGN KEY (CreatedByUserId) REFERENCES dbo.TenantUsers(UserId)
+                );
+            END;
+
+            IF COL_LENGTH('dbo.OrganizationGroups', 'Photo') IS NULL
+                ALTER TABLE dbo.OrganizationGroups ADD Photo varbinary(max) NULL;
+
+            IF OBJECT_ID(N'dbo.OrganizationGroupMembers', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.OrganizationGroupMembers
+                (
+                    OrganizationGroupMemberId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupMembers PRIMARY KEY,
+                    OrganizationGroupId int NOT NULL,
+                    EmpId bigint NOT NULL,
+                    IsAdmin bit NOT NULL,
+                    IsMuted bit NOT NULL,
+                    IsActive bit NULL CONSTRAINT DF_OrganizationGroupMembers_IsActive DEFAULT(1),
+                    AddedByUserId bigint NOT NULL,
+                    AddedOn datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupMembers_AddedOn DEFAULT(GETUTCDATE()),
+                    CONSTRAINT FK_OrganizationGroupMembers_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE,
+                    CONSTRAINT FK_OrganizationGroupMembers_Employees_EmpId FOREIGN KEY (EmpId) REFERENCES dbo.Employees(EmpId) ON DELETE CASCADE,
+                    CONSTRAINT FK_OrganizationGroupMembers_TenantUsers_AddedByUserId FOREIGN KEY (AddedByUserId) REFERENCES dbo.TenantUsers(UserId)
+                );
+            END;
+
+            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.OrganizationGroupChatMessages
+                (
+                    OrganizationGroupChatMessageId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupChatMessages PRIMARY KEY,
+                    OrganizationGroupId int NOT NULL,
+                    SenderUserId bigint NOT NULL,
+                    Message nvarchar(2000) NOT NULL,
+                    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupChatMessages_CreatedAtUtc DEFAULT(GETUTCDATE()),
+                    IsActive bit NULL CONSTRAINT DF_OrganizationGroupChatMessages_IsActive DEFAULT(1),
+                    CONSTRAINT FK_OrganizationGroupChatMessages_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE,
+                    CONSTRAINT FK_OrganizationGroupChatMessages_TenantUsers_SenderUserId FOREIGN KEY (SenderUserId) REFERENCES dbo.TenantUsers(UserId)
+                );
+            END;
+
+            IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.UserNotifications
+                (
+                    UserNotificationId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_UserNotifications PRIMARY KEY,
+                    UserId bigint NOT NULL,
+                    Title nvarchar(160) NOT NULL,
+                    Message nvarchar(500) NOT NULL,
+                    Category nvarchar(40) NOT NULL CONSTRAINT DF_UserNotifications_Category DEFAULT(N'License'),
+                    ActionLabel nvarchar(80) NULL,
+                    ActionUrl nvarchar(300) NULL,
+                    IsRead bit NOT NULL CONSTRAINT DF_UserNotifications_IsRead DEFAULT(0),
+                    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_UserNotifications_CreatedAtUtc DEFAULT(GETUTCDATE()),
+                    CONSTRAINT FK_UserNotifications_TenantUsers_UserId FOREIGN KEY (UserId) REFERENCES dbo.TenantUsers(UserId) ON DELETE CASCADE
+                );
+            END;
+
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroups_CreatedByUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroups'))
+                CREATE INDEX IX_OrganizationGroups_CreatedByUserId ON dbo.OrganizationGroups(CreatedByUserId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroups_TenantId_Name' AND object_id = OBJECT_ID(N'dbo.OrganizationGroups'))
+                CREATE UNIQUE INDEX IX_OrganizationGroups_TenantId_Name ON dbo.OrganizationGroups(TenantId, Name);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_AddedByUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
+                CREATE INDEX IX_OrganizationGroupMembers_AddedByUserId ON dbo.OrganizationGroupMembers(AddedByUserId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_EmpId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
+                CREATE INDEX IX_OrganizationGroupMembers_EmpId ON dbo.OrganizationGroupMembers(EmpId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_OrganizationGroupId_EmpId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
+                CREATE UNIQUE INDEX IX_OrganizationGroupMembers_OrganizationGroupId_EmpId ON dbo.OrganizationGroupMembers(OrganizationGroupId, EmpId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
+                CREATE INDEX IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc ON dbo.OrganizationGroupChatMessages(OrganizationGroupId, CreatedAtUtc);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_SenderUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
+                CREATE INDEX IX_OrganizationGroupChatMessages_SenderUserId ON dbo.OrganizationGroupChatMessages(SenderUserId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UserNotifications_UserId_IsRead_CreatedAtUtc' AND object_id = OBJECT_ID(N'dbo.UserNotifications'))
+                CREATE INDEX IX_UserNotifications_UserId_IsRead_CreatedAtUtc ON dbo.UserNotifications(UserId, IsRead, CreatedAtUtc);
             """
         );
     }

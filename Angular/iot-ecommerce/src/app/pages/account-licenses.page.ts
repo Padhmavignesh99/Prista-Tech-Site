@@ -1,11 +1,17 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
-import { Subscription } from '../core/models';
+import { SoftwareAppsService } from '../core/software-apps.service';
+import { SoftwareApp, Subscription } from '../core/models';
+
+type LicenseRow = Subscription & {
+  synthetic?: boolean;
+  appLicenseCount?: number;
+  appPlanType?: string;
+};
 
 @Component({
   selector: 'app-account-licenses-page',
@@ -46,10 +52,10 @@ import { Subscription } from '../core/models';
                 <td colspan="7" class="empty-state">No subscriptions found for this user.</td>
               </tr>
             } @else {
-              @for (row of rows(); track row.subscriptionId) {
+              @for (row of rows(); track row.subscriptionId || row.productId) {
                 <tr>
                   <td>{{ currentUserLabel() }}</td>
-                  <td>{{ row.productTitle || ('Plan #' + row.productPlanId) }}</td>
+                  <td>{{ subscriptionLabel(row) }}</td>
                   <td>{{ licenseCount(row) }}</td>
                   <td>{{ formatDate(row.startOn) }}</td>
                   <td>{{ formatDate(row.expiredOn) }}</td>
@@ -63,10 +69,12 @@ import { Subscription } from '../core/models';
                   <td>
                     @if (isExpired(row)) {
                       <a class="buy-btn" [routerLink]="['/products', row.productId]">Buy Plan</a>
-                    } @else if (canCancel(row)) {
+                    } @else if (!row.synthetic && canCancel(row)) {
                       <button type="button" class="cancel-btn" [disabled]="cancellingSubscriptionId() === row.subscriptionId" (click)="cancel(row)">
                         {{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Cancel Subscription' }}
                       </button>
+                    } @else if (row.synthetic) {
+                      <span class="na">Managed from My Apps</span>
                     } @else {
                       <span class="na">Cancellation period ended</span>
                     }
@@ -303,7 +311,7 @@ export class AccountLicensesPageComponent implements OnInit {
   readonly actionMessage = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
   readonly cancellingSubscriptionId = signal<number | null>(null);
-  readonly rows = signal<Subscription[]>([]);
+  readonly rows = signal<LicenseRow[]>([]);
   readonly currentUserLabel = computed(() => {
     const name = this.auth.currentUser().trim();
     if (name) {
@@ -317,14 +325,15 @@ export class AccountLicensesPageComponent implements OnInit {
   constructor(
     private readonly api: ApiService,
     private readonly auth: AuthService,
-    private readonly confirm: ConfirmDialogService
+    private readonly confirm: ConfirmDialogService,
+    private readonly apps: SoftwareAppsService
   ) {}
 
   ngOnInit(): void {
     this.loadSubscriptions();
   }
 
-  isExpired(item: Subscription): boolean {
+  isExpired(item: LicenseRow): boolean {
     if (item.isExpired) {
       return true;
     }
@@ -333,7 +342,11 @@ export class AccountLicensesPageComponent implements OnInit {
     return Number.isFinite(end) && end < Date.now();
   }
 
-  canCancel(item: Subscription): boolean {
+  canCancel(item: LicenseRow): boolean {
+    if (item.synthetic) {
+      return false;
+    }
+
     if (this.isExpired(item) || item.isActive === false) {
       return false;
     }
@@ -347,7 +360,7 @@ export class AccountLicensesPageComponent implements OnInit {
     return Date.now() <= (start + sevenDaysMs);
   }
 
-  async cancel(item: Subscription): Promise<void> {
+  async cancel(item: LicenseRow): Promise<void> {
     if (!this.canCancel(item) || this.cancellingSubscriptionId() !== null) {
       return;
     }
@@ -383,6 +396,10 @@ export class AccountLicensesPageComponent implements OnInit {
   }
 
   formatDate(value: string): string {
+    if (!value) {
+      return '-';
+    }
+
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
       return '-';
@@ -394,8 +411,14 @@ export class AccountLicensesPageComponent implements OnInit {
     return `${day}.${month}.${year}`;
   }
 
-  licenseCount(item: Subscription): number {
-    return Math.max(1, item.noOfLicensesAssigned || item.noOfLicenses || 1);
+  licenseCount(item: LicenseRow): number {
+    return Math.max(1, item.appLicenseCount || item.noOfLicensesAssigned || item.noOfLicenses || 1);
+  }
+
+  subscriptionLabel(item: LicenseRow): string {
+    const title = item.productTitle?.trim() || `Plan #${item.productPlanId || item.productId}`;
+    const planType = item.appPlanType?.trim();
+    return planType ? `${title} (${planType})` : title;
   }
 
   private loadSubscriptions(): void {
@@ -407,35 +430,72 @@ export class AccountLicensesPageComponent implements OnInit {
 
     this.loading.set(true);
     this.error.set(null);
-    forkJoin({
-      mine: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      assignable: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[])))
-    }).subscribe({
-      next: (res) => {
-        const byId = new Map<number, Subscription>();
-        for (const sub of (res.mine ?? [])) {
-          if ((sub.subscriptionId || 0) > 0) {
-            byId.set(sub.subscriptionId, sub);
-          }
-        }
-        for (const sub of (res.assignable ?? [])) {
-          if ((sub.subscriptionId || 0) > 0) {
-            byId.set(sub.subscriptionId, sub);
-          }
-        }
-
-        const merged = Array.from(byId.values());
-        const sorted = merged.sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
-        this.rows.set(sorted);
-        if (sorted.length === 0) {
-          this.error.set('No subscriptions found for this user.');
-        }
-      },
-      error: () => {
+    Promise.all([
+      this.apps.refreshApps(),
+      this.apps.refreshMyApps()
+    ])
+      .then(() => {
+        this.rows.set(this.buildRowsFromMyApps());
+      })
+      .catch(() => {
         this.rows.set([]);
         this.error.set('Unable to load subscriptions right now.');
-      },
-      complete: () => this.loading.set(false)
-    });
+      })
+      .finally(() => this.loading.set(false));
+  }
+
+  private buildRowsFromMyApps(): LicenseRow[] {
+    const byId = new Map<number, LicenseRow>();
+    const productIds = new Set<number>();
+    for (const sub of this.apps.mySubscriptions()) {
+      if ((sub.subscriptionId || 0) > 0) {
+        byId.set(sub.subscriptionId, sub);
+        productIds.add(sub.productId);
+      }
+    }
+
+    for (const app of this.apps.subscribedApps()) {
+      if (productIds.has(app.softwareAppId)) {
+        continue;
+      }
+
+      const row = this.rowFromApp(app);
+      if (row) {
+        byId.set(row.subscriptionId, row);
+        productIds.add(row.productId);
+      }
+    }
+
+    return Array.from(byId.values())
+      .sort((a, b) => this.dateMs(b.startOn) - this.dateMs(a.startOn));
+  }
+
+  private dateMs(value: string): number {
+    const ms = Date.parse(value || '');
+    return Number.isFinite(ms) ? ms : 0;
+  }
+
+  private rowFromApp(app: SoftwareApp): LicenseRow | null {
+    if ((app.softwareAppId || 0) <= 0) {
+      return null;
+    }
+
+    return {
+      synthetic: true,
+      subscriptionId: -app.softwareAppId,
+      tenantId: 0,
+      productId: app.softwareAppId,
+      productTitle: app.name,
+      productPlanId: 0,
+      durationInMonths: 0,
+      noOfLicenses: Math.max(1, Number(app.licenseCount || 1)),
+      noOfLicensesAssigned: Math.max(1, Number(app.licenseCount || 1)),
+      startOn: app.licenseStartOn || '',
+      expiredOn: app.licenseEndOn || '',
+      isExpired: app.isLicenseExpired ?? false,
+      isActive: app.isLicenseExpired === true ? false : true,
+      appLicenseCount: app.licenseCount,
+      appPlanType: app.planType
+    };
   }
 }

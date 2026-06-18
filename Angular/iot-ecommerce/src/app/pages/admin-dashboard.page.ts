@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import {
@@ -22,7 +22,8 @@ type AdminTab =
   | 'orders'
   | 'user-subscriptions'
   | 'assign-licenses'
-  | 'career-submissions';
+  | 'career-submissions'
+  | 'business-requests';
 
 type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
 
@@ -45,6 +46,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
         <button class="menu-btn" [class.active]="tab() === 'user-subscriptions'" (click)="setTab('user-subscriptions')"><span class="menu-ic">✦</span><span class="menu-label">User Subscription</span></button>
         <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic">🪪</span><span class="menu-label">Assign Licenses</span></button>
         <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic">📄</span><span class="menu-label">Career Submission</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'business-requests'" (click)="setTab('business-requests')"><span class="menu-ic">B</span><span class="menu-label">Business Requests</span></button>
       </aside>
 
       <main class="dashboard-main">
@@ -62,10 +64,26 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
 
         @if (tab() === 'dashboard') {
           <section class="dashboard-grid">
-            <article class="stat-card red"><h4>Users</h4><strong>{{ users().length }}</strong><small>Total Users</small></article>
-            <article class="stat-card violet"><h4>Products</h4><strong>{{ products().length }}</strong><small>Total Products</small></article>
-            <article class="stat-card teal"><h4>Orders: Order Total {{ latestOrderYear() }}</h4><strong>{{ formatCurrency(totalYearAmount()) }}</strong><small>Year Total</small></article>
-            <article class="stat-card indigo"><h4>Order Total {{ latestOrderYear() }}/Month</h4><strong>{{ formatCurrency(totalMonthAmount()) }}</strong><small>Month Total</small></article>
+            <article class="stat-card red">
+              <span class="stat-label">Users</span>
+              <strong>{{ users().length }}</strong>
+              <small>Total Users</small>
+            </article>
+            <article class="stat-card violet">
+              <span class="stat-label">Products</span>
+              <strong>{{ products().length }}</strong>
+              <small>Total Products</small>
+            </article>
+            <article class="stat-card teal">
+              <span class="stat-label">Orders: Order Total {{ latestOrderYear() }}</span>
+              <strong>{{ formatCurrency(latestOrderYearAmount()) }}</strong>
+              <small>Year Total</small>
+            </article>
+            <article class="stat-card indigo">
+              <span class="stat-label">Order Total {{ latestOrderYear() }}/Month</span>
+              <strong>{{ formatCurrency(latestOrderMonthAmount()) }}</strong>
+              <small>{{ latestOrderMonthLabel() }}</small>
+            </article>
           </section>
           <section class="analytics-grid">
             <article class="panel">
@@ -408,7 +426,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
 
             @if (tab() === 'products') {
               <table>
-                <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Type</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Type</th><th>Price</th><th>Group Plan Month</th><th>Group Plan Price</th><th>Group Licenses</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
                   @for (item of pagedProducts(); track item.productId) {
                     <tr>
@@ -416,7 +434,10 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                       <td>{{ item.title }}</td>
                       <td>{{ item.productCategoryName }}</td>
                       <td>{{ item.isApp ? 'Software' : 'Product' }}</td>
-                      <td>{{ item.price }}</td>
+                      <td>{{ formatCurrency(item.price) }}</td>
+                      <td>{{ groupPlanMonths(item) }}</td>
+                      <td>{{ groupPlanPrices(item) }}</td>
+                      <td>{{ groupPlanLicenses(item) }}</td>
                       <td>{{ item.isActive === false ? 'Inactive' : 'Active' }}</td>
                       <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editProduct(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteProduct(item)">Delete</button></td>
                     </tr>
@@ -538,6 +559,26 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                 </tbody>
               </table>
             }
+
+            @if (tab() === 'business-requests') {
+              <table>
+                <thead><tr><th>ID</th><th>Contact</th><th>Email</th><th>Phone</th><th>Message</th><th>Submitted</th><th>Read</th><th>Actions</th></tr></thead>
+                <tbody>
+                  @for (item of pagedBusinessRequests(); track item.careerSubmissionId) {
+                    <tr>
+                      <td>{{ item.careerSubmissionId }}</td>
+                      <td>{{ item.fullName }}</td>
+                      <td>{{ item.email }}</td>
+                      <td>{{ item.phone || '-' }}</td>
+                      <td>{{ item.message || '-' }}</td>
+                      <td>{{ item.createdAtUtc | date:'dd MMM yyyy' }}</td>
+                      <td>{{ item.isRead ? 'Yes' : 'No' }}</td>
+                      <td class="row-actions"><button type="button" class="crud-btn view" (click)="viewBusinessRequest(item)">View</button><button type="button" class="crud-btn edit" (click)="editBusinessRequest(item)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteBusinessRequest(item)">Delete</button></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
           </div>
           <div class="pagination-bar">
             <button type="button" class="crud-btn" (click)="prevPage()" [disabled]="currentPage() <= 1">Previous</button>
@@ -548,6 +589,30 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
         }
       </main>
     </section>
+    @if (selectedBusinessRequest(); as request) {
+      <div class="modal-backdrop" role="presentation" (click)="closeBusinessRequestPopup()">
+        <section class="request-popup" role="dialog" aria-modal="true" aria-labelledby="business-request-popup-title" (click)="$event.stopPropagation()">
+          <button type="button" class="popup-close" aria-label="Close popup" (click)="closeBusinessRequestPopup()">&times;</button>
+          <div class="popup-icon">B</div>
+          <h3 id="business-request-popup-title">Business Request #{{ request.careerSubmissionId }}</h3>
+          <div class="popup-details">
+            <p><span>Contact</span><strong>{{ request.fullName || '-' }}</strong></p>
+            <p><span>Email</span><strong>{{ request.email || '-' }}</strong></p>
+            <p><span>Phone</span><strong>{{ request.phone || '-' }}</strong></p>
+            <p><span>Submitted</span><strong>{{ request.createdAtUtc | date:'dd MMM yyyy' }}</strong></p>
+            <p><span>Read</span><strong>{{ request.isRead ? 'Yes' : 'No' }}</strong></p>
+          </div>
+          <div class="popup-message">
+            <span>Message</span>
+            <p>{{ request.message || '-' }}</p>
+          </div>
+          <div class="popup-actions">
+            <button type="button" class="popup-btn secondary" (click)="closeBusinessRequestPopup()">Close</button>
+            <button type="button" class="popup-btn primary" (click)="closeBusinessRequestPopup()">OK</button>
+          </div>
+        </section>
+      </div>
+    }
   `,
   styles: `
     :host { display:block; }
@@ -575,15 +640,22 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
     .top-icons span { width:20px; height:20px; border-radius:50%; background:rgba(255,255,255,.22); display:inline-block; }
     .top-title { text-align:center; font-weight:700; font-size:20px; color:#fff; }
     .title-band { text-align:left; font-size:14px; font-weight:700; padding:8px 16px; background:#fff; color:#2a3b52; border-bottom:1px solid #e2e8f0; }
-    .dashboard-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; padding:12px; }
-    .stat-card { border-radius:6px; padding:12px; color:#111827; min-height:88px; box-shadow:0 2px 8px rgba(28,39,66,.12); }
-    .stat-card h4 { margin:0 0 6px; font-size:14px; font-weight:700; color:#111827; }
-    .stat-card strong { display:block; font-size:24px; line-height:1.15; color:#111827; }
-    .stat-card small { opacity:1; font-size:12px; color:#111827; }
-    .stat-card.red { background:linear-gradient(135deg,#ef4444,#f97316); }
-    .stat-card.violet { background:linear-gradient(135deg,#6366f1,#8b5cf6); }
-    .stat-card.teal { background:linear-gradient(135deg,#0ea5a8,#14b8a6); }
-    .stat-card.indigo { background:linear-gradient(135deg,#334155,#4f46e5); }
+    .dashboard-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:22px; padding:18px 22px; background:#f4f2fb; }
+    .stat-card { position:relative; border-radius:4px; padding:22px 16px; min-height:128px; overflow:hidden; border:1px solid rgba(15,23,42,.08); box-shadow:0 18px 34px rgba(34,42,74,.14); display:grid; align-content:center; justify-items:center; gap:10px; text-align:center; }
+    .stat-card::before,
+    .stat-card::after { content:''; position:absolute; border-radius:999px; background:rgba(255,255,255,.18); pointer-events:none; z-index:0; }
+    .stat-card::before { width:152px; height:152px; right:-58px; top:-44px; }
+    .stat-card::after { width:184px; height:184px; right:-66px; bottom:-102px; }
+    .stat-label { max-width:100%; font-size:12px; line-height:1.35; font-weight:500; color:#000; overflow-wrap:anywhere; }
+    .stat-card strong { display:block; max-width:100%; font-size:26px; font-weight:500; line-height:1.12; color:#000; overflow-wrap:anywhere; }
+    .stat-card small { max-width:100%; font-size:11px; line-height:1.35; color:#000; overflow-wrap:anywhere; }
+    .stat-card .stat-label,
+    .stat-card strong,
+    .stat-card small { position:relative; z-index:1; }
+    .dashboard-grid > .stat-card.red { background-color:#f3a6ac !important; box-shadow:0 18px 34px rgba(243,166,172,.28); }
+    .dashboard-grid > .stat-card.violet { background-color:#9fa9ff !important; box-shadow:0 18px 34px rgba(97,112,230,.24); }
+    .dashboard-grid > .stat-card.teal { background-color:#9be889 !important; box-shadow:0 18px 34px rgba(102,204,81,.24); }
+    .dashboard-grid > .stat-card.indigo { background-color:#98dce8 !important; box-shadow:0 18px 34px rgba(78,180,198,.24); }
     .analytics-grid { display:grid; grid-template-columns:1fr; gap:12px; padding:0 12px 12px; }
     .panel { background:#fff; border:1px solid #dbe2ee; border-radius:6px; padding:12px; min-height:220px; }
     .panel .bars,
@@ -663,10 +735,11 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
     .perf { font-size:30px; font-weight:700; color:#1f2937; margin-top:34px; text-align:center; }
     .table-panel { padding:12px; }
     .table-panel h3 { margin:0 0 8px; font-size:28px; color:#2a2b31; }
-    .table-actions { display:flex; gap:8px; margin-bottom:8px; }
+    .table-actions { display:flex; justify-content:flex-end; gap:8px; margin-bottom:8px; }
     .row-actions { white-space:nowrap; min-width:140px; }
     .crud-btn { border:1px solid #cfd6df; background:#fff; color:#1f2937; border-radius:6px; padding:5px 9px; cursor:pointer; font-size:13px; margin-right:6px; }
     .crud-btn.add { background:#0b74e8; color:#fff; border-color:#0b74e8; }
+    .crud-btn.view { background:#ef0000; color:#fff; border-color:#ef0000; }
     .crud-btn.delete { color:#9f1239; border-color:#f2c5d1; }
     .crud-btn.refresh { background:#eef5ff; color:#0d47a1; border-color:#bdd5ff; }
     .table-wrap { overflow:auto; background:#fff; border:1px solid #c2c2c2; width:100%; }
@@ -677,6 +750,27 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
     th, td { border:1px solid #8a4f80; padding:8px 10px; }
     th { background:#8f1288; color:#fff; text-align:left; }
     td { background:#f6f6f8; color:#222; }
+    .modal-backdrop { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; padding:24px; background:rgba(15,23,42,.72); animation:fadeIn .18s ease; }
+    .request-popup { position:relative; width:min(520px, 92vw); max-height:86vh; overflow:auto; background:#fff; color:#1f2937; border-radius:18px; padding:34px 38px 28px; box-shadow:0 24px 60px rgba(15,23,42,.32); text-align:center; animation:popupIn .22s ease-out; }
+    .popup-close { position:absolute; top:14px; right:16px; width:30px; height:30px; border:0; border-radius:50%; background:#f3f4f6; color:#475569; font-size:22px; line-height:1; cursor:pointer; }
+    .popup-icon { width:70px; height:70px; margin:0 auto 12px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(135deg,#ffe8f7,#fce7f3); color:#ec1ba8; font-size:38px; box-shadow:0 10px 22px rgba(236,27,168,.16); }
+    .request-popup h3 { margin:0 0 18px; color:#1f2937; font-size:22px; font-weight:800; }
+    .popup-details { display:grid; gap:8px; margin-bottom:14px; text-align:left; }
+    .popup-details p { margin:0; display:grid; grid-template-columns:110px 1fr; gap:12px; align-items:start; padding:8px 10px; border-radius:10px; background:#f8fafc; }
+    .popup-details span, .popup-message span { color:#64748b; font-size:13px; font-weight:700; }
+    .popup-details strong { color:#111827; font-size:14px; font-weight:700; word-break:break-word; }
+    .popup-message { text-align:left; border:1px solid #e5e7eb; border-radius:12px; padding:12px; background:#fff; }
+    .popup-message p { margin:6px 0 0; color:#111827; line-height:1.45; word-break:break-word; }
+    .popup-actions { display:flex; justify-content:center; gap:16px; margin-top:24px; }
+    .popup-btn { min-width:130px; border:0; border-radius:999px; padding:12px 28px; font-size:15px; font-weight:800; cursor:pointer; box-shadow:0 10px 18px rgba(15,23,42,.12); }
+    .popup-btn.primary,
+    .popup-btn.secondary { background:#111827; color:#fff; border:1px solid #111827; }
+    .popup-btn.primary:hover,
+    .popup-btn.secondary:hover,
+    .popup-btn.primary:focus-visible,
+    .popup-btn.secondary:focus-visible { background:#000; color:#fff; border-color:#000; outline:none; box-shadow:0 12px 22px rgba(0,0,0,.22); }
+    @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+    @keyframes popupIn { from { opacity:0; transform:translateY(12px) scale(.96); } to { opacity:1; transform:translateY(0) scale(1); } }
     .avatar-fallback {
       width:32px;
       height:32px;
@@ -728,10 +822,12 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
     }
   `
 })
-export class AdminDashboardPageComponent implements OnInit {
+export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly pageSize = 10;
   readonly tab = signal<AdminTab>('dashboard');
   readonly menuOpen = signal(true);
+  readonly dashboardDate = signal(new Date());
+  private dashboardClockHandle: ReturnType<typeof setInterval> | null = null;
   readonly pageByTab = signal<Record<PaginatedTab, number>>({
     users: 1,
     products: 1,
@@ -740,7 +836,8 @@ export class AdminDashboardPageComponent implements OnInit {
     orders: 1,
     'user-subscriptions': 1,
     'assign-licenses': 1,
-    'career-submissions': 1
+    'career-submissions': 1,
+    'business-requests': 1
   });
 
   readonly users = signal<ApiUser[]>([]);
@@ -762,6 +859,7 @@ export class AdminDashboardPageComponent implements OnInit {
       case 'user-subscriptions': return this.subscriptions().length;
       case 'assign-licenses': return this.assignLicenses().length;
       case 'career-submissions': return this.careerSubmissions().length;
+      case 'business-requests': return this.businessRequests().length;
       default: return 0;
     }
   });
@@ -775,6 +873,10 @@ export class AdminDashboardPageComponent implements OnInit {
   readonly pagedSubscriptions = computed(() => this.slicePage(this.subscriptions()));
   readonly pagedAssignLicenses = computed(() => this.slicePage(this.assignLicenses()));
   readonly pagedCareerSubmissions = computed(() => this.slicePage(this.careerSubmissions()));
+  readonly businessRequests = computed(() =>
+    this.careerSubmissions().filter((x) =>
+      (x.position || '').trim().toLowerCase() === 'business portal access request'));
+  readonly pagedBusinessRequests = computed(() => this.slicePage(this.businessRequests()));
 
   readonly tableTitle = computed(() => {
     const map: Record<AdminTab, string> = {
@@ -786,7 +888,8 @@ export class AdminDashboardPageComponent implements OnInit {
       orders: 'Orders',
       'user-subscriptions': 'User Subscriptions',
       'assign-licenses': 'Assign Licenses',
-      'career-submissions': 'Career Submissions'
+      'career-submissions': 'Career Submissions',
+      'business-requests': 'Business Requests'
     };
     return map[this.tab()];
   });
@@ -874,7 +977,24 @@ export class AdminDashboardPageComponent implements OnInit {
   readonly orderMonthWiseText = computed(() =>
     this.orderMonthTotals().map((x) => `${x.label}: ${this.formatCurrency(x.total)}`).join(' | ') || 'No data'
   );
-  readonly latestOrderYear = computed(() => this.orderYearTotals()[0]?.label ?? new Date().getUTCFullYear().toString());
+  readonly latestOrderYear = computed(() => this.dashboardDate().getFullYear().toString());
+  readonly latestOrderYearAmount = computed(() =>
+    this.orderYearTotals().find((x) => x.label === this.latestOrderYear())?.total ?? 0
+  );
+  readonly latestOrderMonthKey = computed(() => {
+    const date = this.dashboardDate();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  });
+  readonly latestOrderMonthAmount = computed(() =>
+    this.orderMonthTotals().find((x) => x.label === this.latestOrderMonthKey())?.total ?? 0
+  );
+  readonly latestOrderMonthLabel = computed(() => {
+    const key = this.latestOrderMonthKey();
+    if (!key) return 'Month Total';
+    const [year, month] = key.split('-');
+    const monthName = this.monthOptions.find((item) => item.value === month)?.label ?? month;
+    return `${monthName} ${year}`;
+  });
   readonly monthOptions = [
     { value: '01', label: 'January' }, { value: '02', label: 'February' }, { value: '03', label: 'March' }, { value: '04', label: 'April' },
     { value: '05', label: 'May' }, { value: '06', label: 'June' }, { value: '07', label: 'July' }, { value: '08', label: 'August' },
@@ -886,6 +1006,7 @@ export class AdminDashboardPageComponent implements OnInit {
   readonly selectedOrderStatusMonth = signal('all');
   readonly selectedOrderStatusFilter = signal('all');
   readonly selectedOrderStatusUserId = signal('all');
+  readonly selectedBusinessRequest = signal<CareerSubmission | null>(null);
   readonly orderStatusUserPickerOpen = signal(false);
   readonly orderStatusUserSearch = signal('');
   readonly orderStatusYearCalendarOpen = signal(false);
@@ -1157,8 +1278,10 @@ export class AdminDashboardPageComponent implements OnInit {
   constructor(private readonly api: ApiService, private readonly route: ActivatedRoute, private readonly router: Router) {}
 
   ngOnInit(): void {
+    this.dashboardClockHandle = setInterval(() => this.dashboardDate.set(new Date()), 60_000);
+
     const tabFromQuery = this.route.snapshot.queryParamMap.get('tab') as AdminTab | null;
-    if (tabFromQuery && ['dashboard', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions'].includes(tabFromQuery)) {
+    if (tabFromQuery && ['dashboard', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
       this.tab.set(tabFromQuery);
     }
 
@@ -1170,6 +1293,12 @@ export class AdminDashboardPageComponent implements OnInit {
     this.reloadSubscriptions();
     this.reloadAssignLicenses();
     this.reloadCareerSubmissions();
+  }
+
+  ngOnDestroy(): void {
+    if (this.dashboardClockHandle) {
+      clearInterval(this.dashboardClockHandle);
+    }
   }
 
   setTab(next: AdminTab): void {
@@ -1193,6 +1322,7 @@ export class AdminDashboardPageComponent implements OnInit {
       case 'user-subscriptions': this.reloadSubscriptions(); break;
       case 'assign-licenses': this.reloadAssignLicenses(); break;
       case 'career-submissions': this.reloadCareerSubmissions(); break;
+      case 'business-requests': this.reloadCareerSubmissions(); break;
       default: break;
     }
   }
@@ -1219,6 +1349,7 @@ export class AdminDashboardPageComponent implements OnInit {
       case 'user-subscriptions': this.addSubscription(); break;
       case 'assign-licenses': this.addAssignLicense(); break;
       case 'career-submissions': this.addCareerSubmission(); break;
+      case 'business-requests': this.addBusinessRequest(); break;
       default: break;
     }
   }
@@ -1275,6 +1406,28 @@ export class AdminDashboardPageComponent implements OnInit {
   formatCurrency(amount: number): string {
     const safe = Number.isFinite(amount) ? amount : 0;
     return `₹${safe.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  }
+
+  groupPlanMonths(item: Product): string {
+    const values = item.productPlans
+      .map((plan) => plan.groupPlanMonth)
+      .filter((value): value is number => Number(value) > 0);
+    return values.length ? values.join(', ') : '-';
+  }
+
+  groupPlanPrices(item: Product): string {
+    const values = item.productPlans
+      .map((plan) => plan.groupPlanPrice)
+      .filter((value): value is number => Number(value) > 0)
+      .map((value) => this.formatCurrency(value));
+    return values.length ? values.join(', ') : '-';
+  }
+
+  groupPlanLicenses(item: Product): string {
+    const values = item.productPlans
+      .map((plan) => plan.groupNoOfLicenses)
+      .filter((value): value is number => Number(value) > 0);
+    return values.length ? values.join(', ') : '-';
   }
 
   addUser(): void {
@@ -1381,6 +1534,31 @@ export class AdminDashboardPageComponent implements OnInit {
     this.api.deleteCareerSubmission(item.careerSubmissionId).subscribe({ next: () => this.reloadCareerSubmissions() });
   }
 
+  addBusinessRequest(): void {
+    // Business requests are created via public business request form.
+  }
+
+  editBusinessRequest(item: CareerSubmission): void {
+    this.api.setCareerSubmissionRead(item.careerSubmissionId, !item.isRead).subscribe({ next: () => this.reloadCareerSubmissions() });
+  }
+
+  viewBusinessRequest(item: CareerSubmission): void {
+    this.selectedBusinessRequest.set(item.isRead ? item : { ...item, isRead: true });
+
+    if (!item.isRead) {
+      this.api.setCareerSubmissionRead(item.careerSubmissionId, true).subscribe({ next: () => this.reloadCareerSubmissions() });
+    }
+  }
+
+  closeBusinessRequestPopup(): void {
+    this.selectedBusinessRequest.set(null);
+  }
+
+  deleteBusinessRequest(item: CareerSubmission): void {
+    if (!this.confirmDelete(`business request #${item.careerSubmissionId}`)) return;
+    this.api.deleteCareerSubmission(item.careerSubmissionId).subscribe({ next: () => this.reloadCareerSubmissions() });
+  }
+
   private confirmDelete(target: string): boolean {
     return window.confirm(`Delete ${target}?\n\nYes: click OK\nNo: click Cancel`);
   }
@@ -1449,6 +1627,11 @@ export class AdminDashboardPageComponent implements OnInit {
     this.pageByTab.update((state) => ({ ...state, [tab]: Math.min(state[tab] ?? 1, maxPage) }));
   }
 
+  private formatDisplayDate(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
   private getRowCountForTab(tab: PaginatedTab): number {
     switch (tab) {
       case 'users': return this.users().length;
@@ -1459,6 +1642,9 @@ export class AdminDashboardPageComponent implements OnInit {
       case 'user-subscriptions': return this.subscriptions().length;
       case 'assign-licenses': return this.assignLicenses().length;
       case 'career-submissions': return this.careerSubmissions().length;
+      case 'business-requests': return this.businessRequests().length;
     }
   }
 }
+
+

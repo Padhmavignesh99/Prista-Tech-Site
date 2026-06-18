@@ -56,7 +56,7 @@ export class AdminLoginPageComponent {
           this.message.set('This account does not have admin access.');
           return;
         }
-        void this.router.navigate(['/admin'], { queryParams: { tab: 'products' } });
+        void this.router.navigate(['/admin']);
       },
       error: () => {
         this.loading.set(false);

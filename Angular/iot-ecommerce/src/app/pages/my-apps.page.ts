@@ -46,6 +46,14 @@ import { AuthService } from '../core/auth.service';
                   License valid until: {{ formatDate(app.licenseEndOn) }}
                 </p>
               }
+              @if (planTypeLabel(app.softwareAppId)) {
+                <div class="plan-meta" aria-label="Plan details">
+                  <span>{{ planTypeLabel(app.softwareAppId) }}</span>
+                  @if (licenseCount(app.softwareAppId) !== null) {
+                    <span>{{ licenseCount(app.softwareAppId) }} {{ licenseCount(app.softwareAppId) === 1 ? 'License' : 'Licenses' }}</span>
+                  }
+                </div>
+              }
               @if (remainingLicenses(app.softwareAppId) !== null) {
                 <p class="remaining-line">
                   Remaining Licenses: {{ remainingLicenses(app.softwareAppId) }}
@@ -142,6 +150,22 @@ import { AuthService } from '../core/auth.service';
     .license-line { margin: 0; font-size: .9rem; color: #065f46; font-weight: 700; }
     .license-line.expired { color: #b91c1c; }
     .remaining-line { margin: 0; font-size: .9rem; color: #1d4ed8; font-weight: 700; }
+    .plan-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem;
+      align-items: center;
+    }
+    .plan-meta span {
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: .24rem .55rem;
+      font-size: .82rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
     .card-actions {
       margin-top: auto;
       display: grid;
@@ -269,6 +293,30 @@ export class MyAppsPageComponent implements OnInit {
     return this.apps.getRemainingLicensesForProduct(productId);
   }
 
+  planTypeLabel(productId: number): string {
+    const appPlan = this.installedApps().find((app) => app.softwareAppId === productId)?.planType?.trim();
+    if (appPlan) {
+      return appPlan;
+    }
+    const sub = this.apps.getActiveSubscriptionForProduct(productId);
+    if (!sub) {
+      return this.installedApps().some((app) => app.softwareAppId === productId) ? 'Individual Plan' : '';
+    }
+    return this.licenseCountFromSubscription(sub) > 1 ? 'Group Plan' : 'Individual Plan';
+  }
+
+  licenseCount(productId: number): number | null {
+    const appLicenseCount = Number(this.installedApps().find((app) => app.softwareAppId === productId)?.licenseCount ?? 0);
+    if (appLicenseCount > 0) {
+      return appLicenseCount;
+    }
+    const sub = this.apps.getActiveSubscriptionForProduct(productId);
+    if (!sub) {
+      return this.installedApps().some((app) => app.softwareAppId === productId) ? 1 : null;
+    }
+    return this.licenseCountFromSubscription(sub);
+  }
+
   isOpening(softwareAppId: number): boolean {
     return this.openingAppIds().has(softwareAppId);
   }
@@ -284,4 +332,9 @@ export class MyAppsPageComponent implements OnInit {
       return next;
     });
   }
+
+  private licenseCountFromSubscription(sub: { noOfLicenses?: number; noOfLicensesAssigned?: number }): number {
+    return Math.max(1, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
+  }
+
 }

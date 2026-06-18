@@ -23,10 +23,14 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
       <h2>My Orders</h2>
 
       <div class="toolbar">
-        <input
-          [ngModel]="searchText()"
-          (ngModelChange)="searchText.set(($event || '').toString())"
-          placeholder="Search by order id" />
+        <label class="order-search-control">
+          <span class="sr-only">Search by order id</span>
+          <input
+            type="text"
+            [ngModel]="searchText()"
+            (ngModelChange)="searchText.set(($event || '').toString())"
+            placeholder="Search by order id" />
+        </label>
         <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set(toNumber($event))">
           <option [ngValue]="0">All Status</option>
           <option [ngValue]="1">Pending</option>
@@ -143,6 +147,17 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
     }
     h2 { margin: .2rem 0 .7rem; color: #173e4a; }
     .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: .55rem; margin-bottom: .8rem; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
     input, select { border: 1px solid #bcd1da; border-radius: .55rem; padding: .45rem; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border-top: 1px solid #e4eef2; padding: .45rem; text-align: left; }

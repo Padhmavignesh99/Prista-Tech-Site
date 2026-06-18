@@ -37,6 +37,10 @@ import {
   TenantTypeItem,
   TenantUserItem,
   AssignLicenseItem,
+  GroupChatMessageItem,
+  GroupInviteItem,
+  GroupItem,
+  GroupLicenseAssignResult,
   VariableItem,
   UserAddress,
   TwoFactorSecurityStatus
@@ -153,6 +157,13 @@ function toStringArray(value: unknown): string[] {
   return [];
 }
 
+function toNumberArray(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => toNumberValue(item))
+    .filter((item) => item > 0);
+}
+
 function normalizeOrderItem(raw: unknown): OrderItem {
   const obj = asObject(raw);
   return {
@@ -226,7 +237,8 @@ function normalizeProduct(raw: unknown): Product {
     showUserReviews: toBooleanValue(pick(obj, 'showUserReviews', 'ShowUserReviews'), false),
     showUserReviewForm: toBooleanValue(pick(obj, 'showUserReviewForm', 'ShowUserReviewForm'), false),
     isUpcoming: toBooleanValue(pick(obj, 'isUpcoming', 'IsUpcoming'), false),
-    isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
+    isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
+    productPlans: mapProductPlans(pick(obj, 'productPlans', 'ProductPlans'))
   };
 }
 
@@ -383,6 +395,8 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
     licenseEndOn: toStringValue(pick(obj, 'licenseEndOn', 'LicenseEndOn')) || undefined,
     isLicenseExpired: toBooleanValue(pick(obj, 'isLicenseExpired', 'IsLicenseExpired'), false),
     launchUrl: toStringValue(pick(obj, 'launchUrl', 'LaunchUrl')) || undefined,
+    planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
+    licenseCount: toNumberValue(pick(obj, 'licenseCount', 'LicenseCount')) || undefined,
   };
 }
 
@@ -621,6 +635,9 @@ function normalizeProductPlan(raw: unknown): ProductPlan {
     noOfLicensesAssigned: Math.max(1, toNumberValue(pick(obj, 'noOfLicensesAssigned', 'NoOfLicensesAssigned'), 1)),
     price: toNumberValue(pick(obj, 'price', 'Price')),
     discount: toNumberValue(pick(obj, 'discount', 'Discount')) || undefined,
+    groupPlanMonth: toNumberValue(pick(obj, 'groupPlanMonth', 'GroupPlanMonth')) || undefined,
+    groupPlanPrice: toNumberValue(pick(obj, 'groupPlanPrice', 'GroupPlanPrice')) || undefined,
+    groupNoOfLicenses: toNumberValue(pick(obj, 'groupNoOfLicenses', 'GroupNoOfLicenses')) || undefined,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
   };
 }
@@ -806,6 +823,7 @@ export function mapEmployees(raw: unknown): EmployeeItem[] {
       siteId: toNumberValue(pick(obj, 'siteId', 'SiteId', 'locationId', 'LocationId')),
       password: toStringValue(pick(obj, 'password', 'Password')) || undefined,
       confirmPassword: toStringValue(pick(obj, 'confirmPassword', 'ConfirmPassword')) || undefined,
+      profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined,
       isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'))
     };
   });
@@ -864,6 +882,85 @@ export function mapMessage(raw: unknown): ApiMessage {
   return { message: message || 'Success' };
 }
 
+export function mapGroupLicenseAssignResult(raw: unknown): GroupLicenseAssignResult {
+  const obj = asObject(raw);
+  return {
+    groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
+    groupName: toStringValue(pick(obj, 'groupName', 'GroupName')),
+    subscriptionId: toNumberValue(pick(obj, 'subscriptionId', 'SubscriptionId')),
+    requestedUsers: toNumberValue(pick(obj, 'requestedUsers', 'RequestedUsers')),
+    assignedUsers: toNumberValue(pick(obj, 'assignedUsers', 'AssignedUsers')),
+    skippedUsers: toNumberValue(pick(obj, 'skippedUsers', 'SkippedUsers')),
+    remainingLicenses: toNumberValue(pick(obj, 'remainingLicenses', 'RemainingLicenses'))
+  };
+}
+
+export function mapGroups(raw: unknown): GroupItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const obj = asObject(item);
+    return {
+      groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
+      name: toStringValue(pick(obj, 'name', 'Name')),
+      about: toStringValue(pick(obj, 'about', 'About')),
+      privacy: toStringValue(pick(obj, 'privacy', 'Privacy'), 'closed'),
+      color: toStringValue(pick(obj, 'color', 'Color')) || undefined,
+      groupPhotoDataUrl: toStringValue(pick(obj, 'groupPhotoDataUrl', 'GroupPhotoDataUrl')) || undefined,
+      requireAdminApproval: toBooleanValue(pick(obj, 'requireAdminApproval', 'RequireAdminApproval'), true),
+      onlyAdminsCanPost: toBooleanValue(pick(obj, 'onlyAdminsCanPost', 'OnlyAdminsCanPost'), false),
+      muteByDefault: toBooleanValue(pick(obj, 'muteByDefault', 'MuteByDefault'), false),
+      isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
+      createdByUserId: toNumberValue(pick(obj, 'createdByUserId', 'CreatedByUserId')) || undefined,
+      adminEmployeeIds: toNumberArray(pick(obj, 'adminEmployeeIds', 'AdminEmployeeIds')),
+      memberEmployeeIds: toNumberArray(pick(obj, 'memberEmployeeIds', 'MemberEmployeeIds')),
+      pendingInviteEmployeeIds: toNumberArray(pick(obj, 'pendingInviteEmployeeIds', 'PendingInviteEmployeeIds')),
+      employeeCount: toNumberValue(pick(obj, 'employeeCount', 'EmployeeCount')),
+      pendingInvites: toNumberValue(pick(obj, 'pendingInvites', 'PendingInvites')),
+      canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false)
+    };
+  });
+}
+
+export function mapGroupInvites(raw: unknown): GroupInviteItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const obj = asObject(item);
+    return {
+      userInviteId: toNumberValue(pick(obj, 'userInviteId', 'UserInviteId')),
+      groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
+      groupName: toStringValue(pick(obj, 'groupName', 'GroupName')),
+      email: toStringValue(pick(obj, 'email', 'Email')),
+      createdOn: toStringValue(pick(obj, 'createdOn', 'CreatedOn')),
+      isAccepted: toBooleanValue(pick(obj, 'isAccepted', 'IsAccepted'), false),
+      invitedBy: toStringValue(pick(obj, 'invitedBy', 'InvitedBy'))
+    };
+  });
+}
+
+export function mapGroupInvite(raw: unknown): GroupInviteItem {
+  return mapGroupInvites([raw])[0];
+}
+
+export function mapGroupChatMessages(raw: unknown): GroupChatMessageItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const obj = asObject(item);
+    return {
+      messageId: toNumberValue(pick(obj, 'messageId', 'MessageId')),
+      groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
+      senderUserId: toNumberValue(pick(obj, 'senderUserId', 'SenderUserId')),
+      senderName: toStringValue(pick(obj, 'senderName', 'SenderName'), 'Member'),
+      message: toStringValue(pick(obj, 'message', 'Message')),
+      createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
+      mine: toBooleanValue(pick(obj, 'mine', 'Mine'), false)
+    };
+  });
+}
+
+export function mapGroupChatMessage(raw: unknown): GroupChatMessageItem {
+  return mapGroupChatMessages([raw])[0];
+}
+
 export function mapEmailSendResult(raw: unknown): { sent: boolean; reason: string; error?: string } {
   const obj = asObject(raw);
   const sent = toBooleanValue(pick(obj, 'sent', 'Sent'), false);
@@ -906,13 +1003,13 @@ export function toCheckoutPayload(
   shippingAddressId: number | null,
   shippingPrice: number,
   discountPrice: number,
-  items: Array<{ productId: number; productPlanId?: number; quantity: number }>
+  items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
 ): {
   shippingAddress?: string;
   shippingAddressId?: number;
   shippingPrice: number;
   discountPrice: number;
-  items: Array<{ productId: number; productPlanId?: number; quantity: number }>;
+  items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>;
 } {
   return {
     shippingAddress: shippingAddress.trim() || undefined,
@@ -922,7 +1019,8 @@ export function toCheckoutPayload(
     items: items.map((item) => ({
       productId: Number(item.productId),
       productPlanId: Number.isFinite(Number(item.productPlanId)) && Number(item.productPlanId) > 0 ? Number(item.productPlanId) : undefined,
-      quantity: Number(item.quantity)
+      quantity: Number(item.quantity),
+      isGroupPlan: item.isGroupPlan === true
     }))
   };
 }

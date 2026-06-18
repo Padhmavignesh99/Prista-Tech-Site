@@ -19,6 +19,9 @@ type SoftwarePlanCard = {
   durationInMonths: number;
   noOfLicensesAssigned: number;
   discount?: number;
+  groupPlanMonth?: number;
+  groupPlanPrice?: number;
+  groupNoOfLicenses?: number;
 };
 
 @Component({
@@ -38,11 +41,13 @@ type SoftwarePlanCard = {
             <div class="title-meta">
               <h2>
                 <img class="title-logo" [src]="logoSrc(product()!)" [alt]="product()!.title + ' logo'" />
-                <span>{{ product()!.title }}</span>
+                <span class="title-copy">
+                  <span class="title-name">{{ product()!.title }}</span>
+                  @if (hasText(product()!.productCategoryName)) {
+                    <span class="title-category">{{ product()!.productCategoryName }}</span>
+                  }
+                </span>
               </h2>
-              @if (hasText(product()!.productCategoryName)) {
-                <p class="title-category">{{ product()!.productCategoryName }}</p>
-              }
             </div>
             <div class="title-actions">
               <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
@@ -119,7 +124,7 @@ type SoftwarePlanCard = {
 
           @if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && softwarePlanCards().length > 0) {
             <section class="plans-section">
-              <h3>Product Plans</h3>
+              <h3>Individual Product Plan</h3>
               <div class="plans-grid">
                 @for (plan of softwarePlanCards(); track (plan.productPlanId ?? $index); let i = $index) {
                   <div class="plan-card">
@@ -140,6 +145,32 @@ type SoftwarePlanCard = {
                       <div class="feature-row">✓ Secure cloud backup</div>
                     </div>
                     <button type="button" class="plan-cta" (click)="addSoftwarePlanToCart(product()!, plan, i)">BUY</button>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && showGroupPlans()) {
+            <section class="plans-section">
+              <h3>Group Product Plans</h3>
+              <div class="plans-grid">
+                @for (plan of groupPlanCards(); track (plan.productPlanId ?? $index); let i = $index) {
+                  <div class="plan-card group-plan-card">
+                    <div class="plan-title">{{ planTitle(i) }}</div>
+                    <div class="plan-price-wrap">
+                      <span class="plan-price">{{ displayPlanPrice(plan.price) }}</span>
+                    </div>
+                    <div class="plan-duration">{{ plan.durationInMonths }} months</div>
+                    <div class="plan-features">
+                      <div class="feature-row">✓ {{ plan.durationInMonths }} month group access</div>
+                      <div class="feature-row">✓ {{ plan.noOfLicensesAssigned }} licenses included</div>
+                      <div class="feature-row">✓ Team software dashboard</div>
+                      <div class="feature-row">✓ Role-based access</div>
+                      <div class="feature-row">✓ Standard updates included</div>
+                      <div class="feature-row">✓ Email support</div>
+                    </div>
+                    <button type="button" class="plan-cta" (click)="addGroupSoftwarePlanToCart(product()!, plan, i)">BUY</button>
                   </div>
                 }
               </div>
@@ -449,9 +480,20 @@ type SoftwarePlanCard = {
       color: #173e4a;
       flex: 1;
       display: inline-flex;
-      align-items: center;
+      align-items: flex-start;
       gap: .85rem;
-      flex-wrap: wrap;
+    }
+    .title-copy {
+      display: grid;
+      gap: .35rem;
+      align-content: center;
+    }
+    .title-name {
+      font-size: clamp(2rem, 2.8vw, 2.8rem);
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: .01em;
+      color: #214d67;
     }
     .title-logo {
       width: 112px;
@@ -466,10 +508,10 @@ type SoftwarePlanCard = {
     }
     .title-category {
       margin: 0;
-      color: #0f6f83;
-      font-size: 1.05rem;
+      color: #1e6f92;
+      font-size: 1.15rem;
       font-weight: 500;
-      padding-left: 7.1rem;
+      line-height: 1.3;
     }
     .title-actions { display: inline-flex; gap: .45rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
     .wishlist-fab {
@@ -601,6 +643,10 @@ type SoftwarePlanCard = {
       min-height: 470px;
       width: 100%;
       align-content: start;
+    }
+    .group-plan-card {
+      border-color: #0f766e;
+      background: linear-gradient(180deg, #ffffff 0%, #f0fdfa 100%);
     }
     .plan-title {
       font-size: 2rem;
@@ -861,7 +907,8 @@ type SoftwarePlanCard = {
     }
     @media (max-width: 900px) {
       .product-head { grid-template-columns: 1fr; }
-      .title-category { padding-left: 0; }
+      .title-name { font-size: clamp(1.5rem, 5.4vw, 2rem); }
+      .title-category { font-size: 1rem; }
       .preview-gallery { grid-template-columns: 1fr; }
       .thumb-strip {
         grid-auto-flow: column;
@@ -917,6 +964,7 @@ export class ProductViewPageComponent implements OnDestroy {
   readonly similarMessage = signal('');
   readonly similarIndex = signal(0);
   readonly softwarePlans = signal<ProductPlan[]>([]);
+  readonly userGroupCount = signal(0);
   similarVisibleCount = 4;
   readonly reviews = signal<ProductReview[]>([]);
   readonly reviewsLoading = signal(false);
@@ -954,6 +1002,7 @@ export class ProductViewPageComponent implements OnDestroy {
     this.routeSub = this.route.paramMap.subscribe((params) => {
       const id = Number(params.get('id'));
       this.applyRouteContext();
+      this.loadUserGroupCount();
       this.loadProductDetails(id);
     });
   }
@@ -1208,6 +1257,16 @@ export class ProductViewPageComponent implements OnDestroy {
     return this.finalPlanPrice(plan) < Number(plan.price);
   }
 
+  hasGroupPlan(plan: SoftwarePlanCard): boolean {
+    return Number(plan.groupPlanMonth) > 0 &&
+      Number(plan.groupPlanPrice) >= 0 &&
+      Number(plan.groupNoOfLicenses) > 0;
+  }
+
+  showGroupPlans(): boolean {
+    return this.userGroupCount() > 0 && this.groupPlanCards().length > 0;
+  }
+
   finalPlanPrice(plan: SoftwarePlanCard): number {
     const basePrice = Math.max(0, Number(plan.price) || 0);
     const discount = Math.max(0, Number(plan.discount ?? 0) || 0);
@@ -1241,6 +1300,28 @@ export class ProductViewPageComponent implements OnDestroy {
     void this.router.navigateByUrl('/cart');
   }
 
+  addGroupSoftwarePlanToCart(product: Product, plan: SoftwarePlanCard, index: number): void {
+    this.cart.addItem(
+      {
+        productId: product.productId,
+        isSoftware: true,
+        isGroupPlan: true,
+        productPlanId: plan.productPlanId,
+        planName: `Group ${this.planTitle(index)}`,
+        durationInMonths: plan.durationInMonths,
+        name: product.title,
+        price: Number(plan.price),
+        shippingPrice: 0,
+        discountPrice: 0,
+        gstTax: 0,
+        imageUrl: this.logoSrc(product)
+      },
+      1
+    );
+    this.toast.show(`${product.title} (Group ${this.planTitle(index)}) added to cart.`);
+    void this.router.navigateByUrl('/cart');
+  }
+
   softwarePlanCards(): SoftwarePlanCard[] {
     const loaded = this.softwarePlans();
     if (loaded.length > 0) {
@@ -1249,7 +1330,10 @@ export class ProductViewPageComponent implements OnDestroy {
         price: Number(p.price) || 0,
         durationInMonths: Number(p.durationInMonths) || 1,
         noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 1),
-        discount: Number(p.discount ?? 0) || 0
+        discount: Number(p.discount ?? 0) || 0,
+        groupPlanMonth: p.groupPlanMonth,
+        groupPlanPrice: p.groupPlanPrice,
+        groupNoOfLicenses: p.groupNoOfLicenses
       }));
     }
 
@@ -1261,9 +1345,33 @@ export class ProductViewPageComponent implements OnDestroy {
     const base = Math.max(99, Number(product.price) || 99);
     return [
       { price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, discount: 0 },
-      { price: base, durationInMonths: 6, noOfLicensesAssigned: 5, discount: 10 },
-      { price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 10, discount: 20 }
+      { price: base, durationInMonths: 6, noOfLicensesAssigned: 1, discount: 10 },
+      { price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, discount: 20 }
     ];
+  }
+
+  groupPlanCards(): SoftwarePlanCard[] {
+    return this.softwarePlanCards()
+      .filter((plan) => this.hasGroupPlan(plan))
+      .map((plan) => ({
+        productPlanId: plan.productPlanId,
+        price: Number(plan.groupPlanPrice) || 0,
+        durationInMonths: Number(plan.groupPlanMonth) || 1,
+        noOfLicensesAssigned: Math.max(1, Number(plan.groupNoOfLicenses) || 1),
+        discount: 0
+      }));
+  }
+
+  private loadUserGroupCount(): void {
+    if (!this.auth.isAuthenticated()) {
+      this.userGroupCount.set(0);
+      return;
+    }
+
+    this.api.getGroups(true).subscribe({
+      next: (groups) => this.userGroupCount.set((groups ?? []).length),
+      error: () => this.userGroupCount.set(0)
+    });
   }
 
   isInWishlist(productId: number): boolean {

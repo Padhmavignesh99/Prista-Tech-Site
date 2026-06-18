@@ -724,6 +724,167 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("OrderItems");
                 });
 
+            modelBuilder.Entity("API.Models.OrganizationGroup", b =>
+                {
+                    b.Property<int>("OrganizationGroupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OrganizationGroupId"));
+
+                    b.Property<string>("About")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<byte[]>("Photo")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<bool?>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<long?>("ModifiedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("MuteByDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("OnlyAdminsCanPost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Privacy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("closed");
+
+                    b.Property<bool>("RequireAdminApproval")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("OrganizationGroupId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationGroups");
+                });
+
+            modelBuilder.Entity("API.Models.OrganizationGroupChatMessage", b =>
+                {
+                    b.Property<long>("OrganizationGroupChatMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("OrganizationGroupChatMessageId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<bool?>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SenderUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OrganizationGroupChatMessageId");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("OrganizationGroupId", "CreatedAtUtc");
+
+                    b.ToTable("OrganizationGroupChatMessages");
+                });
+
+            modelBuilder.Entity("API.Models.OrganizationGroupMember", b =>
+                {
+                    b.Property<long>("OrganizationGroupMemberId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("OrganizationGroupMemberId"));
+
+                    b.Property<long>("AddedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("AddedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("EmpId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsMuted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.HasKey("OrganizationGroupMemberId");
+
+                    b.HasIndex("AddedByUserId");
+
+                    b.HasIndex("EmpId");
+
+                    b.HasIndex("OrganizationGroupId", "EmpId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationGroupMembers");
+                });
+
             modelBuilder.Entity("API.Models.PasswordReset", b =>
                 {
                     b.Property<long>("PasswordResetId")
@@ -1282,6 +1443,15 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("DurationInMonths")
                         .HasColumnType("int");
 
+                    b.Property<int?>("GroupNoOfLicenses")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GroupPlanMonth")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("GroupPlanPrice")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<bool?>("IsActive")
                         .HasColumnType("bit");
 
@@ -1763,7 +1933,10 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("TenantId", "UserName")
                         .IsUnique();
 
-                    b.ToTable("TenantUsers");
+                    b.ToTable("TenantUsers", t =>
+                        {
+                            t.HasCheckConstraint("CK_TenantUsers_UserName_AlternateEmailId_Different", "[AlternateEmailId] IS NULL OR LOWER([UserName]) <> LOWER([AlternateEmailId])");
+                        });
 
                     b.HasData(
                         new
@@ -2074,6 +2247,59 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("UserInvites");
                 });
 
+            modelBuilder.Entity("API.Models.UserNotification", b =>
+                {
+                    b.Property<long>("UserNotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserNotificationId"));
+
+                    b.Property<string>("ActionLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ActionUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("License");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserNotificationId");
+
+                    b.HasIndex("UserId", "IsRead", "CreatedAtUtc");
+
+                    b.ToTable("UserNotifications");
+                });
+
             modelBuilder.Entity("API.Models.UserTwoFactorCode", b =>
                 {
                     b.Property<long>("UserTwoFactorCodeId")
@@ -2380,6 +2606,71 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("API.Models.OrganizationGroup", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "CreatedByUser")
+                        .WithMany("CreatedOrganizationGroups")
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany("OrganizationGroups")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("API.Models.OrganizationGroupChatMessage", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "OrganizationGroup")
+                        .WithMany("ChatMessages")
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "SenderUser")
+                        .WithMany("OrganizationGroupChatMessages")
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrganizationGroup");
+
+                    b.Navigation("SenderUser");
+                });
+
+            modelBuilder.Entity("API.Models.OrganizationGroupMember", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "AddedByUser")
+                        .WithMany("AddedOrganizationGroupMembers")
+                        .HasForeignKey("AddedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Employee", "Employee")
+                        .WithMany("OrganizationGroupMembers")
+                        .HasForeignKey("EmpId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.OrganizationGroup", "OrganizationGroup")
+                        .WithMany("Members")
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AddedByUser");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("OrganizationGroup");
+                });
+
             modelBuilder.Entity("API.Models.PasswordReset", b =>
                 {
                     b.HasOne("API.Models.TenantUser", "User")
@@ -2649,6 +2940,17 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("API.Models.UserNotification", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany("Notifications")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.UserTwoFactorCode", b =>
                 {
                     b.HasOne("API.Models.TenantUser", "User")
@@ -2703,6 +3005,8 @@ namespace API.Infrastructure.Migrations
                 {
                     b.Navigation("AssignLicenses");
 
+                    b.Navigation("OrganizationGroupMembers");
+
                     b.Navigation("TenantUsers");
                 });
 
@@ -2714,6 +3018,13 @@ namespace API.Infrastructure.Migrations
             modelBuilder.Entity("API.Models.Order", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("API.Models.OrganizationGroup", b =>
+                {
+                    b.Navigation("ChatMessages");
+
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("API.Models.Product", b =>
@@ -2755,6 +3066,8 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.Tenant", b =>
                 {
+                    b.Navigation("OrganizationGroups");
+
                     b.Navigation("Subscriptions");
 
                     b.Navigation("TenantAddresses");
@@ -2769,7 +3082,15 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.TenantUser", b =>
                 {
+                    b.Navigation("AddedOrganizationGroupMembers");
+
+                    b.Navigation("CreatedOrganizationGroups");
+
                     b.Navigation("LoginActivities");
+
+                    b.Navigation("Notifications");
+
+                    b.Navigation("OrganizationGroupChatMessages");
 
                     b.Navigation("PasswordResets");
 

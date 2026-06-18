@@ -9,6 +9,9 @@ public record ProductPlanResponseDto(
     int NoOfLicensesAssigned,
     decimal Price,
     decimal? Discount,
+    int? GroupPlanMonth,
+    decimal? GroupPlanPrice,
+    int? GroupNoOfLicenses,
     bool? IsActive
 );
 

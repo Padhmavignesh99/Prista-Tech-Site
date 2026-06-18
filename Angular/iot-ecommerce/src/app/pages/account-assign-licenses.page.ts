@@ -208,11 +208,14 @@ export class AccountAssignLicensesPageComponent implements OnInit {
   }
 
   getSubscriptionLabel(item: AssignLicenseItem): string {
+    const sub = this.subscriptions.find((x) => x.subscriptionId === item.subscriptionId);
     const sameSubscription = this.items
       .filter((x) => x.subscriptionId === item.subscriptionId)
       .sort((a, b) => a.assignLicenseId - b.assignLicenseId);
     const position = sameSubscription.findIndex((x) => x.assignLicenseId === item.assignLicenseId) + 1;
-    return `Licenses ${Math.max(1, position)}`;
+    const planType = sub ? this.planTypeLabel(sub) : 'License Plan';
+    const appName = sub?.productTitle?.trim();
+    return `${planType}${appName ? ` - ${appName}` : ''} - License ${Math.max(1, position)}`;
   }
 
   async deleteAssign(item: AssignLicenseItem): Promise<void> {
@@ -232,6 +235,11 @@ export class AccountAssignLicensesPageComponent implements OnInit {
       const end = Date.parse(sub.expiredOn);
       return Number.isFinite(end) ? end > now : true;
     });
+  }
+
+  private planTypeLabel(sub: { noOfLicenses?: number; noOfLicensesAssigned?: number }): string {
+    const licenseCount = Math.max(1, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
+    return licenseCount > 1 ? 'Group Plan' : 'Individual Plan';
   }
 
   private buildFallbackSubscriptionsFromOrders(
@@ -279,20 +287,12 @@ export class AccountAssignLicensesPageComponent implements OnInit {
           let endDate = new Date(startDate);
           let totalLicenses = 0;
           for (const item of itemsForProduct) {
-            const matched = plans
-              .slice()
-              .sort((a, b) => {
-                const da = Math.abs((a.price || 0) - (item.unitPrice || 0));
-                const db = Math.abs((b.price || 0) - (item.unitPrice || 0));
-                if (da !== db) return da - db;
-                return (a.durationInMonths || 0) - (b.durationInMonths || 0);
-              })[0];
+            const matched = this.resolvePurchasedPlan(plans, item.unitPrice || 0);
             if (!matched) continue;
 
-            const licensesPerPlan = Math.max(1, matched.noOfLicensesAssigned || 1);
-            totalLicenses += licensesPerPlan * Math.max(1, item.quantity || 1);
+            totalLicenses += matched.licenseCount * Math.max(1, item.quantity || 1);
             endDate = new Date(endDate);
-            endDate.setMonth(endDate.getMonth() + Math.max(1, matched.durationInMonths || 1));
+            endDate.setMonth(endDate.getMonth() + matched.durationInMonths);
           }
 
           rows.push({
@@ -317,5 +317,33 @@ export class AccountAssignLicensesPageComponent implements OnInit {
         return rows;
       })
     );
+  }
+
+  private resolvePurchasedPlan(plans: ProductPlan[], unitPrice: number): { durationInMonths: number; licenseCount: number } | null {
+    const choices = (plans ?? []).flatMap((plan) => {
+      const rows = [{
+        price: Number(plan.price || 0),
+        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1)),
+        licenseCount: Math.max(1, Number(plan.noOfLicensesAssigned || 1)),
+        isGroup: false
+      }];
+      if (Number(plan.groupPlanMonth || 0) > 0 && Number(plan.groupPlanPrice || 0) >= 0 && Number(plan.groupNoOfLicenses || 0) > 0) {
+        rows.push({
+          price: Number(plan.groupPlanPrice || 0),
+          durationInMonths: Math.max(1, Number(plan.groupPlanMonth || 1)),
+          licenseCount: Math.max(1, Number(plan.groupNoOfLicenses || 1)),
+          isGroup: true
+        });
+      }
+      return rows;
+    });
+
+    return choices
+      .sort((a, b) => {
+        const priceDiff = Math.abs(a.price - unitPrice) - Math.abs(b.price - unitPrice);
+        if (priceDiff !== 0) return priceDiff;
+        if (a.isGroup !== b.isGroup) return a.isGroup ? -1 : 1;
+        return a.durationInMonths - b.durationInMonths;
+      })[0] ?? null;
   }
 }
