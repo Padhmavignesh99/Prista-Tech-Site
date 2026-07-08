@@ -12,6 +12,7 @@ import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
 import { appConfigValues } from './core/config';
 import { CartService } from './core/cart.service';
 import { AppNotification, NotificationsService } from './core/notifications.service';
+import { AccountContextService } from './core/account-context.service';
 
 @Component({
   selector: 'app-root',
@@ -41,6 +42,7 @@ export class App implements OnDestroy {
     + `&su=${encodeURIComponent(this.supportEmailSubject)}`
     + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
   menuOpen = false;
+  profileFlyoutOpen: 'groups' | 'switch' | null = null;
   notificationOpen = false;
   mobileMenuOpen = false;
   mobileDrawerView: 'root' | 'products' | 'solutions' | 'support' | 'technologies' = 'root';
@@ -85,6 +87,7 @@ export class App implements OnDestroy {
   constructor(
     private readonly api: ApiService,
     readonly auth: AuthService,
+    readonly accountContext: AccountContextService,
     readonly cart: CartService,
     readonly notifications: NotificationsService,
     private readonly router: Router,
@@ -133,6 +136,9 @@ export class App implements OnDestroy {
     });
 
     this.updateBodyClasses();
+    if (this.auth.isAuthenticated()) {
+      this.auth.validateSession().subscribe({ error: () => {} });
+    }
     if (typeof window !== 'undefined') {
       this.lastScrollY = window.scrollY;
     }
@@ -140,6 +146,7 @@ export class App implements OnDestroy {
 
   logout(): void {
     this.menuOpen = false;
+    this.accountContext.clearGroup();
     this.auth.logout();
     void this.router.navigateByUrl('/');
   }
@@ -148,7 +155,13 @@ export class App implements OnDestroy {
     this.closeMobileMenu();
     this.closeNotifications();
     this.closeAllMegas();
-    this.menuOpen = !this.menuOpen;
+    if (this.menuOpen) {
+      this.closeMenu();
+      return;
+    }
+
+    this.profileFlyoutOpen = null;
+    this.menuOpen = true;
     if (this.menuOpen) {
       this.loadProfileGroups();
     }
@@ -156,6 +169,15 @@ export class App implements OnDestroy {
 
   closeMenu(): void {
     this.menuOpen = false;
+    this.profileFlyoutOpen = null;
+  }
+
+  toggleProfileFlyout(panel: 'groups' | 'switch'): void {
+    this.profileFlyoutOpen = this.profileFlyoutOpen === panel ? null : panel;
+  }
+
+  closeProfileFlyout(): void {
+    this.profileFlyoutOpen = null;
   }
 
   toggleNotifications(): void {
@@ -264,6 +286,57 @@ export class App implements OnDestroy {
   userInitial(): string {
     const name = (this.auth.currentUser() || '').trim();
     return (name[0] || 'U').toUpperCase();
+  }
+
+  activeAccountImage(): string {
+    const group = this.accountContext.selectedGroup();
+    if (group?.groupPhotoDataUrl) {
+      return group.groupPhotoDataUrl;
+    }
+    return this.auth.currentUserImage();
+  }
+
+  activeAccountName(): string {
+    return this.accountContext.selectedGroup()?.name || this.auth.currentUser() || 'User';
+  }
+
+  activeAccountSubtitle(): string {
+    return this.accountContext.isGroupAccount() ? 'Group account' : this.userSubtitle();
+  }
+
+  activeAccountInitial(): string {
+    const group = this.accountContext.selectedGroup();
+    return group ? this.initialsFromName(group.name) : this.userInitial();
+  }
+
+  selectPersonalAccount(): void {
+    this.accountContext.clearGroup();
+    this.closeMenu();
+    void this.router.navigateByUrl('/my-apps');
+  }
+
+  selectGroupAccount(group: GroupItem): void {
+    this.accountContext.selectGroup(group);
+    this.closeMenu();
+    void this.router.navigateByUrl('/my-apps');
+  }
+
+  openGroupChat(group: GroupItem): void {
+    const groupId = Number(group?.groupId || 0);
+    if (groupId <= 0) {
+      return;
+    }
+    this.closeMenu();
+    void this.router.navigate(['/account/groups', groupId, 'chat']);
+  }
+
+  openSelectedGroupChat(): void {
+    const groupId = this.accountContext.selectedGroupId();
+    if (groupId <= 0) {
+      return;
+    }
+    this.closeMenu();
+    void this.router.navigate(['/account/groups', groupId, 'chat']);
   }
 
   userSubtitle(): string {
@@ -499,7 +572,11 @@ export class App implements OnDestroy {
 
     this.profileGroupsSub?.unsubscribe();
     this.profileGroupsSub = this.api.getGroups().subscribe({
-      next: (groups) => this.profileGroups.set(groups ?? []),
+      next: (groups) => {
+        const activeGroups = (groups ?? []).filter((group) => group.isActive !== false);
+        this.profileGroups.set(activeGroups);
+        this.accountContext.syncGroups(activeGroups);
+      },
       error: () => this.profileGroups.set([])
     });
   }

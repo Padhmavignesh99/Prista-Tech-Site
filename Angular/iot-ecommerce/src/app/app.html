@@ -9,45 +9,50 @@
         <span>{{ title }}</span>
       </button>
       <nav class="main-nav">
-        <button type="button"
-          [class.active]="isProductsNavActive()"
-          aria-haspopup="true"
-          [attr.aria-expanded]="productMegaOpen"
-          (click)="toggleProductMega()">
-          Products
-        </button>
-        <button
-          type="button"
-          [class.active]="isSoftwareNavActive()"
-          aria-haspopup="true"
-          [attr.aria-expanded]="softwareMegaOpen"
-          (click)="toggleSoftwareMega()">
-          Software
-        </button>
-        <button
-          type="button"
-          aria-haspopup="true"
-          [attr.aria-expanded]="solutionsMegaOpen"
-          (click)="toggleSolutionsMega()">
-          Solutions
-        </button>
-        <button
-          type="button"
-          aria-haspopup="true"
-          [attr.aria-expanded]="supportMegaOpen"
-          (click)="toggleSupportMega()">
-          Support
-        </button>
-        <button
-          type="button"
-          aria-haspopup="true"
-          [attr.aria-expanded]="technologiesMegaOpen"
-          (click)="toggleTechnologiesMega()">
-          Technologies
-        </button>
-        <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
-        @if (auth.isAdmin()) {
-          <button type="button" routerLink="/admin" routerLinkActive="active">Admin</button>
+        @if (accountContext.isGroupAccount()) {
+          <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
+          <button type="button" (click)="openSelectedGroupChat()">Group Chat</button>
+        } @else {
+          <button type="button"
+            [class.active]="isProductsNavActive()"
+            aria-haspopup="true"
+            [attr.aria-expanded]="productMegaOpen"
+            (click)="toggleProductMega()">
+            Products
+          </button>
+          <button
+            type="button"
+            [class.active]="isSoftwareNavActive()"
+            aria-haspopup="true"
+            [attr.aria-expanded]="softwareMegaOpen"
+            (click)="toggleSoftwareMega()">
+            Software
+          </button>
+          <button
+            type="button"
+            aria-haspopup="true"
+            [attr.aria-expanded]="solutionsMegaOpen"
+            (click)="toggleSolutionsMega()">
+            Solutions
+          </button>
+          <button
+            type="button"
+            aria-haspopup="true"
+            [attr.aria-expanded]="supportMegaOpen"
+            (click)="toggleSupportMega()">
+            Support
+          </button>
+          <button
+            type="button"
+            aria-haspopup="true"
+            [attr.aria-expanded]="technologiesMegaOpen"
+            (click)="toggleTechnologiesMega()">
+            Technologies
+          </button>
+          <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
+          @if (auth.isAdmin()) {
+            <button type="button" routerLink="/admin" routerLinkActive="active">Admin</button>
+          }
         }
       </nav>
       <div class="session">
@@ -133,35 +138,131 @@
           </div>
           <div class="user-menu">
             <button #menuTrigger class="profile-link" type="button" (click)="toggleMenu()" aria-label="User menu">
-              @if (auth.currentUserImage()) {
-                <img class="avatar" [src]="auth.currentUserImage()" [alt]="auth.currentUser()" />
+              @if (activeAccountImage()) {
+                <img class="avatar" [src]="activeAccountImage()" [alt]="activeAccountName()" />
               } @else {
-                <span class="avatar-fallback" aria-hidden="true">&#128100;</span>
+                <span class="avatar-fallback" aria-hidden="true">{{ activeAccountInitial() }}</span>
               }
             </button>
             @if (menuOpen) {
               <div #menuPopover class="menu-popover" (click)="$event.stopPropagation()">
                 <div class="menu-profile-head">
                   <div class="menu-avatar-wrap">
-                    @if (auth.currentUserImage()) {
-                      <img class="menu-avatar" [src]="auth.currentUserImage()" [alt]="auth.currentUser()" />
+                    @if (activeAccountImage()) {
+                      <img class="menu-avatar" [src]="activeAccountImage()" [alt]="activeAccountName()" />
                     } @else {
-                      <span class="menu-avatar-fallback" aria-hidden="true">{{ userInitial() }}</span>
+                      <span class="menu-avatar-fallback" aria-hidden="true">{{ activeAccountInitial() }}</span>
                     }
                   </div>
-                  <p class="menu-name">{{ auth.currentUser() || 'User' }}</p>
-                  <p class="menu-email">{{ userSubtitle() }}</p>
+                  <p class="menu-name">{{ activeAccountName() }}</p>
+                  <p class="menu-email">{{ activeAccountSubtitle() }}</p>
                 </div>
                 <div class="menu-divider" aria-hidden="true"></div>
                 <a class="menu-item" routerLink="/profile" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#128100;</span>Profile</a>
-                <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
+                <button
+                  type="button"
+                  class="menu-item menu-flyout-trigger"
+                  [class.active]="profileFlyoutOpen === 'switch'"
+                  (click)="toggleProfileFlyout('switch')"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="profileFlyoutOpen === 'switch'">
+                  <span class="menu-item-icon" aria-hidden="true">&#8644;</span>
+                  <span class="menu-item-text">Groups</span>
+                  <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
+                </button>
                 <div class="menu-group-row">
-                  <a class="menu-item" routerLink="/account/groups" (click)="closeMenu()">
+                  <button
+                    type="button"
+                    class="menu-item menu-flyout-trigger"
+                    [class.active]="profileFlyoutOpen === 'groups'"
+                    (click)="toggleProfileFlyout('groups')"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="profileFlyoutOpen === 'groups'">
                     <img class="menu-item-image-icon" src="/account-groups-icon.png" alt="" aria-hidden="true" />
-                    <span class="menu-item-text">Groups</span>
+                    <span class="menu-item-text">Chat</span>
                     <span class="menu-item-count">{{ profileGroups().length }}</span>
-                  </a>
+                    <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
+                  </button>
                 </div>
+                <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
+                @if (profileFlyoutOpen) {
+                  <div class="menu-side-panel" role="menu">
+                    <div class="menu-side-head">
+                      <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back">&#8249;</button>
+                      <span>{{ profileFlyoutOpen === 'switch' ? 'Groups' : 'Chat' }}</span>
+                    </div>
+                    @if (profileFlyoutOpen === 'switch') {
+                      <div class="menu-side-list" aria-label="Groups">
+                        <button
+                          type="button"
+                          class="menu-group-link"
+                          [class.active]="!accountContext.isGroupAccount()"
+                          (click)="selectPersonalAccount()">
+                          <span class="menu-group-avatar personal-avatar">
+                            @if (auth.currentUserImage()) {
+                              <img [src]="auth.currentUserImage()" alt="" aria-hidden="true" />
+                            } @else {
+                              {{ userInitial() }}
+                            }
+                          </span>
+                          <span class="menu-group-copy">
+                            <span class="menu-group-name">{{ auth.currentUser() || 'Personal account' }}</span>
+                            <span class="menu-group-subtitle">{{ userSubtitle() }}</span>
+                          </span>
+                        </button>
+                        @if (profileGroups().length > 0) {
+                          @for (group of profileGroups(); track group.groupId) {
+                            <button
+                              type="button"
+                              class="menu-group-link"
+                              [class.active]="accountContext.selectedGroupId() === group.groupId"
+                              (click)="selectGroupAccount(group)">
+                              <span class="menu-group-avatar" [style.background-color]="group.color || '#0f766e'">
+                                @if (group.groupPhotoDataUrl) {
+                                  <img [src]="group.groupPhotoDataUrl" alt="" aria-hidden="true" />
+                                } @else {
+                                  {{ initialsFromName(group.name) }}
+                                }
+                              </span>
+                              <span class="menu-group-copy">
+                                <span class="menu-group-name">{{ group.name }}</span>
+                                <span class="menu-group-subtitle">Group account</span>
+                              </span>
+                            </button>
+                          }
+                        } @else {
+                          <div class="menu-group-empty">No groups yet</div>
+                        }
+                      </div>
+                    } @else {
+                      <div class="menu-side-list" aria-label="Chat">
+                        <a class="menu-side-link" routerLink="/account/groups" (click)="closeMenu()">View all groups</a>
+                        @if (profileGroups().length > 0) {
+                          @for (group of profileGroups(); track group.groupId) {
+                            <button
+                              type="button"
+                              class="menu-group-link"
+                              (click)="openGroupChat(group)">
+                              <span class="menu-group-avatar" [style.background-color]="group.color || '#0f766e'">
+                                @if (group.groupPhotoDataUrl) {
+                                  <img [src]="group.groupPhotoDataUrl" alt="" aria-hidden="true" />
+                                } @else {
+                                  {{ initialsFromName(group.name) }}
+                                }
+                              </span>
+                              <span class="menu-group-copy">
+                                <span class="menu-group-name">{{ group.name }}</span>
+                                <span class="menu-group-subtitle">Open as group account</span>
+                              </span>
+                            </button>
+                          }
+                        } @else {
+                          <div class="menu-group-empty">No groups yet</div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
                 <a class="menu-item" href="#" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Logout</a>
               </div>
             }
@@ -193,7 +294,7 @@
       </div>
     </div>
   </header>
-  @if (productMegaOpen) {
+  @if (!accountContext.isGroupAccount() && productMegaOpen) {
     <div class="products-mega">
       <div class="mega-content mega-with-banner">
         <div class="mega-grid mega-categories">
@@ -236,7 +337,7 @@
       </div>
     </div>
   }
-  @if (softwareMegaOpen) {
+  @if (!accountContext.isGroupAccount() && softwareMegaOpen) {
     <div class="products-mega software-mega">
       <div class="mega-content mega-with-banner">
         <div class="mega-grid mega-categories">
@@ -279,7 +380,7 @@
       </div>
     </div>
   }
-  @if (solutionsMegaOpen) {
+  @if (!accountContext.isGroupAccount() && solutionsMegaOpen) {
     <div class="nav-mega solutions-mega">
       <div class="mega-content mega-with-banner">
         <div class="mega-list">
@@ -325,7 +426,7 @@
       </div>
     </div>
   }
-  @if (supportMegaOpen) {
+  @if (!accountContext.isGroupAccount() && supportMegaOpen) {
     <div class="nav-mega support-mega">
       <div class="mega-content mega-with-banner">
         <div class="mega-columns support-columns">
@@ -373,7 +474,7 @@
       </div>
     </div>
   }
-  @if (technologiesMegaOpen) {
+  @if (!accountContext.isGroupAccount() && technologiesMegaOpen) {
     <div class="nav-mega">
       <div class="mega-content mega-with-banner">
         <div class="mega-columns tech-columns">
@@ -440,30 +541,35 @@
 
     <nav class="mobile-drawer-nav" aria-label="Pages">
       @if (mobileDrawerView === 'root') {
-        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('products')">Products</button>
-        <button type="button" class="drawer-link" routerLink="/software" routerLinkActive="active" (click)="closeMobileMenu()">Software</button>
-        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('solutions')">Solutions</button>
-        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('support')">Support</button>
-        <button type="button" class="drawer-link" (click)="openMobileDrawerSection('technologies')">Technologies</button>
-        @if (auth.isAuthenticated()) {
-          <button type="button" class="drawer-link" routerLink="/my-orders" routerLinkActive="active" (click)="closeMobileMenu()">My Orders</button>
-          <button type="button" class="drawer-link" routerLink="/wishlist" routerLinkActive="active" (click)="closeMobileMenu()">My Wishlist</button>
-          <button type="button" class="drawer-link" routerLink="/notifications" routerLinkActive="active" (click)="closeMobileMenu()">Notifications</button>
+        @if (accountContext.isGroupAccount()) {
           <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
-          <button type="button" class="drawer-link" routerLink="/account/address" routerLinkActive="active" (click)="closeMobileMenu()">Addresses</button>
-          @if (hasPaidSoftwareSubscription()) {
-            <button type="button" class="drawer-link" routerLink="/account/location" routerLinkActive="active" (click)="closeMobileMenu()">Sites</button>
-            <button type="button" class="drawer-link" routerLink="/account/department" routerLinkActive="active" (click)="closeMobileMenu()">Departments</button>
-            <button type="button" class="drawer-link" routerLink="/account/designation" routerLinkActive="active" (click)="closeMobileMenu()">Designations</button>
-            <button type="button" class="drawer-link" routerLink="/account/employee" routerLinkActive="active" (click)="closeMobileMenu()">Employees</button>
-            <button type="button" class="drawer-link" routerLink="/account/user" routerLinkActive="active" (click)="closeMobileMenu()">Assign Licenses</button>
+          <button type="button" class="drawer-link" (click)="openSelectedGroupChat(); closeMobileMenu()">Group Chat</button>
+        } @else {
+          <button type="button" class="drawer-link" (click)="openMobileDrawerSection('products')">Products</button>
+          <button type="button" class="drawer-link" routerLink="/software" routerLinkActive="active" (click)="closeMobileMenu()">Software</button>
+          <button type="button" class="drawer-link" (click)="openMobileDrawerSection('solutions')">Solutions</button>
+          <button type="button" class="drawer-link" (click)="openMobileDrawerSection('support')">Support</button>
+          <button type="button" class="drawer-link" (click)="openMobileDrawerSection('technologies')">Technologies</button>
+          @if (auth.isAuthenticated()) {
+            <button type="button" class="drawer-link" routerLink="/my-orders" routerLinkActive="active" (click)="closeMobileMenu()">My Orders</button>
+            <button type="button" class="drawer-link" routerLink="/wishlist" routerLinkActive="active" (click)="closeMobileMenu()">My Wishlist</button>
+            <button type="button" class="drawer-link" routerLink="/notifications" routerLinkActive="active" (click)="closeMobileMenu()">Notifications</button>
+            <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
+            <button type="button" class="drawer-link" routerLink="/account/address" routerLinkActive="active" (click)="closeMobileMenu()">Addresses</button>
+            @if (hasPaidSoftwareSubscription()) {
+              <button type="button" class="drawer-link" routerLink="/account/location" routerLinkActive="active" (click)="closeMobileMenu()">Sites</button>
+              <button type="button" class="drawer-link" routerLink="/account/department" routerLinkActive="active" (click)="closeMobileMenu()">Departments</button>
+              <button type="button" class="drawer-link" routerLink="/account/designation" routerLinkActive="active" (click)="closeMobileMenu()">Designations</button>
+              <button type="button" class="drawer-link" routerLink="/account/employee" routerLinkActive="active" (click)="closeMobileMenu()">Employees</button>
+              <button type="button" class="drawer-link" routerLink="/account/user" routerLinkActive="active" (click)="closeMobileMenu()">Assign Licenses</button>
+            }
           }
-        }
-        @if (auth.isAdmin()) {
-          <button type="button" class="drawer-link" routerLink="/admin" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
-        }
-        @if (!auth.isAuthenticated()) {
-          <button type="button" class="drawer-link" routerLink="/login" routerLinkActive="active" (click)="closeMobileMenu()">Login</button>
+          @if (auth.isAdmin()) {
+            <button type="button" class="drawer-link" routerLink="/admin" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
+          }
+          @if (!auth.isAuthenticated()) {
+            <button type="button" class="drawer-link" routerLink="/login" routerLinkActive="active" (click)="closeMobileMenu()">Login</button>
+          }
         }
       }
       @if (mobileDrawerView === 'products') {

@@ -64,6 +64,35 @@ public class OrganizationController(
             && sqlEx.Message.Contains(indexName, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static bool IsGroupPlanSubscription(Subscription subscription)
+    {
+        if (string.Equals(subscription.PlanType?.Trim(), "Group Plan", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return Math.Max(
+            subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
+            subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
+    }
+
+    private static (int Total, int Assigned, int Remaining) CalculateLicenseState(Subscription subscription, int assigned)
+    {
+        var planLimit = Math.Max(
+            1,
+            Math.Max(
+                subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
+                subscription.ProductPlan?.NoOfLicensesAssigned ?? 0));
+        var storedRemaining = Math.Max(0, subscription.NoOfLicenses);
+        var looksLikeUndecrementedTotal = assigned > 0 && planLimit > 0 && storedRemaining > 0 && storedRemaining % planLimit == 0;
+        var total = looksLikeUndecrementedTotal
+            ? storedRemaining
+            : storedRemaining + assigned;
+        total = Math.Max(planLimit, total);
+        var remaining = Math.Max(0, total - assigned);
+        return (total, assigned, remaining);
+    }
+
     private static string? ToProfileImageDataUrl(byte[]? bytes)
     {
         return bytes is { Length: > 0 }
@@ -97,10 +126,11 @@ public class OrganizationController(
         }
     }
 
-    private static EmployeeDto ToEmployeeDto(Employee employee, byte[]? linkedUserPhoto = null)
+    private static EmployeeDto ToEmployeeDto(Employee employee, byte[]? linkedUserPhoto = null, long? tenantUserId = null)
     {
         return new EmployeeDto(
             employee.EmpId,
+            tenantUserId,
             employee.EmpCode,
             employee.FirstName,
             employee.LastName,
@@ -264,6 +294,27 @@ public class OrganizationController(
         return $"GRP-{groupId}-{token}";
     }
 
+    private static string? BuildLicenseBundleName(string? displayName, bool isGroupPlan)
+    {
+        if (!isGroupPlan)
+        {
+            return null;
+        }
+
+        var name = (displayName ?? string.Empty).Trim();
+        if (name.Length > 100)
+        {
+            name = name[..100];
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "Group Licenses";
+        }
+
+        return $"{name}'s Licenses";
+    }
+
     private static int ParseGroupIdFromInviteCode(string? inviteCode)
     {
         var value = inviteCode?.Trim() ?? string.Empty;
@@ -282,6 +333,7 @@ public class OrganizationController(
         if (requestedSubscriptionId > 0)
         {
             return await db.Subscriptions
+                .Include(x => x.Product)
                 .Include(x => x.ProductPlan)
                 .FirstOrDefaultAsync(x =>
                     x.SubscriptionId == requestedSubscriptionId &&
@@ -298,6 +350,7 @@ public class OrganizationController(
         }
 
         return await db.Subscriptions
+            .Include(x => x.Product)
             .Include(x => x.ProductPlan)
             .Where(x =>
                 x.ProductId == productId &&
@@ -334,6 +387,7 @@ public class OrganizationController(
                 CreatedOn = DateTime.UtcNow
             };
             db.TenantUsers.Add(tenantUser);
+            await db.SaveChangesAsync();
         }
         else
         {
@@ -368,6 +422,86 @@ public class OrganizationController(
             orgUser.LastName = tenantUser.LastName;
             orgUser.IsActive = effectiveIsActive;
         }
+    }
+
+    private async Task<TenantUser?> ResolveAssignmentTenantUserAsync(UpsertAssignLicenseRequest request, int tenantId, bool? isActiveOverride = null)
+    {
+        if (request.TenantUserId > 0)
+        {
+            var tenantUser = await db.TenantUsers
+                .Include(x => x.Employee)
+                .FirstOrDefaultAsync(x => x.UserId == request.TenantUserId && x.TenantId == tenantId);
+            if (tenantUser is not null)
+            {
+                return tenantUser;
+            }
+        }
+
+        var requestedEmpId = request.EmpId.GetValueOrDefault();
+        if (requestedEmpId <= 0)
+        {
+            return null;
+        }
+
+        var employee = await db.Employees.FirstOrDefaultAsync(x => x.EmpId == requestedEmpId);
+        if (employee is null)
+        {
+            return null;
+        }
+
+        await SyncEmployeeUserRecordsAsync(employee, tenantId, isActiveOverride);
+        await db.SaveChangesAsync();
+
+        return await db.TenantUsers
+            .Include(x => x.Employee)
+            .FirstOrDefaultAsync(x =>
+                x.TenantId == tenantId &&
+                x.EmployeeId == employee.EmpId);
+    }
+
+    private async Task<TenantUser?> LinkExistingEmployeeTenantUserAsync(Employee employee, int tenantId, bool? isActiveOverride = null)
+    {
+        var normalizedEmail = employee.PrimaryEmail.Trim().ToLowerInvariant();
+        var effectiveIsActive = isActiveOverride ?? employee.IsActive ?? true;
+
+        var tenantUser = await db.TenantUsers
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.EmployeeId == employee.EmpId);
+
+        if (tenantUser is null)
+        {
+            tenantUser = await db.TenantUsers
+                .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.UserName == normalizedEmail);
+        }
+
+        if (tenantUser is null)
+        {
+            return null;
+        }
+
+        tenantUser.EmployeeId = employee.EmpId;
+        tenantUser.IsActive = effectiveIsActive;
+
+        var orgUser = await db.Users.FirstOrDefaultAsync(x => x.TenantUserId == tenantUser.UserId);
+        if (orgUser is null)
+        {
+            db.Users.Add(new User
+            {
+                TenantUserId = tenantUser.UserId,
+                FirstName = tenantUser.FirstName,
+                LastName = tenantUser.LastName,
+                IsActive = effectiveIsActive,
+                CreatedBy = CurrentUserId(),
+                CreatedOn = DateTime.UtcNow
+            });
+        }
+        else
+        {
+            orgUser.FirstName = tenantUser.FirstName;
+            orgUser.LastName = tenantUser.LastName;
+            orgUser.IsActive = effectiveIsActive;
+        }
+
+        return tenantUser;
     }
 
     private async Task<Employee> EnsureCurrentTenantUserEmployeeAsync(TenantUser currentTenantUser)
@@ -476,41 +610,26 @@ public class OrganizationController(
         return department.DepartmentId;
     }
 
-    private async Task SyncAssignedLicenseToUserApplicationAsync(long empId, long subscriptionId, bool isActive)
+    private async Task SyncAssignedLicenseToUserApplicationAsync(long tenantUserId, long subscriptionId, bool isActive)
     {
         var assignment = await db.AssignLicenses
             .AsNoTracking()
-            .Include(x => x.Employee)
+            .Include(x => x.TenantUser)
             .Include(x => x.Subscription)
-            .FirstOrDefaultAsync(x => x.EmpId == empId && x.SubscriptionId == subscriptionId);
-        if (assignment?.Employee is null || assignment.Subscription is null)
+            .FirstOrDefaultAsync(x => x.TenantUserId == tenantUserId && x.SubscriptionId == subscriptionId);
+        if (assignment?.TenantUser is null || assignment.Subscription is null)
         {
             return;
         }
 
-        var employeeEmail = assignment.Employee.PrimaryEmail?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(employeeEmail))
-        {
-            return;
-        }
-
-        var tenantUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
-            x.TenantId == assignment.Subscription.TenantId &&
-            x.EmployeeId == assignment.Employee.EmpId);
-        if (tenantUser is null)
-        {
-            tenantUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
-                x.TenantId == assignment.Subscription.TenantId &&
-                x.UserName == employeeEmail);
-        }
-        if (tenantUser is null)
+        if (assignment.TenantUser.TenantId != assignment.Subscription.TenantId)
         {
             return;
         }
 
         var userApp = await db.UserApplications.FirstOrDefaultAsync(x =>
             x.TenantId == assignment.Subscription.TenantId &&
-            x.UserId == tenantUser.UserId &&
+            x.UserId == assignment.TenantUserId &&
             x.ProductId == assignment.Subscription.ProductId);
 
         if (userApp is null)
@@ -518,7 +637,7 @@ public class OrganizationController(
             db.UserApplications.Add(new UserApplication
             {
                 TenantId = assignment.Subscription.TenantId,
-                UserId = tenantUser.UserId,
+                UserId = assignment.TenantUserId,
                 ProductId = assignment.Subscription.ProductId,
                 SubscriptionId = assignment.SubscriptionId,
                 IsActive = isActive,
@@ -1103,7 +1222,7 @@ public class OrganizationController(
     }
 
     [HttpGet("groups/{groupId:int}/chat")]
-    public async Task<ActionResult<List<GroupChatMessageDto>>> GetGroupChatMessages(int groupId)
+    public async Task<ActionResult<List<GroupChatMessageDto>>> GetGroupChatMessages(int groupId, [FromQuery] int take = 30)
     {
         var currentTenantUser = await GetCurrentTenantUserAsync();
         if (currentTenantUser is null) return Unauthorized();
@@ -1119,11 +1238,12 @@ public class OrganizationController(
             return Forbid();
         }
 
+        var takeCount = Math.Clamp(take, 10, 50);
         var messages = await db.OrganizationGroupChatMessages.AsNoTracking()
             .Include(x => x.SenderUser)
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
             .OrderByDescending(x => x.CreatedAtUtc)
-            .Take(100)
+            .Take(takeCount)
             .OrderBy(x => x.CreatedAtUtc)
             .ToListAsync();
 
@@ -1157,9 +1277,9 @@ public class OrganizationController(
         {
             return BadRequest("Message is required.");
         }
-        if (messageText.Length > 2000)
+        if (messageText.Length > 4_000_000)
         {
-            return BadRequest("Message must be 2000 characters or less.");
+            return BadRequest("Message must be 4 MB or less.");
         }
 
         var message = new OrganizationGroupChatMessage
@@ -1755,16 +1875,27 @@ public class OrganizationController(
             .ToListAsync();
 
         var employeeIds = employees.Select(x => x.EmpId).ToList();
-        var linkedUserPhotos = await db.TenantUsers.AsNoTracking()
-            .Where(x => x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value) && x.Photo != null)
-            .Select(x => new { EmployeeId = x.EmployeeId!.Value, x.Photo })
+        var linkedUsers = await db.TenantUsers.AsNoTracking()
+            .Where(x =>
+                currentTenantUser != null &&
+                x.TenantId == currentTenantUser.TenantId &&
+                x.EmployeeId.HasValue &&
+                employeeIds.Contains(x.EmployeeId.Value))
+            .Select(x => new { EmployeeId = x.EmployeeId!.Value, x.UserId, x.Photo })
             .ToListAsync();
-        var photosByEmployeeId = linkedUserPhotos
+        var photosByEmployeeId = linkedUsers
+            .Where(x => x.Photo != null)
             .GroupBy(x => x.EmployeeId)
             .ToDictionary(x => x.Key, x => x.First().Photo);
+        var tenantUserIdsByEmployeeId = linkedUsers
+            .GroupBy(x => x.EmployeeId)
+            .ToDictionary(x => x.Key, x => (long?)x.First().UserId);
 
         var items = employees
-            .Select(x => ToEmployeeDto(x, photosByEmployeeId.GetValueOrDefault(x.EmpId)))
+            .Select(x => ToEmployeeDto(
+                x,
+                photosByEmployeeId.GetValueOrDefault(x.EmpId),
+                tenantUserIdsByEmployeeId.GetValueOrDefault(x.EmpId)))
             .ToList();
         return Ok(items);
     }
@@ -1781,7 +1912,11 @@ public class OrganizationController(
             .Where(x => x.EmployeeId == empId && x.Photo != null)
             .Select(x => x.Photo)
             .FirstOrDefaultAsync();
-        return Ok(ToEmployeeDto(employee, linkedUserPhoto));
+        var tenantUserId = await db.TenantUsers.AsNoTracking()
+            .Where(x => x.EmployeeId == empId)
+            .Select(x => (long?)x.UserId)
+            .FirstOrDefaultAsync();
+        return Ok(ToEmployeeDto(employee, linkedUserPhoto, tenantUserId));
     }
 
     [HttpPost("employees")]
@@ -1903,33 +2038,24 @@ public class OrganizationController(
             .Select(g => new { SubscriptionId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SubscriptionId, x => x.Count);
 
-        var subscriptionLimits = await db.Subscriptions.AsNoTracking()
-            .Select(x => new
-            {
-                x.SubscriptionId,
-                Remaining = Math.Max(0, x.NoOfLicenses)
-            })
-            .ToDictionaryAsync(x => x.SubscriptionId, x => x.Remaining);
-
         var entities = await db.AssignLicenses.AsNoTracking()
+            .Include(x => x.TenantUser)
+                .ThenInclude(x => x.Employee)
+            .Include(x => x.Subscription)
+                .ThenInclude(x => x.Product)
+            .Include(x => x.Subscription)
+                .ThenInclude(x => x.ProductPlan)
             .OrderByDescending(x => x.AssignedOn)
             .ToListAsync();
 
         var items = entities
             .Select(x =>
             {
-                var remaining = subscriptionLimits.TryGetValue(x.SubscriptionId, out var remainingValue) ? remainingValue : 0;
                 var assigned = assignmentStats.TryGetValue(x.SubscriptionId, out var assignedValue) ? assignedValue : 0;
-                var allowed = assigned + remaining;
-                return new AssignLicenseDto(
-                    x.AssignLicenseId,
-                    x.EmpId,
-                    x.SubscriptionId,
-                    x.IsActive,
-                    x.AssignedOn,
-                    allowed,
-                    assigned,
-                    remaining);
+                var licenseState = x.Subscription is null
+                    ? (Total: assigned, Assigned: assigned, Remaining: 0)
+                    : CalculateLicenseState(x.Subscription, assigned);
+                return ToAssignLicenseDto(x, licenseState.Total, licenseState.Assigned, licenseState.Remaining);
             })
             .ToList();
         return Ok(items);
@@ -1947,36 +2073,24 @@ public class OrganizationController(
             .Include(s => s.Product)
             .ThenInclude(p => p.ProductCategory)
             .Include(s => s.ProductPlan)
+            .Include(s => s.AssignLicenses)
             .Where(s =>
                 s.TenantId == currentTenantUser.TenantId &&
                 s.IsActive != false &&
                 s.IsExpired == false &&
-                s.NoOfLicenses > 0 &&
                 s.ExpiredOn > now &&
                 s.Product != null &&
                 s.Product.IsActive != false &&
                 (s.Product.IsApp == true || string.Equals(s.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(s => s.StartOn)
-            .Select(s => new SubscriptionResponseDto(
-                s.SubscriptionId,
-                s.TenantId,
-                s.ProductId,
-                s.Product.Title,
-                s.ProductPlanId,
-                s.DurationInMonths,
-                s.NoOfLicenses,
-                Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
-                s.StartOn,
-                s.ExpiredOn,
-                s.IsExpired,
-                s.IsActive,
-                s.PaymentId,
-                s.RazorPayPaymentId,
-                s.CreatedBy
-            ))
             .ToListAsync();
+        var subscriptionDtos = subscriptions
+            .Where(IsGroupPlanSubscription)
+            .Select(ToAssignableSubscriptionDto)
+            .Where(s => s.NoOfLicenses > 0)
+            .ToList();
 
-        if (subscriptions.Count == 0)
+        if (subscriptionDtos.Count == 0)
         {
             var currentUserId = CurrentUserId();
             if (currentUserId.HasValue)
@@ -2039,6 +2153,11 @@ public class OrganizationController(
                             continue;
                         }
 
+                        if (!matchedPlan.IsGroupPlan)
+                        {
+                            continue;
+                        }
+
                         var quantity = Math.Max(1, row.Item.Quantity);
                         var licensesPerPlan = Math.Max(1, matchedPlan.LicenseCount);
                         totalLicenses += licensesPerPlan * quantity;
@@ -2058,6 +2177,8 @@ public class OrganizationController(
                         PaymentId = 0,
                         RazorPayPaymentId = string.Empty,
                         NoOfLicenses = Math.Max(1, totalLicenses),
+                        PlanType = totalLicenses > 1 ? "Group Plan" : "Individual Plan",
+                        LicenseBundleName = BuildLicenseBundleName(currentTenantUser.DisplayName, totalLicenses > 1),
                         DurationInMonths = durationMonths,
                         StartOn = startOn,
                         ExpiredOn = expiredOn,
@@ -2078,39 +2199,52 @@ public class OrganizationController(
                         .Include(s => s.Product)
                         .ThenInclude(p => p.ProductCategory)
                         .Include(s => s.ProductPlan)
+                        .Include(s => s.AssignLicenses)
                         .Where(s =>
                             s.TenantId == currentTenantUser.TenantId &&
                             s.IsActive != false &&
                             s.IsExpired == false &&
-                            s.NoOfLicenses > 0 &&
                             s.ExpiredOn > now &&
                             s.Product != null &&
                             s.Product.IsActive != false &&
                             (s.Product.IsApp == true || string.Equals(s.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
                         .OrderByDescending(s => s.StartOn)
-                        .Select(s => new SubscriptionResponseDto(
-                            s.SubscriptionId,
-                            s.TenantId,
-                            s.ProductId,
-                            s.Product.Title,
-                            s.ProductPlanId,
-                            s.DurationInMonths,
-                            s.NoOfLicenses,
-                            Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
-                            s.StartOn,
-                            s.ExpiredOn,
-                            s.IsExpired,
-                            s.IsActive,
-                            s.PaymentId,
-                            s.RazorPayPaymentId,
-                            s.CreatedBy
-                        ))
                         .ToListAsync();
+                    subscriptionDtos = subscriptions
+                        .Where(IsGroupPlanSubscription)
+                        .Select(ToAssignableSubscriptionDto)
+                        .Where(s => s.NoOfLicenses > 0)
+                        .ToList();
                 }
             }
         }
 
-        return Ok(subscriptions);
+        return Ok(subscriptionDtos);
+    }
+
+    private static SubscriptionResponseDto ToAssignableSubscriptionDto(Subscription subscription)
+    {
+        var assigned = subscription.AssignLicenses.Count(x => x.IsActive != false);
+        var licenseState = CalculateLicenseState(subscription, assigned);
+
+        return new SubscriptionResponseDto(
+            subscription.SubscriptionId,
+            subscription.TenantId,
+            subscription.ProductId,
+            subscription.Product.Title,
+            subscription.ProductPlanId,
+            subscription.DurationInMonths,
+            licenseState.Remaining,
+            licenseState.Total,
+            subscription.PlanType,
+            subscription.LicenseBundleName,
+            subscription.StartOn,
+            subscription.ExpiredOn,
+            subscription.IsExpired,
+            subscription.IsActive,
+            subscription.PaymentId,
+            subscription.RazorPayPaymentId,
+            subscription.CreatedBy);
     }
 
     private async Task AddLicenseAssignedNotificationsAsync(int tenantId, IReadOnlyDictionary<long, int> licensesByEmployeeId)
@@ -2118,16 +2252,49 @@ public class OrganizationController(
         if (licensesByEmployeeId.Count == 0) return;
 
         var employeeIds = licensesByEmployeeId.Keys.ToList();
+        var employees = await db.Employees
+            .AsNoTracking()
+            .Where(x => employeeIds.Contains(x.EmpId))
+            .Select(x => new
+            {
+                x.EmpId,
+                Email = x.PrimaryEmail.ToLower()
+            })
+            .ToListAsync();
+        var employeeIdsByEmail = employees
+            .Where(x => !string.IsNullOrWhiteSpace(x.Email))
+            .GroupBy(x => x.Email)
+            .ToDictionary(x => x.Key, x => x.Select(e => e.EmpId).ToList());
+        var employeeEmails = employeeIdsByEmail.Keys.ToList();
+
         var users = await db.TenantUsers
-            .Where(x => x.TenantId == tenantId && x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value))
+            .Where(x =>
+                x.TenantId == tenantId &&
+                ((x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value)) ||
+                employeeEmails.Contains(x.UserName.ToLower())))
             .ToListAsync();
 
         foreach (var user in users)
         {
             var employeeId = user.EmployeeId ?? 0;
-            if (!licensesByEmployeeId.TryGetValue(employeeId, out var licenseCount) || licenseCount <= 0)
+            if (employeeId <= 0)
+            {
+                var email = user.UserName.Trim().ToLowerInvariant();
+                employeeId = employeeIdsByEmail.TryGetValue(email, out var matchedEmployeeIds)
+                    ? matchedEmployeeIds.FirstOrDefault()
+                    : 0;
+            }
+
+            if (employeeId <= 0 ||
+                !licensesByEmployeeId.TryGetValue(employeeId, out var licenseCount) ||
+                licenseCount <= 0)
             {
                 continue;
+            }
+
+            if (user.EmployeeId != employeeId)
+            {
+                user.EmployeeId = employeeId;
             }
 
             db.UserNotifications.Add(new UserNotification
@@ -2144,30 +2311,143 @@ public class OrganizationController(
         }
     }
 
+    private async Task AddLicenseAssignmentGroupMessageAsync(
+        int? groupId,
+        TenantUser sender,
+        Employee employee,
+        Subscription subscription,
+        string action)
+    {
+        var requestedGroupId = groupId.GetValueOrDefault();
+        if (requestedGroupId <= 0)
+        {
+            return;
+        }
+
+        var group = await db.OrganizationGroups
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.OrganizationGroupId == requestedGroupId &&
+                x.TenantId == sender.TenantId &&
+                x.IsActive != false);
+        if (group is null)
+        {
+            return;
+        }
+
+        var isGroupMember = await db.OrganizationGroupMembers.AsNoTracking()
+            .AnyAsync(x =>
+                x.OrganizationGroupId == requestedGroupId &&
+                x.EmpId == employee.EmpId &&
+                x.IsActive != false);
+        if (!isGroupMember)
+        {
+            return;
+        }
+
+        var employeeName = string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (string.IsNullOrWhiteSpace(employeeName))
+        {
+            employeeName = employee.PrimaryEmail;
+        }
+
+        var appName = subscription.Product?.Title?.Trim();
+        if (string.IsNullOrWhiteSpace(appName))
+        {
+            appName = $"App #{subscription.ProductId}";
+        }
+
+        var actorName = string.Join(" ", new[] { sender.DisplayName?.Trim(), sender.UserName?.Trim() }
+            .Where(x => !string.IsNullOrWhiteSpace(x)))
+            .Trim();
+        if (string.IsNullOrWhiteSpace(actorName))
+        {
+            actorName = "System";
+        }
+
+        var message = new OrganizationGroupChatMessage
+        {
+            OrganizationGroupId = requestedGroupId,
+            SenderUserId = sender.UserId,
+            Message = action.Equals("removed", StringComparison.OrdinalIgnoreCase)
+                ? $"{actorName} removed {appName} license from {employeeName}."
+                : $"{actorName} assigned {appName} license to {employeeName}.",
+            CreatedAtUtc = DateTime.UtcNow,
+            IsActive = true
+        };
+        db.OrganizationGroupChatMessages.Add(message);
+        await db.SaveChangesAsync();
+
+        var broadcastSenderName = string.IsNullOrWhiteSpace(actorName) ? "System" : actorName;
+        var broadcastMessage = new GroupChatMessageDto(
+            message.OrganizationGroupChatMessageId,
+            message.OrganizationGroupId,
+            message.SenderUserId,
+            broadcastSenderName,
+            message.Message,
+            message.CreatedAtUtc,
+            false);
+        await groupChatHub.Clients
+            .Group(GroupChatHub.GroupName(requestedGroupId))
+            .SendAsync("GroupMessageReceived", broadcastMessage);
+    }
+
+    private static AssignLicenseDto ToAssignLicenseDto(
+        AssignLicense entity,
+        int allowedLicenses,
+        int assignedLicenses,
+        int remainingLicenses)
+    {
+        var employee = entity.TenantUser?.Employee;
+        var employeeName = employee is null
+            ? null
+            : string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+        var planTotal = Math.Max(
+            entity.Subscription?.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
+            entity.Subscription?.ProductPlan?.NoOfLicensesAssigned ?? 0);
+        var licenseCount = Math.Max(1, Math.Max(allowedLicenses, planTotal));
+
+        return new AssignLicenseDto(
+            entity.AssignLicenseId,
+            entity.TenantUserId,
+            employee?.EmpId,
+            entity.SubscriptionId,
+            entity.IsActive,
+            entity.AssignedOn,
+            entity.GroupId,
+            allowedLicenses,
+            assignedLicenses,
+            remainingLicenses,
+            employee?.EmpCode,
+            string.IsNullOrWhiteSpace(employeeName) ? entity.TenantUser?.UserName : employeeName,
+            employee?.PrimaryEmail ?? entity.TenantUser?.UserName,
+            entity.Subscription?.Product?.Title,
+            licenseCount > 1 ? "Group Plan" : "Individual Plan",
+            entity.Subscription?.LicenseBundleName);
+    }
+
     [HttpGet("assignLicenses/{assignLicenseId:long}")]
     public async Task<ActionResult<AssignLicenseDto>> GetAssignLicenseById(long assignLicenseId)
     {
         var entity = await db.AssignLicenses.AsNoTracking()
+            .Include(x => x.TenantUser)
+                .ThenInclude(x => x.Employee)
+            .Include(x => x.Subscription)
+                .ThenInclude(x => x.Product)
+            .Include(x => x.Subscription)
+                .ThenInclude(x => x.ProductPlan)
             .FirstOrDefaultAsync(x => x.AssignLicenseId == assignLicenseId);
         if (entity is null) return NotFound();
 
         var assigned = await db.AssignLicenses.AsNoTracking()
-            .CountAsync(x => x.SubscriptionId == entity.SubscriptionId);
-        var remaining = await db.Subscriptions.AsNoTracking()
-            .Where(x => x.SubscriptionId == entity.SubscriptionId)
-            .Select(x => Math.Max(0, x.NoOfLicenses))
-            .FirstOrDefaultAsync();
-        var allowed = assigned + remaining;
+            .CountAsync(x => x.SubscriptionId == entity.SubscriptionId && x.IsActive != false);
+        var licenseState = entity.Subscription is null
+            ? (Total: assigned, Assigned: assigned, Remaining: 0)
+            : CalculateLicenseState(entity.Subscription, assigned);
 
-        return Ok(new AssignLicenseDto(
-            entity.AssignLicenseId,
-            entity.EmpId,
-            entity.SubscriptionId,
-            entity.IsActive,
-            entity.AssignedOn,
-            allowed,
-            assigned,
-            remaining));
+        return Ok(ToAssignLicenseDto(entity, licenseState.Total, licenseState.Assigned, licenseState.Remaining));
     }
 
     [HttpPost("assignLicenses")]
@@ -2177,55 +2457,53 @@ public class OrganizationController(
         if (currentTenantUser is null) return Unauthorized();
         var now = DateTime.UtcNow;
 
-        var employee = await db.Employees.FirstOrDefaultAsync(x => x.EmpId == request.EmpId);
-        if (employee is null) return BadRequest("Employee not found.");
+        var tenantUser = await ResolveAssignmentTenantUserAsync(request, currentTenantUser.TenantId, request.IsActive ?? true);
+        if (tenantUser is null) return BadRequest("Tenant user not found.");
+        var employee = tenantUser.Employee;
+        if (employee is null) return BadRequest("Tenant user is not linked to an employee.");
         var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
         if (subscription is null) return BadRequest("Subscription not found.");
         request.SubscriptionId = subscription.SubscriptionId;
 
         var alreadyAssignedToEmployee = await db.AssignLicenses
-            .AnyAsync(x => x.EmpId == request.EmpId && x.SubscriptionId == request.SubscriptionId);
+            .AnyAsync(x => x.TenantUserId == tenantUser.UserId && x.SubscriptionId == request.SubscriptionId);
         if (alreadyAssignedToEmployee)
         {
-            return BadRequest("This employee already has a license for the selected subscription.");
+            return BadRequest("This tenant user already has a license for the selected subscription.");
         }
 
-        var remainingBeforeAssign = Math.Max(0, subscription.NoOfLicenses);
-        if (remainingBeforeAssign <= 0)
+        var assignedBeforeAssign = await db.AssignLicenses
+            .CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
+        var licenseStateBeforeAssign = CalculateLicenseState(subscription, assignedBeforeAssign);
+        if (licenseStateBeforeAssign.Remaining <= 0)
         {
             return BadRequest("License limit reached for this subscription.");
         }
 
         var entity = new AssignLicense
         {
-            EmpId = request.EmpId,
+            TenantUserId = tenantUser.UserId,
             SubscriptionId = request.SubscriptionId,
+            GroupId = request.GroupId,
             IsActive = request.IsActive ?? true,
             AssignedOn = DateTime.UtcNow
         };
         db.AssignLicenses.Add(entity);
-        subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
+        subscription.NoOfLicenses = Math.Max(0, licenseStateBeforeAssign.Remaining - 1);
         employee.IsAppUser = true;
-        await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
         await AddLicenseAssignedNotificationsAsync(
             currentTenantUser.TenantId,
-            new Dictionary<long, int> { [entity.EmpId] = 1 });
+            new Dictionary<long, int> { [employee.EmpId] = 1 });
         await db.SaveChangesAsync();
-        await SyncAssignedLicenseToUserApplicationAsync(entity.EmpId, entity.SubscriptionId, entity.IsActive ?? true);
+        await SyncAssignedLicenseToUserApplicationAsync(entity.TenantUserId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
-        var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId);
-        var updatedRemaining = Math.Max(0, subscription.NoOfLicenses);
-        var totalAllowed = updatedAssigned + updatedRemaining;
-        return Ok(new AssignLicenseDto(
-            entity.AssignLicenseId,
-            entity.EmpId,
-            entity.SubscriptionId,
-            entity.IsActive,
-            entity.AssignedOn,
-            totalAllowed,
-            updatedAssigned,
-            updatedRemaining));
+        await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
+        var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
+        var updatedState = CalculateLicenseState(subscription, updatedAssigned);
+        entity.TenantUser = tenantUser;
+        entity.Subscription = subscription;
+        return Ok(ToAssignLicenseDto(entity, updatedState.Total, updatedState.Assigned, updatedState.Remaining));
     }
 
     [HttpPut("assignLicenses/{assignLicenseId:long}")]
@@ -2239,8 +2517,10 @@ public class OrganizationController(
         if (entity is null) return NotFound();
         var previousSubscriptionId = entity.SubscriptionId;
 
-        var employee = await db.Employees.FirstOrDefaultAsync(x => x.EmpId == request.EmpId);
-        if (employee is null) return BadRequest("Employee not found.");
+        var tenantUser = await ResolveAssignmentTenantUserAsync(request, currentTenantUser.TenantId, request.IsActive ?? entity.IsActive ?? true);
+        if (tenantUser is null) return BadRequest("Tenant user not found.");
+        var employee = tenantUser.Employee;
+        if (employee is null) return BadRequest("Tenant user is not linked to an employee.");
         var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
         if (subscription is null) return BadRequest("Subscription not found.");
         request.SubscriptionId = subscription.SubscriptionId;
@@ -2248,101 +2528,98 @@ public class OrganizationController(
         var duplicateForEmployee = await db.AssignLicenses
             .AnyAsync(x =>
                 x.AssignLicenseId != assignLicenseId &&
-                x.EmpId == request.EmpId &&
+                x.TenantUserId == tenantUser.UserId &&
                 x.SubscriptionId == request.SubscriptionId);
         if (duplicateForEmployee)
         {
-            return BadRequest("This employee already has a license for the selected subscription.");
+            return BadRequest("This tenant user already has a license for the selected subscription.");
         }
 
         var movingToDifferentSubscription = entity.SubscriptionId != request.SubscriptionId;
-        if (movingToDifferentSubscription && Math.Max(0, subscription.NoOfLicenses) <= 0)
+        Subscription? previousSubscription = null;
+        var assignedBeforeMove = movingToDifferentSubscription
+            ? await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false)
+            : 0;
+        var moveLicenseState = movingToDifferentSubscription
+            ? CalculateLicenseState(subscription, assignedBeforeMove)
+            : default;
+        if (movingToDifferentSubscription && moveLicenseState.Remaining <= 0)
         {
             return BadRequest("License limit reached for this subscription.");
         }
 
-        entity.EmpId = request.EmpId;
+        entity.TenantUserId = tenantUser.UserId;
         entity.SubscriptionId = request.SubscriptionId;
+        entity.GroupId = request.GroupId;
         entity.IsActive = request.IsActive ?? entity.IsActive;
         if (movingToDifferentSubscription)
         {
-            var previousSubscription = await db.Subscriptions.FirstOrDefaultAsync(x => x.SubscriptionId == previousSubscriptionId);
+            previousSubscription = await db.Subscriptions
+                .Include(x => x.Product)
+                .FirstOrDefaultAsync(x => x.SubscriptionId == previousSubscriptionId);
             if (previousSubscription is not null)
             {
                 previousSubscription.NoOfLicenses += 1;
             }
-            subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
+            subscription.NoOfLicenses = Math.Max(0, moveLicenseState.Remaining - 1);
         }
         employee.IsAppUser = entity.IsActive ?? true;
-        await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
-        await SyncAssignedLicenseToUserApplicationAsync(entity.EmpId, entity.SubscriptionId, entity.IsActive ?? true);
+        await SyncAssignedLicenseToUserApplicationAsync(entity.TenantUserId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
+        if (movingToDifferentSubscription && previousSubscription is not null)
+        {
+            await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, previousSubscription, "removed");
+        }
+        await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
 
-        var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId);
-        var updatedRemaining = await db.Subscriptions.AsNoTracking()
-            .Where(x => x.SubscriptionId == request.SubscriptionId)
-            .Select(x => Math.Max(0, x.NoOfLicenses))
-            .FirstOrDefaultAsync();
-        var totalAllowed = updatedAssigned + updatedRemaining;
-        return Ok(new AssignLicenseDto(
-            entity.AssignLicenseId,
-            entity.EmpId,
-            entity.SubscriptionId,
-            entity.IsActive,
-            entity.AssignedOn,
-            totalAllowed,
-            updatedAssigned,
-            updatedRemaining));
+        var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
+        var updatedState = CalculateLicenseState(subscription, updatedAssigned);
+        entity.TenantUser = tenantUser;
+        entity.Subscription = subscription;
+        return Ok(ToAssignLicenseDto(entity, updatedState.Total, updatedState.Assigned, updatedState.Remaining));
     }
 
     [HttpDelete("assignLicenses/{assignLicenseId:long}")]
-    public async Task<IActionResult> DeleteAssignLicense(long assignLicenseId)
+    public async Task<IActionResult> DeleteAssignLicense(long assignLicenseId, [FromQuery] int? groupId = null)
     {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
         var entity = await db.AssignLicenses
-            .Include(x => x.Employee)
+            .Include(x => x.TenantUser)
+                .ThenInclude(x => x.Employee)
             .Include(x => x.Subscription)
+                .ThenInclude(x => x.Product)
             .FirstOrDefaultAsync(x => x.AssignLicenseId == assignLicenseId);
         if (entity is null) return NotFound();
         if (entity.Subscription is not null)
         {
             entity.Subscription.NoOfLicenses += 1;
         }
-        if (entity.Employee is not null && entity.Subscription is not null)
+        if (entity.TenantUser is not null && entity.Subscription is not null)
         {
-            var employeeEmail = entity.Employee.PrimaryEmail?.Trim().ToLowerInvariant();
-            if (!string.IsNullOrWhiteSpace(employeeEmail))
+            var hasOtherAssignments = await db.AssignLicenses.AsNoTracking()
+                .AnyAsync(x => x.AssignLicenseId != entity.AssignLicenseId && x.TenantUserId == entity.TenantUserId && x.IsActive != false);
+            if (!hasOtherAssignments)
             {
-                var tenantUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
+                var userApp = await db.UserApplications.FirstOrDefaultAsync(x =>
                     x.TenantId == entity.Subscription.TenantId &&
-                    x.EmployeeId == entity.EmpId);
-                if (tenantUser is null)
+                    x.UserId == entity.TenantUserId &&
+                    x.ProductId == entity.Subscription.ProductId &&
+                    x.SubscriptionId == entity.SubscriptionId);
+                if (userApp is not null)
                 {
-                    tenantUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
-                        x.TenantId == entity.Subscription.TenantId &&
-                        x.UserName == employeeEmail);
-                }
-                if (tenantUser is not null)
-                {
-                    var hasOtherAssignments = await db.AssignLicenses.AsNoTracking()
-                        .AnyAsync(x => x.AssignLicenseId != entity.AssignLicenseId && x.EmpId == entity.EmpId && x.IsActive != false);
-                    if (!hasOtherAssignments)
-                    {
-                        var userApp = await db.UserApplications.FirstOrDefaultAsync(x =>
-                            x.TenantId == entity.Subscription.TenantId &&
-                            x.UserId == tenantUser.UserId &&
-                            x.ProductId == entity.Subscription.ProductId &&
-                            x.SubscriptionId == entity.SubscriptionId);
-                        if (userApp is not null)
-                        {
-                            userApp.IsActive = false;
-                        }
-                    }
+                    userApp.IsActive = false;
                 }
             }
         }
         db.AssignLicenses.Remove(entity);
         await db.SaveChangesAsync();
+        if (entity.TenantUser?.Employee is not null && entity.Subscription is not null)
+        {
+            await AddLicenseAssignmentGroupMessageAsync(groupId, currentTenantUser, entity.TenantUser.Employee, entity.Subscription, "removed");
+        }
         return NoContent();
     }
 
@@ -2387,10 +2664,24 @@ public class OrganizationController(
             return Ok(new GroupLicenseAssignResultDto(group.OrganizationGroupId, group.Name, subscription.SubscriptionId, 0, 0, 0, Math.Max(0, subscription.NoOfLicenses)));
         }
 
+        foreach (var employee in employees)
+        {
+            await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, request.IsActive ?? true);
+        }
+        await db.SaveChangesAsync();
+
+        var employeeIds = employees.Select(x => x.EmpId).ToList();
+        var tenantUsersByEmployeeId = await db.TenantUsers
+            .Where(x =>
+                x.TenantId == currentTenantUser.TenantId &&
+                x.EmployeeId.HasValue &&
+                employeeIds.Contains(x.EmployeeId.Value))
+            .ToDictionaryAsync(x => x.EmployeeId!.Value, x => x);
+
         var existingAssignments = await db.AssignLicenses
             .AsNoTracking()
             .Where(x => x.SubscriptionId == subscription.SubscriptionId)
-            .Select(x => x.EmpId)
+            .Select(x => x.TenantUserId)
             .ToListAsync();
         var existingSet = existingAssignments.ToHashSet();
 
@@ -2405,7 +2696,13 @@ public class OrganizationController(
                 continue;
             }
 
-            if (existingSet.Contains(employee.EmpId))
+            if (!tenantUsersByEmployeeId.TryGetValue(employee.EmpId, out var tenantUser))
+            {
+                skipped++;
+                continue;
+            }
+
+            if (existingSet.Contains(tenantUser.UserId))
             {
                 skipped++;
                 continue;
@@ -2413,15 +2710,15 @@ public class OrganizationController(
 
             var entity = new AssignLicense
             {
-                EmpId = employee.EmpId,
+                TenantUserId = tenantUser.UserId,
                 SubscriptionId = subscription.SubscriptionId,
+                GroupId = group.OrganizationGroupId,
                 IsActive = request.IsActive ?? true,
                 AssignedOn = DateTime.UtcNow
             };
             db.AssignLicenses.Add(entity);
             subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
             employee.IsAppUser = true;
-            await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, entity.IsActive ?? true);
             assigned++;
             newlyAssignedEmployeeIds.Add(employee.EmpId);
         }
@@ -2437,11 +2734,12 @@ public class OrganizationController(
         }
 
         var assignedRecords = await db.AssignLicenses.AsNoTracking()
-            .Where(x => x.SubscriptionId == subscription.SubscriptionId && x.EmpId != 0)
+            .Where(x => x.SubscriptionId == subscription.SubscriptionId && x.TenantUserId != 0)
             .ToListAsync();
-        foreach (var row in assignedRecords.Where(x => employees.Any(e => e.EmpId == x.EmpId)))
+        var groupTenantUserIds = tenantUsersByEmployeeId.Values.Select(x => x.UserId).ToHashSet();
+        foreach (var row in assignedRecords.Where(x => groupTenantUserIds.Contains(x.TenantUserId)))
         {
-            await SyncAssignedLicenseToUserApplicationAsync(row.EmpId, row.SubscriptionId, row.IsActive ?? true);
+            await SyncAssignedLicenseToUserApplicationAsync(row.TenantUserId, row.SubscriptionId, row.IsActive ?? true);
         }
         await db.SaveChangesAsync();
 

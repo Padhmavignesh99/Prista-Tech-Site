@@ -9,6 +9,7 @@ public record DeviceDto(int DeviceId, string Name, Guid Uid, bool? IsActive, lon
 public record VariableDto(int VariableId, int DeviceId, string Name, bool? IsActive, long CreatedBy);
 public record EmployeeDto(
     long EmpId,
+    long? TenantUserId,
     string EmpCode,
     string FirstName,
     string? LastName,
@@ -22,13 +23,21 @@ public record EmployeeDto(
     bool? IsActive);
 public record AssignLicenseDto(
     long AssignLicenseId,
-    long EmpId,
+    long TenantUserId,
+    long? EmpId,
     long SubscriptionId,
     bool? IsActive,
     DateTime AssignedOn,
+    int? GroupId,
     int AllowedLicenses,
     int AssignedLicenses,
-    int RemainingLicenses);
+    int RemainingLicenses,
+    string? EmpCode,
+    string? EmployeeName,
+    string? EmployeeEmail,
+    string? ProductTitle,
+    string? PlanType,
+    string? LicenseBundleName);
 public record GroupLicenseAssignResultDto(
     int GroupId,
     string GroupName,
@@ -147,8 +156,10 @@ public class UpsertEmployeeRequest
 
 public class UpsertAssignLicenseRequest
 {
-    public long EmpId { get; set; }
+    public long TenantUserId { get; set; }
+    public long? EmpId { get; set; }
     public long SubscriptionId { get; set; }
+    public int? GroupId { get; set; }
     public bool? IsActive { get; set; } = true;
 }
 

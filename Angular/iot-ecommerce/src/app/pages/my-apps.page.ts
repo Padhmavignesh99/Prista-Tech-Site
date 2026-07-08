@@ -5,6 +5,8 @@ import { catchError, finalize, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { AuthService } from '../core/auth.service';
+import { AccountContextService } from '../core/account-context.service';
+import { SoftwareApp } from '../core/models';
 
 @Component({
   selector: 'app-my-apps-page',
@@ -19,62 +21,72 @@ import { AuthService } from '../core/auth.service';
           <span class="active">My Apps</span>
         </p>
       }
-      <header class="my-header">
-        <h1>My Applications</h1>
-        <div class="my-actions">
-          <a class="link" routerLink="/software">Browse Apps</a>
-        </div>
-      </header>
-
-      @if (installedApps().length === 0) {
-        <div class="empty">
-          <h2>No apps yet</h2>
-          <p>Add apps from the Prista Apps page and they will appear here.</p>
-          <a class="btn" routerLink="/software">Go to Prista Apps</a>
+      @if (!isLoggedIn()) {
+        <div class="login-gate" aria-live="polite">
+          <div class="empty centered">
+            <h2>Login to view your apps</h2>
+            <p>Sign in to see your assigned apps, group apps, and license details here.</p>
+            <a class="btn" routerLink="/login" [queryParams]="{ returnUrl: '/my-apps' }">Go to Login</a>
+          </div>
         </div>
       } @else {
-        <div class="grid" aria-label="Installed apps">
-          @for (app of installedApps(); track app.softwareAppId) {
-            <article class="card">
-              <div class="icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
-                <span>{{ app.iconGlyph || 'A' }}</span>
-              </div>
-              <h3>{{ app.name }}</h3>
-              <p class="subtitle">{{ app.subtitle }}</p>
-              @if (app.licenseEndOn) {
-                <p class="license-line" [class.expired]="app.isLicenseExpired">
-                  License valid until: {{ formatDate(app.licenseEndOn) }}
-                </p>
-              }
-              @if (planTypeLabel(app.softwareAppId)) {
-                <div class="plan-meta" aria-label="Plan details">
-                  <span>{{ planTypeLabel(app.softwareAppId) }}</span>
-                  @if (licenseCount(app.softwareAppId) !== null) {
-                    <span>{{ licenseCount(app.softwareAppId) }} {{ licenseCount(app.softwareAppId) === 1 ? 'License' : 'Licenses' }}</span>
+        <header class="my-header">
+          <h1>{{ pageTitle() }}</h1>
+          <div class="my-actions">
+            <a class="link" routerLink="/software">Browse Apps</a>
+          </div>
+        </header>
+
+        @if (installedApps().length === 0) {
+          <div class="empty">
+            <h2>{{ emptyTitle() }}</h2>
+            <p>{{ emptyMessage() }}</p>
+            <a class="btn" routerLink="/software">Go to Prista Apps</a>
+          </div>
+        } @else {
+          <div class="plans-stack" aria-label="Installed apps">
+            @for (section of planSections(); track section.title) {
+              <section class="plan-section" [attr.aria-label]="section.title">
+                <h2 class="plan-heading">{{ section.title }}</h2>
+                <div class="grid">
+                  @for (app of section.apps; track app.appPlanKey || app.softwareAppId + ':' + $index) {
+                    <article class="card">
+                      <div class="icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
+                        <span>{{ app.iconGlyph || 'A' }}</span>
+                      </div>
+                      <h3>{{ app.name }}</h3>
+                      <p class="subtitle">{{ app.subtitle }}</p>
+                      <div class="plan-row">
+                        <div class="pill-row">
+                          <p class="plan-line" [class.group]="isGroupPlan(app)">
+                            {{ resolvePlanType(app) }}
+                          </p>
+                          <span class="subscribed-pill">Subscribed</span>
+                        </div>
+                      </div>
+                      @if (app.licenseEndOn) {
+                        <p class="license-line" [class.expired]="app.isLicenseExpired">
+                          License valid until: {{ formatDate(app.licenseEndOn) }}
+                        </p>
+                      }
+                      <div class="card-actions">
+                        @if (canOpenApp(app)) {
+                          <button
+                            type="button"
+                            class="btn"
+                            [disabled]="isOpening(app.softwareAppId)"
+                            (click)="onOpen(app.softwareAppId)">
+                            {{ isOpening(app.softwareAppId) ? 'Opening...' : 'Open' }}
+                          </button>
+                        }
+                      </div>
+                    </article>
                   }
                 </div>
-              }
-              @if (remainingLicenses(app.softwareAppId) !== null) {
-                <p class="remaining-line">
-                  Remaining Licenses: {{ remainingLicenses(app.softwareAppId) }}
-                </p>
-              }
-              <div class="card-actions">
-                @if (app.launchUrl) {
-                  <button
-                    type="button"
-                    class="btn"
-                    [disabled]="isOpening(app.softwareAppId)"
-                    (click)="onOpen(app.softwareAppId)">
-                    {{ isOpening(app.softwareAppId) ? 'Opening...' : 'Open' }}
-                  </button>
-                } @else {
-                  <span class="btn subscribed" aria-disabled="true">Subscribed</span>
-                }
-              </div>
-            </article>
-          }
-        </div>
+              </section>
+            }
+          </div>
+        }
       }
     </section>
   `,
@@ -85,6 +97,12 @@ import { AuthService } from '../core/auth.service';
       font-family: 'Manrope', 'Segoe UI', sans-serif;
       background: #fff;
       min-height: 60vh;
+    }
+    .login-gate {
+      min-height: calc(100vh - 11rem);
+      display: grid;
+      place-items: center;
+      padding: 3rem 0 1rem;
     }
     .breadcrumb {
       margin: 0 0 .9rem;
@@ -116,6 +134,21 @@ import { AuthService } from '../core/auth.service';
     .link { color: #ff0000; font-weight: 800; text-decoration: none; }
     .link:hover { text-decoration: underline; }
 
+    .plans-stack {
+      display: grid;
+      gap: 1.6rem;
+    }
+    .plan-section {
+      display: grid;
+      gap: .85rem;
+    }
+    .plan-heading {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #111827;
+      line-height: 1.2;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(220px, 1fr));
@@ -147,25 +180,35 @@ import { AuthService } from '../core/auth.service';
     }
     h3 { margin: .2rem 0 0; font-size: 1.15rem; }
     .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
-    .license-line { margin: 0; font-size: .9rem; color: #065f46; font-weight: 700; }
-    .license-line.expired { color: #b91c1c; }
-    .remaining-line { margin: 0; font-size: .9rem; color: #1d4ed8; font-weight: 700; }
-    .plan-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: .45rem;
-      align-items: center;
+    .plan-row {
+      display: grid;
+      gap: .35rem;
     }
-    .plan-meta span {
-      border: 1px solid #cbd5e1;
+    .pill-row {
+      display: flex;
+      align-items: center;
+      gap: .45rem;
+      flex-wrap: wrap;
+    }
+    .plan-line {
+      width: fit-content;
+      margin: 0;
+      border: 1px solid #bfdbfe;
       border-radius: 999px;
-      background: #f8fafc;
-      color: #0f172a;
-      padding: .24rem .55rem;
+      padding: .32rem .62rem;
+      background: #eff6ff;
+      color: #1d4ed8;
       font-size: .82rem;
       font-weight: 800;
-      line-height: 1.2;
+      line-height: 1;
     }
+    .plan-line.group {
+      border-color: #bbf7d0;
+      background: #ecfdf5;
+      color: #047857;
+    }
+    .license-line { margin: 0; font-size: .9rem; color: #065f46; font-weight: 700; }
+    .license-line.expired { color: #b91c1c; }
     .card-actions {
       margin-top: auto;
       display: grid;
@@ -187,13 +230,19 @@ import { AuthService } from '../core/auth.service';
       align-items: center;
     }
     .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
-    .btn.subscribed {
-      background: #fff5f5;
-      color: #a30808;
-      box-shadow: none;
-      border: 1px solid #f4c7c7;
-      cursor: default;
-      pointer-events: none;
+    .subscribed-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-self: start;
+      width: fit-content;
+      border-radius: 999px;
+      padding: .22rem .55rem;
+      font-size: .78rem;
+      font-weight: 800;
+      color: #065f46;
+      background: rgba(236, 253, 243, 0.95);
+      border: 1px solid #abefc6;
+      line-height: 1.2;
     }
     .btn.ghost {
       background: #fff;
@@ -212,46 +261,73 @@ import { AuthService } from '../core/auth.service';
     }
     .empty h2 { margin: 0 0 .35rem; }
     .empty p { margin: 0 0 1.1rem; color: rgba(15, 23, 42, 0.72); }
+    .empty.centered {
+      width: min(100%, 620px);
+      justify-self: center;
+      text-align: center;
+    }
+    .empty.centered .btn {
+      width: min(240px, 100%);
+      margin-inline: auto;
+    }
 
     @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(200px, 1fr)); } }
     @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 520px) {
       .my-shell { padding: 1.1rem 1rem 2rem; }
+      .login-gate { min-height: calc(100vh - 9rem); padding-top: 2rem; }
       .grid { grid-template-columns: 1fr; }
       .card-actions { grid-template-columns: 1fr; }
     }
-  `
+  ` 
 })
 export class MyAppsPageComponent implements OnInit {
   readonly showAccountBreadcrumb = signal(false);
-  readonly remainingByProductId = signal<Map<number, number>>(new Map<number, number>());
   readonly openingAppIds = signal<Set<number>>(new Set<number>());
+  readonly isLoggedIn = computed(() => this.auth.isAuthenticated());
 
   constructor(
     readonly apps: SoftwareAppsService,
     private readonly api: ApiService,
     private readonly auth: AuthService,
-    private readonly route: ActivatedRoute
+    private readonly route: ActivatedRoute,
+    readonly accountContext: AccountContextService
   ) {}
 
-  readonly installedApps = computed(() => this.apps.subscribedApps());
+  readonly installedApps = computed(() =>
+    this.accountContext.isGroupAccount()
+      ? this.apps.groupSubscribedApps()
+      : this.apps.subscribedApps()
+  );
+  readonly individualApps = computed(() => this.installedApps().filter((app) => !this.isGroupPlan(app)));
+  readonly groupApps = computed(() => this.installedApps().filter((app) => this.isGroupPlan(app)));
+  readonly planSections = computed(() => [
+    { title: 'Individual Plan', apps: this.individualApps() },
+    { title: 'Group Plan', apps: this.groupApps() }
+  ].filter((section) => section.apps.length > 0));
+  readonly pageTitle = computed(() =>
+    this.accountContext.isGroupAccount()
+      ? `${this.accountContext.selectedGroup()?.name || 'Group'} Applications`
+      : 'My Applications'
+  );
+  readonly emptyTitle = computed(() =>
+    this.accountContext.isGroupAccount() ? 'No group apps yet' : 'No apps yet'
+  );
+  readonly emptyMessage = computed(() =>
+    this.accountContext.isGroupAccount()
+      ? 'Apps assigned to this group will appear here.'
+      : 'Add apps from the Prista Apps page and they will appear here.'
+  );
 
   ngOnInit(): void {
     this.showAccountBreadcrumb.set(this.route.snapshot.queryParamMap.get('from') === 'account');
     void this.apps.refreshApps();
-    if (this.auth.isAuthenticated()) {
+    if (this.isLoggedIn()) {
       void this.apps.refreshMyApps();
-      this.api.getAssignableSubscriptions()
-        .pipe(catchError(() => of([])))
-        .subscribe((subs: any) => {
-          const map = new Map<number, number>();
-          for (const sub of (subs ?? [])) {
-            const productId = Number(sub?.productId || 0);
-            if (productId <= 0) continue;
-            map.set(productId, Math.max(0, Number(sub?.noOfLicenses || 0)));
-          }
-          this.remainingByProductId.set(map);
-        });
+      const groupId = this.accountContext.selectedGroupId();
+      if (groupId > 0) {
+        void this.apps.refreshGroupApps(groupId);
+      }
     }
   }
 
@@ -285,36 +361,20 @@ export class MyAppsPageComponent implements OnInit {
     return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
   }
 
-  remainingLicenses(productId: number): number | null {
-    const fromAssignable = this.remainingByProductId().get(productId);
-    if (Number.isFinite(fromAssignable as number)) {
-      return fromAssignable as number;
+  resolvePlanType(app: { planType?: string; licenseCount?: number }): string {
+    const planType = (app.planType || '').trim();
+    if (planType) {
+      return planType;
     }
-    return this.apps.getRemainingLicensesForProduct(productId);
+    return Number(app.licenseCount || 0) > 1 ? 'Group Plan' : 'Individual Plan';
   }
 
-  planTypeLabel(productId: number): string {
-    const appPlan = this.installedApps().find((app) => app.softwareAppId === productId)?.planType?.trim();
-    if (appPlan) {
-      return appPlan;
-    }
-    const sub = this.apps.getActiveSubscriptionForProduct(productId);
-    if (!sub) {
-      return this.installedApps().some((app) => app.softwareAppId === productId) ? 'Individual Plan' : '';
-    }
-    return this.licenseCountFromSubscription(sub) > 1 ? 'Group Plan' : 'Individual Plan';
+  isGroupPlan(app: Pick<SoftwareApp, 'planType' | 'licenseCount'>): boolean {
+    return this.resolvePlanType(app).toLowerCase().includes('group');
   }
 
-  licenseCount(productId: number): number | null {
-    const appLicenseCount = Number(this.installedApps().find((app) => app.softwareAppId === productId)?.licenseCount ?? 0);
-    if (appLicenseCount > 0) {
-      return appLicenseCount;
-    }
-    const sub = this.apps.getActiveSubscriptionForProduct(productId);
-    if (!sub) {
-      return this.installedApps().some((app) => app.softwareAppId === productId) ? 1 : null;
-    }
-    return this.licenseCountFromSubscription(sub);
+  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean }): boolean {
+    return Number(app.softwareAppId || 0) > 0 && app.isLicenseExpired !== true;
   }
 
   isOpening(softwareAppId: number): boolean {
@@ -331,10 +391,6 @@ export class MyAppsPageComponent implements OnInit {
       }
       return next;
     });
-  }
-
-  private licenseCountFromSubscription(sub: { noOfLicenses?: number; noOfLicensesAssigned?: number }): number {
-    return Math.max(1, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
   }
 
 }

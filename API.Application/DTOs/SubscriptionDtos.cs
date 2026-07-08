@@ -24,6 +24,8 @@ public record SubscriptionResponseDto(
     int DurationInMonths,
     int NoOfLicenses,
     int NoOfLicensesAssigned,
+    string? PlanType,
+    string? LicenseBundleName,
     DateTime StartOn,
     DateTime ExpiredOn,
     bool IsExpired,

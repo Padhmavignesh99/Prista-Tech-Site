@@ -29,6 +29,16 @@ public partial class TenantUser
     public bool IsAdmin { get; set; }
 
     public bool? IsActive { get; set; }
+    public bool IsBlocked { get; set; }
+    public DateTime? LastLoginAtUtc { get; set; }
+    public DateTime? BlockedAtUtc { get; set; }
+    public string? BlockReason { get; set; }
+    public DateTime? DeleteRequestedAtUtc { get; set; }
+    public DateTime? DeleteScheduledAtUtc { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public string? DeleteReason { get; set; }
+    public DateTime? DeactivatedAtUtc { get; set; }
+    public string? DeactivationReason { get; set; }
 
     public bool IsEmailVerified { get; set; }
     public bool TwoFactorEnabled { get; set; }
@@ -44,6 +54,7 @@ public partial class TenantUser
     public virtual ICollection<PasswordReset> PasswordResets { get; } = new List<PasswordReset>();
 
     public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();
+    public virtual ICollection<AssignLicense> AssignLicenses { get; } = new List<AssignLicense>();
 
     public virtual Tenant Tenant { get; set; } = null!;
     public virtual Employee? Employee { get; set; }

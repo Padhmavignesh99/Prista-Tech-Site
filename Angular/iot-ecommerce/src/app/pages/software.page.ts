@@ -34,10 +34,12 @@ import { ApiService } from '../core/api.service';
               <div class="release-left">
                 <div class="release-kicker">{{ app.heroKicker || 'New tools for your workflow' }}</div>
                 <div class="release-title">{{ app.name }}</div>
-                @if (apps.isInstalled(app.softwareAppId)) {
+                @if (apps.isIndividualPlanSubscribed(app.softwareAppId)) {
                   <div class="subscribed-pill">Subscribed</div>
+                } @else if (apps.isGroupPlanSubscribed(app.softwareAppId)) {
+                  <div class="subscribed-pill">Group Plan Subscribed</div>
                 }
-                @if (!apps.isInstalled(app.softwareAppId)) {
+                @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
                   <button type="button" class="release-cta" (click)="openSoftwareDetails(app); $event.stopPropagation()">
                     View
                   </button>
@@ -75,7 +77,7 @@ import { ApiService } from '../core/api.service';
               type="text"
               placeholder="Search Apps"
               [ngModel]="searchText()"
-              (ngModelChange)="searchText.set(($event || '').toString())" />
+              (ngModelChange)="setSearch(($event || '').toString())" />
           </label>
         </div>
       </section>
@@ -84,25 +86,73 @@ import { ApiService } from '../core/api.service';
         <p class="page-error">{{ apps.error() }}</p>
       }
 
-      <section class="apps-grid" aria-label="Apps">
-          @for (app of filtered(); track app.softwareAppId) {
-          <article class="app-card">
-            <div class="app-icon" aria-hidden="true">
-              <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
+      <div class="product-sections" aria-label="Apps">
+        @if (activeProducts().length > 0) {
+          <section class="product-row-section" aria-label="Active products">
+            <div class="product-row-head">
+              <h2>Active Products</h2>
+              <div class="row-controls" aria-label="Active product row controls">
+                <button type="button" class="row-arrow" (click)="moveProductRow('active', -1)" [disabled]="!canMoveProductRow('active', -1)" aria-label="Previous active products">&#x2190;</button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('active', 1)" [disabled]="!canMoveProductRow('active', 1)" aria-label="Next active products">&#x2192;</button>
+              </div>
             </div>
-            <h3>{{ app.name }}</h3>
-            @if (apps.isInstalled(app.softwareAppId)) {
-              <span class="subscribed-pill card-pill">Subscribed</span>
-            }
-            <p class="subtitle">{{ app.subtitle }}</p>
-            <div class="app-actions">
-              @if (!apps.isInstalled(app.softwareAppId)) {
-                <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
+            <section class="apps-grid row-grid" aria-label="Active products row">
+              @for (app of activeProductRow(); track app.softwareAppId) {
+                <article class="app-card">
+                  <div class="app-icon" aria-hidden="true">
+                    <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
+                  </div>
+                  <h3>{{ app.name }}</h3>
+                  @if (apps.isIndividualPlanSubscribed(app.softwareAppId)) {
+                    <span class="subscribed-pill card-pill">Subscribed</span>
+                  } @else if (apps.isGroupPlanSubscribed(app.softwareAppId)) {
+                    <span class="subscribed-pill card-pill">Group Plan Subscribed</span>
+                  }
+                  <p class="subtitle">{{ app.subtitle }}</p>
+                  <div class="app-actions">
+                    @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
+                      <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
+                    }
+                  </div>
+                </article>
               }
-            </div>
-          </article>
+            </section>
+          </section>
         }
-      </section>
+
+        @if (upcomingProducts().length > 0) {
+          <section class="product-row-section" aria-label="Upcoming products">
+            <div class="product-row-head">
+              <h2>Upcoming Products</h2>
+              <div class="row-controls" aria-label="Upcoming product row controls">
+                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', -1)" [disabled]="!canMoveProductRow('upcoming', -1)" aria-label="Previous upcoming products">&#x2190;</button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', 1)" [disabled]="!canMoveProductRow('upcoming', 1)" aria-label="Next upcoming products">&#x2192;</button>
+              </div>
+            </div>
+            <section class="apps-grid row-grid" aria-label="Upcoming products row">
+              @for (app of upcomingProductRow(); track app.softwareAppId) {
+                <article class="app-card">
+                  <div class="app-icon" aria-hidden="true">
+                    <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
+                  </div>
+                  <h3>{{ app.name }}</h3>
+                  <span class="upcoming-pill card-pill">Upcoming</span>
+                  <p class="subtitle">{{ app.subtitle }}</p>
+                  <div class="app-actions">
+                    @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
+                      <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
+                    }
+                  </div>
+                </article>
+              }
+            </section>
+          </section>
+        }
+
+        @if (filtered().length === 0) {
+          <p class="empty-row">No apps found.</p>
+        }
+      </div>
     </section>
   `,
   styles: `
@@ -238,23 +288,27 @@ import { ApiService } from '../core/api.service';
     .filter-label { font-weight: 700; color: rgba(15, 23, 42, 0.75); margin-bottom: .35rem; }
     .select-wrap {
       position: relative;
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      border: 1px solid rgba(15, 23, 42, 0.14);
-      border-radius: 999px;
-      padding: .35rem .45rem .35rem .85rem;
-      background: #fff;
-      box-shadow: 0 8px 16px rgba(15, 23, 42, 0.06);
+      display: block;
+      border: 0 !important;
+      border-radius: 0 !important;
+      padding: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      height: auto !important;
+      min-height: 0 !important;
     }
     select {
-      border: 0;
+      width: 100%;
+      min-height: 58px;
       outline: none;
       font-weight: 700;
-      background: transparent;
-      padding-right: .5rem;
+      padding: 0 2.6rem 0 1rem;
     }
     .clear {
+      position: absolute;
+      top: 50%;
+      right: .55rem;
+      transform: translateY(-50%);
       width: 34px; height: 34px;
       border-radius: 999px;
       border: 0;
@@ -275,8 +329,56 @@ import { ApiService } from '../core/api.service';
     .apps-grid {
       margin-top: 1.2rem;
       display: grid;
-      grid-template-columns: repeat(4, minmax(220px, 1fr));
+      grid-template-columns: repeat(5, minmax(170px, 1fr));
       gap: 1.2rem;
+    }
+    .product-sections {
+      margin-top: 1.2rem;
+      display: grid;
+      gap: 2rem;
+    }
+    .product-row-section {
+      display: grid;
+      gap: .85rem;
+    }
+    .product-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .product-row-head h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      color: #0f2530;
+      font-weight: 900;
+    }
+    .row-controls {
+      display: inline-flex;
+      gap: .55rem;
+    }
+    .row-arrow {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: #fff;
+      color: #0f2530;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 10px 18px rgba(15, 23, 42, 0.1);
+    }
+    .row-arrow:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 22px rgba(15, 23, 42, 0.14);
+    }
+    .row-arrow:disabled {
+      opacity: .38;
+      cursor: default;
+      box-shadow: none;
+    }
+    .row-grid {
+      margin-top: 0;
     }
     .app-card {
       border: 1px solid rgba(15, 23, 42, 0.16);
@@ -327,6 +429,24 @@ import { ApiService } from '../core/api.service';
       border: 1px solid rgba(255, 0, 0, 0.35);
       box-shadow: 0 12px 18px rgba(15, 23, 42, 0.06);
     }
+    .upcoming-pill {
+      margin-top: .2rem;
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      border-radius: 999px;
+      padding: .22rem .55rem;
+      font-size: .78rem;
+      font-weight: 800;
+      color: #92400e;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+    }
+    .empty-row {
+      margin: 0;
+      color: rgba(15, 23, 42, 0.72);
+      font-weight: 700;
+    }
 
     .sr-only {
       position: absolute;
@@ -354,6 +474,7 @@ import { ApiService } from '../core/api.service';
     @media (max-width: 520px) {
       .apps-shell { padding: 1.1rem 1rem 2rem; }
       .apps-grid { grid-template-columns: 1fr; }
+      .product-row-head { align-items: flex-start; }
     }
   `
 })
@@ -361,9 +482,12 @@ export class SoftwarePageComponent implements OnInit {
   @ViewChild('releaseTrack') releaseTrack?: ElementRef<HTMLElement>;
   readonly fallbackHero = 'linear-gradient(135deg, #0b5cff 0%, #0636c6 55%, #0b5cff 100%)';
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
+  private readonly productRowSize = 5;
 
   readonly selectedCategory = signal('All');
   readonly searchText = signal('');
+  readonly activeProductStart = signal(0);
+  readonly upcomingProductStart = signal(0);
   readonly softwareCategoryOptions = signal<string[]>([]);
   readonly softwareProducts = signal<Product[]>([]);
   readonly softwareProductById = computed(() => new Map(this.softwareProducts().map((product) => [product.productId, product])));
@@ -428,20 +552,33 @@ export class SoftwarePageComponent implements OnInit {
     const query = this.searchText().trim().toLowerCase();
     const cat = this.selectedCategory();
     return this.visibleApps().filter((app) => {
-      const catMatch = cat === 'All' || app.category === cat;
+      const productCategory = (this.softwareProductById().get(app.softwareAppId)?.productCategoryName || '').trim();
+      const catMatch = cat === 'All' || app.category === cat || productCategory === cat;
       const text = `${app.name} ${app.subtitle} ${app.description}`.toLowerCase();
       const qMatch = !query || text.includes(query);
       return catMatch && qMatch;
     });
   });
 
+  readonly activeProducts = computed(() => this.filtered().filter((app) => !this.isUpcomingProduct(app)));
+  readonly upcomingProducts = computed(() => this.filtered().filter((app) => this.isUpcomingProduct(app)));
+  readonly activeProductRow = computed(() => this.rowWindow(this.activeProducts(), this.activeProductStart()));
+  readonly upcomingProductRow = computed(() => this.rowWindow(this.upcomingProducts(), this.upcomingProductStart()));
+
   setCategory(value: string): void {
     this.selectedCategory.set(value || 'All');
+    this.resetProductRows();
+  }
+
+  setSearch(value: string): void {
+    this.searchText.set(value);
+    this.resetProductRows();
   }
 
   reset(): void {
     this.selectedCategory.set('All');
     this.searchText.set('');
+    this.resetProductRows();
   }
 
   addToCart(app: SoftwareApp): void {
@@ -477,5 +614,38 @@ export class SoftwarePageComponent implements OnInit {
     const el = this.releaseTrack?.nativeElement;
     if (!el) return;
     el.scrollBy({ left: direction * Math.max(320, el.clientWidth * 0.85), behavior: 'smooth' });
+  }
+
+  canMoveProductRow(section: 'active' | 'upcoming', direction: -1 | 1): boolean {
+    const items = section === 'active' ? this.activeProducts() : this.upcomingProducts();
+    const start = section === 'active' ? this.activeProductStart() : this.upcomingProductStart();
+    const next = start + (direction * this.productRowSize);
+    return next >= 0 && next < items.length;
+  }
+
+  moveProductRow(section: 'active' | 'upcoming', direction: -1 | 1): void {
+    const items = section === 'active' ? this.activeProducts() : this.upcomingProducts();
+    const current = section === 'active' ? this.activeProductStart() : this.upcomingProductStart();
+    const maxStart = Math.max(0, Math.floor((items.length - 1) / this.productRowSize) * this.productRowSize);
+    const next = Math.min(maxStart, Math.max(0, current + (direction * this.productRowSize)));
+    if (section === 'active') {
+      this.activeProductStart.set(next);
+      return;
+    }
+    this.upcomingProductStart.set(next);
+  }
+
+  private isUpcomingProduct(app: SoftwareApp): boolean {
+    return this.softwareProductById().get(app.softwareAppId)?.isUpcoming === true;
+  }
+
+  private rowWindow(items: SoftwareApp[], start: number): SoftwareApp[] {
+    const clampedStart = Math.min(Math.max(0, start), Math.max(0, items.length - 1));
+    return items.slice(clampedStart, clampedStart + this.productRowSize);
+  }
+
+  private resetProductRows(): void {
+    this.activeProductStart.set(0);
+    this.upcomingProductStart.set(0);
   }
 }

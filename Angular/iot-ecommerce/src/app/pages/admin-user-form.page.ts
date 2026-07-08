@@ -33,6 +33,17 @@ import { ToastService } from '../core/toast.service';
             <option [value]="tenantType.code">{{ tenantType.name }}</option>
           }
         </select>
+        <select [(ngModel)]="blockStatus">
+          <option value="unblocked">Unblocked user</option>
+          <option value="blocked">Blocked user</option>
+        </select>
+        @if (blockStatus === 'blocked') {
+          <textarea
+            [(ngModel)]="blockReason"
+            rows="3"
+            maxlength="300"
+            placeholder="Reason for blocking this user"></textarea>
+        }
         @if (isEdit()) {
           <label class="check-row">
             <input type="checkbox" [(ngModel)]="isActive" />
@@ -207,6 +218,8 @@ export class AdminUserFormPageComponent implements OnInit {
   alternateEmailId = '';
   password = '';
   role = TENANT_TYPE_USER_CODE;
+  blockStatus: 'unblocked' | 'blocked' = 'unblocked';
+  blockReason = '';
   isActive = true;
 
   constructor(
@@ -235,6 +248,8 @@ export class AdminUserFormPageComponent implements OnInit {
         this.email = user.email;
         this.alternateEmailId = user.alternateEmailId ?? '';
         this.role = user.roles.includes('Admin') ? TENANT_TYPE_ADMIN_CODE : TENANT_TYPE_USER_CODE;
+        this.blockStatus = user.isBlocked ? 'blocked' : 'unblocked';
+        this.blockReason = user.blockReason ?? '';
         this.isActive = user.isActive;
         this.loading.set(false);
         this.loadUserAddresses();
@@ -264,10 +279,22 @@ export class AdminUserFormPageComponent implements OnInit {
       }
     }
 
+    if (this.roleForApi() === 'Admin' && this.blockStatus === 'blocked') {
+      this.toast.show('Admin accounts cannot be blocked from this screen.');
+      return;
+    }
+
     this.loading.set(true);
 
     if (this.isEdit()) {
-      this.api.updateUser(this.userId, { fullName: this.fullName.trim(), alternateEmailId: this.alternateEmailId.trim() || undefined, isActive: this.isActive, role: this.roleForApi() }).subscribe({
+      this.api.updateUser(this.userId, {
+        fullName: this.fullName.trim(),
+        alternateEmailId: this.alternateEmailId.trim() || undefined,
+        isActive: this.isActive,
+        role: this.roleForApi(),
+        isBlocked: this.blockStatus === 'blocked',
+        blockReason: this.blockStatus === 'blocked' ? this.blockReason.trim() || undefined : undefined
+      }).subscribe({
         next: () => {
           this.loading.set(false);
           this.toast.show('User updated successfully.');
@@ -287,7 +314,9 @@ export class AdminUserFormPageComponent implements OnInit {
         email: this.email.trim(),
         alternateEmailId: this.alternateEmailId.trim() || undefined,
         password: this.password,
-        role: this.roleForApi()
+        role: this.roleForApi(),
+        isBlocked: this.blockStatus === 'blocked',
+        blockReason: this.blockStatus === 'blocked' ? this.blockReason.trim() || undefined : undefined
       })
       .subscribe({
         next: (res: any) => {

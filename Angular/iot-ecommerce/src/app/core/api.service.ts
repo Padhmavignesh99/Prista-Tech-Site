@@ -824,11 +824,9 @@ export class ApiService {
   }
 
   getAssignLicenses(): Observable<AssignLicenseItem[]> {
-    return this.getCachedOrgList(
-      'assignLicenses',
-      `${appConfigValues.apiBaseUrl}/organization/assignLicenses`,
-      (res) => mapAssignLicenses(res)
-    );
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`)
+      .pipe(map((res) => mapAssignLicenses(res)));
   }
 
   getAssignableSubscriptions(): Observable<Subscription[]> {
@@ -842,28 +840,38 @@ export class ApiService {
       .pipe(map((res) => mapAssignLicenses([res])[0]));
   }
 
-  createAssignLicense(payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
+  createAssignLicense(payload: { tenantUserId?: number; empId?: number; subscriptionId: number; groupId?: number; isActive?: boolean }): Observable<AssignLicenseItem> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses`, payload)
       .pipe(
         map((res) => mapAssignLicenses([res])[0]),
-        tap(() => this.clearOrgCaches())
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
       );
   }
 
-  updateAssignLicense(id: number, payload: { empId: number; subscriptionId: number; isActive?: boolean }): Observable<AssignLicenseItem> {
+  updateAssignLicense(id: number, payload: { tenantUserId?: number; empId?: number; subscriptionId: number; groupId?: number; isActive?: boolean }): Observable<AssignLicenseItem> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`, payload)
       .pipe(
         map((res) => mapAssignLicenses([res])[0]),
-        tap(() => this.clearOrgCaches())
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
       );
   }
 
-  deleteAssignLicense(id: number): Observable<void> {
+  deleteAssignLicense(id: number, groupId?: number): Observable<void> {
+    const groupQuery = Number.isFinite(Number(groupId)) && Number(groupId) > 0 ? `?groupId=${Number(groupId)}` : '';
     return this.http
-      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}`)
-      .pipe(tap(() => this.clearOrgCaches()));
+      .delete<void>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/${id}${groupQuery}`)
+      .pipe(tap(() => {
+        this.mySubscriptionsCache$ = undefined;
+        this.clearOrgCaches();
+      }));
   }
 
   assignLicenseToGroup(payload: {
@@ -876,7 +884,10 @@ export class ApiService {
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/group`, payload)
       .pipe(
         map((res) => mapGroupLicenseAssignResult(res)),
-        tap(() => this.clearOrgCaches())
+        tap(() => {
+          this.mySubscriptionsCache$ = undefined;
+          this.clearOrgCaches();
+        })
       );
   }
 
@@ -948,6 +959,12 @@ export class ApiService {
       .pipe(map((res) => mapSoftwareApps(res)));
   }
 
+  getGroupSoftwareApps(groupId: number): Observable<SoftwareApp[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/groups/${Number(groupId)}`)
+      .pipe(map((res) => mapSoftwareApps(res)));
+  }
+
   installSoftwareApp(softwareAppId: number): Observable<ApiMessage> {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/mine/${softwareAppId}`, {})
@@ -990,16 +1007,30 @@ export class ApiService {
     return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`).pipe(map((res) => mapUser(res)));
   }
 
-  createUser(payload: { fullName: string; email: string; alternateEmailId?: string; password: string; role: string }): Observable<unknown> {
+  createUser(payload: { fullName: string; email: string; alternateEmailId?: string; password: string; role: string; isBlocked?: boolean; blockReason?: string }): Observable<unknown> {
     return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/users`, toUserCreatePayload(payload));
   }
 
   updateUser(
     id: string,
-    payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string }
+    payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string; isBlocked?: boolean; blockReason?: string }
   ): Observable<ApiMessage> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}`, toUserUpdatePayload(payload))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  blockUser(id: string, reason = ''): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}/block`, {
+        reason: reason.trim() || undefined
+      })
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  unblockUser(id: string): Observable<ApiMessage> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/users/${id}/unblock`, {})
       .pipe(map((res) => mapMessage(res)));
   }
 
@@ -1020,6 +1051,12 @@ export class ApiService {
   updateMyProfile(payload: { fullName: string; profileImageDataUrl?: string }): Observable<ApiMessage> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/users/me`, toProfilePayload(payload))
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  deleteMyAccount(payload: { action: 'delete' | 'deactivate'; reason: string; currentPassword: string; confirmation: string; acknowledgeActiveSubscriptions?: boolean; acknowledgeCreatedGroups?: boolean }): Observable<ApiMessage> {
+    return this.http
+      .request<unknown>('delete', `${appConfigValues.apiBaseUrl}/users/me`, { body: payload })
       .pipe(map((res) => mapMessage(res)));
   }
 

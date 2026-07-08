@@ -33,6 +33,33 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE dbo.TenantUsers ADD TwoFactorMethod nvarchar(32) NULL;
             IF COL_LENGTH('dbo.TenantUsers', 'TwoFactorSecret') IS NULL
                 ALTER TABLE dbo.TenantUsers ADD TwoFactorSecret nvarchar(128) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'IsBlocked') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD IsBlocked bit NOT NULL CONSTRAINT DF_TenantUsers_IsBlocked DEFAULT(0);
+            IF COL_LENGTH('dbo.TenantUsers', 'LastLoginAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD LastLoginAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'BlockedAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD BlockedAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'BlockReason') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD BlockReason nvarchar(300) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeleteReason') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeleteReason nvarchar(120) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeleteRequestedAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeleteRequestedAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeleteScheduledAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeleteScheduledAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeletedAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeletedAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeactivatedAtUtc') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeactivatedAtUtc datetime2 NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeactivationReason') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeactivationReason nvarchar(120) NULL;
+            IF OBJECT_ID(N'dbo.LoginActivities', N'U') IS NOT NULL AND COL_LENGTH('dbo.LoginActivities', 'LoginMethod') IS NULL
+                ALTER TABLE dbo.LoginActivities ADD LoginMethod nvarchar(40) NOT NULL CONSTRAINT DF_LoginActivities_LoginMethod DEFAULT(N'Password');
+            IF OBJECT_ID(N'dbo.AssignLicenses', N'U') IS NOT NULL AND COL_LENGTH('dbo.AssignLicenses', 'GroupId') IS NULL
+                ALTER TABLE dbo.AssignLicenses ADD GroupId int NULL;
+            IF OBJECT_ID(N'dbo.AssignLicenses', N'U') IS NOT NULL AND COL_LENGTH('dbo.AssignLicenses', 'GroupId') IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AssignLicenses_GroupId' AND object_id = OBJECT_ID(N'dbo.AssignLicenses'))
+                CREATE INDEX IX_AssignLicenses_GroupId ON dbo.AssignLicenses(GroupId);
 
             IF OBJECT_ID(N'dbo.OrganizationGroups', N'U') IS NULL
             BEGIN
@@ -86,13 +113,22 @@ using (var scope = app.Services.CreateScope())
                     OrganizationGroupChatMessageId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupChatMessages PRIMARY KEY,
                     OrganizationGroupId int NOT NULL,
                     SenderUserId bigint NOT NULL,
-                    Message nvarchar(2000) NOT NULL,
+                    Message nvarchar(max) NOT NULL,
                     CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupChatMessages_CreatedAtUtc DEFAULT(GETUTCDATE()),
                     IsActive bit NULL CONSTRAINT DF_OrganizationGroupChatMessages_IsActive DEFAULT(1),
                     CONSTRAINT FK_OrganizationGroupChatMessages_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE,
                     CONSTRAINT FK_OrganizationGroupChatMessages_TenantUsers_SenderUserId FOREIGN KEY (SenderUserId) REFERENCES dbo.TenantUsers(UserId)
                 );
             END;
+
+            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM sys.columns
+                    WHERE object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages')
+                        AND name = N'Message'
+                        AND max_length <> -1)
+                ALTER TABLE dbo.OrganizationGroupChatMessages ALTER COLUMN Message nvarchar(max) NOT NULL;
 
             IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NULL
             BEGIN

@@ -10,6 +10,7 @@ public static class ApiMappingExtensions
             item.Id,
             item.OrderId,
             item.ProductId,
+            item.PlanType,
             item.Quantity,
             item.UnitPrice
         );
@@ -66,6 +67,14 @@ public static class ApiMappingExtensions
             user.DisplayName,
             user.Photo is null ? null : $"data:image/png;base64,{Convert.ToBase64String(user.Photo)}",
             user.IsActive == true,
+            user.IsBlocked,
+            user.LastLoginAtUtc,
+            user.BlockedAtUtc,
+            user.BlockReason,
+            user.DeleteRequestedAtUtc,
+            user.DeleteScheduledAtUtc,
+            user.DeletedAtUtc,
+            user.DeactivatedAtUtc,
             user.CreatedOn,
             roles.ToList()
         );
@@ -197,7 +206,6 @@ public static class ApiMappingExtensions
 
         if (product.IsApp == true)
         {
-            // Prefer the shortest non-zero duration plan for software.
             var match = plans
                 .Where(p => p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
@@ -206,7 +214,6 @@ public static class ApiMappingExtensions
             return match;
         }
 
-        // Prefer the duration=0 plan for products.
         var duration0 = plans
             .Where(p => p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)

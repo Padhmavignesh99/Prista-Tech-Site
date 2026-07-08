@@ -312,6 +312,7 @@ public class PaymentsController(
                 TenantId = context.TenantId,
                 ProductId = item.ProductId,
                 ProductPlanId = matchedPlan.Plan.ProductPlanId,
+                PlanType = matchedPlan.IsGroupPlan ? "Group Plan" : "Individual Plan",
                 PaymentId = order.Id,
                 RazorPayPaymentId = order.RazorpayPaymentId ?? string.Empty,
                 NoOfLicenses = Math.Max(1, matchedPlan.LicenseCount) * Math.Max(1, item.Quantity),

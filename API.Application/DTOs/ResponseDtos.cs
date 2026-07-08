@@ -4,6 +4,7 @@ public record OrderItemResponseDto(
     int Id,
     int OrderId,
     int ProductId,
+    string? PlanType,
     int Quantity,
     decimal UnitPrice
 );
@@ -52,6 +53,14 @@ public record UserResponseDto(
     string FullName,
     string? ProfileImageDataUrl,
     bool IsActive,
+    bool IsBlocked,
+    DateTime? LastLoginAtUtc,
+    DateTime? BlockedAtUtc,
+    string? BlockReason,
+    DateTime? DeleteRequestedAtUtc,
+    DateTime? DeleteScheduledAtUtc,
+    DateTime? DeletedAtUtc,
+    DateTime? DeactivatedAtUtc,
     DateTime CreatedAtUtc,
     IReadOnlyList<string> Roles
 );

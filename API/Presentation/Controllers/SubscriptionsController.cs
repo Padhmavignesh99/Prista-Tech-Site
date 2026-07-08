@@ -17,6 +17,48 @@ public class SubscriptionsController(
     ITenantDatabaseProvisioner tenantDatabaseProvisioner,
     ILogger<SubscriptionsController> logger) : ControllerBase
 {
+    private static (int Total, int Assigned, int Remaining) CalculateLicenseState(Subscription subscription, int assigned)
+    {
+        var planLimit = Math.Max(
+            1,
+            Math.Max(
+                subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
+                subscription.ProductPlan?.NoOfLicensesAssigned ?? 0));
+        var storedRemaining = Math.Max(0, subscription.NoOfLicenses);
+        var looksLikeUndecrementedTotal = assigned > 0 && planLimit > 0 && storedRemaining > 0 && storedRemaining % planLimit == 0;
+        var total = looksLikeUndecrementedTotal
+            ? storedRemaining
+            : storedRemaining + assigned;
+        total = Math.Max(planLimit, total);
+        var remaining = Math.Max(0, total - assigned);
+        return (total, assigned, remaining);
+    }
+
+    private static SubscriptionResponseDto ToSubscriptionDto(Subscription subscription, bool isUserTenant)
+    {
+        var assigned = subscription.AssignLicenses.Count(x => x.IsActive != false);
+        var licenseState = CalculateLicenseState(subscription, assigned);
+        return new SubscriptionResponseDto(
+            subscription.SubscriptionId,
+            subscription.TenantId,
+            subscription.ProductId,
+            subscription.Product.Title,
+            subscription.ProductPlanId,
+            subscription.DurationInMonths,
+            isUserTenant ? 1 : licenseState.Remaining,
+            isUserTenant ? 1 : licenseState.Total,
+            subscription.PlanType,
+            subscription.LicenseBundleName,
+            subscription.StartOn,
+            subscription.ExpiredOn,
+            subscription.IsExpired,
+            subscription.IsActive,
+            subscription.PaymentId,
+            subscription.RazorPayPaymentId,
+            subscription.CreatedBy
+        );
+    }
+
     [HttpGet("mine")]
     public async Task<ActionResult<List<SubscriptionResponseDto>>> GetMine()
     {
@@ -36,7 +78,7 @@ public class SubscriptionsController(
             .Select(o => (long)o.Id)
             .ToListAsync();
 
-        var directSubs = await db.Subscriptions
+        var directSubscriptionEntities = await db.Subscriptions
             .AsNoTracking()
             .Where(s =>
                 s.TenantId == context.TenantId &&
@@ -49,74 +91,39 @@ public class SubscriptionsController(
                 s.ExpiredOn > now)
             .Include(s => s.Product)
             .Include(s => s.ProductPlan)
+            .Include(s => s.AssignLicenses)
             .OrderByDescending(s => s.StartOn)
-            .Select(s => new SubscriptionResponseDto(
-                s.SubscriptionId,
-                s.TenantId,
-                s.ProductId,
-                s.Product.Title,
-                s.ProductPlanId,
-                s.DurationInMonths,
-                isUserTenant ? 1 : s.NoOfLicenses,
-                isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
-                s.StartOn,
-                s.ExpiredOn,
-                s.IsExpired,
-                s.IsActive,
-                s.PaymentId,
-                s.RazorPayPaymentId,
-                s.CreatedBy
-            ))
             .ToListAsync();
+        var directSubs = directSubscriptionEntities
+            .Select(s => ToSubscriptionDto(s, isUserTenant))
+            .ToList();
 
         var assignedSubs = new List<SubscriptionResponseDto>();
         var currentTenantUser = await db.TenantUsers
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == context.IdentityUserId && x.TenantId == context.TenantId);
 
-        if (currentTenantUser is not null && !string.IsNullOrWhiteSpace(currentTenantUser.UserName))
+        if (currentTenantUser is not null)
         {
-            var normalizedEmail = currentTenantUser.UserName.Trim().ToLower();
-            var employeeIds = await db.Employees
+            var assignedSubscriptionEntities = await db.AssignLicenses
                 .AsNoTracking()
-                .Where(e => e.PrimaryEmail.ToLower() == normalizedEmail)
-                .Select(e => e.EmpId)
+                .Where(x => x.TenantUserId == currentTenantUser.UserId && x.IsActive != false)
+                .Select(x => x.Subscription)
+                .Where(s =>
+                    s != null &&
+                    s.TenantId == context.TenantId &&
+                    s.IsActive != false &&
+                    s.IsExpired == false &&
+                    s.ExpiredOn > now)
+                .Include(s => s!.Product)
+                .Include(s => s!.ProductPlan)
+                .Include(s => s!.AssignLicenses)
+                .OrderByDescending(s => s!.StartOn)
                 .ToListAsync();
-
-            if (employeeIds.Count > 0)
-            {
-                assignedSubs = await db.AssignLicenses
-                    .AsNoTracking()
-                    .Where(x => employeeIds.Contains(x.EmpId) && x.IsActive != false)
-                    .Select(x => x.Subscription)
-                    .Where(s =>
-                        s != null &&
-                        s.TenantId == context.TenantId &&
-                        s.IsActive != false &&
-                        s.IsExpired == false &&
-                        s.ExpiredOn > now)
-                    .Include(s => s!.Product)
-                    .Include(s => s!.ProductPlan)
-                    .OrderByDescending(s => s!.StartOn)
-                    .Select(s => new SubscriptionResponseDto(
-                        s!.SubscriptionId,
-                        s.TenantId,
-                        s.ProductId,
-                        s.Product.Title,
-                        s.ProductPlanId,
-                        s.DurationInMonths,
-                        isUserTenant ? 1 : s.NoOfLicenses,
-                        isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
-                        s.StartOn,
-                        s.ExpiredOn,
-                        s.IsExpired,
-                        s.IsActive,
-                        s.PaymentId,
-                        s.RazorPayPaymentId,
-                        s.CreatedBy
-                    ))
-                    .ToListAsync();
-            }
+            assignedSubs = assignedSubscriptionEntities
+                .Where(s => s is not null)
+                .Select(s => ToSubscriptionDto(s!, isUserTenant))
+                .ToList();
         }
 
         var subs = directSubs
@@ -196,6 +203,8 @@ public class SubscriptionsController(
                     PaymentId = 0,
                     RazorPayPaymentId = string.Empty,
                     NoOfLicenses = isUserTenant ? 1 : Math.Max(1, totalLicenses),
+                    PlanType = totalLicenses > 1 ? "Group Plan" : "Individual Plan",
+                    LicenseBundleName = BuildLicenseBundleName(currentTenantUser?.DisplayName, totalLicenses > 1),
                     DurationInMonths = durationMonths,
                     StartOn = startOn,
                     ExpiredOn = expiredOn,
@@ -209,7 +218,7 @@ public class SubscriptionsController(
             if (createdAny)
             {
                 await db.SaveChangesAsync();
-                directSubs = await db.Subscriptions
+                directSubscriptionEntities = await db.Subscriptions
                     .AsNoTracking()
                     .Where(s =>
                         s.TenantId == context.TenantId &&
@@ -222,25 +231,12 @@ public class SubscriptionsController(
                         s.ExpiredOn > now)
                     .Include(s => s.Product)
                     .Include(s => s.ProductPlan)
+                    .Include(s => s.AssignLicenses)
                     .OrderByDescending(s => s.StartOn)
-                    .Select(s => new SubscriptionResponseDto(
-                        s.SubscriptionId,
-                        s.TenantId,
-                        s.ProductId,
-                        s.Product.Title,
-                        s.ProductPlanId,
-                        s.DurationInMonths,
-                        isUserTenant ? 1 : s.NoOfLicenses,
-                        isUserTenant ? 1 : Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count),
-                        s.StartOn,
-                        s.ExpiredOn,
-                        s.IsExpired,
-                        s.IsActive,
-                        s.PaymentId,
-                        s.RazorPayPaymentId,
-                        s.CreatedBy
-                    ))
                     .ToListAsync();
+                directSubs = directSubscriptionEntities
+                    .Select(s => ToSubscriptionDto(s, isUserTenant))
+                    .ToList();
 
                 subs = directSubs
                     .Concat(assignedSubs)
@@ -285,6 +281,11 @@ public class SubscriptionsController(
         var expires = now.AddMonths(plan.DurationInMonths);
         var isUserTenant = await IsUserTenantAsync(context.TenantId);
         var planLicenseLimit = isUserTenant ? 1 : Math.Max(1, plan.NoOfLicensesAssigned);
+        var tenantUser = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == context.IdentityUserId && x.TenantId == context.TenantId);
+        var displayName = tenantUser?.DisplayName ?? tenantUser?.FirstName ?? tenantUser?.UserName;
+        var isGroupPlan = !isUserTenant && request.NoOfLicenses > 1;
 
         var sub = new Subscription
         {
@@ -294,6 +295,8 @@ public class SubscriptionsController(
             PaymentId = 0,
             RazorPayPaymentId = string.Empty,
             NoOfLicenses = isUserTenant ? 1 : Math.Min(Math.Max(1, request.NoOfLicenses), planLicenseLimit),
+            PlanType = isUserTenant || request.NoOfLicenses <= 1 ? "Individual Plan" : "Group Plan",
+            LicenseBundleName = BuildLicenseBundleName(displayName, isGroupPlan),
             DurationInMonths = plan.DurationInMonths,
             StartOn = now,
             ExpiredOn = expires,
@@ -315,23 +318,6 @@ public class SubscriptionsController(
             return StatusCode(500, "Subscription created, but tenant database provisioning failed.");
         }
 
-        // Also mark the app as installed for the current user.
-        var exists = await db.UserApplications
-            .AnyAsync(x => x.TenantId == context.TenantId && x.UserId == context.IdentityUserId && x.ProductId == plan.ProductId);
-        if (!exists)
-        {
-            db.UserApplications.Add(new UserApplication
-            {
-                TenantId = context.TenantId,
-                UserId = context.IdentityUserId,
-                ProductId = plan.ProductId,
-                SubscriptionId = sub.SubscriptionId,
-                IsActive = true,
-                InstalledAtUtc = now
-            });
-            await db.SaveChangesAsync();
-        }
-
         var dto = new SubscriptionResponseDto(
             sub.SubscriptionId,
             sub.TenantId,
@@ -341,6 +327,8 @@ public class SubscriptionsController(
             sub.DurationInMonths,
             sub.NoOfLicenses,
             planLicenseLimit,
+            sub.PlanType,
+            sub.LicenseBundleName,
             sub.StartOn,
             sub.ExpiredOn,
             sub.IsExpired,
@@ -449,6 +437,22 @@ public class SubscriptionsController(
     }
     private static string Truncate(string value, int maxLength) =>
         value.Length <= maxLength ? value : value[..maxLength];
+
+    private static string? BuildLicenseBundleName(string? displayName, bool isGroupPlan)
+    {
+        if (!isGroupPlan)
+        {
+            return null;
+        }
+
+        var name = Truncate((displayName ?? string.Empty).Trim(), 100);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "Group Licenses";
+        }
+
+        return $"{name}'s Licenses";
+    }
 
     private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
         IEnumerable<ProductPlan> plans,

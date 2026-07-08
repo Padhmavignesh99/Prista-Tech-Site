@@ -395,6 +395,8 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                     <th>First Name</th>
                     <th>Last Name</th>
                     <th>Email</th>
+                    <th>Status</th>
+                    <th>Last Login</th>
                     <th>Created Date</th>
                     <th>Created By</th>
                     <th>Actions</th>
@@ -415,9 +417,23 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                       <td>{{ user.fullName.split(' ')[0] }}</td>
                       <td>{{ user.fullName.split(' ').slice(1).join(' ') || 'User' }}</td>
                       <td>{{ user.email }}</td>
+                      <td>
+                        <span class="status-pill" [class.blocked]="user.isBlocked" [class.inactive]="!user.isActive && !user.isBlocked">
+                          {{ user.isBlocked ? 'Blocked' : (user.isActive ? 'Active' : 'Inactive') }}
+                        </span>
+                      </td>
+                      <td>{{ user.lastLoginAtUtc ? (user.lastLoginAtUtc | date:'dd MMM yyyy') : '-' }}</td>
                       <td>{{ user.createdAtUtc | date:'dd MMM yyyy' }}</td>
                       <td>{{ user.roles.includes('Admin') ? 'Admin' : 'System' }}</td>
-                      <td class="row-actions"><button type="button" class="crud-btn edit" (click)="editUser(user)">Edit</button><button type="button" class="crud-btn delete" (click)="deleteUser(user)">Delete</button></td>
+                      <td class="row-actions">
+                        <button type="button" class="crud-btn edit" (click)="editUser(user)">Edit</button>
+                        @if (user.isBlocked) {
+                          <button type="button" class="crud-btn unblock" (click)="unblockUser(user)">Unblock</button>
+                        } @else {
+                          <button type="button" class="crud-btn block" (click)="blockUser(user)" [disabled]="user.roles.includes('Admin')">Block</button>
+                        }
+                        <button type="button" class="crud-btn delete" (click)="deleteUser(user)">Delete</button>
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -522,12 +538,12 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
 
             @if (tab() === 'assign-licenses') {
               <table>
-                <thead><tr><th>Assign ID</th><th>Employee ID</th><th>Subscription ID</th><th>Assigned On</th><th>Allowed</th><th>Assigned</th><th>Remaining</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Assign ID</th><th>Tenant User ID</th><th>Subscription ID</th><th>Assigned On</th><th>Allowed</th><th>Assigned</th><th>Remaining</th><th>Actions</th></tr></thead>
                 <tbody>
                   @for (item of pagedAssignLicenses(); track item.assignLicenseId) {
                     <tr>
                       <td>{{ item.assignLicenseId }}</td>
-                      <td>{{ item.empId }}</td>
+                      <td>{{ item.tenantUserId }}</td>
                       <td>{{ item.subscriptionId }}</td>
                       <td>{{ item.assignedOn | date:'dd MMM yyyy' }}</td>
                       <td>{{ item.allowedLicenses }}</td>
@@ -741,7 +757,12 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
     .crud-btn.add { background:#0b74e8; color:#fff; border-color:#0b74e8; }
     .crud-btn.view { background:#ef0000; color:#fff; border-color:#ef0000; }
     .crud-btn.delete { color:#9f1239; border-color:#f2c5d1; }
+    .crud-btn.block { color:#9f1239; border-color:#f2c5d1; background:#fff7f8; }
+    .crud-btn.unblock { color:#047857; border-color:#bbf7d0; background:#ecfdf5; }
     .crud-btn.refresh { background:#eef5ff; color:#0d47a1; border-color:#bdd5ff; }
+    .status-pill { display:inline-flex; align-items:center; border:1px solid #bbf7d0; border-radius:999px; padding:3px 8px; background:#ecfdf5; color:#047857; font-weight:800; font-size:12px; }
+    .status-pill.blocked { border-color:#fecaca; background:#fff1f2; color:#be123c; }
+    .status-pill.inactive { border-color:#cbd5e1; background:#f8fafc; color:#475569; }
     .table-wrap { overflow:auto; background:#fff; border:1px solid #c2c2c2; width:100%; }
     .pagination-bar { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:10px; }
     .pagination-bar span { color:#1f2937; font-size:14px; }
@@ -1014,7 +1035,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly orderStatusYearCalendarYears = computed(() =>
     Array.from({ length: 12 }, (_, i) => String(this.orderStatusYearCalendarStart() + i))
   );
-  readonly selectedAssignEmpId = signal('all');
+  readonly selectedAssignTenantUserId = signal('all');
   readonly selectedAssignSubscriptionId = signal('all');
   readonly selectedAssignYear = signal('all');
   readonly selectedAssignMonth = signal('all');
@@ -1117,8 +1138,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     }
     return `conic-gradient(${segments.join(', ')})`;
   });
-  readonly assignEmpOptions = computed(() =>
-    [...new Set(this.assignLicenses().map((x) => String(x.empId)).filter((x) => x.length > 0))]
+  readonly assignTenantUserOptions = computed(() =>
+    [...new Set(this.assignLicenses().map((x) => String(x.tenantUserId)).filter((x) => x.length > 0))]
       .sort((a, b) => Number(a) - Number(b))
   );
   readonly assignSubscriptionOptions = computed(() =>
@@ -1133,12 +1154,12 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
       .sort((a, b) => Number(b) - Number(a))
   );
   readonly filteredAssignLicenses = computed(() => {
-    const empId = this.selectedAssignEmpId();
+    const tenantUserId = this.selectedAssignTenantUserId();
     const subscriptionId = this.selectedAssignSubscriptionId();
     const year = this.selectedAssignYear();
     const month = this.selectedAssignMonth();
     return this.assignLicenses().filter((row) => {
-      if (empId !== 'all' && String(row.empId) !== empId) return false;
+      if (tenantUserId !== 'all' && String(row.tenantUserId) !== tenantUserId) return false;
       if (subscriptionId !== 'all' && String(row.subscriptionId) !== subscriptionId) return false;
       const d = new Date(row.assignedOn);
       if (Number.isNaN(d.getTime())) return false;
@@ -1443,6 +1464,21 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     this.api.deleteUser(user.id).subscribe({ next: () => this.reloadUsers() });
   }
 
+  blockUser(user: ApiUser): void {
+    const reason = window.prompt(
+      `Block user "${user.fullName}"?\n\nReason`,
+      'Account blocked by PristaTech admin.'
+    );
+    if (reason === null) return;
+
+    this.api.blockUser(user.id, reason).subscribe({ next: () => this.reloadUsers() });
+  }
+
+  unblockUser(user: ApiUser): void {
+    if (!window.confirm(`Unblock user "${user.fullName}"?`)) return;
+    this.api.unblockUser(user.id).subscribe({ next: () => this.reloadUsers() });
+  }
+
   addProduct(): void {
     void this.router.navigate(['/admin/products/new']);
   }
@@ -1518,7 +1554,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   deleteAssignLicense(item: AssignLicenseItem): void {
     if (!this.confirmDelete(`assigned license #${item.assignLicenseId}`)) return;
-    this.api.deleteAssignLicense(item.assignLicenseId).subscribe({ next: () => this.reloadAssignLicenses() });
+    this.api.deleteAssignLicense(item.assignLicenseId, item.groupId).subscribe({ next: () => this.reloadAssignLicenses() });
   }
 
   addCareerSubmission(): void {

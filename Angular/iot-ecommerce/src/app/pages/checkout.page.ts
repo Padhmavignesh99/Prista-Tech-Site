@@ -311,6 +311,8 @@ export class CheckoutPageComponent implements OnInit {
   readonly addresses = signal<UserAddress[]>([]);
   readonly selectedAddressId = signal<number | null>(null);
   private readonly placedOrderTotal = signal(0);
+  private readonly razorpayCheckoutScriptUrl = 'https://checkout.razorpay.com/v1/checkout.js';
+  private razorpayScriptPromise: Promise<void> | null = null;
   readonly placeholderImage =
     'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
 
@@ -398,34 +400,42 @@ export class CheckoutPageComponent implements OnInit {
     }
 
     this.busy.set(true);
-    this.api
-      .checkout(
-        '',
-        this.requiresShippingAddress() ? this.selectedAddressId() : null,
-        this.cart.shippingPrice(),
-        this.cart.discountTotal(),
-        items
-      )
-      .subscribe({
-      next: (order) => {
-        this.placedOrderTotal.set(order.totalAmount);
-        this.api.createRazorpayOrder(order.id).subscribe({
-          next: (paymentOrder) => this.openRazorpay(order.id, paymentOrder),
-          error: (err) => {
-            this.busy.set(false);
-            const apiMessage = err?.error?.message;
-            const apiError = err?.error?.error;
-            const detail = typeof apiError === 'string' ? apiError : '';
-            this.message.set(
-              apiMessage ? `${apiMessage}${detail ? ` ${detail}` : ''}` : 'Order created, but Razorpay order creation failed.'
-            );
-          }
-        });
-      },
-      error: (err) => {
+    this.message.set('');
+    this.loadRazorpayScript()
+      .then(() => {
+        this.api
+          .checkout(
+            '',
+            this.requiresShippingAddress() ? this.selectedAddressId() : null,
+            this.cart.shippingPrice(),
+            this.cart.discountTotal(),
+            items
+          )
+          .subscribe({
+            next: (order) => {
+              this.placedOrderTotal.set(order.totalAmount);
+              this.api.createRazorpayOrder(order.id).subscribe({
+                next: (paymentOrder) => this.openRazorpay(order.id, paymentOrder),
+                error: (err) => {
+                  this.busy.set(false);
+                  const apiMessage = err?.error?.message;
+                  const apiError = err?.error?.error;
+                  const detail = typeof apiError === 'string' ? apiError : '';
+                  this.message.set(
+                    apiMessage ? `${apiMessage}${detail ? ` ${detail}` : ''}` : 'Order created, but Razorpay order creation failed.'
+                  );
+                }
+              });
+            },
+            error: (err) => {
+              this.busy.set(false);
+              this.message.set(err?.error ?? 'Checkout failed.');
+            }
+          });
+      })
+      .catch(() => {
         this.busy.set(false);
-        this.message.set(err?.error ?? 'Checkout failed.');
-      }
+        this.message.set('Unable to load Razorpay checkout. Please check your internet connection and try again.');
       });
   }
 
@@ -437,7 +447,7 @@ export class CheckoutPageComponent implements OnInit {
     const razorpay = (window as any).Razorpay;
     if (!razorpay) {
       this.busy.set(false);
-      this.message.set('Order created. Razorpay script not loaded.');
+      this.message.set('Unable to load Razorpay checkout. Please check your internet connection and try again.');
       return;
     }
 
@@ -480,6 +490,63 @@ export class CheckoutPageComponent implements OnInit {
     });
 
     instance.open();
+  }
+
+  private loadRazorpayScript(): Promise<void> {
+    if ((window as any).Razorpay) {
+      return Promise.resolve();
+    }
+
+    if (this.razorpayScriptPromise) {
+      return this.razorpayScriptPromise;
+    }
+
+    this.razorpayScriptPromise = new Promise<void>((resolve, reject) => {
+      const existingScript = document.querySelector<HTMLScriptElement>(
+        `script[src="${this.razorpayCheckoutScriptUrl}"]`
+      );
+      const script = existingScript ?? document.createElement('script');
+      let timeoutId = 0;
+
+      const cleanup = (): void => {
+        window.clearTimeout(timeoutId);
+        script.removeEventListener('load', onLoad);
+        script.removeEventListener('error', onError);
+      };
+      const onLoad = (): void => {
+        cleanup();
+        if ((window as any).Razorpay) {
+          resolve();
+        } else {
+          this.razorpayScriptPromise = null;
+          reject();
+        }
+      };
+      const onError = (): void => {
+        cleanup();
+        script.remove();
+        this.razorpayScriptPromise = null;
+        reject();
+      };
+
+      script.addEventListener('load', onLoad);
+      script.addEventListener('error', onError);
+      timeoutId = window.setTimeout(() => {
+        if ((window as any).Razorpay) {
+          onLoad();
+          return;
+        }
+        onError();
+      }, 10000);
+
+      if (!existingScript) {
+        script.src = this.razorpayCheckoutScriptUrl;
+        script.async = true;
+        document.head.appendChild(script);
+      }
+    });
+
+    return this.razorpayScriptPromise;
   }
 
   private loadAddresses(preferredAddressId: number | null = null): void {

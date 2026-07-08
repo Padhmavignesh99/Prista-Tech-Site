@@ -191,6 +191,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<Subscription>(entity =>
         {
             entity.HasKey(x => x.SubscriptionId);
+            entity.Property(x => x.PlanType).HasMaxLength(30);
+            entity.Property(x => x.LicenseBundleName).HasMaxLength(160);
             entity.Property(x => x.RazorPayPaymentId).HasMaxLength(200).IsRequired();
             entity.HasIndex(x => x.TenantId);
             entity.HasIndex(x => x.ProductId);
@@ -255,6 +257,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.Password).HasMaxLength(500);
             entity.Property(x => x.Phone).HasMaxLength(30);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.IsBlocked).HasDefaultValue(false);
+            entity.Property(x => x.BlockReason).HasMaxLength(300);
+            entity.Property(x => x.DeleteReason).HasMaxLength(120);
+            entity.Property(x => x.DeactivationReason).HasMaxLength(120);
             entity.Property(x => x.IsEmailVerified).HasDefaultValue(false);
             entity.Property(x => x.TwoFactorEnabled).HasDefaultValue(false);
             entity.Property(x => x.TwoFactorMethod).HasMaxLength(32);
@@ -298,6 +304,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     TimeZoneId = null,
                     IsAdmin = true,
                     IsActive = true,
+                    IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
                 },
@@ -315,6 +322,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     TimeZoneId = null,
                     IsAdmin = true,
                     IsActive = true,
+                    IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
                 },
@@ -332,6 +340,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     TimeZoneId = null,
                     IsAdmin = true,
                     IsActive = true,
+                    IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
                 });
@@ -392,7 +401,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<OrganizationGroupChatMessage>(entity =>
         {
             entity.HasKey(x => x.OrganizationGroupChatMessageId);
-            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.Message).HasColumnType("nvarchar(max)").IsRequired();
             entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.HasIndex(x => new { x.OrganizationGroupId, x.CreatedAtUtc });
@@ -577,11 +586,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasKey(x => x.AssignLicenseId);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.AssignedOn).HasDefaultValueSql("GETUTCDATE()");
-            entity.HasIndex(x => new { x.EmpId, x.SubscriptionId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantUserId, x.SubscriptionId }).IsUnique();
+            entity.HasIndex(x => x.GroupId);
 
-            entity.HasOne(x => x.Employee)
+            entity.HasOne(x => x.TenantUser)
                 .WithMany(e => e.AssignLicenses)
-                .HasForeignKey(x => x.EmpId)
+                .HasForeignKey(x => x.TenantUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(x => x.Subscription)
@@ -594,6 +604,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(x => x.LoginActivityId);
             entity.Property(x => x.LoginAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(x => x.LoginMethod).HasMaxLength(40).HasDefaultValue("Password").IsRequired();
             entity.Property(x => x.IpAddress).HasMaxLength(64);
             entity.Property(x => x.UserAgent).HasMaxLength(500);
             entity.HasIndex(x => x.UserId);
@@ -749,12 +760,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 new ProductCategory { ProductCategoryId = 24, Title = "Education", IsActive = true },
                 new ProductCategory { ProductCategoryId = 25, Title = "Energy", IsActive = true },
                 new ProductCategory { ProductCategoryId = 26, Title = "Logistics", IsActive = true },
-                new ProductCategory { ProductCategoryId = 27, Title = "Manufacturing", IsActive = true },
+                new ProductCategory { ProductCategoryId = 27, Title = "Manufacturing", Type = "Software", IsActive = true },
                 new ProductCategory { ProductCategoryId = 28, Title = "Public Transport", IsActive = true },
                 new ProductCategory { ProductCategoryId = 29, Title = "Safe City", IsActive = true },
                 new ProductCategory { ProductCategoryId = 30, Title = "Retail", IsActive = true },
                 new ProductCategory { ProductCategoryId = 31, Title = "Traffic", IsActive = true },
-                new ProductCategory { ProductCategoryId = 32, Title = "Healthcare", IsActive = true }
+                new ProductCategory { ProductCategoryId = 32, Title = "Healthcare", Type = "Software", IsActive = true }
             );
         });
 
@@ -866,6 +877,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         builder.Entity<OrderItem>(entity =>
         {
+            entity.Property(i => i.PlanType).HasMaxLength(30);
             entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
             entity.HasIndex(i => new { i.OrderId, i.ProductId }).IsUnique();
             entity.HasOne<Product>()

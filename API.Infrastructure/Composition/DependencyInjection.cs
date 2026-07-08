@@ -3,7 +3,9 @@ using API.Models;
 using API.Security;
 using API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
@@ -58,6 +60,63 @@ public static class DependencyInjection
                         }
 
                         return Task.CompletedTask;
+                    },
+                    OnTokenValidated = async context =>
+                    {
+                        var rawUserId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                            ?? context.Principal?.FindFirstValue("sub");
+                        if (!long.TryParse(rawUserId, out var userId) || userId <= 0)
+                        {
+                            context.HttpContext.Items["AuthFailureMessage"] = "Invalid user session.";
+                            context.Fail("Invalid user token.");
+                            return;
+                        }
+
+                        var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        var user = await dbContext.TenantUsers
+                            .AsNoTracking()
+                            .Where(u => u.UserId == userId)
+                            .Select(u => new { u.UserId, u.UserName, u.IsActive, u.IsBlocked, u.DeletedAtUtc })
+                            .FirstOrDefaultAsync();
+
+                        if (user is null || user.DeletedAtUtc != null || user.IsActive != true || user.IsBlocked)
+                        {
+                            context.HttpContext.Items["AuthFailureMessage"] = user?.IsBlocked == true
+                                ? "Your account has been blocked. Please contact the PristaTech admin."
+                                : "Your account is inactive. Contact admin.";
+                            context.Fail("User account is not active.");
+                            return;
+                        }
+
+                        var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
+                        if (string.IsNullOrWhiteSpace(normalizedEmail))
+                        {
+                            context.HttpContext.Items["AuthFailureMessage"] = "Invalid user session.";
+                            context.Fail("Invalid user token.");
+                            return;
+                        }
+
+                        var blockedIdentityExists = await dbContext.TenantUsers
+                            .AsNoTracking()
+                            .AnyAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null && u.IsBlocked);
+                        if (blockedIdentityExists)
+                        {
+                            context.HttpContext.Items["AuthFailureMessage"] = "Your account has been blocked. Please contact the PristaTech admin.";
+                            context.Fail("User account is blocked.");
+                        }
+                    },
+                    OnChallenge = async context =>
+                    {
+                        var message = context.HttpContext.Items["AuthFailureMessage"] as string;
+                        if (string.IsNullOrWhiteSpace(message) || context.Response.HasStarted)
+                        {
+                            return;
+                        }
+
+                        context.HandleResponse();
+                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        context.Response.ContentType = "text/plain; charset=utf-8";
+                        await context.Response.WriteAsync(message);
                     }
                 };
             });
@@ -75,6 +134,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantDatabaseProvisioner, TenantDatabaseProvisioner>();
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();
+        services.AddHostedService<AccountDeletionCleanupService>();
 
         return services;
     }

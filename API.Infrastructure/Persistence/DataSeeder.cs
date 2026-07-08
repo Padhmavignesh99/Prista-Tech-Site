@@ -294,14 +294,22 @@ public static class DataSeeder
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        const int softwareCategoryId = 22; // "Software" is seeded in AppDbContext.
+        var categoryIds = await db.ProductCategories
+            .Where(c => c.Title == "Manufacturing" || c.Title == "Networking")
+            .ToDictionaryAsync(c => c.Title, c => c.ProductCategoryId);
+        var manufacturingCategoryId = categoryIds.GetValueOrDefault("Manufacturing");
+        var networkingCategoryId = categoryIds.GetValueOrDefault("Networking");
+        if (manufacturingCategoryId <= 0 || networkingCategoryId <= 0)
+        {
+            return;
+        }
 
         var apps = new List<Product>
         {
             new()
             {
                 Title = "SPC",
-                ProductCategoryId = softwareCategoryId,
+                ProductCategoryId = manufacturingCategoryId,
                 SiteUrl = "https://spc.com",
                 ShortDescription = "Welcome to the World of Statistical Process Control.",
                 ProductDescription = "Track, analyze, and improve quality with real-time control charts and alerts.",
@@ -322,8 +330,8 @@ public static class DataSeeder
             },
             new()
             {
-                Title = "IoT Nexus",
-                ProductCategoryId = softwareCategoryId,
+                Title = "Iot Nexus",
+                ProductCategoryId = networkingCategoryId,
                 SiteUrl = "https://iotnexus.com",
                 ShortDescription = "Convert your everyday products into smart connected assets.",
                 ProductDescription = "Device onboarding, telemetry pipelines, and dashboards for connected products.",
@@ -345,7 +353,7 @@ public static class DataSeeder
             new()
             {
                 Title = "Edge Manager",
-                ProductCategoryId = softwareCategoryId,
+                ProductCategoryId = manufacturingCategoryId,
                 SiteUrl = "https://iotnexus.com",
                 ShortDescription = "Manage edge devices from anywhere.",
                 ProductDescription = "Remote updates, configuration templates, and device health scoring.",
@@ -381,7 +389,22 @@ public static class DataSeeder
                 continue;
             }
 
+            existing.Title = app.Title;
+            existing.ProductCategoryId = app.ProductCategoryId;
             existing.SiteUrl = app.SiteUrl;
+            existing.ShortDescription = app.ShortDescription;
+            existing.ProductDescription = app.ProductDescription;
+            existing.Whatisit = app.Whatisit;
+            existing.KeyFeatures = app.KeyFeatures;
+            existing.Whereisused = app.Whereisused;
+            existing.ShippingPrice = app.ShippingPrice;
+            existing.GstTax = app.GstTax;
+            existing.SensorTypes = app.SensorTypes;
+            existing.InterfaceTypes = app.InterfaceTypes;
+            existing.IsApp = true;
+            existing.IsActive = true;
+            existing.ShowUserReviews = app.ShowUserReviews;
+            existing.ShowUserReviewForm = app.ShowUserReviewForm;
         }
 
         await db.SaveChangesAsync();
@@ -462,49 +485,60 @@ public static class DataSeeder
             .Select(p => p.ProductId)
             .ToListAsync();
 
+        var requiredGroupPlanAppIds = await db.Products
+            .AsNoTracking()
+            .Where(p => p.IsApp == true && p.IsActive != false &&
+                (p.Title == "SPC" || p.Title == "Edge Manager" || p.Title == "Iot Nexus" || p.Title == "IoT Nexus"))
+            .Select(p => p.ProductId)
+            .ToListAsync();
+
         foreach (var appId in appIds)
         {
-            var plan3 = (appId, 3);
-            if (!existingSet.Contains(plan3))
-            {
-                db.ProductPlans.Add(new ProductPlan
-                {
-                    ProductId = appId,
-                    DurationInMonths = 3,
-                    Price = 1200m,
-                    Discount = 0,
-                    IsActive = true
-                });
-            }
-
-            var plan6 = (appId, 6);
-            if (!existingSet.Contains(plan6))
-            {
-                db.ProductPlans.Add(new ProductPlan
-                {
-                    ProductId = appId,
-                    DurationInMonths = 6,
-                    Price = 2400m,
-                    Discount = 0,
-                    IsActive = true
-                });
-            }
-
-            var plan9 = (appId, 9);
-            if (!existingSet.Contains(plan9))
-            {
-                db.ProductPlans.Add(new ProductPlan
-                {
-                    ProductId = appId,
-                    DurationInMonths = 9,
-                    Price = 3600m,
-                    Discount = 25m,
-                    IsActive = true
-                });
-            }
+            await UpsertSoftwarePlanAsync(db, appId, 3, 1200m, 0m, requiredGroupPlanAppIds.Contains(appId) ? 3 : null, requiredGroupPlanAppIds.Contains(appId) ? 3000m : null, requiredGroupPlanAppIds.Contains(appId) ? 10 : null);
+            await UpsertSoftwarePlanAsync(db, appId, 6, 2400m, 0m, requiredGroupPlanAppIds.Contains(appId) ? 6 : null, requiredGroupPlanAppIds.Contains(appId) ? 6000m : null, requiredGroupPlanAppIds.Contains(appId) ? 20 : null);
+            await UpsertSoftwarePlanAsync(db, appId, 9, 3600m, 25m, requiredGroupPlanAppIds.Contains(appId) ? 9 : null, requiredGroupPlanAppIds.Contains(appId) ? 9000m : null, requiredGroupPlanAppIds.Contains(appId) ? 30 : null);
         }
 
         await db.SaveChangesAsync();
+    }
+
+    private static async Task UpsertSoftwarePlanAsync(
+        AppDbContext db,
+        int productId,
+        int durationInMonths,
+        decimal price,
+        decimal discount,
+        int? groupPlanMonth,
+        decimal? groupPlanPrice,
+        int? groupNoOfLicenses)
+    {
+        var plan = await db.ProductPlans
+            .FirstOrDefaultAsync(p => p.ProductId == productId && p.DurationInMonths == durationInMonths);
+
+        if (plan is null)
+        {
+            db.ProductPlans.Add(new ProductPlan
+            {
+                ProductId = productId,
+                DurationInMonths = durationInMonths,
+                NoOfLicensesAssigned = 1,
+                Price = price,
+                Discount = discount,
+                GroupPlanMonth = groupPlanMonth,
+                GroupPlanPrice = groupPlanPrice,
+                GroupNoOfLicenses = groupNoOfLicenses,
+                IsActive = true
+            });
+            return;
+        }
+
+        plan.NoOfLicensesAssigned = 1;
+        plan.Price = price;
+        plan.Discount = discount;
+        plan.GroupPlanMonth = groupPlanMonth;
+        plan.GroupPlanPrice = groupPlanPrice;
+        plan.GroupNoOfLicenses = groupNoOfLicenses;
+        plan.IsActive = true;
     }
 
     public static async Task SeedAddressCountriesAndStatesAsync(IServiceProvider serviceProvider)

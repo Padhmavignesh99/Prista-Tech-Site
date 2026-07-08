@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { AccountContextService } from '../core/account-context.service';
 import { Order, SoftwareApp, Subscription } from '../core/models';
 
 type AccountTile = {
@@ -269,23 +270,26 @@ type AccountTile = {
 export class AccountPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  readonly accountContext = inject(AccountContextService);
   private readonly hasPurchasedSoftwareAccess = signal(false);
   private readonly hasBusinessLicenseAccess = signal(false);
   private readonly standardUserTiles = new Set([
     'My Orders',
     'My Apps',
     'My Wishlist',
+    'Account Profile',
     'Notifications',
     'Security',
     'Purchased Licenses',
     'Addresses',
-    'Groups'
+    'Chat Menu'
   ]);
 
   private readonly allTiles: AccountTile[] = [
     { title: 'My Orders', tint: '#1f9d83', icon: '', imageUrl: '/account-my-orders.png', route: '/my-orders' },
     { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
     { title: 'My Wishlist', tint: '#c64232', icon: '', imageUrl: '/account-wishlist-icon.png', route: '/wishlist' },
+    { title: 'Account Profile', tint: '#0f7589', icon: '&#128100;', route: '/profile', queryParams: { from: 'account' } },
     { title: 'Notifications', tint: '#ef0000', icon: '', imageUrl: '/account-notifications-bell-icon.png', route: '/notifications' },
     { title: 'Security', tint: '#0f7589', icon: '', imageUrl: '/account-security-icon.png', route: '/account/security' },
     { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
@@ -295,11 +299,20 @@ export class AccountPageComponent implements OnInit {
     { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresBusinessSubscription: true },
     { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresBusinessSubscription: true },
     { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresBusinessSubscription: true },
-    { title: 'Groups', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: '/account/groups' },
+    { title: 'Chat Menu', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: '/account/groups' },
     { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPurchasedSubscription: true }
   ];
 
-  readonly tiles = computed(() => this.allTiles.filter((tile) => {
+  readonly tiles = computed(() => {
+    const selectedGroupId = this.accountContext.selectedGroupId();
+    if (selectedGroupId > 0) {
+      return [
+        { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
+        { title: 'Chat Menu', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: `/account/groups/${selectedGroupId}/chat` }
+      ] satisfies AccountTile[];
+    }
+
+    return this.allTiles.filter((tile) => {
     if (this.standardUserTiles.has(tile.title)) {
       return true;
     }
@@ -315,7 +328,8 @@ export class AccountPageComponent implements OnInit {
 
     return (!tile.adminOnly || this.auth.isAdmin())
       && (!tile.requiresBusinessSubscription || this.hasBusinessLicenseAccess());
-  }));
+    });
+  });
 
   ngOnInit(): void {
     if (!this.auth.isAuthenticated()) {

@@ -15,9 +15,11 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class UsersController(AppDbContext dbContext) : ControllerBase
+public class UsersController(AppDbContext dbContext, IUserEmailService userEmailService) : ControllerBase
 {
     private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
+    private const string ManualBlockReason = "Account blocked by PristaTech admin.";
+    private const int AccountDeletionGraceDays = 30;
 
     private long? CurrentUserId()
     {
@@ -64,6 +66,85 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         user.Photo = profilePhotoBytes;
         await dbContext.SaveChangesAsync();
         return Ok(new { message = "Profile updated." });
+    }
+
+    [Authorize]
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteMe(DeleteAccountRequest request)
+    {
+        var userId = CurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
+        if (user is null) return NotFound();
+        var action = request.Action.Trim().ToLowerInvariant();
+        var requiredConfirmation = action == "deactivate" ? "DEACTIVATE" : "DELETE";
+        if (!string.Equals(request.Confirmation?.Trim(), requiredConfirmation, StringComparison.Ordinal))
+        {
+            return BadRequest($"Type {requiredConfirmation} to confirm.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return BadRequest("Please choose a reason before deleting your account.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(user.Password))
+        {
+            if (string.IsNullOrWhiteSpace(request.CurrentPassword) ||
+                !PasswordSecurity.Verify(user.Password, request.CurrentPassword))
+            {
+                return Unauthorized("Current password is incorrect.");
+            }
+        }
+
+        var hasActiveSubscriptions = await dbContext.Subscriptions.AsNoTracking()
+            .AnyAsync(x => x.CreatedBy == user.UserId && x.IsActive != false && !x.IsExpired && x.ExpiredOn >= DateTime.UtcNow);
+        if (hasActiveSubscriptions && !request.AcknowledgeActiveSubscriptions)
+        {
+            return BadRequest("Confirm that you understand your active subscription licenses before continuing.");
+        }
+
+        var hasCreatedGroups = await dbContext.OrganizationGroups.AsNoTracking()
+            .AnyAsync(x => x.CreatedByUserId == user.UserId && x.IsActive != false);
+        if (hasCreatedGroups && !request.AcknowledgeCreatedGroups)
+        {
+            return BadRequest("Confirm that you understand what happens to your created groups before continuing.");
+        }
+
+        var now = DateTime.UtcNow;
+        user.IsActive = false;
+        if (action == "deactivate")
+        {
+            var reason = request.Reason.Trim();
+            user.DeactivationReason = reason;
+            user.DeactivatedAtUtc = now;
+            user.DeleteReason = null;
+            user.DeleteRequestedAtUtc = null;
+            user.DeleteScheduledAtUtc = null;
+            user.DeletedAtUtc = null;
+
+            await dbContext.SaveChangesAsync();
+            userEmailService.QueueAccountDeactivatedEmail(user.UserName, user.DisplayName, reason);
+            return Ok(new { message = "Account deactivated. Log in again to reactivate your account." });
+        }
+
+        var deleteReason = request.Reason.Trim();
+        user.DeleteReason = deleteReason;
+        user.DeleteRequestedAtUtc = now;
+        user.DeleteScheduledAtUtc = now.AddDays(AccountDeletionGraceDays);
+        user.DeletedAtUtc = null;
+        user.DeactivatedAtUtc = null;
+        user.DeactivationReason = null;
+
+        await dbContext.SaveChangesAsync();
+        userEmailService.QueueAccountDeletionScheduledEmail(user.UserName, user.DisplayName, deleteReason, user.DeleteScheduledAtUtc);
+        return Ok(new
+        {
+            message = "Account deletion scheduled. Log in within 1 month to keep your account.",
+            deleteRequestedAtUtc = user.DeleteRequestedAtUtc,
+            deleteScheduledAtUtc = user.DeleteScheduledAtUtc
+        });
     }
 
     [Authorize]
@@ -244,6 +325,12 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
             .Select(x => (long?)x.EmpId)
             .FirstOrDefaultAsync();
 
+        var isAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(normalizedEmail);
+        if (isAdmin && request.IsBlocked)
+        {
+            return BadRequest("Admin accounts cannot be blocked from this screen.");
+        }
+
         var user = new TenantUser
         {
             TenantId = 1,
@@ -255,13 +342,20 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
             EmployeeId = employeeId,
             Password = PasswordSecurity.Hash(request.Password),
             IsActive = true,
+            IsBlocked = request.IsBlocked,
+            BlockedAtUtc = request.IsBlocked ? DateTime.UtcNow : null,
+            BlockReason = request.IsBlocked ? ResolveBlockReason(request.BlockReason) : null,
             IsEmailVerified = true,
-            IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(normalizedEmail),
+            IsAdmin = isAdmin,
             CreatedOn = DateTime.UtcNow
         };
 
         dbContext.TenantUsers.Add(user);
         await dbContext.SaveChangesAsync();
+        if (user.IsBlocked)
+        {
+            userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, user.BlockReason);
+        }
         return CreatedAtAction(nameof(GetById), new { id = user.UserId }, new { id = user.UserId, email = user.UserName, role = ResolveRoles(user)[0] });
     }
 
@@ -280,7 +374,28 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
             : request.AlternateEmailId.Trim().ToLowerInvariant();
         user.IsActive = request.IsActive;
         user.IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(user.UserName);
+        if (user.IsAdmin && request.IsBlocked)
+        {
+            return BadRequest("Admin accounts cannot be blocked from this screen.");
+        }
+
+        var wasBlocked = user.IsBlocked;
+        user.IsBlocked = request.IsBlocked;
+        user.BlockedAtUtc = request.IsBlocked ? (user.BlockedAtUtc ?? DateTime.UtcNow) : null;
+        user.BlockReason = request.IsBlocked ? ResolveBlockReason(request.BlockReason, user.BlockReason) : null;
+        if (!request.IsBlocked && wasBlocked)
+        {
+            user.LastLoginAtUtc ??= DateTime.UtcNow;
+        }
         await dbContext.SaveChangesAsync();
+        if (request.IsBlocked && !wasBlocked)
+        {
+            userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, user.BlockReason);
+        }
+        else if (!request.IsBlocked && wasBlocked)
+        {
+            userEmailService.QueueAccountUnblockedEmail(user.UserName, user.DisplayName);
+        }
         return Ok(new { message = "User updated." });
     }
 
@@ -294,6 +409,52 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
         user.IsActive = false;
         await dbContext.SaveChangesAsync();
         return NoContent();
+    }
+
+    [Authorize]
+    [HttpPut("{id:long}/block")]
+    public async Task<IActionResult> Block(long id, UserBlockRequest request)
+    {
+        if (!await IsCurrentUserAdminAsync()) return Forbid();
+
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == id);
+        if (user is null) return NotFound();
+        if (user.IsAdmin)
+        {
+            return BadRequest("Admin accounts cannot be blocked from this screen.");
+        }
+
+        var reason = string.IsNullOrWhiteSpace(request.Reason)
+            ? ManualBlockReason
+            : request.Reason.Trim();
+
+        user.IsBlocked = true;
+        user.BlockedAtUtc = DateTime.UtcNow;
+        user.BlockReason = reason;
+        await dbContext.SaveChangesAsync();
+
+        userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, reason);
+        return Ok(new { message = "User blocked." });
+    }
+
+    [Authorize]
+    [HttpPut("{id:long}/unblock")]
+    public async Task<IActionResult> Unblock(long id)
+    {
+        if (!await IsCurrentUserAdminAsync()) return Forbid();
+
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == id);
+        if (user is null) return NotFound();
+
+        user.IsBlocked = false;
+        user.IsActive = true;
+        user.BlockReason = null;
+        user.BlockedAtUtc = null;
+        user.LastLoginAtUtc ??= DateTime.UtcNow;
+        await dbContext.SaveChangesAsync();
+
+        userEmailService.QueueAccountUnblockedEmail(user.UserName, user.DisplayName);
+        return Ok(new { message = "User unblocked." });
     }
 
     [Authorize]
@@ -490,6 +651,18 @@ public class UsersController(AppDbContext dbContext) : ControllerBase
 
     private static bool ShouldForceStandardUser(string? email) =>
         string.Equals((email ?? string.Empty).Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
+
+    private static string ResolveBlockReason(string? requestedReason, string? existingReason = null)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedReason))
+        {
+            return requestedReason.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(existingReason)
+            ? ManualBlockReason
+            : existingReason.Trim();
+    }
 
     private static string MaskEmail(string email)
     {

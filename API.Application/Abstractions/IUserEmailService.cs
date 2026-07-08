@@ -9,4 +9,8 @@ public interface IUserEmailService
     void QueueEmployeeCreatedEmail(string toEmail, string password, string? fullName = null);
     void QueueEmployeeUpdatedEmail(string toEmail, string? fullName = null);
     void QueueGroupInviteEmail(string toEmail, string groupName, string? invitedBy = null);
+    void QueueAccountBlockedEmail(string toEmail, string? fullName = null, string? reason = null);
+    void QueueAccountUnblockedEmail(string toEmail, string? fullName = null);
+    void QueueAccountDeactivatedEmail(string toEmail, string? fullName = null, string? reason = null);
+    void QueueAccountDeletionScheduledEmail(string toEmail, string? fullName = null, string? reason = null, DateTime? deleteScheduledAtUtc = null);
 }

@@ -125,7 +125,7 @@ export class ResetPasswordPageComponent implements OnInit {
     }
 
     if (this.newPassword !== this.confirmPassword) {
-      this.error.set('Passwords do not match.');
+      this.error.set('New password and confirm password is not match.');
       return;
     }
 

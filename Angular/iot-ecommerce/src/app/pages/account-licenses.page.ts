@@ -31,6 +31,7 @@ type LicenseRow = Subscription & {
             <tr>
               <th>USER</th>
               <th>SUBSCRIPTION</th>
+              <th>LICENSE ID</th>
               <th>NO OF LICENSES</th>
               <th>START DATE</th>
               <th>END DATE</th>
@@ -41,21 +42,22 @@ type LicenseRow = Subscription & {
           <tbody>
             @if (loading()) {
               <tr>
-                <td colspan="7" class="empty-state">Loading subscriptions...</td>
+                <td colspan="8" class="empty-state">Loading subscriptions...</td>
               </tr>
             } @else if (error()) {
               <tr>
-                <td colspan="7" class="empty-state error">{{ error() }}</td>
+                <td colspan="8" class="empty-state error">{{ error() }}</td>
               </tr>
             } @else if (rows().length === 0) {
               <tr>
-                <td colspan="7" class="empty-state">No subscriptions found for this user.</td>
+                <td colspan="8" class="empty-state">No subscriptions found for this user.</td>
               </tr>
             } @else {
               @for (row of rows(); track row.subscriptionId || row.productId) {
                 <tr>
                   <td>{{ currentUserLabel() }}</td>
                   <td>{{ subscriptionLabel(row) }}</td>
+                  <td>{{ licenseBundleLabel(row) }}</td>
                   <td>{{ licenseCount(row) }}</td>
                   <td>{{ formatDate(row.startOn) }}</td>
                   <td>{{ formatDate(row.expiredOn) }}</td>
@@ -412,13 +414,28 @@ export class AccountLicensesPageComponent implements OnInit {
   }
 
   licenseCount(item: LicenseRow): number {
+    if (this.isGroupPlan(item)) {
+      return Math.max(0, Number(item.noOfLicenses || 0));
+    }
     return Math.max(1, item.appLicenseCount || item.noOfLicensesAssigned || item.noOfLicenses || 1);
   }
 
   subscriptionLabel(item: LicenseRow): string {
     const title = item.productTitle?.trim() || `Plan #${item.productPlanId || item.productId}`;
-    const planType = item.appPlanType?.trim();
+    const planType = this.resolvePlanType(item);
     return planType ? `${title} (${planType})` : title;
+  }
+
+  licenseBundleLabel(item: LicenseRow): string {
+    const apiValue = item.licenseBundleName?.trim();
+    if (apiValue) {
+      return apiValue;
+    }
+    if (!this.isGroupPlan(item)) {
+      return '-';
+    }
+    const title = item.productTitle?.trim() || `Plan #${item.productPlanId || item.productId}`;
+    return `${title}'s Licenses`;
   }
 
   private loadSubscriptions(): void {
@@ -445,29 +462,44 @@ export class AccountLicensesPageComponent implements OnInit {
   }
 
   private buildRowsFromMyApps(): LicenseRow[] {
-    const byId = new Map<number, LicenseRow>();
-    const productIds = new Set<number>();
+    const rowsByKey = new Map<string, LicenseRow>();
     for (const sub of this.apps.mySubscriptions()) {
       if ((sub.subscriptionId || 0) > 0) {
-        byId.set(sub.subscriptionId, sub);
-        productIds.add(sub.productId);
+        rowsByKey.set(this.rowKey(sub.productId, this.resolvePlanType(sub), sub.subscriptionId), sub);
       }
     }
 
     for (const app of this.apps.subscribedApps()) {
-      if (productIds.has(app.softwareAppId)) {
+      const row = this.rowFromApp(app);
+      if (!row) {
         continue;
       }
-
-      const row = this.rowFromApp(app);
-      if (row) {
-        byId.set(row.subscriptionId, row);
-        productIds.add(row.productId);
+      const key = this.rowKey(row.productId, this.resolvePlanType(row), row.subscriptionId);
+      if (!rowsByKey.has(key)) {
+        rowsByKey.set(key, row);
       }
     }
 
-    return Array.from(byId.values())
+    return Array.from(rowsByKey.values())
       .sort((a, b) => this.dateMs(b.startOn) - this.dateMs(a.startOn));
+  }
+
+  private rowKey(productId: number, planType?: string, subscriptionId?: number): string {
+    const normalizedPlan = (planType || '').trim().toLowerCase().replace(/\s+/g, '-');
+    return `${Number(productId || 0)}:${normalizedPlan || Number(subscriptionId || 0)}`;
+  }
+
+  private resolvePlanType(item: Pick<LicenseRow, 'planType' | 'appPlanType' | 'noOfLicenses' | 'noOfLicensesAssigned' | 'appLicenseCount'>): string {
+    const explicit = item.planType?.trim() || item.appPlanType?.trim();
+    if (explicit) return explicit;
+    return this.isGroupPlan(item) ? 'Group Plan' : 'Individual Plan';
+  }
+
+  private isGroupPlan(item: Pick<LicenseRow, 'planType' | 'appPlanType' | 'noOfLicenses' | 'noOfLicensesAssigned' | 'appLicenseCount'>): boolean {
+    const explicit = (item.planType?.trim() || item.appPlanType?.trim() || '').toLowerCase();
+    if (explicit === 'group plan') return true;
+    if (explicit === 'individual plan') return false;
+    return Math.max(Number(item.noOfLicensesAssigned || 0), Number(item.appLicenseCount || 0), Number(item.noOfLicenses || 0)) > 1;
   }
 
   private dateMs(value: string): number {
@@ -495,7 +527,8 @@ export class AccountLicensesPageComponent implements OnInit {
       isExpired: app.isLicenseExpired ?? false,
       isActive: app.isLicenseExpired === true ? false : true,
       appLicenseCount: app.licenseCount,
-      appPlanType: app.planType
+      appPlanType: app.planType,
+      planType: app.planType
     };
   }
 }

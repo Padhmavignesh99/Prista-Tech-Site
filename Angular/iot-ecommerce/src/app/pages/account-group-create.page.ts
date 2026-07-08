@@ -214,7 +214,7 @@ export class AccountGroupCreatePageComponent implements OnInit {
     const q = this.memberSearch.trim().toLowerCase();
     if (!q) return [];
     return this.selectableEmployees
-      .filter((x) => `${x.empCode} ${x.firstName} ${x.lastName ?? ''} ${x.primaryEmail}`.toLowerCase().includes(q))
+      .filter((x) => `${x.empId} ${x.empCode} ${x.firstName} ${x.lastName ?? ''} ${x.primaryEmail}`.toLowerCase().includes(q))
       .slice(0, 20);
   }
 
@@ -371,10 +371,18 @@ export class AccountGroupCreatePageComponent implements OnInit {
     const currentEmail = this.auth.currentUserEmail().trim().toLowerCase();
     return this.employees.filter((emp) => {
       const email = emp.primaryEmail.trim().toLowerCase();
-      const fullName = `${emp.firstName} ${emp.lastName ?? ''}`.trim().toLowerCase();
-      const looksLikeAdmin = this.adminEmails.has(email) || email.includes('admin@') || fullName.includes('admin');
-      return !!email && email !== currentEmail && !looksLikeAdmin;
+      const fullName = `${emp.firstName} ${emp.lastName ?? ''}`.trim();
+      return !!email && email !== currentEmail && !this.isSystemAdminAccount(email, fullName);
     });
+  }
+
+  private isSystemAdminAccount(emailValue: string | undefined, nameValue = ''): boolean {
+    const email = (emailValue ?? '').trim().toLowerCase();
+    const [localPart = '', domain = ''] = email.split('@');
+    const fullName = nameValue.trim().toLowerCase();
+    const isPristaAdminEmail = localPart.startsWith('admin') && domain.includes('pristatech');
+    const isPristaAdminName = fullName.includes('prista') && fullName.includes('admin');
+    return this.adminEmails.has(email) || isPristaAdminEmail || isPristaAdminName;
   }
 
   private formatApiError(error: unknown): string {

@@ -1,16 +1,21 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, catchError, concatMap, forkJoin, from, map, of, switchMap, toArray } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { AssignLicenseItem, EmployeeItem, Order, ProductPlan, SoftwareApp, Subscription } from '../core/models';
+import { SoftwareAppsService } from '../core/software-apps.service';
+import { AssignLicenseItem, EmployeeItem, GroupItem, Order, Product, ProductPlan, SoftwareApp, Subscription } from '../core/models';
+import { toImageDataUrl } from '../core/image-data-url';
 
-type EmployeeOption = {
+type MemberOption = {
   optionKey: string;
   empId: number;
+  tenantUserId?: number;
   label: string;
   meta: string;
+  disabled: boolean;
+  disabledReason: string;
 };
 
 type SubscriptionOption = {
@@ -18,7 +23,7 @@ type SubscriptionOption = {
   subscriptionId: number;
   productId: number;
   productTitle: string;
-  label: string;
+  logoUrl: string;
   remaining: number;
   total: number;
   expiresOn: string;
@@ -36,44 +41,91 @@ type SubscriptionOption = {
       <div class="title-row">
         <div>
           <h2>{{ isEdit ? 'Update Assignment' : 'Add Assignment' }}</h2>
-          <p>Select a user, then check the app licenses to assign.</p>
+          <p>Select a group, choose group members, then check the app licenses to assign.</p>
         </div>
         <div class="count-panel" aria-live="polite">
-          <strong>{{ selectedSubscriptionIds.length }}</strong>
-          <span>{{ selectedSubscriptionIds.length === 1 ? 'app selected' : 'apps selected' }}</span>
+          <strong>{{ selectedMemberIds.length }}</strong>
+          <span>{{ selectedMemberIds.length === 1 ? 'member selected' : 'members selected' }}</span>
         </div>
       </div>
 
       <form (ngSubmit)="save()" class="form-card">
-        <div class="field-block">
-          <label for="employeeSearch">User <span class="required">*</span></label>
-          <div class="search-select" [class.open]="employeeDropdownOpen">
-            <input
-              id="employeeSearch"
-              type="text"
-              name="employeeSearch"
-              autocomplete="off"
-              placeholder="Search users by name, email, or employee code"
-              [(ngModel)]="employeeSearch"
-              (ngModelChange)="onEmployeeSearchChange()"
-              (focus)="employeeDropdownOpen = true"
-              (input)="employeeDropdownOpen = true"
-            />
-            <button type="button" class="toggle-btn" (click)="employeeDropdownOpen = !employeeDropdownOpen" aria-label="Toggle user list">⌄</button>
-          </div>
-          @if (employeeDropdownOpen) {
-            <div class="option-list" role="listbox">
-              @for (item of filteredEmployeeOptions; track item.optionKey) {
-                <button type="button" role="option" [class.selected]="item.empId === empId" (click)="selectEmployee(item)">
-                  <span>{{ item.label }}</span>
-                  <small>{{ item.meta }}</small>
-                </button>
+        <div class="assignment-grid">
+          <section class="field-block panel-block">
+            <div class="section-label">
+              <label>Group <span class="required">*</span></label>
+              <span>{{ activeGroups.length }} available</span>
+            </div>
+            <select
+              class="group-select"
+              name="groupSelect"
+              [ngModel]="selectedGroupId"
+              (ngModelChange)="selectGroup($event)"
+              [disabled]="activeGroups.length === 0"
+            >
+              <option [ngValue]="0" disabled>Select group</option>
+              @for (group of activeGroups; track group.groupId) {
+                <option [ngValue]="group.groupId">{{ group.name }} - {{ memberCount(group) }} members</option>
               }
-              @if (filteredEmployeeOptions.length === 0) {
-                <p class="empty-options">No users match your search.</p>
+            </select>
+            @if (activeGroups.length === 0) {
+              <p class="empty-options">No groups found. Please create a group first.</p>
+            }
+          </section>
+
+          <section class="field-block panel-block">
+            <div class="section-label">
+              <label>Group Members <span class="required">*</span></label>
+              <span>{{ selectableMemberOptions.length }} selectable</span>
+            </div>
+            <button
+              type="button"
+              class="member-dropdown-toggle"
+              (click)="memberDropdownOpen = !memberDropdownOpen"
+              [disabled]="!selectedGroupId"
+            >
+              <span>{{ selectedMemberIds.length > 0 ? selectedMemberIds.length + ' selected' : 'Select group members' }}</span>
+              <small>{{ selectableMemberOptions.length }} available</small>
+            </button>
+            <div class="member-dropdown" [class.open]="memberDropdownOpen">
+              @if (memberDropdownOpen) {
+                <div class="member-tools">
+                  <input
+                    type="text"
+                    name="memberSearch"
+                    placeholder="Search members"
+                    [(ngModel)]="memberSearch"
+                  />
+                  <button type="button" (click)="selectAllMembers()" [disabled]="selectableMemberOptions.length === 0">Select All</button>
+                  <button type="button" (click)="clearMembers()" [disabled]="selectedMemberIds.length === 0">Clear</button>
+                </div>
+                <div class="member-list">
+                  @for (member of filteredMemberOptions; track member.optionKey) {
+                    <label class="member-option" [class.checked]="isMemberSelected(member.empId)" [class.disabled]="member.disabled">
+                      <input
+                        type="checkbox"
+                        name="member-{{ member.empId }}"
+                        [checked]="isMemberSelected(member.empId)"
+                        [disabled]="member.disabled"
+                        (change)="toggleMember(member.empId, $any($event.target).checked)"
+                      />
+                      <span>
+                        <strong>{{ member.label }}</strong>
+                        <small>{{ member.meta }}</small>
+                        @if (member.disabledReason) { <em>{{ member.disabledReason }}</em> }
+                      </span>
+                    </label>
+                  }
+                  @if (selectedGroupId && filteredMemberOptions.length === 0) {
+                    <p class="empty-options">No assignable members match your search.</p>
+                  }
+                  @if (!selectedGroupId) {
+                    <p class="empty-options">Select a group to show its members.</p>
+                  }
+                </div>
               }
             </div>
-          }
+          </section>
         </div>
 
         <div class="field-block">
@@ -91,7 +143,13 @@ type SubscriptionOption = {
                   [disabled]="item.disabled"
                   (change)="toggleSubscription(item.subscriptionId, $any($event.target).checked)"
                 />
-                <span class="checkmark" aria-hidden="true"></span>
+                <span class="app-logo" aria-hidden="true">
+                  @if (item.logoUrl) {
+                    <img [src]="item.logoUrl" [alt]="item.productTitle + ' logo'" />
+                  } @else {
+                    <span>{{ appInitials(item.productTitle) }}</span>
+                  }
+                </span>
                 <span class="app-text">
                   <strong>{{ item.productTitle }}</strong>
                   <small>{{ item.total > 1 ? 'Group Plan' : 'Individual Plan' }}</small>
@@ -109,7 +167,7 @@ type SubscriptionOption = {
 
         <div class="actions">
           <button type="button" routerLink="/account/user">Cancel</button>
-          <button type="submit" [disabled]="saving || subscriptionOptions.length === 0 || employeeOptions.length === 0">
+          <button type="submit" [disabled]="saving || subscriptionOptions.length === 0 || activeGroups.length === 0">
             {{ saving ? 'Saving...' : (isEdit ? 'Update' : 'Create') }}
           </button>
         </div>
@@ -118,63 +176,100 @@ type SubscriptionOption = {
     </section>
   `,
   styles: [`
-    .form-shell{max-width:980px;margin:0 auto;padding:1.25rem;color:#0f2033}
+    .form-shell{max-width:1180px;margin:0 auto;padding:1.25rem;color:#0f2033}
     .breadcrumb{margin:0 0 1rem;font-size:1rem}.breadcrumb a{color:#007c9f}.breadcrumb span{color:#333}
     .title-row{display:flex;justify-content:space-between;gap:1rem;align-items:flex-end;margin-bottom:1rem}
     h2{margin:.1rem 0;font-size:1.8rem;color:#091d2f}.title-row p{margin:.25rem 0 0;color:#4f6475}
-    .count-panel{min-width:130px;border:1px solid #d8dde3;border-radius:.5rem;padding:.65rem .8rem;background:#f8fbff;text-align:right}
+    .count-panel{min-width:140px;border:1px solid #d8dde3;border-radius:.5rem;padding:.65rem .8rem;background:#f8fbff;text-align:right}
     .count-panel strong{display:block;font-size:1.5rem}.count-panel span{font-size:.85rem;color:#526579}
     .form-card{display:grid;gap:1.2rem;padding:1.15rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff;box-shadow:0 10px 28px rgba(15,32,51,.06)}
+    .assignment-grid{display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);gap:1rem}
     .field-block{display:grid;gap:.45rem;position:relative}label{font-weight:600}.required{color:#c20000}
-    .search-select{display:grid;grid-template-columns:1fr 44px;border:1px solid #abc0d1;border-radius:.4rem;background:#fff;overflow:hidden}
-    .search-select.open{border-color:#49a8c1;box-shadow:0 0 0 3px rgba(73,168,193,.18)}
-    .search-select input{border:0;outline:0;padding:.72rem .8rem;font-size:1rem}.toggle-btn{border:0;border-left:1px solid #d8dde3;background:#f7fafc;font-size:1.1rem}
-    .option-list{position:absolute;top:100%;left:0;right:0;z-index:5;margin-top:.25rem;max-height:260px;overflow:auto;border:1px solid #c7d4df;border-radius:.4rem;background:#fff;box-shadow:0 12px 28px rgba(15,32,51,.14)}
-    .option-list button{width:100%;display:grid;gap:.15rem;text-align:left;border:0;border-bottom:1px solid #eef2f5;background:#fff;padding:.65rem .8rem;color:#0f2033}
-    .option-list button:hover,.option-list button.selected{background:#edf8fb}.option-list small{font-size:.8rem;color:#607384}.empty-options,.empty-apps{margin:.5rem;color:#6b7785}
-    .section-label{display:flex;justify-content:space-between;gap:.75rem;align-items:center}.section-label span{font-size:.9rem;color:#64748b}
-    .app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.75rem}
-    .app-option{display:grid;grid-template-columns:auto auto 1fr;gap:.65rem;align-items:flex-start;border:1px solid #d7e0e8;border-radius:.5rem;background:#f8fafc;padding:.75rem;cursor:pointer;font-weight:400}
-    .app-option.checked{border-color:#189ab4;background:#edfaff}.app-option.disabled{opacity:.62;cursor:not-allowed}.app-option input{margin-top:.25rem}
-    .checkmark{width:34px;height:34px;border-radius:.35rem;border:1px solid #b9c8d5;background:#fff;display:grid;place-items:center}
+    .panel-block{align-content:start}.section-label{display:flex;justify-content:space-between;gap:.75rem;align-items:center}.section-label span{font-size:.9rem;color:#64748b}
+    .group-select,.member-dropdown-toggle{width:100%;min-height:48px;border:1px solid #abc0d1;border-radius:.45rem;background:#fff;color:#0f2033;font-size:.96rem}
+    .group-select{padding:.55rem .75rem}.group-select:focus,.member-dropdown-toggle:focus{outline:0;border-color:#49a8c1;box-shadow:0 0 0 3px rgba(73,168,193,.16)}
+    .member-dropdown-toggle{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.55rem .75rem;text-align:left}
+    .member-dropdown-toggle span{font-weight:700}.member-dropdown-toggle small{color:#64748b}.member-dropdown-toggle:disabled{opacity:.55}
+    .member-dropdown{position:relative}.member-dropdown.open{z-index:4}
+    .member-dropdown.open::before{content:'';position:absolute;left:1.25rem;top:-7px;width:12px;height:12px;background:#fff;border-left:1px solid #d7e0e8;border-top:1px solid #d7e0e8;transform:rotate(45deg)}
+    .member-list{border:1px solid #d7e0e8;border-radius:.5rem;background:#f8fafc;max-height:260px;overflow:auto}
+    .member-tools{display:grid;grid-template-columns:1fr auto auto;gap:.45rem}.member-tools input{min-width:0;border:1px solid #abc0d1;border-radius:.35rem;padding:.55rem .65rem}
+    .member-tools button{border:1px solid #d8dde3;border-radius:.35rem;background:#fff;padding:.45rem .65rem;color:#0f2033}.member-tools button:disabled{opacity:.5}
+    .member-dropdown .member-tools{margin-top:.45rem;padding:.55rem;border:1px solid #d7e0e8;border-bottom:0;border-radius:.5rem .5rem 0 0;background:#fff}
+    .member-dropdown .member-list{border-radius:0 0 .5rem .5rem}
+    .member-list{display:grid;gap:0;padding:.25rem}.member-option{display:grid;grid-template-columns:auto 1fr;gap:.65rem;align-items:flex-start;border-radius:.4rem;padding:.65rem;font-weight:400;cursor:pointer}
+    .member-option:hover,.member-option.checked{background:#edfaff}.member-option.disabled{opacity:.62;cursor:not-allowed}.member-option input{margin-top:.25rem}
+    .member-option span{display:grid;gap:.12rem}.member-option strong{font-size:.95rem}.member-option small{font-size:.82rem;color:#607384}.member-option em{font-style:normal;color:#a00000;font-size:.82rem}
+    .empty-options,.empty-apps{margin:.6rem;color:#6b7785}.app-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.75rem}
+    .app-option{display:grid;grid-template-columns:auto 44px 1fr;gap:.75rem;align-items:flex-start;border:1px solid #d7e0e8;border-radius:.5rem;background:#f8fafc;padding:.75rem;cursor:pointer;font-weight:400}
+    .app-option.checked{border-color:#189ab4;background:#edfaff}.app-option.disabled{opacity:.62;cursor:not-allowed}.app-option input{width:16px;height:16px;margin-top:.85rem;accent-color:#189ab4}
+    .app-logo{width:44px;height:44px;border-radius:.45rem;border:1px solid #c9d7e2;background:#fff;display:grid;place-items:center;overflow:hidden}
+    .app-logo img{width:100%;height:100%;object-fit:contain;padding:.25rem}.app-logo span{font-size:.82rem;font-weight:800;color:#189ab4}
     .app-option.checked .checkmark{border-color:#189ab4;background:#189ab4}.app-option.checked .checkmark::after{content:'✓';color:#fff;font-weight:700}
     .app-text{display:grid;gap:.15rem}.app-text strong{font-size:1rem;color:#102337}.app-text small{font-size:.84rem;color:#536879}.app-text em{font-style:normal;color:#a00000;font-size:.82rem}
     .actions{display:flex;gap:.65rem;justify-content:flex-end}.actions button{border:0;border-radius:.35rem;padding:.58rem 1rem;background:#fff;color:#f00;box-shadow:0 8px 20px rgba(15,32,51,.09)}
     .actions button[type=submit]{background:#f00;color:#fff}.actions button:disabled{opacity:.55;cursor:not-allowed}.error{margin:0;color:#b00020;font-weight:500}
-    @media (max-width:680px){.title-row{display:grid}.count-panel{text-align:left}.actions{justify-content:flex-start;flex-wrap:wrap}}
+    @media (max-width:820px){.assignment-grid{grid-template-columns:1fr}.title-row{display:grid}.count-panel{text-align:left}.actions{justify-content:flex-start;flex-wrap:wrap}}
+    @media (max-width:520px){.member-tools{grid-template-columns:1fr 1fr}.member-tools input{grid-column:1/-1}}
   `]
 })
 export class AccountAssignLicenseFormPageComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly softwareApps = inject(SoftwareAppsService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   assignLicenseId: number | null = null;
-  empId = 0;
-  employeeSearch = '';
-  employeeDropdownOpen = false;
+  selectedGroupId = 0;
+  selectedMemberIds: number[] = [];
+  memberDropdownOpen = false;
+  memberSearch = '';
   selectedSubscriptionIds: number[] = [];
+  groups: GroupItem[] = [];
   employees: EmployeeItem[] = [];
-  employeeOptions: EmployeeOption[] = [];
+  memberOptions: MemberOption[] = [];
   assignments: AssignLicenseItem[] = [];
   subscriptions: Subscription[] = [];
   realSubscriptions: Subscription[] = [];
+  appProducts: Product[] = [];
+  myApps: SoftwareApp[] = [];
   subscriptionOptions: SubscriptionOption[] = [];
   error = '';
   saving = false;
 
   get isEdit(): boolean { return this.assignLicenseId !== null; }
 
-  get filteredEmployeeOptions(): EmployeeOption[] {
-    const q = this.employeeSearch.trim().toLowerCase();
-    if (!q || this.empId > 0) {
-      return this.employeeOptions;
-    }
-    return this.employeeOptions.filter((item) => (`${item.label} ${item.meta}`).toLowerCase().includes(q));
+  get activeGroups(): GroupItem[] {
+    return (this.groups ?? [])
+      .filter((group) => group.isActive !== false && group.canManageMembers)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  get filteredMemberOptions(): MemberOption[] {
+    const q = this.memberSearch.trim().toLowerCase();
+    const options = this.selectableMemberOptions;
+    return q
+      ? options.filter((item) => (`${item.label} ${item.meta}`).toLowerCase().includes(q))
+      : options;
+  }
+
+  get selectableMemberOptions(): MemberOption[] {
+    return this.memberOptions.filter((item) => !item.disabled && !this.isEmployeeAssignedToSelectedApps(item.empId));
   }
 
   get availableSubscriptionOptions(): SubscriptionOption[] {
     return this.subscriptionOptions.filter((item) => !item.disabled);
+  }
+
+  get activeSelectionOptions(): SubscriptionOption[] {
+    const selected = this.selectedSubscriptionIds
+      .map((subscriptionId) => this.subscriptionOptions.find((item) => item.subscriptionId === subscriptionId))
+      .filter((option): option is SubscriptionOption => !!option);
+    if (selected.length > 0) {
+      return selected;
+    }
+    return this.subscriptionOptions.length === 1 ? [this.subscriptionOptions[0]] : [];
   }
 
   ngOnInit(): void {
@@ -184,27 +279,52 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     this.loadFormData(isEdit ? id : null);
   }
 
-  selectEmployee(item: EmployeeOption): void {
-    this.empId = item.empId;
-    this.employeeSearch = item.label;
-    this.employeeDropdownOpen = false;
+  selectGroup(groupId: number): void {
+    this.selectedGroupId = Number(groupId) || 0;
+    this.selectedMemberIds = [];
+    this.memberDropdownOpen = false;
+    this.memberSearch = '';
     this.error = '';
+    this.refreshMemberOptions();
+    this.autoSelectSingleMember();
     this.refreshSubscriptionOptions();
   }
 
-  onEmployeeSearchChange(): void {
-    const selected = this.employeeOptions.find((item) => item.empId === this.empId);
-    if (selected && this.employeeSearch !== selected.label) {
-      this.empId = 0;
-      this.selectedSubscriptionIds = [];
-      this.refreshSubscriptionOptions();
-    }
+  toggleMember(empId: number, checked: boolean): void {
+    this.error = '';
+    const option = this.memberOptions.find((item) => item.empId === empId);
+    if (option?.disabled) return;
+    const selected = new Set(this.selectedMemberIds);
+    checked ? selected.add(empId) : selected.delete(empId);
+    this.selectedMemberIds = this.memberOptions
+      .filter((item) => selected.has(item.empId) && !item.disabled)
+      .map((item) => item.empId);
+    this.refreshSubscriptionOptions();
+  }
+
+  selectAllMembers(): void {
+    this.selectedMemberIds = this.selectableMemberOptions.map((item) => item.empId);
+    this.refreshSubscriptionOptions();
+  }
+
+  clearMembers(): void {
+    this.selectedMemberIds = [];
+    this.refreshSubscriptionOptions();
+  }
+
+  isMemberSelected(empId: number): boolean {
+    return this.selectedMemberIds.includes(empId);
+  }
+
+  memberCount(group: GroupItem): number {
+    return this.groupMemberIds(group).length;
   }
 
   toggleSubscription(subscriptionId: number, checked: boolean): void {
     this.error = '';
     if (this.isEdit) {
       this.selectedSubscriptionIds = checked ? [subscriptionId] : [];
+      this.refreshMemberOptions();
       return;
     }
     const selected = new Set(this.selectedSubscriptionIds);
@@ -212,6 +332,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     this.selectedSubscriptionIds = this.subscriptionOptions
       .filter((item) => selected.has(item.subscriptionId))
       .map((item) => item.subscriptionId);
+    this.refreshMemberOptions();
   }
 
   isSubscriptionSelected(subscriptionId: number): boolean {
@@ -219,10 +340,21 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   }
 
   save(): void {
+    if (this.saving) {
+      return;
+    }
+
     this.error = '';
+    this.memberDropdownOpen = false;
+    this.memberSearch = '';
     const selectedIds = this.selectedSubscriptionIds.filter((id) => Number.isFinite(id) && id !== 0);
-    if (!this.empId || this.empId <= 0) {
-      this.error = 'Please select a user.';
+    const employeeIds = this.selectedMemberIds.filter((id) => Number.isFinite(id) && id > 0);
+    if (!this.selectedGroupId) {
+      this.error = 'Please select a group.';
+      return;
+    }
+    if (employeeIds.length === 0) {
+      this.error = 'Please select at least one group member.';
       return;
     }
     if (selectedIds.length === 0) {
@@ -231,8 +363,14 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     }
 
     this.saving = true;
+    this.cdr.detectChanges();
+    const selectedMembers = employeeIds
+      .map((empId) => this.memberOptions.find((item) => item.empId === empId))
+      .filter((item): item is MemberOption => !!item);
+
     if (this.isEdit) {
-      this.api.updateAssignLicense(this.assignLicenseId as number, { empId: this.empId, subscriptionId: selectedIds[0], isActive: true })
+      const member = selectedMembers[0];
+      this.api.updateAssignLicense(this.assignLicenseId as number, { tenantUserId: member?.tenantUserId, empId: member?.empId, subscriptionId: selectedIds[0], groupId: this.selectedGroupId, isActive: true })
         .subscribe({
           next: () => this.router.navigateByUrl('/account/user'),
           error: (err) => this.handleSaveError(err, 'update')
@@ -240,11 +378,20 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       return;
     }
 
-    const requests: Observable<AssignLicenseItem>[] = selectedIds.map((subscriptionId) =>
-      this.api.createAssignLicense({ empId: this.empId, subscriptionId, isActive: true })
-    );
-    forkJoin(requests).subscribe({
-      next: () => this.router.navigateByUrl('/account/user'),
+    const requests: Array<{ tenantUserId?: number; empId: number; subscriptionId: number }> = [];
+    for (const member of selectedMembers) {
+      for (const subscriptionId of selectedIds) {
+        requests.push({ tenantUserId: member.tenantUserId, empId: member.empId, subscriptionId });
+      }
+    }
+
+    from(requests).pipe(
+      concatMap(({ tenantUserId, empId, subscriptionId }) =>
+        this.api.createAssignLicense({ tenantUserId, empId, subscriptionId, groupId: this.selectedGroupId, isActive: true })
+      ),
+      toArray()
+    ).subscribe({
+      next: (created) => this.handleCreateSuccess(created),
       error: (err) => this.handleSaveError(err, 'create')
     });
   }
@@ -254,13 +401,20 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     return Number.isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString();
   }
 
+  appInitials(title: string): string {
+    const words = (title || 'App').trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join('') || 'A';
+  }
+
   private loadFormData(assignmentId: number | null): void {
     const baseRequests = {
+      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))),
       employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
       subscriptions: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[]))),
       mySubscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
       assignments: this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[]))),
       myApps: this.api.getMySoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
+      appProducts: this.api.getProducts(false, undefined, undefined, undefined, true).pipe(catchError(() => of([] as Product[]))),
       orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
     };
 
@@ -295,6 +449,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       )
       .subscribe({
         next: (res) => {
+          this.groups = res.groups ?? [];
           this.employees = res.employees ?? [];
           this.subscriptions = res.resolvedSubscriptions ?? [];
           this.realSubscriptions = this.filterActiveSubscriptions([
@@ -302,27 +457,34 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
             ...(res.mySubscriptions ?? [])
           ]).filter((x) => (x.subscriptionId || 0) > 0);
           this.assignments = res.assignments ?? [];
+          this.myApps = res.myApps ?? [];
+          this.appProducts = res.appProducts ?? [];
 
           if (res.assignment) {
-            this.empId = res.assignment.empId;
+            this.selectedMemberIds = res.assignment.empId ? [res.assignment.empId] : [];
             this.selectedSubscriptionIds = [res.assignment.subscriptionId];
+            this.selectedGroupId = res.assignment.empId
+              ? this.findGroupIdForEmployee(res.assignment.empId) || this.activeGroups[0]?.groupId || 0
+              : this.activeGroups[0]?.groupId || 0;
+          } else {
+            this.selectedGroupId = this.activeGroups[0]?.groupId || 0;
           }
 
-          this.refreshEmployeeOptions();
-          this.refreshSubscriptionOptions();
+          this.refreshMemberOptions();
+    this.refreshSubscriptionOptions();
 
-          if (this.empId > 0) {
-            const selected = this.employeeOptions.find((x) => x.empId === this.empId);
-            this.employeeSearch = selected?.label ?? '';
-          }
-          if (!this.isEdit && this.availableSubscriptionOptions.length === 1) {
-            this.selectedSubscriptionIds = [this.availableSubscriptionOptions[0].subscriptionId];
-          }
+    if (!this.isEdit && this.availableSubscriptionOptions.length === 1) {
+      this.selectedSubscriptionIds = [this.availableSubscriptionOptions[0].subscriptionId];
+      this.refreshMemberOptions();
+    }
+    this.autoSelectSingleMember();
 
-          if (this.subscriptionOptions.length === 0) {
+    if (this.subscriptionOptions.length === 0) {
             this.error = 'No licenses found for assignment.';
-          } else if (this.employeeOptions.length === 0) {
-            this.error = 'No users found. Please add users first.';
+          } else if (this.activeGroups.length === 0) {
+            this.error = 'No groups found. Please create a group first.';
+          } else if (this.memberOptions.length === 0) {
+            this.error = 'No assignable members found in the selected group.';
           } else {
             this.error = '';
           }
@@ -331,8 +493,39 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       });
   }
 
-  private refreshEmployeeOptions(): void {
-    this.employeeOptions = this.buildEmployeeOptions(this.employees);
+  private refreshMemberOptions(): void {
+    const group = this.activeGroups.find((item) => item.groupId === this.selectedGroupId);
+    const selectedMemberSet = new Set(this.groupMemberIds(group));
+    this.memberOptions = (this.employees ?? [])
+      .filter((employee) => employee.isActive !== false && selectedMemberSet.has(employee.empId))
+      .map((employee) => {
+        const name = [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim();
+        const baseName = name || employee.primaryEmail || `Employee #${employee.empId}`;
+        return {
+          optionKey: `emp-${employee.empId}`,
+          empId: employee.empId,
+          tenantUserId: employee.tenantUserId,
+          label: `${employee.empCode || `EMP-${employee.empId}`} - ${baseName}`,
+          meta: employee.primaryEmail || 'No email',
+          disabled: false,
+          disabledReason: ''
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+    this.selectedMemberIds = this.selectedMemberIds.filter((empId) =>
+      this.selectableMemberOptions.some((item) => item.empId === empId && !item.disabled)
+    );
+  }
+
+  private autoSelectSingleMember(): void {
+    if (this.isEdit || this.selectedMemberIds.length > 0) {
+      return;
+    }
+
+    const options = this.selectableMemberOptions;
+    if (options.length === 1) {
+      this.selectedMemberIds = [options[0].empId];
+    }
   }
 
   private refreshSubscriptionOptions(): void {
@@ -340,26 +533,11 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     this.selectedSubscriptionIds = this.selectedSubscriptionIds.filter((id) =>
       this.subscriptionOptions.some((item) => item.subscriptionId === id && !item.disabled)
     );
-  }
-
-  private buildEmployeeOptions(employees: EmployeeItem[]): EmployeeOption[] {
-    return (employees ?? [])
-      .filter((employee) => employee.isActive !== false)
-      .map((employee) => {
-        const name = [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim();
-        const baseName = name || employee.primaryEmail || `User #${employee.empId}`;
-        return {
-          optionKey: `emp-${employee.empId}`,
-          empId: employee.empId,
-          label: `${employee.empCode || `EMP-${employee.empId}`} - ${baseName}`,
-          meta: employee.primaryEmail || 'No email'
-        };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
+    this.refreshMemberOptions();
   }
 
   private buildSubscriptionOptions(subscriptions: Subscription[]): SubscriptionOption[] {
-    const active = this.filterActiveSubscriptions(subscriptions);
+    const active = this.filterActiveSubscriptions(subscriptions).filter((sub) => this.isGroupPlanSubscription(sub));
     const latestByProduct = new Map<number, Subscription>();
     for (const sub of active) {
       const current = latestByProduct.get(sub.productId);
@@ -368,7 +546,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       }
     }
 
-    const currentAssignment = (this.assignments ?? []).find((x) => x.assignLicenseId === this.assignLicenseId);
+    const requestedMemberCount = Math.max(1, this.selectedMemberIds.length);
     const options: SubscriptionOption[] = [];
     for (const sub of latestByProduct.values()) {
       let resolvedSubscriptionId = sub.subscriptionId;
@@ -377,33 +555,102 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
         resolvedSubscriptionId = realMatch?.subscriptionId ?? sub.subscriptionId;
       }
 
-      const assignedRows = (this.assignments ?? []).filter((x) => x.subscriptionId === resolvedSubscriptionId);
-      const alreadyAssignedToSelectedUser = this.empId > 0 && assignedRows.some((x) =>
-        x.empId === this.empId && (this.isEdit ? x.assignLicenseId !== this.assignLicenseId : true)
+      const assignedRows = (this.assignments ?? []).filter((x) =>
+        this.assignmentMatchesApp(x, resolvedSubscriptionId, sub.productId, sub.productTitle)
       );
-      const isCurrentEditSubscription = this.isEdit && currentAssignment?.subscriptionId === resolvedSubscriptionId;
+      const selectedAlreadyAssigned = this.selectedMemberIds.some((empId) =>
+        assignedRows.some((x) => x.empId === empId && (this.isEdit ? x.assignLicenseId !== this.assignLicenseId : true))
+      );
       const remainingFromApi = Math.max(0, Number(sub.noOfLicenses || 0));
-      const total = Math.max(remainingFromApi + assignedRows.length, Number(sub.noOfLicensesAssigned || 0), remainingFromApi);
-      const remaining = isCurrentEditSubscription ? remainingFromApi + 1 : remainingFromApi;
+      const assignedCount = assignedRows.filter((x) => !this.isEdit || x.assignLicenseId !== this.assignLicenseId).length;
+      const planTotal = Math.max(0, Number(sub.noOfLicensesAssigned || 0));
+      const total = Math.max(1, planTotal || (remainingFromApi + assignedRows.length));
+      const computedRemaining = Math.max(0, total - assignedCount);
+      const remaining = Math.min(remainingFromApi || computedRemaining, computedRemaining);
       const noRemaining = remaining <= 0;
+      const notEnoughLicenses = !this.isEdit && requestedMemberCount > remaining;
 
       options.push({
         optionKey: `sub-${resolvedSubscriptionId}`,
         subscriptionId: resolvedSubscriptionId,
         productId: sub.productId,
         productTitle: sub.productTitle || `App #${sub.productId}`,
-        label: `Licenses (${remaining}) - ${sub.productTitle}`,
+        logoUrl: this.resolveAppLogoUrl(sub.productId, sub.productTitle),
         remaining,
         total,
         expiresOn: sub.expiredOn,
-        disabled: alreadyAssignedToSelectedUser || noRemaining,
-        disabledReason: alreadyAssignedToSelectedUser
-          ? 'Already assigned to selected user'
-          : (noRemaining ? 'No remaining licenses' : '')
+        disabled: selectedAlreadyAssigned || noRemaining || notEnoughLicenses,
+        disabledReason: selectedAlreadyAssigned
+          ? 'Already assigned to selected member'
+          : (noRemaining ? 'No remaining licenses' : (notEnoughLicenses ? `Select ${remaining} or fewer members` : ''))
       });
     }
 
     return options.sort((a, b) => a.productTitle.localeCompare(b.productTitle));
+  }
+
+  private groupMemberIds(group: GroupItem | undefined): number[] {
+    if (!group) return [];
+    return Array.from(new Set([
+      ...(group.adminEmployeeIds ?? []),
+      ...(group.memberEmployeeIds ?? [])
+    ].map((empId) => Number(empId)).filter((empId) => empId > 0)));
+  }
+
+  private findGroupIdForEmployee(empId: number): number {
+    return this.activeGroups.find((group) => this.groupMemberIds(group).includes(empId))?.groupId ?? 0;
+  }
+
+  private isEmployeeAssignedToSelectedApps(empId: number): boolean {
+    const selectedApps = this.selectedSubscriptionIds
+      .map((subscriptionId) => this.findSubscriptionOption(subscriptionId))
+      .filter((option): option is SubscriptionOption => !!option);
+    const appsToCheck = selectedApps.length > 0 ? selectedApps : this.activeSelectionOptions;
+
+    return appsToCheck.some((option) =>
+      this.assignments.some((assignment) =>
+        assignment.empId === empId &&
+        this.assignmentMatchesApp(assignment, option.subscriptionId, option.productId, option.productTitle) &&
+        (!this.isEdit || assignment.assignLicenseId !== this.assignLicenseId)
+      )
+    );
+  }
+
+  private assignmentMatchesApp(
+    assignment: AssignLicenseItem,
+    subscriptionId: number,
+    productId: number,
+    productTitle: string
+  ): boolean {
+    if (assignment.subscriptionId === subscriptionId) {
+      return true;
+    }
+
+    const assignedSubscription = this.findSubscriptionById(assignment.subscriptionId);
+    if (assignedSubscription?.productId === productId) {
+      return true;
+    }
+
+    const assignedTitle = (assignment.productTitle || assignedSubscription?.productTitle || '').trim().toLowerCase();
+    return !!assignedTitle && assignedTitle === (productTitle || '').trim().toLowerCase();
+  }
+
+  private findSubscriptionOption(subscriptionId: number): SubscriptionOption | undefined {
+    return this.subscriptionOptions.find((item) => item.subscriptionId === subscriptionId)
+      ?? this.buildSubscriptionOptions(this.subscriptions).find((item) => item.subscriptionId === subscriptionId);
+  }
+
+  private findSubscriptionById(subscriptionId: number): Subscription | undefined {
+    return this.subscriptions.find((item) => item.subscriptionId === subscriptionId)
+      ?? this.realSubscriptions.find((item) => item.subscriptionId === subscriptionId);
+  }
+
+  private resolveAppLogoUrl(productId: number, productTitle: string): string {
+    const product = this.appProducts.find((item) => item.productId === productId)
+      ?? this.appProducts.find((item) => item.title.trim().toLowerCase() === (productTitle || '').trim().toLowerCase());
+    const app = this.myApps.find((item) => item.softwareAppId === productId)
+      ?? this.myApps.find((item) => item.name.trim().toLowerCase() === (productTitle || '').trim().toLowerCase());
+    return toImageDataUrl(product?.logoFileNameBase64 || app?.logoFileNameBase64 || '');
   }
 
   private filterActiveSubscriptions(items: Subscription[]): Subscription[] {
@@ -413,6 +660,13 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       const end = Date.parse(sub.expiredOn);
       return Number.isFinite(end) ? end > now : true;
     });
+  }
+
+  private isGroupPlanSubscription(sub: Subscription): boolean {
+    const planType = (sub.planType || '').trim().toLowerCase();
+    if (planType === 'group plan') return true;
+    if (planType === 'individual plan') return false;
+    return Math.max(Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0)) > 1;
   }
 
   private parseDate(value: string): number {
@@ -427,6 +681,11 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       : (error?.error?.message || error?.error?.title || '');
     this.error = apiMessage || `Failed to ${action} assignment.`;
     this.saving = false;
+  }
+
+  private async handleCreateSuccess(created: AssignLicenseItem[]): Promise<void> {
+    await this.softwareApps.refreshMyApps();
+    await this.router.navigateByUrl('/account/user');
   }
 
   private buildFallbackSubscriptionsFromOrders(
@@ -477,9 +736,14 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
             const matched = this.resolvePurchasedPlan(plans, item.unitPrice || 0);
             if (!matched) continue;
 
+            if (matched.licenseCount <= 1) continue;
             totalLicenses += matched.licenseCount * Math.max(1, item.quantity || 1);
             endDate = new Date(endDate);
             endDate.setMonth(endDate.getMonth() + matched.durationInMonths);
+          }
+
+          if (totalLicenses <= 1) {
+            continue;
           }
 
           rows.push({

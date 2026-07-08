@@ -25,6 +25,10 @@ public class AuthController(
     private readonly GoogleAuthOptions _googleAuth = googleAuthOptions.Value;
     private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
     private const string RegisterTenantTypeUserCode = "USER";
+    private const string AccountBlockedFallbackReason = "Account blocked by PristaTech admin.";
+    private const string AccountBlockedContactMessage = "Please contact the PristaTech admin.";
+    private const string InactiveBlockReason = "Account automatically blocked because it was not used for more than 3 months.";
+    private const string AccountDeletionExpiredMessage = "Account deletion period expired. Please register again.";
 
     [AllowAnonymous]
     [HttpPost("register")]
@@ -41,7 +45,7 @@ public class AuthController(
         {
             return BadRequest(new { message = "Email and alternate email id cannot be the same." });
         }
-        if (await dbContext.TenantUsers.AnyAsync(u => u.UserName == normalizedEmail))
+        if (await dbContext.TenantUsers.AnyAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null))
         {
             return BadRequest(new { message = "Email already exists." });
         }
@@ -77,6 +81,7 @@ public class AuthController(
 
         userEmailService.QueueWelcomeEmail(normalizedEmail, tenantUser.DisplayName);
         var roles = new[] { "User" };
+        await StampSuccessfulLoginAsync(tenantUser, "Register");
         var token = tokenService.CreateToken(tenantUser, roles);
         return Ok(new AuthResponse(token, normalizedEmail, tenantUser.DisplayName, roles, ToImageDataUrl(tenantUser.Photo), false, null, null));
     }
@@ -89,26 +94,64 @@ public class AuthController(
         var matchingUsers = await dbContext.TenantUsers
             .Where(u => u.UserName == normalizedEmail)
             .OrderBy(u => u.UserId)
-            .Take(2)
             .ToListAsync();
-        if (matchingUsers.Count > 1)
+        if (matchingUsers.Count == 0)
         {
-            return BadRequest("Multiple accounts found for this email. Contact support.");
-        }
-        var user = matchingUsers.SingleOrDefault();
-        if (user is null)
-        {
-            return NotFound("User not found. Please register first.");
+            return Unauthorized("Incorrect email.");
         }
 
-        if (user.IsActive != true)
+        foreach (var matchingUser in matchingUsers)
+        {
+            if (await FinalizeExpiredAccountDeletionAsync(matchingUser))
+            {
+                return Unauthorized(AccountDeletionExpiredMessage);
+            }
+        }
+
+        var blockedLoginIdentity = await FindBlockedLoginIdentityAsync(normalizedEmail);
+        if (blockedLoginIdentity is not null)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(blockedLoginIdentity));
+        }
+
+        var loginCandidates = matchingUsers.Where(u => u.IsActive == true || u.IsBlocked || IsPendingAccountDeletion(u) || IsSelfDeactivated(u)).ToList();
+        if (loginCandidates.Count == 0)
         {
             return Unauthorized("Your account is inactive. Contact admin.");
         }
 
-        if (!PasswordSecurity.Verify(user.Password, request.Password))
+        var passwordMatchedUsers = loginCandidates
+            .Where(u => !string.IsNullOrWhiteSpace(u.Password) && PasswordSecurity.Verify(u.Password, request.Password))
+            .ToList();
+        var blockedPasswordMatch = passwordMatchedUsers.FirstOrDefault(u => u.IsBlocked);
+        if (blockedPasswordMatch is not null)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(blockedPasswordMatch));
+        }
+        if (passwordMatchedUsers.Count > 1)
+        {
+            return BadRequest("Multiple accounts found for this email. Contact support.");
+        }
+        var user = passwordMatchedUsers.SingleOrDefault();
+        if (user is null)
         {
             return Unauthorized("Incorrect password.");
+        }
+
+        if (IsPendingAccountDeletion(user))
+        {
+            RestorePendingAccountDeletion(user);
+            await dbContext.SaveChangesAsync();
+        }
+        else if (IsSelfDeactivated(user))
+        {
+            RestoreSelfDeactivation(user);
+            await dbContext.SaveChangesAsync();
+        }
+
+        if (await EnsureUserCanLoginAsync(user))
+        {
+            return Unauthorized(BuildAccountBlockedMessage(user));
         }
 
         if (!string.IsNullOrWhiteSpace(user.Password) && !user.Password.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
@@ -130,6 +173,7 @@ public class AuthController(
             return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
         }
 
+        await StampSuccessfulLoginAsync(user, "Password");
         var token = tokenService.CreateToken(user, roles);
         return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
@@ -192,6 +236,46 @@ public class AuthController(
         return Ok(new { message = "Password reset successfully." });
     }
 
+    [Authorize]
+    [HttpGet("session")]
+    public async Task<IActionResult> Session()
+    {
+        var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
+        if (!long.TryParse(rawUserId, out var userId) || userId <= 0)
+        {
+            return Unauthorized("Invalid user session.");
+        }
+
+        var user = await dbContext.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == userId && u.DeletedAtUtc == null);
+        if (user is null || user.IsActive != true)
+        {
+            return Unauthorized("Your account is inactive. Contact admin.");
+        }
+
+        if (user.IsBlocked)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(user));
+        }
+
+        var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
+        var blockedLoginIdentity = await FindBlockedLoginIdentityAsync(normalizedEmail);
+        if (blockedLoginIdentity is not null)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(blockedLoginIdentity));
+        }
+
+        return Ok(new
+        {
+            email = normalizedEmail,
+            fullName = user.DisplayName,
+            roles = ResolveRoles(user, normalizedEmail),
+            isBlocked = false
+        });
+    }
+
     [AllowAnonymous]
     [HttpPost("google")]
     public async Task<IActionResult> GoogleLogin(GoogleAuthRequest request)
@@ -207,10 +291,17 @@ public class AuthController(
         if (!tokenInfo.EmailVerified || string.IsNullOrWhiteSpace(tokenInfo.Email)) return Unauthorized("Google email is not verified.");
 
         var normalizedEmail = tokenInfo.Email.Trim().ToLowerInvariant();
+        var blockedLoginIdentity = await FindBlockedLoginIdentityAsync(normalizedEmail);
+        if (blockedLoginIdentity is not null)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(blockedLoginIdentity));
+        }
+
         // Google self-registration path is always USER tenant type behavior.
         var user = await dbContext.TenantUsers
-            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
-        if (user is null)
+            .OrderBy(u => u.UserId)
+            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null);
+        if (user is null || user.DeletedAtUtc != null)
         {
             var tenant = await CreateUserTenantAsync(tokenInfo.Name, normalizedEmail);
             var employeeId = await dbContext.Employees.AsNoTracking()
@@ -236,6 +327,32 @@ public class AuthController(
             userEmailService.QueueWelcomeEmail(normalizedEmail, user.DisplayName);
         }
 
+        if (await FinalizeExpiredAccountDeletionAsync(user))
+        {
+            return Unauthorized(AccountDeletionExpiredMessage);
+        }
+
+        if (IsPendingAccountDeletion(user))
+        {
+            RestorePendingAccountDeletion(user);
+            await dbContext.SaveChangesAsync();
+        }
+        else if (IsSelfDeactivated(user))
+        {
+            RestoreSelfDeactivation(user);
+            await dbContext.SaveChangesAsync();
+        }
+
+        if (await EnsureUserCanLoginAsync(user))
+        {
+            return Unauthorized(BuildAccountBlockedMessage(user));
+        }
+
+        if (user.IsActive != true)
+        {
+            return Unauthorized("Your account is inactive. Contact admin.");
+        }
+
         if (ShouldForceStandardUser(normalizedEmail) && user.IsAdmin)
         {
             user.IsAdmin = false;
@@ -249,6 +366,7 @@ public class AuthController(
             return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
         }
 
+        await StampSuccessfulLoginAsync(user, "Google");
         var token = tokenService.CreateToken(user, roles);
         return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, false, null, null));
     }
@@ -272,7 +390,20 @@ public class AuthController(
         }
 
         var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == challenge.UserId);
-        if (user is null || user.IsActive != true)
+        if (user is null)
+        {
+            return Unauthorized("User is inactive.");
+        }
+        var blockedLoginIdentity = await FindBlockedLoginIdentityAsync(user.UserName ?? string.Empty);
+        if (blockedLoginIdentity is not null)
+        {
+            return Unauthorized(BuildAccountBlockedMessage(blockedLoginIdentity));
+        }
+        if (await EnsureUserCanLoginAsync(user))
+        {
+            return Unauthorized(BuildAccountBlockedMessage(user));
+        }
+        if (user.IsActive != true)
         {
             return Unauthorized("User is inactive.");
         }
@@ -298,6 +429,7 @@ public class AuthController(
 
         var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
         var roles = ResolveRoles(user, normalizedEmail);
+        await StampSuccessfulLoginAsync(user, "TwoFactor");
         var accessToken = tokenService.CreateToken(user, roles);
         return Ok(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
@@ -307,7 +439,7 @@ public class AuthController(
     public async Task<IActionResult> Generate2FA([FromQuery] string? email)
     {
         var currentEmail = User.FindFirstValue(ClaimTypes.Email);
-        var normalizedEmail = (string.IsNullOrWhiteSpace(email) ? currentEmail : email).Trim().ToLowerInvariant();
+        var normalizedEmail = (string.IsNullOrWhiteSpace(email) ? currentEmail : email)?.Trim().ToLowerInvariant() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalizedEmail))
         {
             return BadRequest("Email is required.");
@@ -569,6 +701,158 @@ public class AuthController(
         }
 
         return challengeToken;
+    }
+
+    private async Task<TenantUser?> FindBlockedLoginIdentityAsync(string email)
+    {
+        var normalizedEmail = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedEmail))
+        {
+            return null;
+        }
+
+        return await dbContext.TenantUsers
+            .OrderBy(u => u.UserId)
+            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null && u.IsBlocked);
+    }
+
+    private async Task<bool> EnsureUserCanLoginAsync(TenantUser user)
+    {
+        if (user.IsBlocked)
+        {
+            return true;
+        }
+
+        if (user.IsAdmin)
+        {
+            return false;
+        }
+
+        var lastUsed = user.LastLoginAtUtc ?? user.CreatedOn;
+        if (lastUsed > DateTime.UtcNow.AddMonths(-3))
+        {
+            return false;
+        }
+
+        user.IsBlocked = true;
+        user.BlockedAtUtc = DateTime.UtcNow;
+        user.BlockReason = InactiveBlockReason;
+        await dbContext.SaveChangesAsync();
+        userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, user.BlockReason);
+        return true;
+    }
+
+    private static bool IsPendingAccountDeletion(TenantUser user) =>
+        user.DeletedAtUtc == null &&
+        user.DeleteRequestedAtUtc.HasValue &&
+        user.DeleteScheduledAtUtc.HasValue &&
+        user.DeleteScheduledAtUtc > DateTime.UtcNow;
+
+    private static string BuildAccountBlockedMessage(TenantUser user)
+    {
+        var reason = string.IsNullOrWhiteSpace(user.BlockReason)
+            ? AccountBlockedFallbackReason
+            : user.BlockReason.Trim();
+
+        return $"Your account has been blocked. Reason: {reason} {AccountBlockedContactMessage}";
+    }
+
+    private static bool IsSelfDeactivated(TenantUser user) =>
+        user.DeletedAtUtc == null &&
+        user.IsActive != true &&
+        user.DeactivatedAtUtc.HasValue;
+
+    private static void RestorePendingAccountDeletion(TenantUser user)
+    {
+        user.IsActive = true;
+        user.DeleteReason = null;
+        user.DeleteRequestedAtUtc = null;
+        user.DeleteScheduledAtUtc = null;
+        user.DeletedAtUtc = null;
+    }
+
+    private static void RestoreSelfDeactivation(TenantUser user)
+    {
+        user.IsActive = true;
+        user.DeactivatedAtUtc = null;
+        user.DeactivationReason = null;
+    }
+
+    private async Task<bool> FinalizeExpiredAccountDeletionAsync(TenantUser user)
+    {
+        if (user.DeletedAtUtc.HasValue ||
+            !user.DeleteScheduledAtUtc.HasValue ||
+            user.DeleteScheduledAtUtc > DateTime.UtcNow)
+        {
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        user.IsActive = false;
+        user.IsBlocked = true;
+        user.BlockedAtUtc ??= now;
+        user.BlockReason = "Account deleted after 1 month recovery period.";
+        user.DeletedAtUtc = now;
+        user.DeactivatedAtUtc = null;
+        user.DeactivationReason = null;
+        user.UserName = $"deleted-{user.UserId}-{Guid.NewGuid():N}@deleted.local";
+        user.AlternateEmailId = null;
+        user.DisplayName = "Deleted account";
+        user.FirstName = "Deleted";
+        user.LastName = "Account";
+        user.Photo = null;
+        user.TwoFactorEnabled = false;
+        user.TwoFactorMethod = null;
+        user.TwoFactorSecret = null;
+        user.Password = null;
+
+        var addresses = await dbContext.UserAddresses.Where(x => x.UserId == user.UserId).ToListAsync();
+        dbContext.UserAddresses.RemoveRange(addresses);
+
+        var notifications = await dbContext.UserNotifications.Where(x => x.UserId == user.UserId).ToListAsync();
+        dbContext.UserNotifications.RemoveRange(notifications);
+
+        var apps = await dbContext.UserApplications.Where(x => x.UserId == user.UserId && x.IsActive).ToListAsync();
+        foreach (var app in apps)
+        {
+            app.IsActive = false;
+        }
+
+        var subscriptions = await dbContext.Subscriptions.Where(x => x.CreatedBy == user.UserId && x.IsActive != false).ToListAsync();
+        foreach (var subscription in subscriptions)
+        {
+            subscription.IsActive = false;
+            subscription.IsExpired = true;
+        }
+
+        await dbContext.SaveChangesAsync();
+        return true;
+    }
+
+    private async Task StampSuccessfulLoginAsync(TenantUser user, string loginMethod)
+    {
+        var now = DateTime.UtcNow;
+        user.LastLoginAtUtc = now;
+        dbContext.LoginActivities.Add(new LoginActivity
+        {
+            UserId = user.UserId,
+            LoginAtUtc = now,
+            LoginMethod = loginMethod,
+            IpAddress = ResolveClientIpAddress(),
+            UserAgent = Request.Headers.UserAgent.ToString()
+        });
+        await dbContext.SaveChangesAsync();
+    }
+
+    private string? ResolveClientIpAddress()
+    {
+        var forwardedFor = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(forwardedFor))
+        {
+            return forwardedFor.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        }
+
+        return HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 
     private static bool ShouldForceStandardUser(string email) =>

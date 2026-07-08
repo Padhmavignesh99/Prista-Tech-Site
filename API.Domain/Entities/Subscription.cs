@@ -6,6 +6,8 @@ public class Subscription
     public int TenantId { get; set; }
     public int ProductId { get; set; }
     public int ProductPlanId { get; set; }
+    public string? PlanType { get; set; }
+    public string? LicenseBundleName { get; set; }
     public long PaymentId { get; set; }
     public string RazorPayPaymentId { get; set; } = null!;
     public int NoOfLicenses { get; set; }

@@ -20,6 +20,7 @@ export interface CheckoutItem {
   productId: number;
   productPlanId?: number;
   quantity: number;
+  isGroupPlan?: boolean;
 }
 
 export interface Order {
@@ -42,6 +43,7 @@ export interface OrderItem {
   id: number;
   orderId: number;
   productId: number;
+  planType?: string;
   quantity: number;
   unitPrice: number;
 }
@@ -169,6 +171,8 @@ export interface Subscription {
   durationInMonths: number;
   noOfLicenses: number;
   noOfLicensesAssigned: number;
+  planType?: string;
+  licenseBundleName?: string;
   startOn: string;
   expiredOn: string;
   isExpired: boolean;
@@ -198,6 +202,7 @@ export interface SoftwareApp {
   launchUrl?: string;
   planType?: string;
   licenseCount?: number;
+  appPlanKey?: string;
   logoFileNameBase64?: string;
 }
 
@@ -209,6 +214,14 @@ export interface ApiUser {
   fullName: string;
   profileImageDataUrl?: string;
   isActive: boolean;
+  isBlocked?: boolean;
+  lastLoginAtUtc?: string;
+  blockedAtUtc?: string;
+  blockReason?: string;
+  deleteRequestedAtUtc?: string;
+  deleteScheduledAtUtc?: string;
+  deletedAtUtc?: string;
+  deactivatedAtUtc?: string;
   createdAtUtc: string;
   roles: string[];
 }
@@ -417,6 +430,7 @@ export interface VariableItem {
 
 export interface EmployeeItem {
   empId: number;
+  tenantUserId?: number;
   empCode: string;
   firstName: string;
   lastName?: string;
@@ -440,13 +454,21 @@ export interface SiteItem {
 
 export interface AssignLicenseItem {
   assignLicenseId: number;
-  empId: number;
+  tenantUserId: number;
+  empId?: number;
   subscriptionId: number;
+  groupId?: number;
   isActive?: boolean;
   assignedOn: string;
   allowedLicenses: number;
   assignedLicenses: number;
   remainingLicenses: number;
+  empCode?: string;
+  employeeName?: string;
+  employeeEmail?: string;
+  productTitle?: string;
+  planType?: string;
+  licenseBundleName?: string;
 }
 
 export interface GroupLicenseAssignResult {

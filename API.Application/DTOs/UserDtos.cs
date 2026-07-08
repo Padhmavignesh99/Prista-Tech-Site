@@ -14,6 +14,11 @@ public class UserUpdateRequest
 
     [EmailAddress, StringLength(256)]
     public string? AlternateEmailId { get; set; }
+
+    public bool IsBlocked { get; set; }
+
+    [StringLength(300)]
+    public string? BlockReason { get; set; }
 }
 
 public class UserCreateRequest
@@ -32,6 +37,11 @@ public class UserCreateRequest
 
     [Required, RegularExpression("^(Admin|User)$", ErrorMessage = "Role must be Admin or User.")]
     public string Role { get; set; } = "User";
+
+    public bool IsBlocked { get; set; }
+
+    [StringLength(300)]
+    public string? BlockReason { get; set; }
 }
 
 public class UserProfileUpdateRequest
@@ -43,10 +53,35 @@ public class UserProfileUpdateRequest
     public string? ProfileImageDataUrl { get; set; }
 }
 
+public class DeleteAccountRequest
+{
+    [Required, RegularExpression("^(delete|deactivate)$")]
+    public string Action { get; set; } = "delete";
+
+    [Required, StringLength(120, MinimumLength = 3)]
+    public string Reason { get; set; } = string.Empty;
+
+    [StringLength(128, MinimumLength = 8)]
+    public string? CurrentPassword { get; set; }
+
+    [Required, RegularExpression("^(DELETE|DEACTIVATE)$")]
+    public string Confirmation { get; set; } = string.Empty;
+
+    public bool AcknowledgeActiveSubscriptions { get; set; }
+
+    public bool AcknowledgeCreatedGroups { get; set; }
+}
+
 public class UserPasswordResetRequest
 {
     [Required, StringLength(128, MinimumLength = 8)]
     public string NewPassword { get; set; } = string.Empty;
+}
+
+public class UserBlockRequest
+{
+    [StringLength(300)]
+    public string? Reason { get; set; }
 }
 
 public class UserAddressRequest

@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { appConfigValues } from '../core/config';
+import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'app-login-page',
@@ -335,7 +336,8 @@ export class LoginPageComponent implements OnInit {
   constructor(
     private readonly auth: AuthService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router
+    private readonly router: Router,
+    private readonly toast: ToastService
   ) {}
 
   ngOnInit(): void {
@@ -378,7 +380,13 @@ export class LoginPageComponent implements OnInit {
           this.message.set(`API unreachable on ${appConfigValues.apiBaseUrl}.`);
           return;
         }
-        this.message.set(this.resolveLoginErrorMessage(err));
+        const loginMessage = this.resolveLoginErrorMessage(err);
+        if (this.isBlockedAccountMessage(loginMessage)) {
+          this.message.set('');
+          this.toast.show(loginMessage);
+          return;
+        }
+        this.message.set(loginMessage);
       }
     });
   }
@@ -530,5 +538,10 @@ export class LoginPageComponent implements OnInit {
     }
 
     return 'Login failed. Please verify your credentials.';
+  }
+
+  private isBlockedAccountMessage(message: string): boolean {
+    const normalized = message.toLowerCase();
+    return normalized.includes('account is blocked') || normalized.includes('account has been blocked');
   }
 }

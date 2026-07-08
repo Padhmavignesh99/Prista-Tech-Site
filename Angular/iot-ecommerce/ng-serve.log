@@ -1,4 +1,42 @@
 
 > iot-ecommerce@0.0.0 start
-> ng serve --proxy-config proxy.conf.json --host localhost --port 4200
+> ng serve --proxy-config proxy.conf.json
 
+> Building...
+√ Building...
+Initial chunk files | Names                             |  Raw size
+main.js             | main                              |   1.94 MB | 
+chunk-3JEVNYQE.js   | -                                 |  83.28 kB | 
+styles.css          | styles                            |  17.51 kB | 
+chunk-7QFBL2VQ.js   | -                                 |  16.45 kB | 
+chunk-AFXKPUUO.js   | -                                 |   9.47 kB | 
+chunk-V7V47CLP.js   | -                                 |   2.73 kB | 
+chunk-QYKYEK4J.js   | -                                 |   1.63 kB | 
+chunk-D7J5HWE5.js   | -                                 |   1.20 kB | 
+chunk-5WPHBZVP.js   | -                                 | 841 bytes | 
+
+                    | Initial total                     |   2.07 MB
+
+Lazy chunk files    | Names                             |  Raw size
+chunk-BUKP43F7.js   | account-groups-page               | 216.19 kB | 
+chunk-ZXXGLCNQ.js   | account-group-chat-page           | 113.30 kB | 
+chunk-HXSNOAUC.js   | account-assign-license-form-page  |  65.64 kB | 
+chunk-UFCPJEPL.js   | account-group-create-page         |  49.88 kB | 
+chunk-KXY53JAC.js   | account-group-add-member-page     |  45.91 kB | 
+chunk-PI3N4THA.js   | account-licenses-page             |  31.31 kB | 
+chunk-4MULH7YI.js   | account-assign-licenses-page      |  30.89 kB | 
+chunk-DO2SZ4NW.js   | account-assign-group-license-page |  30.46 kB | 
+chunk-GUBKTEBM.js   | account-employee-form-page        |  22.95 kB | 
+chunk-LPLF5BR5.js   | account-employees-page            |  21.34 kB | 
+chunk-TUWJZBCW.js   | account-addresses-page            |  18.41 kB | 
+chunk-JNL67ZB6.js   | account-sites-page                |  17.82 kB | 
+chunk-ZHKRBZIB.js   | account-departments-page          |  15.85 kB | 
+chunk-H4P72QM4.js   | account-designations-page         |  15.83 kB | 
+chunk-E4BIAYL3.js   | account-site-form-page            |  10.84 kB | 
+...and 2 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [9.532 seconds] - 2026-07-01T07:26:47.562Z
+
+Watch mode enabled. Watching for file changes...
+NOTE: Raw file sizes do not reflect development server per-request transformations.
+  ➜  Local:   http://localhost:4200/

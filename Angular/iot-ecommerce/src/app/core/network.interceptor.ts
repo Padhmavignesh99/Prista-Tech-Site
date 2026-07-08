@@ -18,6 +18,22 @@ function showThrottledToast(toast: ToastService, message: string): void {
   toast.show(message);
 }
 
+function extractErrorMessage(error: HttpErrorResponse): string {
+  const raw = error.error;
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw.trim();
+  }
+
+  if (raw && typeof raw === 'object') {
+    const message = (raw as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) {
+      return message.trim();
+    }
+  }
+
+  return '';
+}
+
 export const networkInterceptor: HttpInterceptorFn = (req, next) => {
   const toast = inject(ToastService);
   const auth = inject(AuthService);
@@ -64,8 +80,9 @@ export const networkInterceptor: HttpInterceptorFn = (req, next) => {
         requestUrl.includes('/auth/register') ||
         requestUrl.includes('/auth/google');
       if (error.status === 401 && !isAuthRoute && !isAccountSecurityRoute && !isTwoFactorExpectedValidationError(error) && auth.isAuthenticated()) {
+        const message = extractErrorMessage(error) || 'Session expired. Please login again.';
         auth.logout();
-        showThrottledToast(toast, 'Session expired. Please login again.');
+        showThrottledToast(toast, message);
         void router.navigateByUrl('/login');
       }
     }

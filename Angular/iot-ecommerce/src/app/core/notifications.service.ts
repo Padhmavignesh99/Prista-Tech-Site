@@ -3,12 +3,14 @@ import { HttpClient } from '@angular/common/http';
 import { catchError, finalize, map, of } from 'rxjs';
 import { appConfigValues } from './config';
 import { AuthService } from './auth.service';
+import { ApiService } from './api.service';
 
 export interface AppNotification {
   id: number;
   title: string;
   message: string;
   time: string;
+  createdAtUtc?: string;
   category: 'Order' | 'License' | 'Offer' | 'Support' | 'Security' | 'Group';
   unread: boolean;
   avatarText: string;
@@ -41,16 +43,30 @@ interface NotificationResponse {
 export class NotificationsService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
   private readonly notificationSignal = signal<AppNotification[]>([]);
   private readonly inviteActionSignal = signal(0);
+  private readonly groupInviteChangeSignal = signal(0);
+  private readonly nowSignal = signal(Date.now());
   private readonly pendingDisplayedReadIds = new Set<number>();
   private readonly displayedReadDelayMs = 1200;
   private loadedForUserId = 0;
 
-  readonly items = computed(() => this.notificationSignal());
+  readonly items = computed(() => {
+    const now = this.nowSignal();
+    return this.notificationSignal().map((item) => ({
+      ...item,
+      time: this.relativeTime(item.createdAtUtc, now)
+    }));
+  });
   readonly unreadCount = computed(() => this.notificationSignal().filter((item) => item.unread).length);
-  readonly recentItems = computed(() => this.notificationSignal().slice(0, 5));
+  readonly recentItems = computed(() => this.items().slice(0, 5));
   readonly activeInviteActionId = computed(() => this.inviteActionSignal());
+  readonly groupInviteChangeVersion = computed(() => this.groupInviteChangeSignal());
+
+  constructor() {
+    window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
+  }
 
   private readonly syncForSession = effect(() => {
     const isAuthenticated = this.auth.isAuthenticated();
@@ -132,10 +148,13 @@ export class NotificationsService {
     if (!item.isGroupInviteRequest || inviteId <= 0 || this.inviteActionSignal()) return;
 
     this.inviteActionSignal.set(inviteId);
-    this.http.post(`${appConfigValues.apiBaseUrl}/organization/group-invites/${inviteId}/accept`, {})
+    this.api.acceptGroupInvite(inviteId)
       .pipe(finalize(() => this.inviteActionSignal.set(0)))
       .subscribe({
-        next: () => this.refresh(),
+        next: () => {
+          this.groupInviteChangeSignal.update((value) => value + 1);
+          this.refresh();
+        },
         error: () => undefined
       });
   }
@@ -145,10 +164,13 @@ export class NotificationsService {
     if (!item.isGroupInviteRequest || inviteId <= 0 || this.inviteActionSignal()) return;
 
     this.inviteActionSignal.set(inviteId);
-    this.http.delete(`${appConfigValues.apiBaseUrl}/organization/group-invites/${inviteId}`)
+    this.api.deleteGroupInvite(inviteId)
       .pipe(finalize(() => this.inviteActionSignal.set(0)))
       .subscribe({
-        next: () => this.refresh(),
+        next: () => {
+          this.groupInviteChangeSignal.update((value) => value + 1);
+          this.refresh();
+        },
         error: () => undefined
       });
   }
@@ -162,7 +184,8 @@ export class NotificationsService {
       id,
       title: String(item.title ?? 'Notification'),
       message: String(item.message ?? ''),
-      time: this.relativeTime(item.createdAtUtc),
+      time: this.relativeTime(item.createdAtUtc, this.nowSignal()),
+      createdAtUtc: item.createdAtUtc,
       category,
       unread: isGroupInviteRequest
         ? !this.hasDisplayedInviteRead(groupInviteId ?? Math.abs(id))
@@ -189,17 +212,24 @@ export class NotificationsService {
     return 'License';
   }
 
-  private relativeTime(value: string | undefined): string {
-    const created = Date.parse(value ?? '');
+  private relativeTime(value: string | undefined, now = Date.now()): string {
+    const created = this.parseServerUtc(value);
     if (!Number.isFinite(created)) return 'Just now';
-    const diffMs = Date.now() - created;
+    const diffMs = now - created;
     const minutes = Math.max(0, Math.floor(diffMs / 60000));
     if (minutes < 1) return 'Just now';
-    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} hr ago`;
+    if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
     const days = Math.floor(hours / 24);
     return days === 1 ? 'Yesterday' : `${days} days ago`;
+  }
+
+  private parseServerUtc(value: string | undefined): number {
+    const trimmed = (value ?? '').trim();
+    if (!trimmed) return Number.NaN;
+    const hasTimeZone = /(?:z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+    return Date.parse(hasTimeZone ? trimmed : `${trimmed}Z`);
   }
 
   private displayedInviteReadKey(): string {

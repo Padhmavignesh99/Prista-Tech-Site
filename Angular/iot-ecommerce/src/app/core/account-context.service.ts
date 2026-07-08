@@ -1,0 +1,76 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { GroupItem } from './models';
+
+@Injectable({ providedIn: 'root' })
+export class AccountContextService {
+  private readonly storageKey = 'prista:selected-group-account';
+  private readonly selectedGroupSignal = signal<GroupItem | null>(this.readStoredGroup());
+
+  readonly selectedGroup = this.selectedGroupSignal.asReadonly();
+  readonly selectedGroupId = computed(() => this.selectedGroupSignal()?.groupId ?? 0);
+  readonly isGroupAccount = computed(() => this.selectedGroupId() > 0);
+
+  selectGroup(group: GroupItem): void {
+    this.selectedGroupSignal.set(group);
+    this.writeStoredGroup(group);
+  }
+
+  clearGroup(): void {
+    this.selectedGroupSignal.set(null);
+    this.removeStoredGroup();
+  }
+
+  syncGroups(groups: GroupItem[]): void {
+    const selectedId = this.selectedGroupId();
+    if (selectedId <= 0) {
+      return;
+    }
+
+    const latest = groups.find((group) => group.groupId === selectedId && group.isActive !== false);
+    if (!latest) {
+      this.clearGroup();
+      return;
+    }
+
+    this.selectGroup(latest);
+  }
+
+  private readStoredGroup(): GroupItem | null {
+    if (typeof localStorage === 'undefined') {
+      return null;
+    }
+
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw) as GroupItem;
+      return Number(parsed?.groupId || 0) > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeStoredGroup(group: GroupItem): void {
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(group));
+    } catch {
+      // Ignore storage failures; the in-memory selection still works.
+    }
+  }
+
+  private removeStoredGroup(): void {
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.removeItem(this.storageKey);
+    } catch {
+      // Ignore storage failures; the in-memory selection still works.
+    }
+  }
+}

@@ -98,6 +98,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
             orderItems.Add(new OrderItem
             {
                 ProductId = item.ProductId,
+                PlanType = item.IsGroupPlan ? "Group Plan" : "Individual Plan",
                 Quantity = item.Quantity,
                 UnitPrice = unitPrice
             });
@@ -550,6 +551,3 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         });
     }
 }
-
-
-

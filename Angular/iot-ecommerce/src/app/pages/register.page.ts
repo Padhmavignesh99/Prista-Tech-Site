@@ -107,13 +107,17 @@ import { appConfigValues } from '../core/config';
       @if (profileImageDataUrl) {
         <img class="preview" [src]="profileImageDataUrl" alt="Profile preview" />
       }
-      <button type="button" class="save-btn" (click)="register()" [disabled]="loading() || !canSubmit()">Save</button>
+      @if (message()) {
+        <p class="message" [class.error]="messageType() === 'error'" [class.success]="messageType() === 'success'" aria-live="polite">
+          {{ message() }}
+        </p>
+      }
+      <button type="button" class="save-btn" (click)="register()" [disabled]="loading()">
+        {{ loading() ? 'Saving...' : 'Save' }}
+      </button>
       <div class="alt-row alt-row-right">
         <button type="button" class="text-link" routerLink="/login">Already have an account? Login</button>
       </div>
-      @if (message()) {
-        <p class="message">{{ message() }}</p>
-      }
     </div>
   `,
   styles: `
@@ -172,7 +176,16 @@ import { appConfigValues } from '../core/config';
       text-underline-offset: 3px;
     }
     .text-link:hover { color: #ffffff !important; text-decoration-thickness: 2px; }
-    .message { margin: 0; font-weight: 600; color: #f6feff; }
+    .message {
+      margin: .1rem 0 0;
+      border-radius: .45rem;
+      padding: .48rem .6rem;
+      background: rgba(7, 34, 53, .58);
+      font-weight: 700;
+      color: #f6feff;
+    }
+    .message.error { background: rgba(127, 29, 29, .72); color: #fff1f2; }
+    .message.success { background: rgba(20, 83, 45, .72); color: #ecfdf5; }
     @media (max-width: 700px) {
       .mini-box {
         right: .8rem;
@@ -196,6 +209,7 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
   profileImageDataUrl = '';
   readonly loading = signal(false);
   readonly message = signal('');
+  readonly messageType = signal<'error' | 'success' | 'info'>('info');
   readonly passwordTouched = signal(false);
   readonly confirmPasswordTouched = signal(false);
   readonly userInteracted = signal(false);
@@ -226,10 +240,17 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
     if (!file) {
       return;
     }
+    if (file.size > 2 * 1024 * 1024) {
+      this.profileImageDataUrl = '';
+      input.value = '';
+      this.setError('Profile picture cannot exceed 2 MB.');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
       this.profileImageDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      this.message.set('');
     };
     reader.readAsDataURL(file);
   }
@@ -241,47 +262,59 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
     const confirmPassword = this.confirmPassword.trim();
 
     if (!fullName || !email || !password || !confirmPassword) {
-      this.message.set('Please fill all required fields.');
+      this.setError('Please fill all required fields.');
+      return;
+    }
+
+    if (!this.isValidEmail(email)) {
+      this.setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (this.alternateEmailId.trim() && !this.isValidEmail(this.alternateEmailId.trim())) {
+      this.setError('Please enter a valid alternate email address.');
       return;
     }
 
     if (this.emailsMatch()) {
-      this.message.set('Email and alternate email id cannot be the same.');
+      this.setError('Email and alternate email id cannot be the same.');
       return;
     }
 
     if (/\s/.test(password)) {
-      this.message.set('Password cannot contain spaces.');
+      this.setError('Password cannot contain spaces.');
       return;
     }
 
     if (!this.isPasswordStrong(password)) {
-      this.message.set('Password does not meet requirements.');
+      this.setError('Password must be at least 8 characters and include uppercase, lowercase, number, and special character.');
       return;
     }
 
     if (password !== confirmPassword) {
-      this.message.set('Password and confirm password do not match.');
+      this.setError('Password and confirm password do not match.');
       return;
     }
 
     this.loading.set(true);
     this.message.set('');
+    this.messageType.set('info');
     this.auth.register(fullName, email, this.alternateEmailId || undefined, password, this.profileImageDataUrl || undefined).subscribe({
       next: () => {
         this.loading.set(false);
+        this.messageType.set('success');
         this.message.set('Registration successful. Check your email. Redirecting...');
         setTimeout(() => void this.router.navigateByUrl('/login'), 600);
       },
       error: (err) => {
         this.loading.set(false);
         if (err?.status === 0) {
-          this.message.set(`API unreachable on ${appConfigValues.apiBaseUrl}.`);
+          this.setError(`API unreachable on ${appConfigValues.apiBaseUrl}.`);
           return;
         }
 
         const msg = this.formatApiError(err?.error) || this.formatApiError(err);
-        this.message.set(msg || `Registration failed (HTTP ${err?.status ?? 'unknown'}).`);
+        this.setError(msg || `Registration failed (HTTP ${err?.status ?? 'unknown'}).`);
       }
     });
   }
@@ -370,6 +403,7 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
     this.profileImageDataUrl = '';
     this.loading.set(false);
     this.message.set('');
+    this.messageType.set('info');
     this.passwordTouched.set(false);
     this.confirmPasswordTouched.set(false);
     this.userInteracted.set(false);
@@ -412,6 +446,15 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
     const email = this.email.trim().toLowerCase();
     const alternateEmail = this.alternateEmailId.trim().toLowerCase();
     return !!email && !!alternateEmail && email === alternateEmail;
+  }
+
+  private isValidEmail(value: string): boolean {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  }
+
+  private setError(message: string): void {
+    this.messageType.set('error');
+    this.message.set(message);
   }
 
   private clearAutofillOnce(): void {

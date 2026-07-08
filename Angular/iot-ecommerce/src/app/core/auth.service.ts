@@ -122,6 +122,12 @@ export class AuthService {
     return this.rolesSignal();
   }
 
+  validateSession(): Observable<void> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/auth/session`)
+      .pipe(map(() => undefined));
+  }
+
   setCurrentUserName(fullName: string): void {
     localStorage.setItem(USER_KEY, fullName);
     this.userSignal.set(fullName);

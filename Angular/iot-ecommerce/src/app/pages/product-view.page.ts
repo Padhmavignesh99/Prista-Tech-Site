@@ -3,7 +3,7 @@ import { Component, ElementRef, OnDestroy, ViewChild, signal, ChangeDetectionStr
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { combineLatest, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { CartService } from '../core/cart.service';
 import { Product, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
@@ -174,6 +174,11 @@ type SoftwarePlanCard = {
                   </div>
                 }
               </div>
+            </section>
+          } @else if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && groupPlanCards().length > 0) {
+            <section class="plans-section group-plan-hint-section">
+              <h3>Group Product Plan</h3>
+              <p class="group-plan-hint">Once the group is created, the user can view the group plans.</p>
             </section>
           }
 
@@ -648,6 +653,22 @@ type SoftwarePlanCard = {
       border-color: #0f766e;
       background: linear-gradient(180deg, #ffffff 0%, #f0fdfa 100%);
     }
+    .group-plan-hint-section {
+      margin-top: 1rem;
+    }
+    .group-plan-hint {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      margin: 0;
+      border: 1px solid #fca5a5;
+      border-radius: .45rem;
+      background: #fff7f7;
+      color: #b91c1c;
+      padding: .65rem .9rem;
+      font-size: 1rem;
+      font-weight: 700;
+    }
     .plan-title {
       font-size: 2rem;
       font-weight: 700;
@@ -999,7 +1020,7 @@ export class ProductViewPageComponent implements OnDestroy {
   ) {
     this.updateSimilarVisible();
     window.addEventListener('resize', this.resizeHandler, { passive: true });
-    this.routeSub = this.route.paramMap.subscribe((params) => {
+    this.routeSub = combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([params]) => {
       const id = Number(params.get('id'));
       this.applyRouteContext();
       this.loadUserGroupCount();

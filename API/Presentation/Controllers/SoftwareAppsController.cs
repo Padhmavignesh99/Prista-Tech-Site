@@ -143,9 +143,13 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 p.Subscription != null ? p.Subscription.ExpiredOn : null,
                 p.Subscription != null ? p.Subscription.IsExpired : null,
                 p.Product.SiteUrl ?? p.Product.SoftwareDriveUrl,
-                (p.Subscription!.AssignLicenses.Count > 0 ||
-                 p.Subscription.NoOfLicenses > p.Subscription.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
-                Math.Max(1, p.Subscription.NoOfLicenses + p.Subscription.AssignLicenses.Count)
+                !string.IsNullOrWhiteSpace(p.Subscription!.PlanType)
+                    ? p.Subscription.PlanType
+                    : (p.Subscription.AssignLicenses.Count > 0 ||
+                       p.Subscription.NoOfLicenses > p.Subscription.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                p.Subscription.AssignLicenses.Count > 0
+                    ? p.Subscription.AssignLicenses.Count
+                    : Math.Max(1, p.Subscription.NoOfLicenses)
             ))
             .ToListAsync();
 
@@ -185,9 +189,13 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 s.ExpiredOn,
                 s.IsExpired,
                 s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl,
-                (s.AssignLicenses.Count > 0 ||
-                 s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
-                Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count)
+                !string.IsNullOrWhiteSpace(s.PlanType)
+                    ? s.PlanType
+                    : (s.AssignLicenses.Count > 0 ||
+                       s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                s.AssignLicenses.Count > 0
+                    ? s.AssignLicenses.Count
+                    : Math.Max(1, s.NoOfLicenses)
             ))
             .ToListAsync();
 
@@ -203,15 +211,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 .AsNoTracking()
                 .Where(x =>
                     x.IsActive != false &&
-                    x.Employee != null &&
-                    ((tenantUser.EmployeeId.HasValue && x.EmpId == tenantUser.EmployeeId.Value) ||
-                     (!tenantUser.EmployeeId.HasValue &&
-                      !string.IsNullOrWhiteSpace(normalizedEmail) &&
-                      x.Employee.PrimaryEmail.ToLower() == normalizedEmail)))
+                    x.TenantUserId == tenantUser.UserId)
                 .Select(x => x.Subscription)
                 .Where(s =>
                     s != null &&
-                    s.TenantId == tenantId &&
                     s.IsActive != false &&
                     s.IsExpired == false &&
                     s.ExpiredOn > now &&
@@ -241,15 +244,80 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     s.ExpiredOn,
                     s.IsExpired,
                     s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl,
-                    (s.AssignLicenses.Count > 0 ||
-                     s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
-                    Math.Max(1, s.NoOfLicenses + s.AssignLicenses.Count)
+                    !string.IsNullOrWhiteSpace(s.PlanType)
+                        ? s.PlanType
+                        : (s.AssignLicenses.Count > 0 ||
+                           s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                    s.AssignLicenses.Count > 0
+                        ? s.AssignLicenses.Count
+                        : Math.Max(1, s.NoOfLicenses)
                 ))
                 .ToListAsync();
         }
 
+        var userApplicationApps = await db.UserApplications
+            .AsNoTracking()
+            .Where(x =>
+                x.TenantId == tenantId &&
+                x.UserId == userId.Value &&
+                x.IsActive &&
+                x.Subscription != null &&
+                x.Subscription.IsActive != false &&
+                x.Subscription.IsExpired == false &&
+                x.Subscription.ExpiredOn > now &&
+                x.Product != null &&
+                x.Product.IsActive != false &&
+                (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+            .OrderByDescending(x => x.Subscription!.ExpiredOn)
+            .Select(x => new SoftwareAppDto(
+                x.Product!.ProductId,
+                x.Product.SoftwareDriveUrl ?? x.Product.SiteUrl ?? x.Product.ProductId.ToString(),
+                x.Product.Title,
+                x.Product.ShortDescription ?? string.Empty,
+                x.Product.ProductDescription ?? x.Product.Whatisit,
+                x.Product.ProductCategory.Title,
+                db.ProductPlans
+                    .Where(pl => pl.ProductId == x.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                    .OrderBy(pl => pl.DurationInMonths)
+                    .Select(pl => pl.Price)
+                    .FirstOrDefault(),
+                x.Product.IsUpcoming,
+                true,
+                null,
+                null,
+                null,
+                null,
+                x.Subscription != null ? x.Subscription.StartOn : null,
+                x.Subscription != null ? x.Subscription.ExpiredOn : null,
+                x.Subscription != null ? x.Subscription.IsExpired : null,
+                x.Product.SiteUrl ?? x.Product.SoftwareDriveUrl,
+                x.Subscription != null && !string.IsNullOrWhiteSpace(x.Subscription.PlanType)
+                    ? x.Subscription.PlanType
+                    : (x.Subscription != null &&
+                       (x.Subscription.AssignLicenses.Count > 0 ||
+                        x.Subscription.NoOfLicenses > x.Subscription.ProductPlan.NoOfLicensesAssigned)) ? "Group Plan" : "Individual Plan",
+                x.Subscription != null && x.Subscription.AssignLicenses.Count > 0
+                    ? x.Subscription.AssignLicenses.Count
+                    : Math.Max(1, x.Subscription != null ? x.Subscription.NoOfLicenses : 1)
+            ))
+            .ToListAsync();
+
+        static bool IsGroupPlan(string? planType) =>
+            string.Equals(planType?.Trim(), "Group Plan", StringComparison.OrdinalIgnoreCase);
+
+        directApps = directApps
+            .Select(app => IsGroupPlan(app.PlanType) ? app with { LaunchUrl = null } : app)
+            .ToList();
+        ownedSubscriptionApps = ownedSubscriptionApps
+            .Select(app => IsGroupPlan(app.PlanType) ? app with { LaunchUrl = null } : app)
+            .ToList();
+        userApplicationApps = userApplicationApps
+            .Select(app => IsGroupPlan(app.PlanType) ? app with { LaunchUrl = null } : app)
+            .ToList();
+
         var apps = directApps
             .Concat(ownedSubscriptionApps)
+            .Concat(userApplicationApps)
             .Concat(assignedApps)
             .ToList();
 
@@ -295,7 +363,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     null,
                     false,
                     x.Product.SiteUrl ?? x.Product.SoftwareDriveUrl,
-                    null,
+                    string.IsNullOrWhiteSpace(x.Item.PlanType) ? null : x.Item.PlanType,
                     null
                 ))
                 .First())
@@ -303,9 +371,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
         apps = apps
             .Concat(paidOrderApps)
-            .GroupBy(x => x.SoftwareAppId)
+            .GroupBy(x => new { x.SoftwareAppId, PlanType = x.PlanType ?? string.Empty })
             .Select(g => g
-                .OrderByDescending(x => x.LicenseEndOn ?? DateTime.MinValue)
+                .OrderByDescending(x => !string.IsNullOrWhiteSpace(x.LaunchUrl))
+                .ThenByDescending(x => x.LicenseEndOn ?? DateTime.MinValue)
                 .First())
             .ToList();
 
@@ -334,6 +403,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             {
                 x.Item.ProductId,
                 x.Item.UnitPrice,
+                x.Item.PlanType,
                 OrderedAt = x.Item.Order!.CreatedAtUtc
             })
             .ToListAsync();
@@ -345,37 +415,45 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             .GroupBy(pl => pl.ProductId)
             .ToDictionaryAsync(g => g.Key, g => g.ToList());
 
-        var paidLicenseByProduct = new Dictionary<int, (DateTime startOn, DateTime endOn)>();
-        var paidPlanByProduct = new Dictionary<int, (string planType, int licenseCount)>();
+        var paidLicenseByProductPlan = new Dictionary<(int ProductId, bool IsGroupPlan), (DateTime startOn, DateTime endOn)>();
+        var paidPlanByProductPlan = new Dictionary<(int ProductId, bool IsGroupPlan), (string planType, int licenseCount)>();
         foreach (var group in paidOrderItems.GroupBy(x => x.ProductId))
         {
-            var ordered = group.OrderBy(x => x.OrderedAt).ToList();
-            if (ordered.Count == 0)
-            {
-                continue;
-            }
-
             if (!plansByProduct.TryGetValue(group.Key, out var plans) || plans.Count == 0)
             {
                 continue;
             }
 
-            var startOn = ordered[0].OrderedAt;
-            var endOn = startOn;
-            var licenseCount = 1;
-            foreach (var item in ordered)
+            var matchedItems = group
+                .Select(item => new
+                {
+                    Item = item,
+                    MatchedPlan = ResolvePaidPlan(plans, item.UnitPrice, item.PlanType)
+                })
+                .Where(x => x.MatchedPlan.Plan is not null)
+                .ToList();
+
+            foreach (var planGroup in matchedItems.GroupBy(x => x.MatchedPlan.IsGroupPlan))
             {
-                var matchedPlan = ResolvePaidPlan(plans, item.UnitPrice);
-                if (matchedPlan.Plan is null)
+                var ordered = planGroup.OrderBy(x => x.Item.OrderedAt).ToList();
+                if (ordered.Count == 0)
                 {
                     continue;
                 }
-                endOn = endOn.AddMonths(Math.Max(1, matchedPlan.DurationInMonths));
-                licenseCount = Math.Max(licenseCount, matchedPlan.LicenseCount);
-            }
 
-            paidLicenseByProduct[group.Key] = (startOn, endOn);
-            paidPlanByProduct[group.Key] = (licenseCount > 1 ? "Group Plan" : "Individual Plan", licenseCount);
+                var startOn = ordered[0].Item.OrderedAt;
+                var endOn = startOn;
+                var licenseCount = 1;
+                foreach (var item in ordered)
+                {
+                    endOn = endOn.AddMonths(Math.Max(1, item.MatchedPlan.DurationInMonths));
+                    licenseCount = Math.Max(licenseCount, item.MatchedPlan.LicenseCount);
+                }
+
+                var key = (ProductId: group.Key, IsGroupPlan: planGroup.Key);
+                paidLicenseByProductPlan[key] = (startOn, endOn);
+                paidPlanByProductPlan[key] = (planGroup.Key ? "Group Plan" : "Individual Plan", licenseCount);
+            }
         }
 
         var assignedIds = assignedApps
@@ -383,29 +461,187 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             .ToHashSet();
 
         apps = apps
-            .Where(x => assignedIds.Contains(x.SoftwareAppId) || paidLicenseByProduct.ContainsKey(x.SoftwareAppId))
-            .Select(x =>
+            .SelectMany(x =>
             {
                 var canOpen = assignedIds.Contains(x.SoftwareAppId);
-                if (!paidLicenseByProduct.TryGetValue(x.SoftwareAppId, out var license))
+                var productPlanKeys = paidPlanByProductPlan.Keys
+                    .Where(key => key.ProductId == x.SoftwareAppId)
+                    .ToList();
+
+                if (productPlanKeys.Count == 0)
                 {
-                    return x with
+                    return new[]
                     {
-                        LaunchUrl = canOpen ? x.LaunchUrl : null
+                        x with
+                        {
+                            LaunchUrl = canOpen ? x.LaunchUrl : null
+                        }
                     };
                 }
 
-                var isExpired = license.endOn <= now;
-                var hasPaidPlan = paidPlanByProduct.TryGetValue(x.SoftwareAppId, out var paidPlan);
-                return x with
-                {
-                    LicenseStartOn = license.startOn,
-                    LicenseEndOn = license.endOn,
-                    IsLicenseExpired = isExpired,
-                    LaunchUrl = canOpen ? x.LaunchUrl : null,
-                    PlanType = x.PlanType ?? (hasPaidPlan ? paidPlan.planType : null),
-                    LicenseCount = x.LicenseCount ?? (hasPaidPlan ? paidPlan.licenseCount : null)
-                };
+                return productPlanKeys
+                    .Select(key =>
+                    {
+                        var license = paidLicenseByProductPlan[key];
+                        var isExpired = license.endOn <= now;
+                        var paidPlan = paidPlanByProductPlan[key];
+                        return x with
+                        {
+                            LicenseStartOn = license.startOn,
+                            LicenseEndOn = license.endOn,
+                            IsLicenseExpired = isExpired,
+                            LaunchUrl = canOpen ? x.LaunchUrl : null,
+                            PlanType = paidPlan.planType,
+                            LicenseCount = paidPlan.licenseCount
+                        };
+                    });
+            })
+            .GroupBy(x => new { x.SoftwareAppId, PlanType = x.PlanType ?? string.Empty })
+            .Select(g => g
+                .OrderByDescending(x => !string.IsNullOrWhiteSpace(x.LaunchUrl))
+                .ThenByDescending(x => x.LicenseEndOn ?? DateTime.MinValue)
+                .First())
+            .OrderBy(x => x.Name)
+            .ThenBy(x => x.PlanType)
+            .ToList();
+
+        return Ok(apps);
+    }
+
+    [Authorize]
+    [HttpGet("groups/{groupId:int}")]
+    public async Task<ActionResult<List<SoftwareAppDto>>> GetGroupApps(int groupId)
+    {
+        var userId = ResolveUserId();
+        if (!userId.HasValue)
+        {
+            return Unauthorized();
+        }
+
+        var tenantId = await ResolveTenantIdAsync(userId);
+        var tenantUser = await db.TenantUsers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
+        if (tenantUser is null)
+        {
+            return Unauthorized();
+        }
+
+        var group = await db.OrganizationGroups
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.OrganizationGroupId == groupId &&
+                x.TenantId == tenantId &&
+                x.IsActive != false);
+        if (group is null)
+        {
+            return NotFound("Group not found.");
+        }
+
+        var normalizedEmail = (tenantUser.UserName ?? string.Empty).Trim().ToLowerInvariant();
+        var currentEmployeeId = tenantUser.EmployeeId.GetValueOrDefault();
+        if (currentEmployeeId <= 0 && !string.IsNullOrWhiteSpace(normalizedEmail))
+        {
+            currentEmployeeId = await db.Employees
+                .AsNoTracking()
+                .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
+                .Select(x => x.EmpId)
+                .FirstOrDefaultAsync();
+        }
+
+        var canAccess = group.CreatedByUserId == tenantUser.UserId ||
+            (currentEmployeeId > 0 && await db.OrganizationGroupMembers
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.OrganizationGroupId == groupId &&
+                    x.EmpId == currentEmployeeId &&
+                    x.IsActive != false));
+        if (!canAccess)
+        {
+            return Forbid();
+        }
+
+        var now = DateTime.UtcNow;
+        var groupMemberIds = await db.OrganizationGroupMembers
+            .AsNoTracking()
+            .Where(x => x.OrganizationGroupId == groupId && x.IsActive != false)
+            .Select(x => x.EmpId)
+            .Distinct()
+            .ToListAsync();
+        if (currentEmployeeId > 0 && !groupMemberIds.Contains(currentEmployeeId))
+        {
+            groupMemberIds.Add(currentEmployeeId);
+        }
+
+        var groupTenantUserIds = await db.TenantUsers
+            .AsNoTracking()
+            .Where(x =>
+                x.TenantId == tenantId &&
+                x.EmployeeId.HasValue &&
+                groupMemberIds.Contains(x.EmployeeId.Value))
+            .Select(x => x.UserId)
+            .Distinct()
+            .ToListAsync();
+
+        var assignments = await db.AssignLicenses
+            .AsNoTracking()
+            .Include(x => x.Subscription)
+                .ThenInclude(s => s.Product)
+                    .ThenInclude(p => p.ProductCategory)
+            .Include(x => x.Subscription)
+                .ThenInclude(s => s.ProductPlan)
+            .Where(x =>
+                x.IsActive != false &&
+                (x.GroupId == groupId || (x.GroupId == null && groupTenantUserIds.Contains(x.TenantUserId))) &&
+                x.Subscription != null &&
+                x.Subscription.IsActive != false &&
+                x.Subscription.IsExpired == false &&
+                x.Subscription.ExpiredOn > now &&
+                x.Subscription.Product != null &&
+                x.Subscription.Product.IsActive != false &&
+                (x.Subscription.Product.IsApp == true ||
+                 ((x.Subscription.Product.ProductCategory != null
+                    ? x.Subscription.Product.ProductCategory.Type
+                    : string.Empty) ?? string.Empty).ToLower() == "software"))
+            .ToListAsync();
+
+        var apps = assignments
+            .GroupBy(x => x.Subscription.ProductId)
+            .Select(g =>
+            {
+                var latest = g
+                    .OrderByDescending(x => x.Subscription.ExpiredOn)
+                    .ThenByDescending(x => x.AssignedOn)
+                .First();
+                var subscription = latest.Subscription;
+                var product = subscription.Product;
+                var assignedCount = g.Select(x => x.TenantUserId).Distinct().Count();
+
+                return new SoftwareAppDto(
+                    product.ProductId,
+                    product.SoftwareDriveUrl ?? product.SiteUrl ?? product.ProductId.ToString(),
+                    product.Title,
+                    product.ShortDescription ?? string.Empty,
+                    product.ProductDescription ?? product.Whatisit,
+                    product.ProductCategory.Title,
+                    db.ProductPlans
+                        .Where(pl => pl.ProductId == product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                        .OrderBy(pl => pl.DurationInMonths)
+                        .Select(pl => pl.Price)
+                        .FirstOrDefault(),
+                    product.IsUpcoming,
+                    true,
+                    null,
+                    null,
+                    null,
+                    null,
+                    subscription.StartOn,
+                    subscription.ExpiredOn,
+                    subscription.IsExpired,
+                    product.SiteUrl ?? product.SoftwareDriveUrl,
+                    "Group Plan",
+                    Math.Max(1, assignedCount)
+                );
             })
             .OrderBy(x => x.Name)
             .ToList();
@@ -415,8 +651,12 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
     private static (ProductPlan? Plan, bool IsGroupPlan, int DurationInMonths, int LicenseCount) ResolvePaidPlan(
         IEnumerable<ProductPlan> plans,
-        decimal unitPrice)
+        decimal unitPrice,
+        string? explicitPlanType = null)
     {
+        var wantsGroupPlan = string.Equals(explicitPlanType?.Trim(), "Group Plan", StringComparison.OrdinalIgnoreCase);
+        var wantsIndividualPlan = string.Equals(explicitPlanType?.Trim(), "Individual Plan", StringComparison.OrdinalIgnoreCase);
+
         return plans
             .SelectMany(plan =>
             {
@@ -440,6 +680,8 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 return choices;
             })
             .OrderBy(x => Math.Abs(x.Price - unitPrice))
+            .ThenByDescending(x => wantsGroupPlan && x.IsGroupPlan)
+            .ThenByDescending(x => wantsIndividualPlan && !x.IsGroupPlan)
             .ThenByDescending(x => x.IsGroupPlan)
             .ThenBy(x => x.DurationInMonths)
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
@@ -480,16 +722,11 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 .Where(x =>
                     x.Subscription != null &&
                     x.Subscription.ProductId == softwareAppId &&
-                    x.Subscription.TenantId == tenantId &&
                     x.Subscription.IsActive != false &&
                     x.Subscription.IsExpired == false &&
                     x.Subscription.ExpiredOn > now &&
                     x.IsActive != false &&
-                    x.Employee != null &&
-                    ((tenantUser.EmployeeId.HasValue && x.EmpId == tenantUser.EmployeeId.Value) ||
-                     (!tenantUser.EmployeeId.HasValue &&
-                      !string.IsNullOrWhiteSpace(normalizedEmail) &&
-                      x.Employee.PrimaryEmail.ToLower() == normalizedEmail)))
+                    x.TenantUserId == tenantUser.UserId)
                 .AnyAsync();
         }
 

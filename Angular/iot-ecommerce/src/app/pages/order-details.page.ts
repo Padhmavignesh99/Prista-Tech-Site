@@ -67,7 +67,7 @@ import { ToastService } from '../core/toast.service';
               <div class="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr>
+                    <tr><th>Product</th><th>Qty</th><th>Plan</th><th>Unit Price</th><th>Subtotal</th></tr>
                   </thead>
                   <tbody>
                     @for (item of order()!.items; track item.id) {
@@ -83,14 +83,16 @@ import { ToastService } from '../core/toast.service';
                                 [queryParams]="returnToAdmin() ? { from: 'admin', tab: 'orders' } : undefined">
                                 {{ productTitle(item.productId) }}
                               </button>
-                              <div class="item-subrow mobile-only" aria-label="Quantity and price">
+                              <div class="item-subrow mobile-only" aria-label="Quantity price and plan">
                                 <span>Qty: {{ item.quantity }}</span>
+                                <span>{{ item.planType || 'License Plan' }}</span>
                                 <strong>{{ item.unitPrice * item.quantity | currency: 'INR' }}</strong>
                               </div>
                             </div>
                           </div>
                         </td>
                         <td class="hide-mobile">{{ item.quantity }}</td>
+                        <td class="hide-mobile">{{ item.planType || 'License Plan' }}</td>
                         <td class="hide-mobile">{{ item.unitPrice | currency: 'INR' }}</td>
                         <td class="hide-mobile">{{ item.unitPrice * item.quantity | currency: 'INR' }}</td>
                       </tr>

@@ -282,10 +282,269 @@ public class UserEmailService(
         });
     }
 
+    public void QueueAccountBlockedEmail(string toEmail, string? fullName = null, string? reason = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+        var safeReason = string.IsNullOrWhiteSpace(reason)
+            ? "Your PristaTech account was not used for more than 3 months."
+            : reason.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech account is blocked";
+                var html = BuildAccountBlockedHtml(safeName, safeEmail, safeReason);
+                var text = BuildAccountBlockedText(safeName, safeEmail, safeReason);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending account-blocked email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueueAccountUnblockedEmail(string toEmail, string? fullName = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech account is unblocked";
+                var html = BuildAccountUnblockedHtml(safeName, safeEmail);
+                var text = BuildAccountUnblockedText(safeName, safeEmail);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending account-unblocked email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueueAccountDeactivatedEmail(string toEmail, string? fullName = null, string? reason = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+        var safeReason = string.IsNullOrWhiteSpace(reason) ? "Account deactivated by request." : reason.Trim();
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech account is deactivated";
+                var html = BuildAccountDeactivatedHtml(safeName, safeEmail, safeReason);
+                var text = BuildAccountDeactivatedText(safeName, safeEmail, safeReason);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending account-deactivated email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
+    public void QueueAccountDeletionScheduledEmail(string toEmail, string? fullName = null, string? reason = null, DateTime? deleteScheduledAtUtc = null)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail))
+        {
+            return;
+        }
+
+        var safeEmail = toEmail.Trim();
+        var safeName = fullName?.Trim();
+        var safeReason = string.IsNullOrWhiteSpace(reason) ? "Account deletion requested." : reason.Trim();
+        var scheduledAt = deleteScheduledAtUtc;
+
+        taskQueue.Queue(async (sp, ct) =>
+        {
+            var emailSender = sp.GetRequiredService<IEmailSender>();
+            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
+
+            try
+            {
+                var subject = "Your PristaTech account deletion is scheduled";
+                var html = BuildAccountDeletionScheduledHtml(safeName, safeEmail, safeReason, scheduledAt);
+                var text = BuildAccountDeletionScheduledText(safeName, safeEmail, safeReason, scheduledAt);
+
+                await emailSender.SendAsync(
+                    new EmailMessage(
+                        ToEmail: safeEmail,
+                        Subject: subject,
+                        HtmlBody: html,
+                        TextBody: text,
+                        ToName: safeName),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                innerLogger.LogWarning(ex, "Failed sending account-deletion email to {ToEmail}.", safeEmail);
+            }
+        });
+    }
+
     private static string BuildWelcomeText(string email, string? fullName)
     {
         var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
         return $"Hi {name},\n\nYour PristaTech account ({email}) was created successfully.\n\nYou can now login and start shopping.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildAccountBlockedText(string? fullName, string email, string reason)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour PristaTech account ({email}) is blocked.\nReason: {reason}\n\nPlease contact the PristaTech team to unblock your account.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildAccountBlockedHtml(string? fullName, string email, string reason)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeReason = WebUtility.HtmlEncode(reason);
+
+        return $"""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Account blocked</h2>
+              <p style="margin:0 0 16px 0">Hi {name},</p>
+              <p style="margin:0 0 16px 0">Your PristaTech account (<b>{safeEmail}</b>) is currently blocked.</p>
+              <p style="margin:0 0 16px 0"><b>Reason:</b> {safeReason}</p>
+              <p style="margin:0 0 16px 0">Please contact the PristaTech team to unblock your account.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+              <p style="margin:0;color:#666;font-size:12px">This message was sent for account security.</p>
+            </div>
+            """;
+    }
+
+    private static string BuildAccountUnblockedText(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour PristaTech account ({email}) has been unblocked.\n\nYou can now login to your account again.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildAccountUnblockedHtml(string? fullName, string email)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+
+        return $"""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Account unblocked</h2>
+              <p style="margin:0 0 16px 0">Hi {name},</p>
+              <p style="margin:0 0 16px 0">Your PristaTech account (<b>{safeEmail}</b>) has been unblocked.</p>
+              <p style="margin:0 0 16px 0">You can now login to your account again.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+              <p style="margin:0;color:#666;font-size:12px">This message was sent for account security.</p>
+            </div>
+            """;
+    }
+
+    private static string BuildAccountDeactivatedText(string? fullName, string email, string reason)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        return $"Hi {name},\n\nYour PristaTech account ({email}) has been deactivated.\nReason: {reason}\n\nYou can reactivate your account by logging in again.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildAccountDeactivatedHtml(string? fullName, string email, string reason)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeReason = WebUtility.HtmlEncode(reason);
+
+        return $"""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Account deactivated</h2>
+              <p style="margin:0 0 16px 0">Hi {name},</p>
+              <p style="margin:0 0 16px 0">Your PristaTech account (<b>{safeEmail}</b>) has been deactivated.</p>
+              <p style="margin:0 0 16px 0"><b>Reason:</b> {safeReason}</p>
+              <p style="margin:0 0 16px 0">You can reactivate your account by logging in again.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+              <p style="margin:0;color:#666;font-size:12px">This message was sent for account security.</p>
+            </div>
+            """;
+    }
+
+    private static string BuildAccountDeletionScheduledText(string? fullName, string email, string reason, DateTime? deleteScheduledAtUtc)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
+        var scheduledLine = deleteScheduledAtUtc.HasValue
+            ? $"\nScheduled deletion date (UTC): {deleteScheduledAtUtc.Value:dd MMM yyyy}"
+            : string.Empty;
+        return $"Hi {name},\n\nYour PristaTech account ({email}) is scheduled for deletion.\nReason: {reason}{scheduledLine}\n\nIf you log in before the scheduled deletion date, the deletion request will be cancelled and your account will stay active.\n\nThanks,\nPristaTech";
+    }
+
+    private static string BuildAccountDeletionScheduledHtml(string? fullName, string email, string reason, DateTime? deleteScheduledAtUtc)
+    {
+        var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
+        var safeEmail = WebUtility.HtmlEncode(email);
+        var safeReason = WebUtility.HtmlEncode(reason);
+        var scheduledLine = deleteScheduledAtUtc.HasValue
+            ? $"<p style=\"margin:0 0 16px 0\"><b>Scheduled deletion date (UTC):</b> {WebUtility.HtmlEncode(deleteScheduledAtUtc.Value.ToString("dd MMM yyyy"))}</p>"
+            : string.Empty;
+
+        return $"""
+            <div style="font-family:Arial,Helvetica,sans-serif;max-width:680px;margin:0 auto;color:#111">
+              <h2 style="margin:0 0 8px 0">Account deletion scheduled</h2>
+              <p style="margin:0 0 16px 0">Hi {name},</p>
+              <p style="margin:0 0 16px 0">Your PristaTech account (<b>{safeEmail}</b>) is scheduled for deletion.</p>
+              <p style="margin:0 0 16px 0"><b>Reason:</b> {safeReason}</p>
+              {scheduledLine}
+              <p style="margin:0 0 16px 0">If you log in before the scheduled deletion date, the deletion request will be cancelled and your account will stay active.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+              <p style="margin:0;color:#666;font-size:12px">This message was sent for account security.</p>
+            </div>
+            """;
     }
 
     private static string BuildWelcomeHtml(string email, string? fullName)

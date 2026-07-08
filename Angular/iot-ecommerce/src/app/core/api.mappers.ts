@@ -74,6 +74,14 @@ function toNumberValue(value: unknown, fallback = 0): number {
   return Number.isFinite(num) ? num : fallback;
 }
 
+function toOptionalNumberValue(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
+
 function toBooleanValue(value: unknown, fallback = false): boolean {
   if (typeof value === 'boolean') {
     return value;
@@ -170,6 +178,7 @@ function normalizeOrderItem(raw: unknown): OrderItem {
     id: toNumberValue(pick(obj, 'id', 'Id')),
     orderId: toNumberValue(pick(obj, 'orderId', 'OrderId')),
     productId: toNumberValue(pick(obj, 'productId', 'ProductId')),
+    planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
     quantity: toNumberValue(pick(obj, 'quantity', 'Quantity')),
     unitPrice: toNumberValue(pick(obj, 'unitPrice', 'UnitPrice'))
   };
@@ -292,6 +301,14 @@ function normalizeUser(raw: unknown): ApiUser {
     fullName: toStringValue(pick(obj, 'fullName', 'FullName')),
     profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
+    isBlocked: toBooleanValue(pick(obj, 'isBlocked', 'IsBlocked'), false),
+    lastLoginAtUtc: toStringValue(pick(obj, 'lastLoginAtUtc', 'LastLoginAtUtc')) || undefined,
+    blockedAtUtc: toStringValue(pick(obj, 'blockedAtUtc', 'BlockedAtUtc')) || undefined,
+    blockReason: toStringValue(pick(obj, 'blockReason', 'BlockReason')) || undefined,
+    deleteRequestedAtUtc: toStringValue(pick(obj, 'deleteRequestedAtUtc', 'DeleteRequestedAtUtc')) || undefined,
+    deleteScheduledAtUtc: toStringValue(pick(obj, 'deleteScheduledAtUtc', 'DeleteScheduledAtUtc')) || undefined,
+    deletedAtUtc: toStringValue(pick(obj, 'deletedAtUtc', 'DeletedAtUtc')) || undefined,
+    deactivatedAtUtc: toStringValue(pick(obj, 'deactivatedAtUtc', 'DeactivatedAtUtc')) || undefined,
     createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
     roles: toStringArray(pick(obj, 'roles', 'Roles'))
   };
@@ -397,6 +414,7 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
     launchUrl: toStringValue(pick(obj, 'launchUrl', 'LaunchUrl')) || undefined,
     planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
     licenseCount: toNumberValue(pick(obj, 'licenseCount', 'LicenseCount')) || undefined,
+    appPlanKey: toStringValue(pick(obj, 'appPlanKey', 'AppPlanKey')) || undefined,
   };
 }
 
@@ -628,16 +646,20 @@ export function mapCancellations(raw: unknown): CancellationRequest[] {
 
 function normalizeProductPlan(raw: unknown): ProductPlan {
   const obj = asObject(raw);
+  const discount = toOptionalNumberValue(pick(obj, 'discount', 'Discount'));
+  const groupPlanMonth = toOptionalNumberValue(pick(obj, 'groupPlanMonth', 'GroupPlanMonth'));
+  const groupPlanPrice = toOptionalNumberValue(pick(obj, 'groupPlanPrice', 'GroupPlanPrice'));
+  const groupNoOfLicenses = toOptionalNumberValue(pick(obj, 'groupNoOfLicenses', 'GroupNoOfLicenses'));
   return {
     productPlanId: toNumberValue(pick(obj, 'productPlanId', 'ProductPlanId')),
     productId: toNumberValue(pick(obj, 'productId', 'ProductId')),
     durationInMonths: toNumberValue(pick(obj, 'durationInMonths', 'DurationInMonths')),
     noOfLicensesAssigned: Math.max(1, toNumberValue(pick(obj, 'noOfLicensesAssigned', 'NoOfLicensesAssigned'), 1)),
     price: toNumberValue(pick(obj, 'price', 'Price')),
-    discount: toNumberValue(pick(obj, 'discount', 'Discount')) || undefined,
-    groupPlanMonth: toNumberValue(pick(obj, 'groupPlanMonth', 'GroupPlanMonth')) || undefined,
-    groupPlanPrice: toNumberValue(pick(obj, 'groupPlanPrice', 'GroupPlanPrice')) || undefined,
-    groupNoOfLicenses: toNumberValue(pick(obj, 'groupNoOfLicenses', 'GroupNoOfLicenses')) || undefined,
+    discount,
+    groupPlanMonth,
+    groupPlanPrice,
+    groupNoOfLicenses,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
   };
 }
@@ -660,6 +682,8 @@ function normalizeSubscription(raw: unknown): Subscription {
     durationInMonths: toNumberValue(pick(obj, 'durationInMonths', 'DurationInMonths')),
     noOfLicenses: toNumberValue(pick(obj, 'noOfLicenses', 'NoOfLicenses')),
     noOfLicensesAssigned,
+    planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
+    licenseBundleName: toStringValue(pick(obj, 'licenseBundleName', 'LicenseBundleName')) || undefined,
     startOn: toStringValue(pick(obj, 'startOn', 'StartOn')),
     expiredOn: toStringValue(pick(obj, 'expiredOn', 'ExpiredOn')),
     isExpired: toBooleanValue(pick(obj, 'isExpired', 'IsExpired'), false),
@@ -814,6 +838,7 @@ export function mapEmployees(raw: unknown): EmployeeItem[] {
     const obj = asObject(item);
     return {
       empId: toNumberValue(pick(obj, 'empId', 'EmpId')),
+      tenantUserId: toNumberValue(pick(obj, 'tenantUserId', 'TenantUserId')) || undefined,
       empCode: toStringValue(pick(obj, 'empCode', 'EmpCode')),
       firstName: toStringValue(pick(obj, 'firstName', 'FirstName')),
       lastName: toStringValue(pick(obj, 'lastName', 'LastName')) || undefined,
@@ -853,13 +878,21 @@ export function mapAssignLicenses(raw: unknown): AssignLicenseItem[] {
     const remainingLicenses = Math.max(0, Number.isFinite(remainingLicensesRaw) ? remainingLicensesRaw : allowedLicenses - assignedLicenses);
     return {
       assignLicenseId: toNumberValue(pick(obj, 'assignLicenseId', 'AssignLicenseId')),
-      empId: toNumberValue(pick(obj, 'empId', 'EmpId')),
+      tenantUserId: toNumberValue(pick(obj, 'tenantUserId', 'TenantUserId')),
+      empId: toNumberValue(pick(obj, 'empId', 'EmpId')) || undefined,
       subscriptionId: toNumberValue(pick(obj, 'subscriptionId', 'SubscriptionId')),
+      groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')) || undefined,
       isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive')),
       assignedOn: toStringValue(pick(obj, 'assignedOn', 'AssignedOn')),
       allowedLicenses,
       assignedLicenses,
-      remainingLicenses
+      remainingLicenses,
+      empCode: toStringValue(pick(obj, 'empCode', 'EmpCode')) || undefined,
+      employeeName: toStringValue(pick(obj, 'employeeName', 'EmployeeName')) || undefined,
+      employeeEmail: toStringValue(pick(obj, 'employeeEmail', 'EmployeeEmail')) || undefined,
+      productTitle: toStringValue(pick(obj, 'productTitle', 'ProductTitle')) || undefined,
+      planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
+      licenseBundleName: toStringValue(pick(obj, 'licenseBundleName', 'LicenseBundleName')) || undefined
     };
   });
 }
@@ -1125,17 +1158,21 @@ export function toProductCategoryPayload(payload: {
   };
 }
 
-export function toUserUpdatePayload(payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string }): {
+export function toUserUpdatePayload(payload: { fullName: string; alternateEmailId?: string; isActive: boolean; role: string; isBlocked?: boolean; blockReason?: string }): {
   fullName: string;
   alternateEmailId?: string;
   isActive: boolean;
   role: string;
+  isBlocked?: boolean;
+  blockReason?: string;
 } {
   return {
     fullName: payload.fullName.trim(),
     alternateEmailId: payload.alternateEmailId?.trim().toLowerCase() || undefined,
     isActive: !!payload.isActive,
-    role: payload.role === 'Admin' ? 'Admin' : 'User'
+    role: payload.role === 'Admin' ? 'Admin' : 'User',
+    isBlocked: payload.isBlocked,
+    blockReason: payload.blockReason?.trim() || undefined
   };
 }
 
@@ -1145,19 +1182,25 @@ export function toUserCreatePayload(payload: {
   alternateEmailId?: string;
   password: string;
   role: string;
+  isBlocked?: boolean;
+  blockReason?: string;
 }): {
   fullName: string;
   email: string;
   alternateEmailId?: string;
   password: string;
   role: string;
+  isBlocked?: boolean;
+  blockReason?: string;
 } {
   return {
     fullName: payload.fullName.trim(),
     email: payload.email.trim().toLowerCase(),
     alternateEmailId: payload.alternateEmailId?.trim().toLowerCase() || undefined,
     password: payload.password,
-    role: payload.role === 'Admin' ? 'Admin' : 'User'
+    role: payload.role === 'Admin' ? 'Admin' : 'User',
+    isBlocked: payload.isBlocked,
+    blockReason: payload.blockReason?.trim() || undefined
   };
 }
 
