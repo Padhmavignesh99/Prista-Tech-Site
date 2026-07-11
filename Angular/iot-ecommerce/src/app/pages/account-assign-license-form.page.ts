@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, concatMap, forkJoin, from, map, of, switchMap, toArray } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
+import { AccountContextService } from '../core/account-context.service';
 import { AssignLicenseItem, EmployeeItem, GroupItem, Order, Product, ProductPlan, SoftwareApp, Subscription } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
 
@@ -216,6 +217,7 @@ type SubscriptionOption = {
 export class AccountAssignLicenseFormPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly softwareApps = inject(SoftwareAppsService);
+  private readonly accountContext = inject(AccountContextService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -684,8 +686,15 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   }
 
   private async handleCreateSuccess(created: AssignLicenseItem[]): Promise<void> {
+    const selectedGroup = this.activeGroups.find((group) => group.groupId === this.selectedGroupId);
+    if (selectedGroup) {
+      this.accountContext.selectGroup(selectedGroup);
+    }
     await this.softwareApps.refreshMyApps();
-    await this.router.navigateByUrl('/account/user');
+    if (this.selectedGroupId > 0) {
+      await this.softwareApps.refreshGroupApps(this.selectedGroupId);
+    }
+    await this.router.navigateByUrl('/my-apps');
   }
 
   private buildFallbackSubscriptionsFromOrders(

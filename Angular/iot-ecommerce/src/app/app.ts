@@ -42,7 +42,7 @@ export class App implements OnDestroy {
     + `&su=${encodeURIComponent(this.supportEmailSubject)}`
     + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
   menuOpen = false;
-  profileFlyoutOpen: 'groups' | 'switch' | null = null;
+  profileFlyoutOpen: 'groups' | 'chat' | null = null;
   notificationOpen = false;
   mobileMenuOpen = false;
   mobileDrawerView: 'root' | 'products' | 'solutions' | 'support' | 'technologies' = 'root';
@@ -172,8 +172,8 @@ export class App implements OnDestroy {
     this.profileFlyoutOpen = null;
   }
 
-  toggleProfileFlyout(panel: 'groups' | 'switch'): void {
-    this.profileFlyoutOpen = this.profileFlyoutOpen === panel ? null : panel;
+  openProfileFlyout(panel: 'groups' | 'chat'): void {
+    this.profileFlyoutOpen = panel;
   }
 
   closeProfileFlyout(): void {

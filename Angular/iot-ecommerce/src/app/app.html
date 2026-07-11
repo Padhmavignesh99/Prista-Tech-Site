@@ -162,10 +162,12 @@
                 <button
                   type="button"
                   class="menu-item menu-flyout-trigger"
-                  [class.active]="profileFlyoutOpen === 'switch'"
-                  (click)="toggleProfileFlyout('switch')"
+                  [class.active]="profileFlyoutOpen === 'groups'"
+                  (click)="openProfileFlyout('groups')"
+                  (mouseenter)="openProfileFlyout('groups')"
+                  (focus)="openProfileFlyout('groups')"
                   aria-haspopup="menu"
-                  [attr.aria-expanded]="profileFlyoutOpen === 'switch'">
+                  [attr.aria-expanded]="profileFlyoutOpen === 'groups'">
                   <span class="menu-item-icon" aria-hidden="true">&#8644;</span>
                   <span class="menu-item-text">Groups</span>
                   <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
@@ -174,10 +176,12 @@
                   <button
                     type="button"
                     class="menu-item menu-flyout-trigger"
-                    [class.active]="profileFlyoutOpen === 'groups'"
-                    (click)="toggleProfileFlyout('groups')"
+                    [class.active]="profileFlyoutOpen === 'chat'"
+                    (click)="openProfileFlyout('chat')"
+                    (mouseenter)="openProfileFlyout('chat')"
+                    (focus)="openProfileFlyout('chat')"
                     aria-haspopup="menu"
-                    [attr.aria-expanded]="profileFlyoutOpen === 'groups'">
+                    [attr.aria-expanded]="profileFlyoutOpen === 'chat'">
                     <img class="menu-item-image-icon" src="/account-groups-icon.png" alt="" aria-hidden="true" />
                     <span class="menu-item-text">Chat</span>
                     <span class="menu-item-count">{{ profileGroups().length }}</span>
@@ -189,9 +193,9 @@
                   <div class="menu-side-panel" role="menu">
                     <div class="menu-side-head">
                       <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back">&#8249;</button>
-                      <span>{{ profileFlyoutOpen === 'switch' ? 'Groups' : 'Chat' }}</span>
+                      <span>{{ profileFlyoutOpen === 'groups' ? 'Groups' : 'Chat' }}</span>
                     </div>
-                    @if (profileFlyoutOpen === 'switch') {
+                    @if (profileFlyoutOpen === 'groups') {
                       <div class="menu-side-list" aria-label="Groups">
                         <button
                           type="button"
@@ -233,10 +237,13 @@
                         } @else {
                           <div class="menu-group-empty">No groups yet</div>
                         }
+                        <a class="menu-side-link menu-side-action menu-side-footer-link" routerLink="/account/groups/create" (click)="closeMenu()">
+                          <span aria-hidden="true">+</span>
+                          <span>Add Group</span>
+                        </a>
                       </div>
                     } @else {
                       <div class="menu-side-list" aria-label="Chat">
-                        <a class="menu-side-link" routerLink="/account/groups" (click)="closeMenu()">View all groups</a>
                         @if (profileGroups().length > 0) {
                           @for (group of profileGroups(); track group.groupId) {
                             <button
@@ -259,6 +266,9 @@
                         } @else {
                           <div class="menu-group-empty">No groups yet</div>
                         }
+                        <a class="menu-side-link menu-side-action menu-side-footer-link" routerLink="/account/groups" (click)="closeMenu()">
+                          <span>View all chats</span>
+                        </a>
                       </div>
                     }
                   </div>

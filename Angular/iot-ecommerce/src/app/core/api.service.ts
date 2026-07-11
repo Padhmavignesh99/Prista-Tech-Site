@@ -977,9 +977,10 @@ export class ApiService {
       .pipe(map((res) => mapMessage(res)));
   }
 
-  getSoftwareAppLaunchUrl(softwareAppId: number): Observable<string> {
+  getSoftwareAppLaunchUrl(softwareAppId: number, groupId?: number): Observable<string> {
+    const query = Number(groupId || 0) > 0 ? `?groupId=${Number(groupId)}` : '';
     return this.http
-      .post<{ launchUrl?: string }>(`${appConfigValues.apiBaseUrl}/softwareapps/${softwareAppId}/launch`, {})
+      .post<{ launchUrl?: string }>(`${appConfigValues.apiBaseUrl}/softwareapps/${softwareAppId}/launch${query}`, {})
       .pipe(map((res) => (res?.launchUrl ?? '').trim()));
   }
 

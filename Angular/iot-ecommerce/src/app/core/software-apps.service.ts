@@ -438,7 +438,7 @@ export class SoftwareAppsService {
           (assignment.employeeEmail || '').trim().toLowerCase() === currentEmail
         )
       : [];
-    const visibleAssignments = userAssignments.length > 0 ? userAssignments : groupAssignments;
+    const visibleAssignments = userAssignments;
 
     for (const assignment of visibleAssignments) {
       if (Number(assignment.groupId || 0) !== Number(groupId) || assignment.isActive === false) {

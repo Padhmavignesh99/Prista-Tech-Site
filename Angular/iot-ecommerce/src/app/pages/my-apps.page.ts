@@ -337,7 +337,10 @@ export class MyAppsPageComponent implements OnInit {
     }
 
     this.setOpening(softwareAppId, true);
-    this.api.getSoftwareAppLaunchUrl(softwareAppId)
+    const groupId = this.accountContext.isGroupAccount()
+      ? this.accountContext.selectedGroupId()
+      : undefined;
+    this.api.getSoftwareAppLaunchUrl(softwareAppId, groupId)
       .pipe(
         catchError(() => of('')),
         finalize(() => this.setOpening(softwareAppId, false))
@@ -373,8 +376,10 @@ export class MyAppsPageComponent implements OnInit {
     return this.resolvePlanType(app).toLowerCase().includes('group');
   }
 
-  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean }): boolean {
-    return Number(app.softwareAppId || 0) > 0 && app.isLicenseExpired !== true;
+  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean; launchUrl?: string }): boolean {
+    return Number(app.softwareAppId || 0) > 0 &&
+      app.isLicenseExpired !== true &&
+      !!(app.launchUrl || '').trim();
   }
 
   isOpening(softwareAppId: number): boolean {

@@ -1633,6 +1633,7 @@
 .menu-side-link {
   display: inline-flex;
   align-items: center;
+  gap: .45rem;
   min-height: 38px;
   padding: .35rem .45rem;
   border-radius: .35rem;
@@ -1644,6 +1645,30 @@
 
 .menu-side-link:hover {
   background: #eff6ff;
+}
+
+.menu-side-action {
+  width: 100%;
+  font-weight: 800;
+}
+
+.menu-side-action span[aria-hidden="true"] {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e0f2fe;
+  color: #075985;
+  line-height: 1;
+}
+
+.menu-side-footer-link {
+  margin-top: .25rem;
+  border-top: 1px solid #e5e7eb;
+  border-radius: 0;
+  padding-top: .55rem;
 }
 
 .avatar {

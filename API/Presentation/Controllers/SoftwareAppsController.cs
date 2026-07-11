@@ -592,7 +592,8 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 .ThenInclude(s => s.ProductPlan)
             .Where(x =>
                 x.IsActive != false &&
-                (x.GroupId == groupId || (x.GroupId == null && groupTenantUserIds.Contains(x.TenantUserId))) &&
+                x.TenantUserId == tenantUser.UserId &&
+                (x.GroupId == groupId || x.GroupId == null) &&
                 x.Subscription != null &&
                 x.Subscription.IsActive != false &&
                 x.Subscription.IsExpired == false &&
@@ -690,7 +691,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
     [Authorize]
     [HttpPost("{softwareAppId:int}/launch")]
-    public async Task<ActionResult<object>> GetLaunchUrl(int softwareAppId)
+    public async Task<ActionResult<object>> GetLaunchUrl(int softwareAppId, [FromQuery] int? groupId = null)
     {
         var userId = ResolveUserId();
         if (!userId.HasValue)
@@ -715,7 +716,70 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
         var normalizedEmail = (tenantUser?.UserName ?? user.UserName ?? string.Empty).Trim().ToLowerInvariant();
         var hasAssignedLicense = false;
-        if (tenantUser is not null)
+        var currentEmployeeId = tenantUser?.EmployeeId.GetValueOrDefault() ?? 0;
+        if (currentEmployeeId <= 0 && !string.IsNullOrWhiteSpace(normalizedEmail))
+        {
+            currentEmployeeId = await db.Employees
+                .AsNoTracking()
+                .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
+                .Select(x => x.EmpId)
+                .FirstOrDefaultAsync();
+        }
+
+        if (tenantUser is not null && groupId.GetValueOrDefault() > 0)
+        {
+            var requestedGroupId = groupId.GetValueOrDefault();
+            var canAccessRequestedGroup = await db.OrganizationGroups
+                .AsNoTracking()
+                .Where(g =>
+                    g.OrganizationGroupId == requestedGroupId &&
+                    g.TenantId == tenantId &&
+                    g.IsActive != false)
+                .AnyAsync(g =>
+                    g.CreatedByUserId == tenantUser.UserId ||
+                    (currentEmployeeId > 0 && db.OrganizationGroupMembers.Any(m =>
+                        m.OrganizationGroupId == g.OrganizationGroupId &&
+                        m.EmpId == currentEmployeeId &&
+                        m.IsActive != false)));
+
+            if (canAccessRequestedGroup)
+            {
+            var groupMemberIds = await db.OrganizationGroupMembers
+                .AsNoTracking()
+                .Where(x => x.OrganizationGroupId == requestedGroupId && x.IsActive != false)
+                .Select(x => x.EmpId)
+                .Distinct()
+                    .ToListAsync();
+                if (currentEmployeeId > 0 && !groupMemberIds.Contains(currentEmployeeId))
+                {
+                    groupMemberIds.Add(currentEmployeeId);
+                }
+
+                var groupTenantUserIds = await db.TenantUsers
+                    .AsNoTracking()
+                    .Where(x =>
+                        x.TenantId == tenantId &&
+                        x.EmployeeId.HasValue &&
+                        groupMemberIds.Contains(x.EmployeeId.Value))
+                    .Select(x => x.UserId)
+                    .ToListAsync();
+
+                hasAssignedLicense = await db.AssignLicenses
+                    .AsNoTracking()
+                    .AnyAsync(x =>
+                        x.Subscription != null &&
+                        x.Subscription.ProductId == softwareAppId &&
+                        x.Subscription.IsActive != false &&
+                        x.Subscription.IsExpired == false &&
+                        x.Subscription.ExpiredOn > now &&
+                        x.IsActive != false &&
+                        x.TenantUserId == tenantUser.UserId &&
+                        (x.GroupId == requestedGroupId ||
+                         (x.GroupId == null && groupTenantUserIds.Contains(x.TenantUserId))));
+            }
+        }
+
+        if (!hasAssignedLicense && tenantUser is not null)
         {
             hasAssignedLicense = await db.AssignLicenses
                 .AsNoTracking()
@@ -728,6 +792,30 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     x.IsActive != false &&
                     x.TenantUserId == tenantUser.UserId)
                 .AnyAsync();
+        }
+
+        if (!hasAssignedLicense && tenantUser is not null)
+        {
+            hasAssignedLicense = await db.AssignLicenses
+                .AsNoTracking()
+                .Where(x =>
+                    x.Subscription != null &&
+                    x.Subscription.ProductId == softwareAppId &&
+                    x.Subscription.IsActive != false &&
+                    x.Subscription.IsExpired == false &&
+                    x.Subscription.ExpiredOn > now &&
+                    x.IsActive != false &&
+                    x.TenantUserId == tenantUser.UserId &&
+                    x.GroupId.HasValue)
+                .AnyAsync(x => db.OrganizationGroups.Any(g =>
+                    g.OrganizationGroupId == x.GroupId!.Value &&
+                    g.TenantId == tenantId &&
+                    g.IsActive != false &&
+                    (g.CreatedByUserId == tenantUser.UserId ||
+                     (currentEmployeeId > 0 && db.OrganizationGroupMembers.Any(m =>
+                         m.OrganizationGroupId == g.OrganizationGroupId &&
+                         m.EmpId == currentEmployeeId &&
+                         m.IsActive != false)))));
         }
 
         if (!hasAssignedLicense)
