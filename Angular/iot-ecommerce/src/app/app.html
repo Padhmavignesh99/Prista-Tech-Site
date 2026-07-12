@@ -190,7 +190,11 @@
                 </div>
                 <a class="menu-item" routerLink="/account" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
                 @if (profileFlyoutOpen) {
-                  <div class="menu-side-panel" role="menu">
+                  <div
+                    class="menu-side-panel"
+                    [class.groups-panel]="profileFlyoutOpen === 'groups'"
+                    [class.chat-panel]="profileFlyoutOpen === 'chat'"
+                    role="menu">
                     <div class="menu-side-head">
                       <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back">&#8249;</button>
                       <span>{{ profileFlyoutOpen === 'groups' ? 'Groups' : 'Chat' }}</span>

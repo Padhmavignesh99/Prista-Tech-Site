@@ -1299,8 +1299,8 @@
 
 .menu-side-panel {
   position: absolute;
-  top: 0;
-  right: 100%;
+  top: var(--profile-flyout-top, 0);
+  right: calc(100% + .28rem);
   width: 282px;
   max-width: calc(100vw - 1.25rem);
   max-height: min(430px, calc(100vh - 7rem));
@@ -1315,10 +1315,18 @@
   animation: navSideMenuSlide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.menu-side-panel.groups-panel {
+  --profile-flyout-top: 188px;
+}
+
+.menu-side-panel.chat-panel {
+  --profile-flyout-top: 231px;
+}
+
 @keyframes navSideMenuSlide {
   from {
     opacity: 0;
-    transform: translateX(6px) scale(0.98);
+    transform: translateX(8px) scale(0.98);
   }
   to {
     opacity: 1;
