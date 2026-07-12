@@ -327,7 +327,9 @@ export class App implements OnDestroy {
       return;
     }
     this.closeMenu();
-    void this.router.navigate(['/account/groups', groupId, 'chat']);
+    void this.router.navigate(['/account/groups', groupId, 'chat'], {
+      queryParams: { from: 'profile-chat' }
+    });
   }
 
   openSelectedGroupChat(): void {

@@ -411,6 +411,7 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
     licenseStartOn: toStringValue(pick(obj, 'licenseStartOn', 'LicenseStartOn')) || undefined,
     licenseEndOn: toStringValue(pick(obj, 'licenseEndOn', 'LicenseEndOn')) || undefined,
     isLicenseExpired: toBooleanValue(pick(obj, 'isLicenseExpired', 'IsLicenseExpired'), false),
+    siteUrl: toStringValue(pick(obj, 'siteUrl', 'SiteUrl', 'launchUrl', 'LaunchUrl')) || undefined,
     launchUrl: toStringValue(pick(obj, 'launchUrl', 'LaunchUrl')) || undefined,
     planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
     licenseCount: toNumberValue(pick(obj, 'licenseCount', 'LicenseCount')) || undefined,

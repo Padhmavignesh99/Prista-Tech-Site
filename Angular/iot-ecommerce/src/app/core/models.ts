@@ -199,6 +199,7 @@ export interface SoftwareApp {
   licenseStartOn?: string;
   licenseEndOn?: string;
   isLicenseExpired?: boolean;
+  siteUrl?: string;
   launchUrl?: string;
   planType?: string;
   licenseCount?: number;

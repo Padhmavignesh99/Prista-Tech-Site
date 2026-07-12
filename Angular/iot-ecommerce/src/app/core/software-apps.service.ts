@@ -101,7 +101,11 @@ export class SoftwareAppsService {
       if (paidPlanTypes && !this.appMatchesPaidOrderPlan(app, paidPlanTypes)) {
         continue;
       }
-      const key = this.resolveAppPlanKey(app);
+      const subscription = this.activeSubscriptionsByProductId().get(app.softwareAppId);
+      const planType = (app.planType ||
+        (subscription ? this.resolveSubscriptionPlanType(subscription) : '') ||
+        (Number(app.licenseCount || 0) > 1 ? 'Group Plan' : 'Individual Plan')).trim();
+      const key = this.resolveAppPlanKey({ ...app, planType });
       if (mergedKeys.has(key)) {
         continue;
       }
@@ -110,6 +114,7 @@ export class SoftwareAppsService {
         ...app,
         isInstalled: true,
         launchUrl: app.launchUrl || undefined,
+        planType,
         appPlanKey: key
       });
     }
@@ -277,7 +282,9 @@ export class SoftwareAppsService {
   }
 
   canViewFromSoftwarePage(softwareAppId: number): boolean {
-    return !this.isIndividualPlanSubscribed(softwareAppId);
+    const hasIndividualPlan = this.isIndividualPlanSubscribed(softwareAppId);
+    const hasGroupPlan = this.isGroupPlanSubscribed(softwareAppId);
+    return !(hasIndividualPlan && hasGroupPlan);
   }
 
   getActiveSubscriptionForProduct(productId: number): Subscription | null {
@@ -489,6 +496,7 @@ export class SoftwareAppsService {
           licenseStartOn: subscription?.startOn || app?.licenseStartOn,
           licenseEndOn: subscription?.expiredOn || app?.licenseEndOn,
           isLicenseExpired: subscription?.isExpired ?? app?.isLicenseExpired,
+          siteUrl: app?.siteUrl || app?.launchUrl,
           launchUrl: app?.launchUrl,
           planType,
           licenseCount: Math.max(1, assignedCount || rows.length),

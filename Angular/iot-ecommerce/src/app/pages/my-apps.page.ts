@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, finalize, of } from 'rxjs';
+import { catchError, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { AuthService } from '../core/auth.service';
@@ -32,9 +32,11 @@ import { SoftwareApp } from '../core/models';
       } @else {
         <header class="my-header">
           <h1>{{ pageTitle() }}</h1>
-          <div class="my-actions">
-            <a class="link" routerLink="/software">Browse Apps</a>
-          </div>
+          @if (!accountContext.isGroupAccount()) {
+            <div class="my-actions">
+              <a class="link" routerLink="/software">Browse Apps</a>
+            </div>
+          }
         </header>
 
         @if (installedApps().length === 0) {
@@ -74,9 +76,8 @@ import { SoftwareApp } from '../core/models';
                           <button
                             type="button"
                             class="btn"
-                            [disabled]="isOpening(app.softwareAppId)"
-                            (click)="onOpen(app.softwareAppId)">
-                            {{ isOpening(app.softwareAppId) ? 'Opening...' : 'Open' }}
+                            (click)="openSiteUrl(app.siteUrl || app.launchUrl, app.softwareAppId)">
+                            Open
                           </button>
                         }
                       </div>
@@ -283,7 +284,6 @@ import { SoftwareApp } from '../core/models';
 })
 export class MyAppsPageComponent implements OnInit {
   readonly showAccountBreadcrumb = signal(false);
-  readonly openingAppIds = signal<Set<number>>(new Set<number>());
   readonly isLoggedIn = computed(() => this.auth.isAuthenticated());
 
   constructor(
@@ -297,7 +297,7 @@ export class MyAppsPageComponent implements OnInit {
   readonly installedApps = computed(() =>
     this.accountContext.isGroupAccount()
       ? this.apps.groupSubscribedApps()
-      : this.apps.subscribedApps()
+      : this.apps.subscribedApps().filter((app) => !this.isGroupPlan(app))
   );
   readonly individualApps = computed(() => this.installedApps().filter((app) => !this.isGroupPlan(app)));
   readonly groupApps = computed(() => this.installedApps().filter((app) => this.isGroupPlan(app)));
@@ -331,25 +331,22 @@ export class MyAppsPageComponent implements OnInit {
     }
   }
 
-  onOpen(softwareAppId: number): void {
-    if ((softwareAppId || 0) <= 0 || this.isOpening(softwareAppId)) {
+  openSiteUrl(siteUrl: string | undefined, softwareAppId: number): void {
+    const url = (siteUrl || '').trim();
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    this.setOpening(softwareAppId, true);
     const groupId = this.accountContext.isGroupAccount()
       ? this.accountContext.selectedGroupId()
       : undefined;
     this.api.getSoftwareAppLaunchUrl(softwareAppId, groupId)
-      .pipe(
-        catchError(() => of('')),
-        finalize(() => this.setOpening(softwareAppId, false))
-      )
+      .pipe(catchError(() => of('')))
       .subscribe((launchUrl) => {
-        if (!launchUrl) {
-          return;
+        if (launchUrl) {
+          window.open(launchUrl, '_blank', 'noopener,noreferrer');
         }
-        window.open(launchUrl, '_blank', 'noopener,noreferrer');
       });
   }
 
@@ -376,26 +373,9 @@ export class MyAppsPageComponent implements OnInit {
     return this.resolvePlanType(app).toLowerCase().includes('group');
   }
 
-  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean; launchUrl?: string }): boolean {
+  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean; siteUrl?: string; launchUrl?: string }): boolean {
     return Number(app.softwareAppId || 0) > 0 &&
-      app.isLicenseExpired !== true &&
-      !!(app.launchUrl || '').trim();
-  }
-
-  isOpening(softwareAppId: number): boolean {
-    return this.openingAppIds().has(softwareAppId);
-  }
-
-  private setOpening(softwareAppId: number, opening: boolean): void {
-    this.openingAppIds.update((current) => {
-      const next = new Set(current);
-      if (opening) {
-        next.add(softwareAppId);
-      } else {
-        next.delete(softwareAppId);
-      }
-      return next;
-    });
+      app.isLicenseExpired !== true;
   }
 
 }

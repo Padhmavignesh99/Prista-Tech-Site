@@ -58,9 +58,11 @@ interface SettingsInviteCandidate {
       <aside class="group-pane">
         <header class="group-pane-head">
           <h2>{{ userGroupTitle() }}</h2>
-          <div class="pane-actions">
-            <button type="button" aria-label="Close group chat page" (click)="closeGroupChatPage()">&#10005;</button>
-          </div>
+          @if (!accountContext.isGroupAccount()) {
+            <div class="pane-actions">
+              <button type="button" aria-label="Close group chat" (click)="closeGroupChatPage()">&#10005;</button>
+            </div>
+          }
         </header>
 
         <label class="group-search">
@@ -95,9 +97,6 @@ interface SettingsInviteCandidate {
       @if (chatOpen) {
       <main class="chat-main">
         <header class="chat-top">
-          <span class="back-cell">
-            <button type="button" class="back-btn" (click)="closeChat()" aria-label="Back to group overview"></button>
-          </span>
           <span class="channel-icon">
             @if (group?.groupPhotoDataUrl) {
               <img [src]="group?.groupPhotoDataUrl" alt="" />
@@ -432,7 +431,7 @@ interface SettingsInviteCandidate {
     .group-pane{min-width:0;background:#fff;border-right:1px solid #bfdbfe;display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden}
     .group-pane-head{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 1.45rem;background:#fbfdff}
     .group-pane-head h2{margin:0;color:#0284c7;font-size:1.45rem;font-weight:800}
-    .pane-actions{display:flex;gap:.7rem;color:#0284c7;font-size:1.4rem;font-weight:800}.pane-actions button{width:34px;height:34px;border:0;border-radius:999px;background:#fff;color:#0284c7;font-size:1.25rem;font-weight:900;display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(2,132,199,.14)}.pane-actions button:disabled{opacity:.35;cursor:not-allowed}
+    .pane-actions{display:flex;gap:.7rem;color:#0284c7;font-size:1.4rem;font-weight:800}.pane-actions button{width:34px;height:34px;border:0;border-radius:999px;background:#fff;color:#0284c7;font-size:1.25rem;font-weight:900;display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 18px rgba(2,132,199,.14)}
     .group-search{margin:0 1rem .75rem;height:48px;border-radius:999px;background:#eff8ff;border:1px solid #bde7ff;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;padding:0 .8rem;color:#0284c7;box-shadow:0 10px 22px rgba(2,132,199,.10)}
     .group-search input{border:0;background:transparent;outline:0;min-width:0;color:#111b21;font-size:.98rem}
     .group-list{overflow:auto;border-top:1px solid #dff3ff}
@@ -446,11 +445,7 @@ interface SettingsInviteCandidate {
     .empty-logo{width:84px;height:84px;border-radius:999px;background:linear-gradient(135deg,#8bd7ff,#0284c7);color:#fff;display:grid;place-items:center;margin:0 auto 1rem;font-size:1.5rem;font-weight:900}
     .empty-chat h1{margin:0;color:#111b21;font-size:1.45rem}.empty-chat p{margin:.5rem 0 0}
     .chat-main{min-width:0;height:100%;display:grid;grid-template-rows:68px minmax(0,1fr) 70px;background:#fff;overflow:hidden}
-    .chat-top{position:relative;background:linear-gradient(90deg,#dff3ff,#bde7ff 54%,#8bd7ff);color:#0f172a;display:grid;grid-template-columns:56px 48px minmax(0,1fr) auto;gap:.85rem;align-items:center;padding:0 clamp(.8rem,2vw,1.4rem);box-shadow:0 1px 2px rgba(2,132,199,.14);z-index:2}
-    .back-cell{width:56px;height:68px;display:grid;place-items:center;align-self:stretch;justify-self:center}
-    .back-btn{position:relative;width:44px;height:44px;border:0;border-radius:999px;background:rgba(255,255,255,.82);display:block;padding:0;cursor:pointer;box-shadow:0 8px 18px rgba(15,23,42,.08)}
-    .back-btn::before{content:"";position:absolute;left:50%;top:50%;width:13px;height:13px;border-left:2px solid #f00;border-bottom:2px solid #f00;transform:translate(-42%,-50%) rotate(45deg)}
-    .back-btn::after{content:"";position:absolute;left:50%;top:50%;width:20px;height:2px;background:#f00;transform:translate(-34%,-50%)}
+    .chat-top{position:relative;background:linear-gradient(90deg,#dff3ff,#bde7ff 54%,#8bd7ff);color:#0f172a;display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:.85rem;align-items:center;padding:0 clamp(.8rem,2vw,1.4rem);box-shadow:0 1px 2px rgba(2,132,199,.14);z-index:2}
     .channel-icon{width:44px;height:44px;border-radius:999px;color:#075985;background:#fff;display:grid;place-items:center;font-weight:900;border:2px solid rgba(255,255,255,.78);overflow:hidden}
     .chat-title{min-width:0;border-radius:8px;padding:.25rem .45rem}.chat-title.clickable{cursor:pointer}.chat-title.clickable:hover,.chat-title.clickable:focus{background:rgba(255,255,255,.34);outline:0}.chat-title h1{margin:0;color:#0f172a;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chat-title p{margin:.12rem 0 0;color:#075985;font-size:.82rem}
     .header-actions{display:flex;align-items:center;gap:1.1rem;color:#075985;font-size:1.16rem}.header-icon-btn{width:36px;height:36px;border:0;border-radius:999px;background:rgba(255,255,255,.58);color:#075985;font-size:1.1rem;cursor:pointer}.call-menu{position:absolute;right:1rem;top:60px;width:min(320px,calc(100vw - 2rem));border:1px solid #bde7ff;border-radius:8px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.16);padding:.8rem;display:grid;gap:.7rem;z-index:5}.call-menu label{display:grid;gap:.25rem;color:#334155;font-weight:800}.call-menu select{height:40px;border:1px solid #bde7ff;border-radius:8px;padding:0 .6rem;background:#fff}.call-menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.call-menu-actions button{height:38px;border:0;border-radius:8px;background:#0284c7;color:#fff;font-weight:900;cursor:pointer}.call-menu-actions button:disabled{opacity:.55;cursor:not-allowed}
@@ -486,7 +481,7 @@ interface SettingsInviteCandidate {
     .chat-settings-panel{min-width:0;height:100%;background:#fff;border-left:1px solid #bde7ff;overflow:auto;padding:1rem;display:grid;align-content:start;gap:1rem}.chat-settings-panel header{display:flex;justify-content:space-between;align-items:start;gap:1rem;border-bottom:1px solid #dff3ff;padding-bottom:.85rem}.chat-settings-panel h2,.chat-settings-panel h3{margin:0}.chat-settings-panel header p{margin:.2rem 0 0;color:#667781}.chat-settings-panel header button{width:38px;height:38px;border:1px solid #bde7ff;border-radius:8px;background:#fff;color:#0284c7;font-weight:900;cursor:pointer}.settings-section{border:1px solid #bde7ff;border-radius:8px;background:#f6fbff;padding:1rem;display:grid;gap:.8rem}.settings-section>label{display:grid;gap:.35rem;font-weight:800}.settings-section input[type="text"],.settings-section textarea,.settings-section select{width:100%;border:1px solid #bde7ff;border-radius:8px;background:#fff;padding:.72rem .8rem;font-size:1rem;outline:0}.settings-section select{min-height:46px;color:#0f172a;font-weight:800;cursor:pointer}.settings-select-field span{color:#28465a}.settings-photo{width:96px;height:96px;border:0;border-radius:14px;color:#fff;display:grid;place-items:center;font-size:1.35rem;font-weight:900;overflow:hidden;cursor:pointer}.settings-photo img{width:100%;height:100%;object-fit:cover}.settings-photo-actions{display:flex;flex-wrap:wrap;gap:.55rem}.settings-photo-actions button,.settings-member-row button{border:1px solid #bde7ff;border-radius:8px;background:#fff;color:#0284c7;padding:.55rem .75rem;font-weight:800;cursor:pointer}.settings-photo-actions button:last-child,.settings-member-row button{color:#dc2626;border-color:#fecaca}.settings-save,.settings-delete{border:0;border-radius:8px;min-height:46px;font-weight:900;cursor:pointer}.settings-save{background:#0284c7;color:#fff}.settings-delete{background:#fff5f5;color:#dc2626;border:1px solid #fecaca}.settings-save:disabled,.settings-delete:disabled{opacity:.6;cursor:not-allowed}.settings-member-list{display:grid;gap:.45rem;max-height:220px;overflow:auto}.settings-member-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:.55rem;border:1px solid #bde7ff;border-radius:8px;background:#fff;padding:.55rem}.current-member-row{grid-template-columns:auto minmax(0,1fr) auto}.settings-member-row>span{width:34px;height:34px;border-radius:999px;background:#dff3ff;color:#075985;display:grid;place-items:center;font-size:.75rem;font-weight:900;overflow:hidden}.settings-member-row>span img{width:100%;height:100%;object-fit:cover}.settings-member-row strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.settings-member-role{justify-self:end;text-align:right;font-style:normal;color:#334155;background:#fff;border:1px solid #dbe2ef;border-radius:999px;box-shadow:0 1px 1px rgba(11,20,26,.08);font-size:.82rem;font-weight:800;line-height:1;padding:.32rem .62rem;white-space:nowrap}.settings-member-copy{min-width:0;display:grid;gap:.12rem}.settings-member-copy small{color:#64748b;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.settings-member-row.selected{border-color:#8bd7ff;background:#eff8ff}.settings-member-row label{display:flex;align-items:center;gap:.35rem;color:#334155;font-size:.9rem}
     @media(max-width:1200px){.chat-shell.settings-open{grid-template-columns:300px minmax(0,1fr) minmax(340px,420px)}.group-pane-head{padding:0 1rem}.group-list-item{padding:.65rem .8rem}}
     @media(max-width:1020px){.chat-shell{grid-template-columns:300px minmax(0,1fr)}.chat-shell.settings-open{grid-template-columns:300px minmax(0,1fr)}.chat-shell.settings-open .chat-main{display:none}.chat-settings-panel{border-left:1px solid #bde7ff}}
-    @media(max-width:760px){:host{height:calc(100vh - 80px);max-height:calc(100vh - 80px);margin:-1rem}.chat-shell,.chat-shell.settings-open{grid-template-columns:1fr}.group-pane{display:none}.chat-top{grid-template-columns:50px 42px minmax(0,1fr) auto;padding:0 .65rem}.back-cell{width:50px}.header-actions{gap:.75rem}.message-list{padding:.85rem}.message-row{grid-template-columns:32px minmax(0,1fr)}.message-row.mine{grid-template-columns:minmax(0,1fr)}.composer{grid-template-columns:38px minmax(0,1fr) 50px;padding:.45rem}}
+    @media(max-width:760px){:host{height:calc(100vh - 80px);max-height:calc(100vh - 80px);margin:-1rem}.chat-shell,.chat-shell.settings-open{grid-template-columns:1fr}.group-pane{display:none}.chat-top{grid-template-columns:42px minmax(0,1fr) auto;padding:0 .65rem}.header-actions{gap:.75rem}.message-list{padding:.85rem}.message-row{grid-template-columns:32px minmax(0,1fr)}.message-row.mine{grid-template-columns:minmax(0,1fr)}.composer{grid-template-columns:38px minmax(0,1fr) 50px;padding:.45rem}}
   `]
 })
 export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
@@ -553,6 +548,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
   private readonly messageCachePrefix = 'groupChatMessages:';
   private nextOptimisticId = -1;
   private chatRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private returnHomeOnClose = false;
   private routeSubscription?: Subscription;
   private realtimeSubscription?: Subscription;
   private onlineUsersSubscription?: Subscription;
@@ -593,6 +589,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadRecentEmojis();
+    this.returnHomeOnClose = this.route.snapshot.queryParamMap.get('from') === 'profile-chat';
     this.groupId = Number(this.route.snapshot.paramMap.get('groupId') ?? 0);
     this.routeSubscription = this.route.paramMap.subscribe((params) => {
       const routeGroupId = Number(params.get('groupId') ?? 0);
@@ -1280,7 +1277,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
 
   closeGroupChatPage(): void {
     this.cleanupChatConnection();
-    this.router.navigateByUrl('/account/groups');
+    void this.router.navigateByUrl(this.returnHomeOnClose ? '/' : '/account/groups');
   }
 
   selectGroup(group: GroupItem): void {
