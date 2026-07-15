@@ -598,6 +598,12 @@ namespace API.Infrastructure.Migrations
                     LastLoginAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     BlockedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     BlockReason = table.Column<string>(type: "nvarchar(300)", maxLength: 300, nullable: true),
+                    DeleteRequestedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeleteScheduledAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeletedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeleteReason = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
+                    DeactivatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    DeactivationReason = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: true),
                     IsEmailVerified = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     TwoFactorEnabled = table.Column<bool>(type: "bit", nullable: false, defaultValue: false),
                     TwoFactorMethod = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: true),
@@ -664,6 +670,7 @@ namespace API.Infrastructure.Migrations
                         .Annotation("SqlServer:Identity", "1, 1"),
                     UserId = table.Column<long>(type: "bigint", nullable: false),
                     LoginAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()"),
+                    LoginMethod = table.Column<string>(type: "nvarchar(40)", maxLength: 40, nullable: false, defaultValue: "Password"),
                     IpAddress = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: true),
                     UserAgent = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true)
                 },
@@ -778,6 +785,8 @@ namespace API.Infrastructure.Migrations
                     TenantId = table.Column<int>(type: "int", nullable: false),
                     ProductId = table.Column<int>(type: "int", nullable: false),
                     ProductPlanId = table.Column<int>(type: "int", nullable: false),
+                    PlanType = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
+                    LicenseBundleName = table.Column<string>(type: "nvarchar(160)", maxLength: 160, nullable: true),
                     PaymentId = table.Column<long>(type: "bigint", nullable: false),
                     RazorPayPaymentId = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     NoOfLicenses = table.Column<int>(type: "int", nullable: false),
@@ -1005,6 +1014,7 @@ namespace API.Infrastructure.Migrations
                         .Annotation("SqlServer:Identity", "1, 1"),
                     OrderId = table.Column<int>(type: "int", nullable: false),
                     ProductId = table.Column<int>(type: "int", nullable: false),
+                    PlanType = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: true),
                     Quantity = table.Column<int>(type: "int", nullable: false),
                     UnitPrice = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false)
                 },
@@ -1062,6 +1072,7 @@ namespace API.Infrastructure.Migrations
                     SenderUserId = table.Column<long>(type: "bigint", nullable: false),
                     Message = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()"),
+                    EditedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true)
                 },
                 constraints: table =>
@@ -1088,7 +1099,7 @@ namespace API.Infrastructure.Migrations
                     OrganizationGroupMemberId = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     OrganizationGroupId = table.Column<int>(type: "int", nullable: false),
-                    EmpId = table.Column<long>(type: "bigint", nullable: false),
+                    TenantUserId = table.Column<long>(type: "bigint", nullable: false),
                     IsAdmin = table.Column<bool>(type: "bit", nullable: false),
                     IsMuted = table.Column<bool>(type: "bit", nullable: false),
                     IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
@@ -1098,12 +1109,6 @@ namespace API.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_OrganizationGroupMembers", x => x.OrganizationGroupMemberId);
-                    table.ForeignKey(
-                        name: "FK_OrganizationGroupMembers_Employees_EmpId",
-                        column: x => x.EmpId,
-                        principalTable: "Employees",
-                        principalColumn: "EmpId",
-                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_OrganizationGroupMembers_OrganizationGroups_OrganizationGroupId",
                         column: x => x.OrganizationGroupId,
@@ -1116,6 +1121,12 @@ namespace API.Infrastructure.Migrations
                         principalTable: "TenantUsers",
                         principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_OrganizationGroupMembers_TenantUsers_TenantUserId",
+                        column: x => x.TenantUserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1124,8 +1135,9 @@ namespace API.Infrastructure.Migrations
                 {
                     AssignLicenseId = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    EmpId = table.Column<long>(type: "bigint", nullable: false),
+                    TenantUserId = table.Column<long>(type: "bigint", nullable: false),
                     SubscriptionId = table.Column<long>(type: "bigint", nullable: false),
+                    GroupId = table.Column<int>(type: "int", nullable: true),
                     IsActive = table.Column<bool>(type: "bit", nullable: true, defaultValue: true),
                     AssignedOn = table.Column<DateTime>(type: "datetime2", nullable: false, defaultValueSql: "GETUTCDATE()")
                 },
@@ -1133,16 +1145,16 @@ namespace API.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_AssignLicenses", x => x.AssignLicenseId);
                     table.ForeignKey(
-                        name: "FK_AssignLicenses_Employees_EmpId",
-                        column: x => x.EmpId,
-                        principalTable: "Employees",
-                        principalColumn: "EmpId",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
                         name: "FK_AssignLicenses_Subscriptions_SubscriptionId",
                         column: x => x.SubscriptionId,
                         principalTable: "Subscriptions",
                         principalColumn: "SubscriptionId",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_AssignLicenses_TenantUsers_TenantUserId",
+                        column: x => x.TenantUserId,
+                        principalTable: "TenantUsers",
+                        principalColumn: "UserId",
                         onDelete: ReferentialAction.Restrict);
                 });
 
@@ -1269,12 +1281,12 @@ namespace API.Infrastructure.Migrations
 
             migrationBuilder.InsertData(
                 table: "TenantUsers",
-                columns: new[] { "UserId", "AlternateEmailId", "BlockReason", "BlockedAtUtc", "CountryId", "CreatedOn", "DisplayName", "EmployeeId", "FirstName", "IsActive", "IsAdmin", "IsEmailVerified", "LastLoginAtUtc", "LastName", "Password", "Phone", "Photo", "TenantId", "TimeZoneId", "TwoFactorMethod", "TwoFactorSecret", "UserName" },
+                columns: new[] { "UserId", "AlternateEmailId", "BlockReason", "BlockedAtUtc", "CountryId", "CreatedOn", "DeactivatedAtUtc", "DeactivationReason", "DeleteReason", "DeleteRequestedAtUtc", "DeleteScheduledAtUtc", "DeletedAtUtc", "DisplayName", "EmployeeId", "FirstName", "IsActive", "IsAdmin", "IsEmailVerified", "LastLoginAtUtc", "LastName", "Password", "Phone", "Photo", "TenantId", "TimeZoneId", "TwoFactorMethod", "TwoFactorSecret", "UserName" },
                 values: new object[,]
                 {
-                    { 1L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin", null, "Prista", true, true, true, null, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin@pristatech.com" },
-                    { 2L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Two", null, "Prista", true, true, true, null, "Admin Two", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin2@pristatech.com" },
-                    { 3L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), "Prista Admin Three", null, "Prista", true, true, true, null, "Admin Three", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin3@pristatech.com" }
+                    { 1L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, null, "Prista Admin", null, "Prista", true, true, true, null, "Admin", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin@pristatech.com" },
+                    { 2L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, null, "Prista Admin Two", null, "Prista", true, true, true, null, "Admin Two", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin2@pristatech.com" },
+                    { 3L, null, null, null, null, new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc), null, null, null, null, null, null, "Prista Admin Three", null, "Prista", true, true, true, null, "Admin Three", "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25", null, null, 1, null, null, null, "admin3@pristatech.com" }
                 });
 
             migrationBuilder.CreateIndex(
@@ -1290,15 +1302,20 @@ namespace API.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_AssignLicenses_EmpId_SubscriptionId",
+                name: "IX_AssignLicenses_GroupId",
                 table: "AssignLicenses",
-                columns: new[] { "EmpId", "SubscriptionId" },
-                unique: true);
+                column: "GroupId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_AssignLicenses_SubscriptionId",
                 table: "AssignLicenses",
                 column: "SubscriptionId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_AssignLicenses_TenantUserId_SubscriptionId",
+                table: "AssignLicenses",
+                columns: new[] { "TenantUserId", "SubscriptionId" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_CareerSubmissions_CreatedAtUtc",
@@ -1480,15 +1497,15 @@ namespace API.Infrastructure.Migrations
                 column: "AddedByUserId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_OrganizationGroupMembers_EmpId",
+                name: "IX_OrganizationGroupMembers_OrganizationGroupId_TenantUserId",
                 table: "OrganizationGroupMembers",
-                column: "EmpId");
+                columns: new[] { "OrganizationGroupId", "TenantUserId" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_OrganizationGroupMembers_OrganizationGroupId_EmpId",
+                name: "IX_OrganizationGroupMembers_TenantUserId",
                 table: "OrganizationGroupMembers",
-                columns: new[] { "OrganizationGroupId", "EmpId" },
-                unique: true);
+                column: "TenantUserId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_OrganizationGroups_CreatedByUserId",

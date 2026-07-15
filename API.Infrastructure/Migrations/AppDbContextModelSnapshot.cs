@@ -831,6 +831,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -871,9 +874,6 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
-                    b.Property<long>("EmpId")
-                        .HasColumnType("bigint");
-
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -888,13 +888,16 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("OrganizationGroupId")
                         .HasColumnType("int");
 
+                    b.Property<long>("TenantUserId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("OrganizationGroupMemberId");
 
                     b.HasIndex("AddedByUserId");
 
-                    b.HasIndex("EmpId");
+                    b.HasIndex("TenantUserId");
 
-                    b.HasIndex("OrganizationGroupId", "EmpId")
+                    b.HasIndex("OrganizationGroupId", "TenantUserId")
                         .IsUnique();
 
                     b.ToTable("OrganizationGroupMembers");
@@ -2713,23 +2716,23 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("API.Models.Employee", "Employee")
-                        .WithMany("OrganizationGroupMembers")
-                        .HasForeignKey("EmpId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("API.Models.OrganizationGroup", "OrganizationGroup")
                         .WithMany("Members")
                         .HasForeignKey("OrganizationGroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("API.Models.TenantUser", "TenantUser")
+                        .WithMany("OrganizationGroupMembers")
+                        .HasForeignKey("TenantUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("AddedByUser");
 
-                    b.Navigation("Employee");
-
                     b.Navigation("OrganizationGroup");
+
+                    b.Navigation("TenantUser");
                 });
 
             modelBuilder.Entity("API.Models.PasswordReset", b =>
@@ -3064,8 +3067,6 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.Employee", b =>
                 {
-                    b.Navigation("OrganizationGroupMembers");
-
                     b.Navigation("TenantUsers");
                 });
 
@@ -3152,6 +3153,8 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Notifications");
 
                     b.Navigation("OrganizationGroupChatMessages");
+
+                    b.Navigation("OrganizationGroupMembers");
 
                     b.Navigation("PasswordResets");
 

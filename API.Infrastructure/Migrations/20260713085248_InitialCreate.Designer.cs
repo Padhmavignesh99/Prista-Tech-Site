@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace API.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260624101621_InitialCreate")]
+    [Migration("20260713085248_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -97,8 +97,8 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
-                    b.Property<long>("EmpId")
-                        .HasColumnType("bigint");
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("int");
 
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -108,11 +108,16 @@ namespace API.Infrastructure.Migrations
                     b.Property<long>("SubscriptionId")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("TenantUserId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("AssignLicenseId");
+
+                    b.HasIndex("GroupId");
 
                     b.HasIndex("SubscriptionId");
 
-                    b.HasIndex("EmpId", "SubscriptionId")
+                    b.HasIndex("TenantUserId", "SubscriptionId")
                         .IsUnique();
 
                     b.ToTable("AssignLicenses");
@@ -570,6 +575,13 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<string>("LoginMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("Password");
+
                     b.Property<string>("UserAgent")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -707,6 +719,10 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
+                    b.Property<string>("PlanType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
 
@@ -818,6 +834,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -825,8 +844,7 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("OrganizationGroupId")
                         .HasColumnType("int");
@@ -859,9 +877,6 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
-                    b.Property<long>("EmpId")
-                        .HasColumnType("bigint");
-
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -876,13 +891,16 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("OrganizationGroupId")
                         .HasColumnType("int");
 
+                    b.Property<long>("TenantUserId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("OrganizationGroupMemberId");
 
                     b.HasIndex("AddedByUserId");
 
-                    b.HasIndex("EmpId");
+                    b.HasIndex("TenantUserId");
 
-                    b.HasIndex("OrganizationGroupId", "EmpId")
+                    b.HasIndex("OrganizationGroupId", "TenantUserId")
                         .IsUnique();
 
                     b.ToTable("OrganizationGroupMembers");
@@ -1563,11 +1581,19 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("IsExpired")
                         .HasColumnType("bit");
 
+                    b.Property<string>("LicenseBundleName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<int>("NoOfLicenses")
                         .HasColumnType("int");
 
                     b.Property<long>("PaymentId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("PlanType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<int>("ProductId")
                         .HasColumnType("int");
@@ -1866,6 +1892,26 @@ namespace API.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<DateTime?>("DeactivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeactivationReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("DeleteReason")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime?>("DeleteRequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeleteScheduledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
@@ -2425,21 +2471,21 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.AssignLicense", b =>
                 {
-                    b.HasOne("API.Models.Employee", "Employee")
-                        .WithMany("AssignLicenses")
-                        .HasForeignKey("EmpId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("API.Models.Subscription", "Subscription")
                         .WithMany("AssignLicenses")
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.Navigation("Employee");
+                    b.HasOne("API.Models.TenantUser", "TenantUser")
+                        .WithMany("AssignLicenses")
+                        .HasForeignKey("TenantUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Subscription");
+
+                    b.Navigation("TenantUser");
                 });
 
             modelBuilder.Entity("API.Models.Cart", b =>
@@ -2673,23 +2719,23 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("API.Models.Employee", "Employee")
-                        .WithMany("OrganizationGroupMembers")
-                        .HasForeignKey("EmpId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.HasOne("API.Models.OrganizationGroup", "OrganizationGroup")
                         .WithMany("Members")
                         .HasForeignKey("OrganizationGroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("API.Models.TenantUser", "TenantUser")
+                        .WithMany("OrganizationGroupMembers")
+                        .HasForeignKey("TenantUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("AddedByUser");
 
-                    b.Navigation("Employee");
-
                     b.Navigation("OrganizationGroup");
+
+                    b.Navigation("TenantUser");
                 });
 
             modelBuilder.Entity("API.Models.PasswordReset", b =>
@@ -3024,10 +3070,6 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.Employee", b =>
                 {
-                    b.Navigation("AssignLicenses");
-
-                    b.Navigation("OrganizationGroupMembers");
-
                     b.Navigation("TenantUsers");
                 });
 
@@ -3105,6 +3147,8 @@ namespace API.Infrastructure.Migrations
                 {
                     b.Navigation("AddedOrganizationGroupMembers");
 
+                    b.Navigation("AssignLicenses");
+
                     b.Navigation("CreatedOrganizationGroups");
 
                     b.Navigation("LoginActivities");
@@ -3112,6 +3156,8 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Notifications");
 
                     b.Navigation("OrganizationGroupChatMessages");
+
+                    b.Navigation("OrganizationGroupMembers");
 
                     b.Navigation("PasswordResets");
 

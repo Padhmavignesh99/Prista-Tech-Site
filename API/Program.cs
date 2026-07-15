@@ -94,14 +94,14 @@ using (var scope = app.Services.CreateScope())
                 (
                     OrganizationGroupMemberId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupMembers PRIMARY KEY,
                     OrganizationGroupId int NOT NULL,
-                    EmpId bigint NOT NULL,
+                    TenantUserId bigint NOT NULL,
                     IsAdmin bit NOT NULL,
                     IsMuted bit NOT NULL,
                     IsActive bit NULL CONSTRAINT DF_OrganizationGroupMembers_IsActive DEFAULT(1),
                     AddedByUserId bigint NOT NULL,
                     AddedOn datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupMembers_AddedOn DEFAULT(GETUTCDATE()),
                     CONSTRAINT FK_OrganizationGroupMembers_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE,
-                    CONSTRAINT FK_OrganizationGroupMembers_Employees_EmpId FOREIGN KEY (EmpId) REFERENCES dbo.Employees(EmpId) ON DELETE CASCADE,
+                    CONSTRAINT FK_OrganizationGroupMembers_TenantUsers_TenantUserId FOREIGN KEY (TenantUserId) REFERENCES dbo.TenantUsers(UserId),
                     CONSTRAINT FK_OrganizationGroupMembers_TenantUsers_AddedByUserId FOREIGN KEY (AddedByUserId) REFERENCES dbo.TenantUsers(UserId)
                 );
             END;
@@ -120,6 +120,10 @@ using (var scope = app.Services.CreateScope())
                     CONSTRAINT FK_OrganizationGroupChatMessages_TenantUsers_SenderUserId FOREIGN KEY (SenderUserId) REFERENCES dbo.TenantUsers(UserId)
                 );
             END;
+
+            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NOT NULL
+                AND COL_LENGTH(N'dbo.OrganizationGroupChatMessages', N'EditedAtUtc') IS NULL
+                ALTER TABLE dbo.OrganizationGroupChatMessages ADD EditedAtUtc datetime2 NULL;
 
             IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NOT NULL
                 AND EXISTS (
@@ -153,10 +157,10 @@ using (var scope = app.Services.CreateScope())
                 CREATE UNIQUE INDEX IX_OrganizationGroups_TenantId_Name ON dbo.OrganizationGroups(TenantId, Name);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_AddedByUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
                 CREATE INDEX IX_OrganizationGroupMembers_AddedByUserId ON dbo.OrganizationGroupMembers(AddedByUserId);
-            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_EmpId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
-                CREATE INDEX IX_OrganizationGroupMembers_EmpId ON dbo.OrganizationGroupMembers(EmpId);
-            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_OrganizationGroupId_EmpId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
-                CREATE UNIQUE INDEX IX_OrganizationGroupMembers_OrganizationGroupId_EmpId ON dbo.OrganizationGroupMembers(OrganizationGroupId, EmpId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_TenantUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
+                CREATE INDEX IX_OrganizationGroupMembers_TenantUserId ON dbo.OrganizationGroupMembers(TenantUserId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_OrganizationGroupId_TenantUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
+                CREATE UNIQUE INDEX IX_OrganizationGroupMembers_OrganizationGroupId_TenantUserId ON dbo.OrganizationGroupMembers(OrganizationGroupId, TenantUserId);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
                 CREATE INDEX IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc ON dbo.OrganizationGroupChatMessages(OrganizationGroupId, CreatedAtUtc);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_SenderUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))

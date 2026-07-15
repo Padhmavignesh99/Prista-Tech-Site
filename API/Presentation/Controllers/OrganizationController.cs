@@ -173,7 +173,8 @@ public class OrganizationController(
             message.SenderUser.DisplayName,
             message.Message,
             message.CreatedAtUtc,
-            message.SenderUserId == currentUserId);
+            message.SenderUserId == currentUserId,
+            message.EditedAtUtc.HasValue);
     }
 
     private long? CurrentUserId()
@@ -250,11 +251,10 @@ public class OrganizationController(
             return true;
         }
 
-        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
-        return currentEmployeeId > 0 && await db.OrganizationGroupMembers.AsNoTracking()
+        return await db.OrganizationGroupMembers.AsNoTracking()
             .AnyAsync(x =>
                 x.OrganizationGroupId == group.OrganizationGroupId &&
-                x.EmpId == currentEmployeeId &&
+                x.TenantUserId == currentTenantUser.UserId &&
                 x.IsAdmin &&
                 x.IsActive != false);
     }
@@ -266,11 +266,10 @@ public class OrganizationController(
             return true;
         }
 
-        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
-        return currentEmployeeId > 0 && await db.OrganizationGroupMembers.AsNoTracking()
+        return await db.OrganizationGroupMembers.AsNoTracking()
             .AnyAsync(x =>
                 x.OrganizationGroupId == group.OrganizationGroupId &&
-                x.EmpId == currentEmployeeId &&
+                x.TenantUserId == currentTenantUser.UserId &&
                 x.IsActive != false);
     }
 
@@ -362,101 +361,111 @@ public class OrganizationController(
             .FirstOrDefaultAsync();
     }
 
-    private async Task SyncEmployeeUserRecordsAsync(Employee employee, int tenantId, bool? isActiveOverride = null)
-    {
-        var normalizedEmail = employee.PrimaryEmail.Trim().ToLowerInvariant();
-        var effectiveIsActive = isActiveOverride ?? employee.IsActive ?? true;
-
-        var tenantUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
-            x.TenantId == tenantId &&
-            x.UserName == normalizedEmail);
-
-        if (tenantUser is null)
-        {
-            tenantUser = new TenantUser
-            {
-                TenantId = tenantId,
-                FirstName = employee.FirstName.Trim(),
-                LastName = string.IsNullOrWhiteSpace(employee.LastName) ? null : employee.LastName!.Trim(),
-                DisplayName = string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))),
-                UserName = normalizedEmail,
-                Password = PasswordSecurity.Hash(employee.Password),
-                IsAdmin = false,
-                IsActive = effectiveIsActive,
-                IsEmailVerified = true,
-                CreatedOn = DateTime.UtcNow
-            };
-            db.TenantUsers.Add(tenantUser);
-            await db.SaveChangesAsync();
-        }
-        else
-        {
-            tenantUser.FirstName = employee.FirstName.Trim();
-            tenantUser.LastName = string.IsNullOrWhiteSpace(employee.LastName) ? null : employee.LastName!.Trim();
-            tenantUser.DisplayName = string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
-            if (!tenantUser.IsAdmin)
-            {
-                tenantUser.Password = PasswordSecurity.Hash(employee.Password);
-            }
-            tenantUser.IsActive = effectiveIsActive;
-        }
-        tenantUser.EmployeeId = employee.EmpId;
-
-        var orgUser = await db.Users.FirstOrDefaultAsync(x => x.TenantUserId == tenantUser.UserId);
-        if (orgUser is null)
-        {
-            orgUser = new User
-            {
-                TenantUserId = tenantUser.UserId,
-                FirstName = tenantUser.FirstName,
-                LastName = tenantUser.LastName,
-                IsActive = effectiveIsActive,
-                CreatedBy = CurrentUserId(),
-                CreatedOn = DateTime.UtcNow
-            };
-            db.Users.Add(orgUser);
-        }
-        else
-        {
-            orgUser.FirstName = tenantUser.FirstName;
-            orgUser.LastName = tenantUser.LastName;
-            orgUser.IsActive = effectiveIsActive;
-        }
-    }
-
     private async Task<TenantUser?> ResolveAssignmentTenantUserAsync(UpsertAssignLicenseRequest request, int tenantId, bool? isActiveOverride = null)
     {
-        if (request.TenantUserId > 0)
+        var requestedEmpId = request.EmpId.GetValueOrDefault();
+        if (requestedEmpId > 0)
         {
+            var employee = await db.Employees.FirstOrDefaultAsync(x => x.EmpId == requestedEmpId);
+            if (employee is null)
+            {
+                return null;
+            }
+
+            // Employee/email is the canonical identity for assignment. The page may
+            // contain a stale TenantUserId from an older duplicate record. Assignment
+            // creation must never provision a login user as a side effect; employee
+            // provisioning is handled by the employee/user flow.
             var tenantUser = await db.TenantUsers
                 .Include(x => x.Employee)
-                .FirstOrDefaultAsync(x => x.UserId == request.TenantUserId && x.TenantId == tenantId);
+                .Where(x =>
+                    x.TenantId == tenantId &&
+                    (x.EmployeeId == employee.EmpId || x.UserName == employee.PrimaryEmail.Trim().ToLower()))
+                .OrderBy(x => x.UserId)
+                .FirstOrDefaultAsync();
             if (tenantUser is not null)
             {
+                tenantUser.EmployeeId = employee.EmpId;
                 return tenantUser;
             }
-        }
 
-        var requestedEmpId = request.EmpId.GetValueOrDefault();
-        if (requestedEmpId <= 0)
-        {
             return null;
         }
 
-        var employee = await db.Employees.FirstOrDefaultAsync(x => x.EmpId == requestedEmpId);
-        if (employee is null)
+        if (request.TenantUserId <= 0)
         {
             return null;
         }
-
-        await SyncEmployeeUserRecordsAsync(employee, tenantId, isActiveOverride);
-        await db.SaveChangesAsync();
 
         return await db.TenantUsers
             .Include(x => x.Employee)
-            .FirstOrDefaultAsync(x =>
+            .FirstOrDefaultAsync(x => x.UserId == request.TenantUserId && x.TenantId == tenantId);
+    }
+
+    private async Task<TenantUser?> ResolveGroupMemberTenantUserAsync(
+        UpsertAssignLicenseRequest request,
+        int tenantId)
+    {
+        if (request.GroupId.GetValueOrDefault() <= 0)
+        {
+            return null;
+        }
+
+        var employeeEmail = request.EmpId.GetValueOrDefault() > 0
+            ? await db.Employees.AsNoTracking()
+                .Where(x => x.EmpId == request.EmpId.GetValueOrDefault())
+                .Select(x => x.PrimaryEmail)
+                .FirstOrDefaultAsync()
+            : null;
+        var normalizedEmail = employeeEmail?.Trim().ToLowerInvariant();
+
+        return await db.OrganizationGroupMembers
+            .Where(member =>
+                member.OrganizationGroupId == request.GroupId.GetValueOrDefault() &&
+                member.IsActive != false &&
+                member.OrganizationGroup.TenantId == tenantId &&
+                ((request.TenantUserId > 0 && member.TenantUserId == request.TenantUserId) ||
+                 (request.EmpId.GetValueOrDefault() > 0 &&
+                  (member.TenantUser.EmployeeId == request.EmpId ||
+                   (normalizedEmail != null && member.TenantUser.UserName.ToLower() == normalizedEmail))))
+            )
+            .Select(member => member.TenantUser)
+            .FirstOrDefaultAsync();
+    }
+
+    private async Task CanonicalizeEmployeeAssignmentsAsync(TenantUser canonicalUser, Employee employee, int tenantId)
+    {
+        var normalizedEmail = employee.PrimaryEmail.Trim().ToLowerInvariant();
+        var duplicateUserIds = await db.TenantUsers
+            .Where(x =>
                 x.TenantId == tenantId &&
-                x.EmployeeId == employee.EmpId);
+                x.UserId != canonicalUser.UserId &&
+                (x.EmployeeId == employee.EmpId || x.UserName == normalizedEmail))
+            .Select(x => x.UserId)
+            .ToListAsync();
+        if (duplicateUserIds.Count == 0)
+        {
+            return;
+        }
+
+        var duplicateAssignments = await db.AssignLicenses
+            .Where(x => duplicateUserIds.Contains(x.TenantUserId))
+            .ToListAsync();
+        foreach (var assignment in duplicateAssignments)
+        {
+            var canonicalAssignmentExists = await db.AssignLicenses.AnyAsync(x =>
+                x.AssignLicenseId != assignment.AssignLicenseId &&
+                x.TenantUserId == canonicalUser.UserId &&
+                x.SubscriptionId == assignment.SubscriptionId);
+            if (canonicalAssignmentExists)
+            {
+                db.AssignLicenses.Remove(assignment);
+            }
+            else
+            {
+                assignment.TenantUserId = canonicalUser.UserId;
+            }
+        }
     }
 
     private async Task<TenantUser?> LinkExistingEmployeeTenantUserAsync(Employee employee, int tenantId, bool? isActiveOverride = null)
@@ -708,10 +717,10 @@ public class OrganizationController(
             .Where(x =>
                 x.IsActive != false &&
                 ((x.TenantId == currentTenantUser.TenantId && x.CreatedByUserId == currentTenantUser.UserId) ||
-                 (currentEmployeeId > 0 && db.OrganizationGroupMembers.Any(m =>
+                 db.OrganizationGroupMembers.Any(m =>
                     m.OrganizationGroupId == x.OrganizationGroupId &&
-                    m.EmpId == currentEmployeeId &&
-                    m.IsActive != false))))
+                    m.TenantUserId == currentTenantUser.UserId &&
+                    m.IsActive != false)))
             .OrderBy(x => x.Name)
             .Select(x => new
             {
@@ -719,7 +728,8 @@ public class OrganizationController(
                 EmployeeCount = db.OrganizationGroupMembers.Count(m =>
                     m.OrganizationGroupId == x.OrganizationGroupId &&
                     m.IsActive != false &&
-                    db.Employees.Any(e => e.EmpId == m.EmpId && e.IsActive != false))
+                    db.TenantUsers.Any(u => u.UserId == m.TenantUserId && u.EmployeeId.HasValue &&
+                        db.Employees.Any(e => e.EmpId == u.EmployeeId.Value && e.IsActive != false)))
             })
             .ToListAsync();
 
@@ -735,17 +745,32 @@ public class OrganizationController(
         var groupIds = groups.Select(x => x.Group.OrganizationGroupId).ToList();
         var groupMemberRows = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => groupIds.Contains(x.OrganizationGroupId) && x.IsActive != false)
-            .Select(x => new { x.OrganizationGroupId, x.EmpId, x.IsAdmin })
+            .Select(x => new { x.OrganizationGroupId, x.TenantUserId, x.IsAdmin })
             .ToListAsync();
+        var memberTenantUserIds = groupMemberRows.Select(x => x.TenantUserId).Distinct().ToList();
+        var memberEmployeeByTenantUserId = await db.TenantUsers.AsNoTracking()
+            .Where(x => memberTenantUserIds.Contains(x.UserId) && x.EmployeeId.HasValue)
+            .ToDictionaryAsync(x => x.UserId, x => x.EmployeeId!.Value);
         var adminEmployeeIdsByGroup = groupMemberRows
             .Where(x => x.IsAdmin)
             .GroupBy(x => x.OrganizationGroupId)
-            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => m.EmpId).ToList() })
+            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => memberEmployeeByTenantUserId.GetValueOrDefault(m.TenantUserId)).Where(id => id > 0).ToList() })
             .ToDictionary(x => x.GroupId, x => x.EmployeeIds);
         var memberEmployeeIdsByGroup = groupMemberRows
             .GroupBy(x => x.OrganizationGroupId)
-            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => m.EmpId).Distinct().ToList() })
+            .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => memberEmployeeByTenantUserId.GetValueOrDefault(m.TenantUserId)).Where(id => id > 0).ToList() })
             .ToDictionary(x => x.GroupId, x => x.EmployeeIds);
+        var memberTenantUserIdsByGroup = groupMemberRows
+            .GroupBy(x => x.OrganizationGroupId)
+            .ToDictionary(x => x.Key, x => x.Select(m => m.TenantUserId).Distinct().ToList());
+        var memberUsersByGroup = groupMemberRows
+            .Where(x => memberEmployeeByTenantUserId.ContainsKey(x.TenantUserId))
+            .GroupBy(x => x.OrganizationGroupId)
+            .ToDictionary(
+                x => x.Key,
+                x => x.Select(m => new GroupMemberUserDto(
+                    memberEmployeeByTenantUserId[m.TenantUserId],
+                    m.TenantUserId)).ToList());
         var inviteEmails = invites
             .Select(x => x.Email.Trim().ToLowerInvariant())
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -789,10 +814,12 @@ public class OrganizationController(
             x.Group.CreatedByUserId,
             adminEmployeeIds,
             memberEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
+            memberTenantUserIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
             pendingInviteEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
             x.EmployeeCount,
             pendingByGroup.TryGetValue(x.Group.OrganizationGroupId, out var pending) ? pending : 0,
-            canManageMembers);
+            canManageMembers,
+            memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>());
         }).ToList());
     }
 
@@ -865,21 +892,45 @@ public class OrganizationController(
             .ToListAsync();
         foreach (var employee in employees)
         {
-            db.OrganizationGroupMembers.Add(new OrganizationGroupMember
+            if (employee.EmpId == creatorEmployee.EmpId)
             {
-                OrganizationGroupId = entity.OrganizationGroupId,
-                EmpId = employee.EmpId,
-                IsAdmin = requestedAdminIds.Contains(employee.EmpId),
-                IsMuted = request.MuteByDefault,
-                IsActive = true,
-                AddedByUserId = currentTenantUser.UserId,
-                AddedOn = DateTime.UtcNow
-            });
+                db.OrganizationGroupMembers.Add(new OrganizationGroupMember
+                {
+                    OrganizationGroupId = entity.OrganizationGroupId,
+                    TenantUserId = currentTenantUser.UserId,
+                    IsAdmin = true,
+                    IsMuted = request.MuteByDefault,
+                    IsActive = true,
+                    AddedByUserId = currentTenantUser.UserId,
+                    AddedOn = DateTime.UtcNow
+                });
+                continue;
+            }
+
+            var invite = new UserInvite
+            {
+                UserId = currentTenantUser.UserId,
+                Email = employee.PrimaryEmail.Trim().ToLowerInvariant(),
+                InviteCode = CreateGroupInviteCode(entity.OrganizationGroupId),
+                CreatedOn = DateTime.UtcNow,
+                IsAccepted = false
+            };
+            db.UserInvites.Add(invite);
         }
 
         currentTenantUser.EmployeeId = creatorEmployee.EmpId;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+
+        foreach (var employee in employees.Where(x => x.EmpId != creatorEmployee.EmpId))
+        {
+            userEmailService.QueueGroupInviteEmail(employee.PrimaryEmail.Trim().ToLowerInvariant(), entity.Name, currentTenantUser.DisplayName);
+        }
+
+        var pendingEmployeeIds = employees
+            .Where(x => x.EmpId != creatorEmployee.EmpId)
+            .Select(x => x.EmpId)
+            .ToList();
 
         return Ok(new GroupDto(
             entity.OrganizationGroupId,
@@ -893,11 +944,12 @@ public class OrganizationController(
             entity.MuteByDefault,
             entity.IsActive,
             entity.CreatedByUserId,
-            requestedAdminIds.ToList(),
-            employees.Select(x => x.EmpId).ToList(),
-            new List<long>(),
-            employees.Count,
-            0,
+            new List<long> { creatorEmployee.EmpId },
+            new List<long> { creatorEmployee.EmpId },
+            new List<long> { currentTenantUser.UserId },
+            pendingEmployeeIds,
+            1,
+            pendingEmployeeIds.Count,
             true));
     }
 
@@ -992,15 +1044,16 @@ public class OrganizationController(
         group.ModifiedOn = nowUtc;
 
         var activeMembers = await db.OrganizationGroupMembers
+            .Include(x => x.TenantUser)
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
             .ToListAsync();
-        var activeMemberIds = activeMembers.Select(x => x.EmpId).ToHashSet();
+        var activeMemberIds = activeMembers.Where(x => x.TenantUser.EmployeeId.HasValue).Select(x => x.TenantUser.EmployeeId!.Value).ToHashSet();
         var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
             .Where(activeMemberIds.Contains)
             .ToHashSet();
         foreach (var member in activeMembers)
         {
-            member.IsAdmin = adminEmployeeIds.Contains(member.EmpId);
+            member.IsAdmin = member.TenantUser.EmployeeId.HasValue && adminEmployeeIds.Contains(member.TenantUser.EmployeeId.Value);
             member.IsMuted = request.MuteByDefault;
         }
 
@@ -1024,8 +1077,9 @@ public class OrganizationController(
             group.MuteByDefault,
             group.IsActive,
             group.CreatedByUserId,
-            activeMembers.Where(x => x.IsAdmin).Select(x => x.EmpId).ToList(),
-            activeMembers.Select(x => x.EmpId).Distinct().ToList(),
+            activeMembers.Where(x => x.IsAdmin && x.TenantUser.EmployeeId.HasValue).Select(x => x.TenantUser.EmployeeId!.Value).ToList(),
+            activeMembers.Where(x => x.TenantUser.EmployeeId.HasValue).Select(x => x.TenantUser.EmployeeId!.Value).ToList(),
+            activeMembers.Select(x => x.TenantUserId).ToList(),
             new List<long>(),
             activeMembers.Count,
             pendingInvites,
@@ -1071,7 +1125,9 @@ public class OrganizationController(
 
         var activeMemberIds = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
-            .Select(x => x.EmpId)
+            .Join(db.TenantUsers, m => m.TenantUserId, u => u.UserId, (m, u) => u.EmployeeId)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
             .Distinct()
             .ToListAsync();
         if (activeMemberIds.Union(validEmployeeIds).Count() > MaxGroupMembers)
@@ -1080,14 +1136,22 @@ public class OrganizationController(
         }
 
         var validEmployeeIdSet = validEmployeeIds.ToHashSet();
+        var tenantUsersByEmployeeId = await db.TenantUsers
+            .Where(x => x.TenantId == currentTenantUser.TenantId && x.EmployeeId.HasValue && validEmployeeIds.Contains(x.EmployeeId.Value))
+            .ToDictionaryAsync(x => x.EmployeeId!.Value);
+        if (tenantUsersByEmployeeId.Count != validEmployeeIds.Count)
+        {
+            return BadRequest("Send a group invite first. Members are saved after the user accepts the invite.");
+        }
         var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
             .Where(validEmployeeIdSet.Contains)
             .ToHashSet();
 
         var existingMembers = await db.OrganizationGroupMembers
-            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && validEmployeeIds.Contains(x.EmpId))
+            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && validEmployeeIds.Contains(x.TenantUser.EmployeeId!.Value))
+            .Include(x => x.TenantUser)
             .ToListAsync();
-        var existingByEmployeeId = existingMembers.ToDictionary(x => x.EmpId);
+        var existingByEmployeeId = existingMembers.Where(x => x.TenantUser.EmployeeId.HasValue).ToDictionary(x => x.TenantUser.EmployeeId!.Value);
         var nowUtc = DateTime.UtcNow;
 
         foreach (var empId in validEmployeeIds)
@@ -1106,7 +1170,7 @@ public class OrganizationController(
             db.OrganizationGroupMembers.Add(new OrganizationGroupMember
             {
                 OrganizationGroupId = group.OrganizationGroupId,
-                EmpId = empId,
+                TenantUserId = tenantUsersByEmployeeId[empId].UserId,
                 IsAdmin = adminEmployeeIds.Contains(empId),
                 IsMuted = request.IsMuted ?? group.MuteByDefault,
                 IsActive = true,
@@ -1122,14 +1186,18 @@ public class OrganizationController(
         var employeeCount = await db.OrganizationGroupMembers.CountAsync(m =>
             m.OrganizationGroupId == group.OrganizationGroupId &&
             m.IsActive != false &&
-            db.Employees.Any(e => e.EmpId == m.EmpId && e.IsActive != false));
+            db.TenantUsers.Any(u => u.UserId == m.TenantUserId && u.EmployeeId.HasValue && db.Employees.Any(e => e.EmpId == u.EmployeeId.Value && e.IsActive != false)));
         var groupAdminEmployeeIds = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsAdmin && x.IsActive != false)
-            .Select(x => x.EmpId)
+            .Join(db.TenantUsers, m => m.TenantUserId, u => u.UserId, (m, u) => u.EmployeeId)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
             .ToListAsync();
         var memberEmployeeIds = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
-            .Select(x => x.EmpId)
+            .Join(db.TenantUsers, m => m.TenantUserId, u => u.UserId, (m, u) => u.EmployeeId)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
             .Distinct()
             .ToListAsync();
 
@@ -1153,6 +1221,11 @@ public class OrganizationController(
             group.CreatedByUserId,
             groupAdminEmployeeIds,
             memberEmployeeIds,
+            (await db.OrganizationGroupMembers.AsNoTracking()
+                .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
+                .Select(x => x.TenantUserId)
+                .Distinct()
+                .ToListAsync()),
             new List<long>(),
             employeeCount,
             pendingInvites,
@@ -1178,9 +1251,13 @@ public class OrganizationController(
             return Forbid();
         }
 
+        var memberTenantUserId = await db.TenantUsers.AsNoTracking()
+            .Where(x => x.TenantId == currentTenantUser.TenantId && x.EmployeeId == empId)
+            .Select(x => (long?)x.UserId)
+            .FirstOrDefaultAsync();
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x =>
             x.OrganizationGroupId == group.OrganizationGroupId &&
-            x.EmpId == empId &&
+            memberTenantUserId.HasValue && x.TenantUserId == memberTenantUserId.Value &&
             x.IsActive != false);
         if (member is null)
         {
@@ -1193,6 +1270,7 @@ public class OrganizationController(
         await db.SaveChangesAsync();
 
         var activeMembers = await db.OrganizationGroupMembers.AsNoTracking()
+            .Include(x => x.TenantUser)
             .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
             .ToListAsync();
         var invites = await db.UserInvites.AsNoTracking()
@@ -1213,8 +1291,9 @@ public class OrganizationController(
             group.MuteByDefault,
             group.IsActive,
             group.CreatedByUserId,
-            activeMembers.Where(x => x.IsAdmin).Select(x => x.EmpId).ToList(),
-            activeMembers.Select(x => x.EmpId).Distinct().ToList(),
+            activeMembers.Where(x => x.IsAdmin && x.TenantUser.EmployeeId.HasValue).Select(x => x.TenantUser.EmployeeId!.Value).ToList(),
+            activeMembers.Where(x => x.TenantUser.EmployeeId.HasValue).Select(x => x.TenantUser.EmployeeId!.Value).ToList(),
+            activeMembers.Select(x => x.TenantUserId).ToList(),
             new List<long>(),
             activeMembers.Count,
             pendingInvites,
@@ -1301,12 +1380,63 @@ public class OrganizationController(
             currentTenantUser.DisplayName,
             message.Message,
             message.CreatedAtUtc,
+            false,
             false);
         await groupChatHub.Clients
             .Group(GroupChatHub.GroupName(group.OrganizationGroupId))
             .SendAsync("GroupMessageReceived", broadcastMessage);
 
         return Ok(ToGroupChatMessageDto(message, currentTenantUser.UserId));
+    }
+
+    [HttpPut("groups/{groupId:int}/chat/{messageId:long}")]
+    public async Task<ActionResult<GroupChatMessageDto>> EditGroupChatMessage(
+        int groupId, long messageId, EditGroupChatMessageRequest request)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var message = await db.OrganizationGroupChatMessages
+            .Include(x => x.SenderUser)
+            .Include(x => x.OrganizationGroup)
+            .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.OrganizationGroupChatMessageId == messageId && x.IsActive != false);
+        if (message is null) return NotFound("Message not found.");
+        if (message.SenderUserId != currentTenantUser.UserId) return Forbid();
+        if (DateTime.UtcNow - message.CreatedAtUtc > TimeSpan.FromMinutes(15))
+            return BadRequest("Text messages can only be edited within 15 minutes.");
+        if (message.Message.StartsWith("__group_chat_attachment__:", StringComparison.Ordinal))
+            return BadRequest("Attachments cannot be edited.");
+
+        var text = request.Message?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(text)) return BadRequest("Message is required.");
+        if (text.Length > 4_000_000) return BadRequest("Message must be 4 MB or less.");
+
+        message.Message = text;
+        message.EditedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        var dto = ToGroupChatMessageDto(message, currentTenantUser.UserId);
+        await groupChatHub.Clients.Group(GroupChatHub.GroupName(groupId)).SendAsync("GroupMessageReceived", dto);
+        return Ok(dto);
+    }
+
+    [HttpDelete("groups/{groupId:int}/chat/{messageId:long}")]
+    public async Task<IActionResult> DeleteGroupChatMessage(int groupId, long messageId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
+        var message = await db.OrganizationGroupChatMessages.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == groupId && x.OrganizationGroupChatMessageId == messageId && x.IsActive != false);
+        if (message is null) return NotFound("Message not found.");
+        if (message.SenderUserId != currentTenantUser.UserId) return Forbid();
+        if (DateTime.UtcNow - message.CreatedAtUtc > TimeSpan.FromHours(60))
+            return BadRequest("Messages can only be deleted for everyone within 60 hours.");
+
+        message.IsActive = false;
+        await db.SaveChangesAsync();
+        await groupChatHub.Clients.Group(GroupChatHub.GroupName(groupId))
+            .SendAsync("GroupMessageDeleted", groupId, messageId);
+        return NoContent();
     }
 
     [HttpPost("groups/{groupId:int}/invites")]
@@ -1330,7 +1460,8 @@ public class OrganizationController(
         }
         var invitedUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
             x.TenantId == currentTenantUser.TenantId &&
-            ((requestedEmployeeId > 0 && x.EmployeeId == requestedEmployeeId) ||
+            ((request.TenantUserId.GetValueOrDefault() > 0 && x.UserId == request.TenantUserId.GetValueOrDefault()) ||
+             (requestedEmployeeId > 0 && x.EmployeeId == requestedEmployeeId) ||
              x.UserName == email));
         invitedUser ??= await db.TenantUsers.FirstOrDefaultAsync(x =>
             x.UserName == email);
@@ -1352,7 +1483,7 @@ public class OrganizationController(
 
         var activeMemberCount = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => x.OrganizationGroupId == groupId && x.IsActive != false)
-            .Select(x => x.EmpId)
+            .Select(x => x.TenantUserId)
             .Distinct()
             .CountAsync();
         var pendingInviteCount = (await db.UserInvites.AsNoTracking()
@@ -1371,11 +1502,19 @@ public class OrganizationController(
         var resolvedEmployeeId = requestedEmployeeId > 0
             ? requestedEmployeeId
             : invitedUser?.EmployeeId.GetValueOrDefault() ?? 0;
+        var resolvedTenantUserId = invitedUser?.UserId ?? 0;
+        if (resolvedTenantUserId <= 0 && resolvedEmployeeId > 0)
+        {
+            resolvedTenantUserId = await db.TenantUsers
+                .Where(x => x.TenantId == currentTenantUser.TenantId && x.EmployeeId == resolvedEmployeeId)
+                .Select(x => x.UserId)
+                .FirstOrDefaultAsync();
+        }
         if (resolvedEmployeeId > 0)
         {
             var alreadyMember = await db.OrganizationGroupMembers.AnyAsync(x =>
                 x.OrganizationGroupId == groupId &&
-                x.EmpId == resolvedEmployeeId &&
+                resolvedTenantUserId > 0 && x.TenantUserId == resolvedTenantUserId &&
                 x.IsActive != false);
             if (alreadyMember)
             {
@@ -1517,13 +1656,13 @@ public class OrganizationController(
         currentTenantUser.EmployeeId = employee.EmpId;
         var existingMember = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x =>
             x.OrganizationGroupId == group.OrganizationGroupId &&
-            x.EmpId == employee.EmpId);
+            x.TenantUserId == currentTenantUser.UserId);
         var isAlreadyActiveMember = existingMember is not null && existingMember.IsActive != false;
         if (!isAlreadyActiveMember)
         {
             var activeMemberCount = await db.OrganizationGroupMembers.AsNoTracking()
                 .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
-                .Select(x => x.EmpId)
+                .Select(x => x.TenantUserId)
                 .Distinct()
                 .CountAsync();
             if (activeMemberCount >= MaxGroupMembers)
@@ -1537,7 +1676,7 @@ public class OrganizationController(
             db.OrganizationGroupMembers.Add(new OrganizationGroupMember
             {
                 OrganizationGroupId = group.OrganizationGroupId,
-                EmpId = employee.EmpId,
+                TenantUserId = currentTenantUser.UserId,
                 IsAdmin = false,
                 IsMuted = group.MuteByDefault,
                 IsActive = true,
@@ -1875,27 +2014,30 @@ public class OrganizationController(
             .ToListAsync();
 
         var employeeIds = employees.Select(x => x.EmpId).ToList();
+        var employeeEmails = employees
+            .Select(x => x.PrimaryEmail.Trim().ToLower())
+            .Distinct()
+            .ToList();
         var linkedUsers = await db.TenantUsers.AsNoTracking()
             .Where(x =>
                 currentTenantUser != null &&
                 x.TenantId == currentTenantUser.TenantId &&
-                x.EmployeeId.HasValue &&
-                employeeIds.Contains(x.EmployeeId.Value))
-            .Select(x => new { EmployeeId = x.EmployeeId!.Value, x.UserId, x.Photo })
+                ((x.EmployeeId.HasValue && employeeIds.Contains(x.EmployeeId.Value)) || employeeEmails.Contains(x.UserName.ToLower())))
+            .Select(x => new { x.EmployeeId, x.UserId, x.Photo, x.UserName })
             .ToListAsync();
         var photosByEmployeeId = linkedUsers
-            .Where(x => x.Photo != null)
+            .Where(x => x.EmployeeId.HasValue && x.Photo != null)
             .GroupBy(x => x.EmployeeId)
-            .ToDictionary(x => x.Key, x => x.First().Photo);
-        var tenantUserIdsByEmployeeId = linkedUsers
-            .GroupBy(x => x.EmployeeId)
-            .ToDictionary(x => x.Key, x => (long?)x.First().UserId);
-
+            .ToDictionary(x => x.Key!.Value, x => x.OrderBy(item => item.UserId).First().Photo);
         var items = employees
             .Select(x => ToEmployeeDto(
                 x,
                 photosByEmployeeId.GetValueOrDefault(x.EmpId),
-                tenantUserIdsByEmployeeId.GetValueOrDefault(x.EmpId)))
+                linkedUsers
+                    .Where(item => item.EmployeeId == x.EmpId || string.Equals(item.UserName, x.PrimaryEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(item => item.UserId)
+                    .Select(item => (long?)item.UserId)
+                    .FirstOrDefault()))
             .ToList();
         return Ok(items);
     }
@@ -2076,12 +2218,17 @@ public class OrganizationController(
             .Include(s => s.AssignLicenses)
             .Where(s =>
                 s.TenantId == currentTenantUser.TenantId &&
+                // Only the purchaser/license owner can manage and view the
+                // group-plan subscription on assignment and purchase screens.
+                // Assigned members must receive the app through their group
+                // account, not the owner's subscription details.
+                s.CreatedBy == currentTenantUser.UserId &&
                 s.IsActive != false &&
                 s.IsExpired == false &&
                 s.ExpiredOn > now &&
                 s.Product != null &&
                 s.Product.IsActive != false &&
-                (s.Product.IsApp == true || string.Equals(s.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
+                (s.Product.IsApp == true || (s.Product.ProductCategory.Type ?? "").ToLower() == "software"))
             .OrderByDescending(s => s.StartOn)
             .ToListAsync();
         var subscriptionDtos = subscriptions
@@ -2114,7 +2261,7 @@ public class OrganizationController(
                         })
                     .Where(x =>
                         x.Product.IsActive != false &&
-                        (x.Product.IsApp == true || string.Equals(x.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
+                        (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? "").ToLower() == "software"))
                     .ToListAsync();
 
                 var existingProductIds = await db.Subscriptions
@@ -2207,7 +2354,7 @@ public class OrganizationController(
                             s.ExpiredOn > now &&
                             s.Product != null &&
                             s.Product.IsActive != false &&
-                            (s.Product.IsApp == true || string.Equals(s.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
+                            (s.Product.IsApp == true || (s.Product.ProductCategory.Type ?? "").ToLower() == "software"))
                         .OrderByDescending(s => s.StartOn)
                         .ToListAsync();
                     subscriptionDtos = subscriptions
@@ -2338,7 +2485,7 @@ public class OrganizationController(
         var isGroupMember = await db.OrganizationGroupMembers.AsNoTracking()
             .AnyAsync(x =>
                 x.OrganizationGroupId == requestedGroupId &&
-                x.EmpId == employee.EmpId &&
+                db.TenantUsers.Any(u => u.UserId == x.TenantUserId && u.EmployeeId == employee.EmpId) &&
                 x.IsActive != false);
         if (!isGroupMember)
         {
@@ -2457,16 +2604,48 @@ public class OrganizationController(
         if (currentTenantUser is null) return Unauthorized();
         var now = DateTime.UtcNow;
 
-        var tenantUser = await ResolveAssignmentTenantUserAsync(request, currentTenantUser.TenantId, request.IsActive ?? true);
-        if (tenantUser is null) return BadRequest("Tenant user not found.");
-        var employee = tenantUser.Employee;
-        if (employee is null) return BadRequest("Tenant user is not linked to an employee.");
         var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
         if (subscription is null) return BadRequest("Subscription not found.");
         request.SubscriptionId = subscription.SubscriptionId;
 
+        TenantUser? tenantUser;
+        if (IsGroupPlanSubscription(subscription))
+        {
+            if (request.GroupId.GetValueOrDefault() <= 0)
+                return BadRequest("Group is required for group-plan assignment.");
+            // The add-assignment page identifies a member by employee ID. Resolve
+            // that canonical identity here without provisioning a tenant user.
+            tenantUser = await ResolveGroupMemberTenantUserAsync(request, currentTenantUser.TenantId)
+                ?? await ResolveAssignmentTenantUserAsync(request, currentTenantUser.TenantId, request.IsActive ?? true);
+            if (tenantUser is null)
+                return BadRequest("An existing tenant user is required for group-plan assignment.");
+        }
+        else
+        {
+            tenantUser = await ResolveAssignmentTenantUserAsync(request, currentTenantUser.TenantId, request.IsActive ?? true);
+            if (tenantUser is null) return BadRequest("Tenant user not found.");
+        }
+        var employee = tenantUser.Employee;
+        if (request.GroupId.GetValueOrDefault() > 0)
+        {
+            var isActiveGroupMember = await db.OrganizationGroupMembers.AnyAsync(x =>
+                x.OrganizationGroupId == request.GroupId.GetValueOrDefault() &&
+                x.TenantUserId == tenantUser.UserId &&
+                x.IsActive != false);
+            if (!isActiveGroupMember)
+            {
+                return BadRequest("The selected tenant user is not an active member of the selected group.");
+            }
+        }
+        if (employee is not null)
+        {
+            await CanonicalizeEmployeeAssignmentsAsync(tenantUser, employee, currentTenantUser.TenantId);
+        }
+
         var alreadyAssignedToEmployee = await db.AssignLicenses
-            .AnyAsync(x => x.TenantUserId == tenantUser.UserId && x.SubscriptionId == request.SubscriptionId);
+            .AnyAsync(x =>
+                x.SubscriptionId == request.SubscriptionId &&
+                x.TenantUserId == tenantUser.UserId);
         if (alreadyAssignedToEmployee)
         {
             return BadRequest("This tenant user already has a license for the selected subscription.");
@@ -2490,15 +2669,24 @@ public class OrganizationController(
         };
         db.AssignLicenses.Add(entity);
         subscription.NoOfLicenses = Math.Max(0, licenseStateBeforeAssign.Remaining - 1);
-        employee.IsAppUser = true;
+        if (employee is not null)
+        {
+            employee.IsAppUser = true;
+        }
         await db.SaveChangesAsync();
-        await AddLicenseAssignedNotificationsAsync(
-            currentTenantUser.TenantId,
-            new Dictionary<long, int> { [employee.EmpId] = 1 });
+        if (employee is not null)
+        {
+            await AddLicenseAssignedNotificationsAsync(
+                currentTenantUser.TenantId,
+                new Dictionary<long, int> { [employee.EmpId] = 1 });
+        }
         await db.SaveChangesAsync();
         await SyncAssignedLicenseToUserApplicationAsync(entity.TenantUserId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
-        await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
+        if (employee is not null)
+        {
+            await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
+        }
         var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
         var updatedState = CalculateLicenseState(subscription, updatedAssigned);
         entity.TenantUser = tenantUser;
@@ -2647,8 +2835,10 @@ public class OrganizationController(
         }
 
         var employeeIdsQuery = db.OrganizationGroupMembers.AsNoTracking()
-            .Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false)
-            .Select(x => x.EmpId);
+            .Where(member => member.OrganizationGroupId == request.GroupId && member.IsActive != false)
+            .Join(db.TenantUsers, member => member.TenantUserId, user => user.UserId, (member, user) => user.EmployeeId)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value);
 
         var employeesQuery = db.Employees.Where(x => employeeIdsQuery.Contains(x.EmpId));
         if (!request.IncludeInactiveEmployees)
@@ -2664,19 +2854,23 @@ public class OrganizationController(
             return Ok(new GroupLicenseAssignResultDto(group.OrganizationGroupId, group.Name, subscription.SubscriptionId, 0, 0, 0, Math.Max(0, subscription.NoOfLicenses)));
         }
 
-        foreach (var employee in employees)
-        {
-            await SyncEmployeeUserRecordsAsync(employee, currentTenantUser.TenantId, request.IsActive ?? true);
-        }
-        await db.SaveChangesAsync();
-
         var employeeIds = employees.Select(x => x.EmpId).ToList();
         var tenantUsersByEmployeeId = await db.TenantUsers
             .Where(x =>
                 x.TenantId == currentTenantUser.TenantId &&
                 x.EmployeeId.HasValue &&
                 employeeIds.Contains(x.EmployeeId.Value))
-            .ToDictionaryAsync(x => x.EmployeeId!.Value, x => x);
+            .GroupBy(x => x.EmployeeId!.Value)
+            .ToDictionaryAsync(x => x.Key, x => x.OrderBy(item => item.UserId).First());
+
+        foreach (var employee in employees)
+        {
+            if (tenantUsersByEmployeeId.TryGetValue(employee.EmpId, out var tenantUser))
+            {
+                await CanonicalizeEmployeeAssignmentsAsync(tenantUser, employee, currentTenantUser.TenantId);
+            }
+        }
+        await db.SaveChangesAsync();
 
         var existingAssignments = await db.AssignLicenses
             .AsNoTracking()
@@ -2734,7 +2928,7 @@ public class OrganizationController(
         }
 
         var assignedRecords = await db.AssignLicenses.AsNoTracking()
-            .Where(x => x.SubscriptionId == subscription.SubscriptionId && x.TenantUserId != 0)
+            .Where(x => x.SubscriptionId == subscription.SubscriptionId)
             .ToListAsync();
         var groupTenantUserIds = tenantUsersByEmployeeId.Values.Select(x => x.UserId).ToHashSet();
         foreach (var row in assignedRecords.Where(x => groupTenantUserIds.Contains(x.TenantUserId)))

@@ -153,7 +153,10 @@ export class AccountAssignLicensesPageComponent implements OnInit {
         switchMap((res) => {
           const hasValidSubscriptions = this.filterActiveSubscriptions(res.subscriptions ?? []).length > 0;
           const activeAssignable = this.filterActiveSubscriptions(res.assignableSubscriptions ?? []);
-          const mergedActive = [...activeAssignable, ...(res.subscriptions ?? [])];
+          // The assignable-subscriptions endpoint returns the authoritative
+          // group-plan total/remaining license state. Put the user's generic
+          // subscription response first so it cannot overwrite that state.
+          const mergedActive = [...(res.subscriptions ?? []), ...activeAssignable];
           if (mergedActive.length > 0) {
             const byId = new Map<number, Subscription>();
             for (const sub of mergedActive) {

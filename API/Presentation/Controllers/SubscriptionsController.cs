@@ -17,6 +17,23 @@ public class SubscriptionsController(
     ITenantDatabaseProvisioner tenantDatabaseProvisioner,
     ILogger<SubscriptionsController> logger) : ControllerBase
 {
+    private static bool IsGroupPlanSubscription(Subscription subscription)
+    {
+        if (string.Equals(subscription.PlanType?.Trim(), "Group Plan", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(subscription.PlanType?.Trim(), "Individual Plan", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return Math.Max(
+            subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
+            subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
+    }
+
     private static (int Total, int Assigned, int Remaining) CalculateLicenseState(Subscription subscription, int assigned)
     {
         var planLimit = Math.Max(
@@ -105,23 +122,26 @@ public class SubscriptionsController(
 
         if (currentTenantUser is not null)
         {
-            var assignedSubscriptionEntities = await db.AssignLicenses
+            var assignedSubscriptionEntities = await db.Subscriptions
                 .AsNoTracking()
-                .Where(x => x.TenantUserId == currentTenantUser.UserId && x.IsActive != false)
-                .Select(x => x.Subscription)
                 .Where(s =>
-                    s != null &&
                     s.TenantId == context.TenantId &&
                     s.IsActive != false &&
                     s.IsExpired == false &&
-                    s.ExpiredOn > now)
-                .Include(s => s!.Product)
-                .Include(s => s!.ProductPlan)
-                .Include(s => s!.AssignLicenses)
+                    s.ExpiredOn > now &&
+                    s.AssignLicenses.Any(x =>
+                        x.TenantUserId == currentTenantUser.UserId && x.IsActive != false))
+                .Include(s => s.Product)
+                .Include(s => s.ProductPlan)
+                .Include(s => s.AssignLicenses)
                 .OrderByDescending(s => s!.StartOn)
                 .ToListAsync();
             assignedSubs = assignedSubscriptionEntities
                 .Where(s => s is not null)
+                // A group-plan assignment is managed by the purchaser/license
+                // administrator. It must not appear as a purchased subscription
+                // in the assigned user's Purchase License page.
+                .Where(s => !IsGroupPlanSubscription(s!))
                 .Select(s => ToSubscriptionDto(s!, isUserTenant))
                 .ToList();
         }
@@ -159,7 +179,7 @@ public class SubscriptionsController(
                 .Where(x =>
                     !existingProductIdSet.Contains(x.Product.ProductId) &&
                     x.Product.IsActive != false &&
-                    (x.Product.IsApp == true || string.Equals(x.Product.ProductCategory.Type, "Software", StringComparison.OrdinalIgnoreCase)))
+                    (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? "").ToLower() == "software"))
                 .ToListAsync();
 
             var grouped = paidItems.GroupBy(x => x.Product.ProductId).ToList();

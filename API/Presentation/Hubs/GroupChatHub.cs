@@ -294,11 +294,10 @@ public class GroupChatHub(AppDbContext db) : Hub
             return true;
         }
 
-        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
-        return currentEmployeeId > 0 && await db.OrganizationGroupMembers.AsNoTracking()
+        return await db.OrganizationGroupMembers.AsNoTracking()
             .AnyAsync(x =>
                 x.OrganizationGroupId == group.OrganizationGroupId &&
-                x.EmpId == currentEmployeeId &&
+                x.TenantUserId == currentTenantUser.UserId &&
                 x.IsActive != false);
     }
 }

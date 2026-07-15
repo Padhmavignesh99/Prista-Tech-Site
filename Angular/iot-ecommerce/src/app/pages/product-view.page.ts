@@ -122,7 +122,7 @@ type SoftwarePlanCard = {
             </div>
           </div>
 
-          @if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && softwarePlanCards().length > 0) {
+          @if (isSoftwareProduct(product()!) && showIndividualPlans() && softwarePlanCards().length > 0) {
             <section class="plans-section">
               <h3>Individual Product Plan</h3>
               <div class="plans-grid">
@@ -151,7 +151,7 @@ type SoftwarePlanCard = {
             </section>
           }
 
-          @if (isSoftwareProduct(product()!) && !isCurrentSoftwareSubscribed() && showGroupPlans()) {
+          @if (isSoftwareProduct(product()!) && showGroupPlans()) {
             <section class="plans-section">
               <h3>Group Product Plans</h3>
               <div class="plans-grid">
@@ -1285,7 +1285,24 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   showGroupPlans(): boolean {
-    return this.userGroupCount() > 0 && this.groupPlanCards().length > 0;
+    const product = this.product();
+    const groupAlreadyPurchased = !!product && this.softwareApps.isGroupPlanSubscribed(product.productId);
+    return this.userGroupCount() > 0 && this.groupPlanCards().length > 0 && !groupAlreadyPurchased;
+  }
+
+  showIndividualPlans(): boolean {
+    const product = this.product();
+    if (!product) {
+      return false;
+    }
+
+    const hasIndividualPlan = this.softwareApps.isIndividualPlanSubscribed(product.productId);
+    const hasGroupPlan = this.softwareApps.isGroupPlanSubscribed(product.productId);
+
+    // Once a user owns an individual plan, show only the group-plan upgrade.
+    // Once a user owns a group plan, show only the individual-plan option.
+    // With no subscription, keep the normal individual plans visible.
+    return !hasIndividualPlan || hasGroupPlan;
   }
 
   finalPlanPrice(plan: SoftwarePlanCard): number {

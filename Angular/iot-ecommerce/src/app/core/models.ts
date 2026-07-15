@@ -496,10 +496,12 @@ export interface GroupItem {
   createdByUserId?: number;
   adminEmployeeIds: number[];
   memberEmployeeIds: number[];
+  memberTenantUserIds: number[];
   pendingInviteEmployeeIds: number[];
   employeeCount: number;
   pendingInvites: number;
   canManageMembers: boolean;
+  memberUsers?: Array<{ employeeId: number; tenantUserId: number }>;
 }
 
 export interface GroupInviteItem {
@@ -520,4 +522,5 @@ export interface GroupChatMessageItem {
   message: string;
   createdAtUtc: string;
   mine: boolean;
+  edited: boolean;
 }

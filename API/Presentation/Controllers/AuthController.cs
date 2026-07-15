@@ -45,7 +45,10 @@ public class AuthController(
         {
             return BadRequest(new { message = "Email and alternate email id cannot be the same." });
         }
-        if (await dbContext.TenantUsers.AnyAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null))
+        var existingUser = await dbContext.TenantUsers
+            .OrderBy(u => u.UserId)
+            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
+        if (existingUser is not null && existingUser.DeletedAtUtc == null)
         {
             return BadRequest(new { message = "Email already exists." });
         }
@@ -54,11 +57,47 @@ public class AuthController(
             return BadRequest(new { message = "Invalid profile image format." });
         }
 
-        var tenant = await CreateUserTenantAsync(request.FullName, normalizedEmail);
         var employeeId = await dbContext.Employees.AsNoTracking()
             .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
             .Select(x => (long?)x.EmpId)
             .FirstOrDefaultAsync();
+
+        if (existingUser is not null)
+        {
+            existingUser.FirstName = ExtractFirstName(request.FullName);
+            existingUser.LastName = ExtractLastName(request.FullName);
+            existingUser.DisplayName = request.FullName.Trim();
+            existingUser.UserName = normalizedEmail;
+            existingUser.AlternateEmailId = normalizedAlternateEmail;
+            existingUser.EmployeeId = employeeId;
+            existingUser.Password = PasswordSecurity.Hash(request.Password);
+            existingUser.Photo = registerPhotoBytes;
+            existingUser.IsAdmin = false;
+            existingUser.IsActive = true;
+            existingUser.IsBlocked = false;
+            existingUser.BlockedAtUtc = null;
+            existingUser.BlockReason = null;
+            existingUser.DeleteReason = null;
+            existingUser.DeleteRequestedAtUtc = null;
+            existingUser.DeleteScheduledAtUtc = null;
+            existingUser.DeletedAtUtc = null;
+            existingUser.DeactivatedAtUtc = null;
+            existingUser.DeactivationReason = null;
+            existingUser.IsEmailVerified = true;
+            existingUser.TwoFactorEnabled = false;
+            existingUser.TwoFactorMethod = null;
+            existingUser.TwoFactorSecret = null;
+            existingUser.LastLoginAtUtc = null;
+            await dbContext.SaveChangesAsync();
+
+            userEmailService.QueueWelcomeEmail(normalizedEmail, existingUser.DisplayName);
+            var restoredRoles = new[] { "User" };
+            await StampSuccessfulLoginAsync(existingUser, "Register");
+            var restoredToken = tokenService.CreateToken(existingUser, restoredRoles);
+            return Ok(new AuthResponse(restoredToken, normalizedEmail, existingUser.DisplayName, restoredRoles, ToImageDataUrl(existingUser.Photo), false, null, null));
+        }
+
+        var tenant = await CreateUserTenantAsync(request.FullName, normalizedEmail);
         var tenantUser = new TenantUser
         {
             TenantId = tenant.TenantId,
@@ -795,8 +834,6 @@ public class AuthController(
         user.DeletedAtUtc = now;
         user.DeactivatedAtUtc = null;
         user.DeactivationReason = null;
-        user.UserName = $"deleted-{user.UserId}-{Guid.NewGuid():N}@deleted.local";
-        user.AlternateEmailId = null;
         user.DisplayName = "Deleted account";
         user.FirstName = "Deleted";
         user.LastName = "Account";

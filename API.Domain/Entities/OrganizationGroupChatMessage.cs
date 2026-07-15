@@ -7,6 +7,7 @@ public partial class OrganizationGroupChatMessage
     public long SenderUserId { get; set; }
     public string Message { get; set; } = null!;
     public DateTime CreatedAtUtc { get; set; }
+    public DateTime? EditedAtUtc { get; set; }
     public bool? IsActive { get; set; }
 
     public virtual OrganizationGroup OrganizationGroup { get; set; } = null!;

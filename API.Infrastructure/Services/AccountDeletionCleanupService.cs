@@ -50,8 +50,6 @@ public class AccountDeletionCleanupService(
             user.DeletedAtUtc = now;
             user.DeactivatedAtUtc = null;
             user.DeactivationReason = null;
-            user.UserName = $"deleted-{user.UserId}-{Guid.NewGuid():N}@deleted.local";
-            user.AlternateEmailId = null;
             user.DisplayName = "Deleted account";
             user.FirstName = "Deleted";
             user.LastName = "Account";

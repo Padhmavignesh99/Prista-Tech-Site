@@ -18,10 +18,12 @@ interface ChatMessage {
   author: string;
   role: string;
   time: string;
+  createdAtUtc: string;
   text: string;
   attachment?: ChatAttachment;
   mine?: boolean;
   system?: boolean;
+  edited?: boolean;
 }
 
 interface ChatAttachment {
@@ -159,7 +161,13 @@ interface SettingsInviteCandidate {
                   <span class="message-avatar">{{ initialsFromText(message.author) }}</span>
                   <div class="message-body">
                     <strong class="message-author">{{ message.author }}</strong>
-                    @if (message.attachment) {
+                    @if (editingMessageId === message.id) {
+                      <textarea class="message-edit-input" [(ngModel)]="editDraft" rows="2" aria-label="Edit message"></textarea>
+                      <div class="message-edit-actions">
+                        <button type="button" (click)="cancelEditMessage()">Cancel</button>
+                        <button type="button" class="save-edit" (click)="saveEditMessage(message)" [disabled]="savingMessage">Save</button>
+                      </div>
+                    } @else if (message.attachment) {
                       <div class="attachment-message" [class.voice]="message.attachment.kind === 'voice'">
                         @if (message.attachment.kind === 'voice') {
                           <audio controls [src]="message.attachment.dataUrl"></audio>
@@ -174,11 +182,22 @@ interface SettingsInviteCandidate {
                       </div>
                     } @else {
                       <p>{{ message.text }}</p>
+                      @if (message.edited) { <small class="edited-label">Edited</small> }
                     }
                     <small class="message-time">
                       {{ message.time }}
                       @if (message.mine) { <span>&#10003;&#10003;</span> }
                     </small>
+                    @if (message.mine && editingMessageId !== message.id) {
+                      <div class="message-actions">
+                        @if (canEditMessage(message)) {
+                          <button type="button" aria-label="Edit message" (click)="startEditMessage(message)">Edit</button>
+                        }
+                        @if (canDeleteMessage(message)) {
+                          <button type="button" aria-label="Delete for everyone" (click)="deleteMessage(message)">Delete for everyone</button>
+                        }
+                      </div>
+                    }
                   </div>
                 </article>
               }
@@ -188,7 +207,10 @@ interface SettingsInviteCandidate {
 
         @if (canPostInCurrentGroup) {
           <form class="composer" (ngSubmit)="sendMessage()">
-            <button type="button" class="tool-btn" aria-label="Emoji" (click)="toggleEmojiPicker()">&#9786;</button>
+            <div class="message-input">
+              <button type="button" class="input-icon-btn emoji-btn" aria-label="Emoji" (click)="toggleEmojiPicker()">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M8.8 9.5h.01M15.2 9.5h.01"/></svg>
+              </button>
             @if (emojiPickerOpen) {
               <div class="emoji-picker" aria-label="Emoji picker">
                 <label class="emoji-search">
@@ -209,9 +231,7 @@ interface SettingsInviteCandidate {
                     </button>
                   }
                 </div>
-                @if (recentEmojis.length > 0 && !emojiSearch.trim() && activeEmojiCategory === 'recent') {
-                  <strong class="emoji-section-title">Recently used</strong>
-                }
+                <strong class="emoji-section-title">{{ emojiCategoryLabel }}</strong>
                 <div class="emoji-grid">
                   @for (emoji of filteredEmojiList; track emoji) {
                     <button type="button" (click)="addEmoji(emoji)">{{ emoji }}</button>
@@ -226,15 +246,19 @@ interface SettingsInviteCandidate {
                 </div>
               </div>
             }
-            <div class="message-input">
               <input type="text" name="draft" placeholder="Message" [(ngModel)]="draft" />
               <input #fileInput type="file" hidden (change)="onFileSelected($event)" />
-              <button type="button" class="input-icon-btn" aria-label="Attach file" (click)="requestFileAccess(fileInput)">&#128206;</button>
-              <span aria-hidden="true">&#128247;</span>
+              <input #cameraInput type="file" accept="image/*" capture="environment" hidden (change)="onFileSelected($event)" />
+              <button type="button" class="input-icon-btn" aria-label="Attach document" (click)="requestFileAccess(fileInput)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 12.5 5.8-5.8a3.2 3.2 0 0 1 4.5 4.5l-7.7 7.7a4.7 4.7 0 0 1-6.7-6.7l7.3-7.3a2.8 2.8 0 0 1 4 4l-7.2 7.2a1 1 0 0 1-1.4-1.4l6.5-6.5"/></svg>
+              </button>
+              <button type="button" class="input-icon-btn" aria-label="Take a photo" (click)="requestFileAccess(cameraInput)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3l1.3-2h7.4l1.3 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
+              </button>
             </div>
             <button
               type="button"
-              class="send-btn mic-btn"
+              class="send-btn mic-btn composer-mic"
               [class.recording]="recording"
               [disabled]="sending"
               [attr.aria-label]="recording ? 'Stop voice recording' : (draft.trim() ? 'Send message' : 'Record voice message')"
@@ -242,7 +266,7 @@ interface SettingsInviteCandidate {
               @if (sending) {
                 ...
               } @else if (draft.trim()) {
-                Send
+                <span class="send-label">Send</span>
               } @else {
                 <span class="mic-icon" aria-hidden="true"></span>
               }
@@ -467,13 +491,14 @@ interface SettingsInviteCandidate {
     .message-author{display:block;color:#0284c7;font-size:.82rem;margin-bottom:.15rem}.message-row.mine .message-author{color:#075985}
     .message-body p{margin:0;color:#111b21;line-height:1.38;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:3.3rem}.attachment-message{min-width:min(280px,60vw)}.attachment-message a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.55rem;align-items:center;color:#075985;text-decoration:none}.attachment-message strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.attachment-message small{color:#64748b}.attachment-message.voice{display:grid;gap:.35rem}.attachment-message audio{width:100%;max-width:310px}.attachment-message.voice span{color:#64748b;font-size:.78rem}
     .message-time{float:right;margin-top:.1rem;margin-left:.8rem;color:#667781;font-size:.68rem}.message-time span{color:#34b7f1;margin-left:.2rem}
-    .composer{position:relative;background:#fff;display:grid;grid-template-columns:44px minmax(0,1fr) 58px;gap:.55rem;align-items:center;padding:.55rem clamp(.75rem,2vw,1.4rem);box-shadow:0 -1px 2px rgba(15,23,42,.08);z-index:2}
+    .edited-label{margin-left:.45rem;color:#667781;font-size:.68rem;font-style:italic}.message-actions{display:flex;justify-content:flex-end;gap:.3rem;margin-top:.35rem}.message-actions button,.message-edit-actions button{border:1px solid #dbe2e8!important;border-radius:999px!important;background:#fff!important;color:#54656f!important;box-shadow:none!important;padding:.25rem .55rem!important;font-size:.7rem;font-weight:700;cursor:pointer}.message-actions button:hover,.message-edit-actions button:hover{background:#f1f5f9!important;color:#075985!important}.message-edit-input{width:100%;resize:vertical;border:1px solid #cbd5e1!important;border-radius:8px!important;background:#fff!important;box-shadow:none!important;padding:.5rem!important;color:#111b21}.message-edit-actions{display:flex;justify-content:flex-end;gap:.35rem;margin-top:.4rem}.message-edit-actions .save-edit{background:#00a884!important;color:#fff!important;border-color:#00a884!important}
+    .composer{position:relative;background:#f0f2f5;display:grid;grid-template-columns:minmax(0,1fr) 54px;gap:.65rem;align-items:center;min-height:68px;padding:.5rem clamp(.75rem,2vw,1.4rem);box-shadow:0 -1px 2px rgba(15,23,42,.08);z-index:2}
     .tool-btn,.send-btn{border:0;cursor:pointer;display:grid;place-items:center}
     .tool-btn{width:42px;height:42px;border-radius:999px;background:transparent;color:#0284c7;font-size:1.5rem}
-    .emoji-picker{position:absolute;left:1rem;bottom:64px;width:min(430px,calc(100vw - 2rem));height:min(440px,68vh);border:1px solid #bde7ff;border-radius:8px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.16);padding:.65rem;display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr) auto;gap:.5rem;z-index:4}.emoji-search{height:38px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;color:#64748b}.emoji-search input{border:0;background:transparent;outline:0;min-width:0;font-size:.95rem;color:#0f172a}.emoji-tabs,.emoji-tones{display:flex;align-items:center;gap:.25rem;overflow:auto;padding-bottom:.1rem}.emoji-tabs button,.emoji-tones button,.emoji-grid button{border:0;border-radius:8px;background:#fff;cursor:pointer;display:grid;place-items:center}.emoji-tabs button{min-width:36px;height:34px;font-size:1.05rem;color:#475569}.emoji-tabs button.active,.emoji-tones button.active{background:#e0f2fe;box-shadow:inset 0 0 0 1px #7dd3fc}.emoji-tones button{width:30px;height:28px;font-size:.95rem}.emoji-section-title{color:#475569;font-size:.78rem}.emoji-grid{min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(8,1fr);gap:.2rem;align-content:start;padding:.1rem}.emoji-grid button{height:38px;font-size:1.35rem}.emoji-grid button:hover{background:#f1f5f9}.emoji-empty{grid-column:1/-1;color:#64748b;text-align:center;padding:1.5rem 0}.emoji-footer{min-height:32px;border-top:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:.7rem;color:#64748b;font-size:.78rem}.emoji-footer button{border:0;background:transparent;color:#0284c7;font-weight:800;cursor:pointer}.emoji-footer button:disabled{opacity:.45;cursor:not-allowed}
-    .message-input{height:46px;border-radius:999px;background:#fff;display:grid;grid-template-columns:minmax(0,1fr) 32px 32px;gap:.2rem;align-items:center;padding:0 .55rem 0 1rem;color:#54656f}
-    .message-input input{border:0;outline:0;min-width:0;font-size:1rem;background:transparent;color:#111b21}
-    .input-icon-btn{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:#54656f;font-size:1.12rem;cursor:pointer}.send-btn{min-width:54px;height:44px;border-radius:999px;background:#0284c7;color:#fff;font-weight:800;padding:0 .8rem}.send-btn:disabled{opacity:.7;cursor:wait}.mic-btn.recording{background:#dc2626}.mic-icon{position:relative;width:16px;height:22px;border:2px solid currentColor;border-radius:10px;display:block}.mic-icon::before{content:"";position:absolute;left:50%;bottom:-8px;width:22px;height:13px;border:2px solid currentColor;border-top:0;border-radius:0 0 14px 14px;transform:translateX(-50%)}.mic-icon::after{content:"";position:absolute;left:50%;bottom:-13px;width:2px;height:7px;background:currentColor;transform:translateX(-50%)}
+    .emoji-picker{position:absolute;left:1rem;bottom:64px;width:min(380px,calc(100vw - 2rem));height:min(430px,68vh);border:1px solid #d7dce1;border-radius:14px;background:#fff;box-shadow:0 14px 36px rgba(15,23,42,.22);padding:.7rem .7rem .35rem;display:flex;flex-direction:column;gap:.45rem;z-index:4}.emoji-search{height:36px;flex:0 0 36px;border:1px solid #e3e7eb;border-radius:18px;background:#f7f8f9;display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;padding:0 .7rem;color:#64748b}.emoji-search input{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;min-width:0;font-size:.88rem;color:#0f172a}.emoji-tones{display:flex;align-items:center;gap:.15rem;overflow:auto;min-height:24px}.emoji-tabs{display:flex;align-items:center;gap:.2rem;overflow:auto;order:6;border-top:1px solid #edf0f2;padding:.4rem 0 .1rem}.emoji-tabs button,.emoji-tones button,.emoji-grid button{border:0!important;border-radius:8px;background:#fff!important;color:#475569!important;cursor:pointer;display:grid;place-items:center;box-shadow:none!important;padding:0!important}.emoji-tabs button{min-width:34px;height:34px;font-size:1.05rem}.emoji-tabs button.active{background:#eef2f4!important;color:#111b21!important;box-shadow:inset 0 0 0 1px #cbd5e1!important}.emoji-tones button{width:28px;height:25px;font-size:.9rem}.emoji-section-title{color:#667781;font-size:.78rem;font-weight:700;flex:0 0 auto}.emoji-grid{min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(9,1fr);gap:.12rem;align-content:start;padding:.05rem}.emoji-grid button{height:33px;font-size:1.3rem}.emoji-grid button:hover{background:#f1f3f5!important}.emoji-empty{grid-column:1/-1;color:#64748b;text-align:center;padding:1.5rem 0}.emoji-footer{min-height:24px;order:7;display:flex;align-items:center;justify-content:flex-end;gap:.7rem;color:#64748b;font-size:.7rem}.emoji-footer button{border:0!important;background:transparent!important;color:#64748b!important;font-weight:700;cursor:pointer;box-shadow:none!important;padding:0!important}.emoji-footer button:disabled{opacity:.45;cursor:not-allowed}
+    .message-input{height:58px;border-radius:999px;background:#fff;border:1px solid #e1e5e8;display:grid;grid-template-columns:42px minmax(0,1fr) 42px 42px;gap:.25rem;align-items:center;padding:0 .65rem 0 .7rem;color:#54656f;box-shadow:0 1px 2px rgba(11,20,26,.08)}
+    .message-input input{border:0!important;border-radius:0!important;outline:0!important;min-width:0;font-size:1rem;background:transparent!important;color:#111b21;box-shadow:none!important}
+    .composer .input-icon-btn{width:40px!important;height:40px!important;min-width:40px!important;border:0!important;border-radius:999px!important;background:transparent!important;color:#64748b!important;font-size:1.12rem;cursor:pointer;display:grid;place-items:center;box-shadow:none!important;padding:0!important}.composer .input-icon-btn svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.composer .input-icon-btn:hover,.composer .input-icon-btn:focus-visible{background:#f0f2f5!important;color:#54656f!important;outline:0}.emoji-btn svg{width:30px;height:30px;stroke-width:1.7}.send-btn.composer-mic{width:50px!important;min-width:50px!important;height:50px!important;transform:translateY(-3px);border:0!important;border-radius:50%!important;background:#00a884!important;color:#fff!important;font-weight:800;padding:0!important;box-shadow:0 2px 5px rgba(11,20,26,.2)!important}.send-btn.composer-mic:hover,.send-btn.composer-mic:focus-visible{background:#00a884!important;color:#fff!important}.send-btn:disabled{opacity:.7;cursor:wait}.mic-btn.recording{background:#dc2626!important}.send-label{font-size:.78rem}.mic-icon{position:relative;width:16px;height:22px;border:2px solid currentColor;border-radius:10px;display:block}.mic-icon::before{content:"";position:absolute;left:50%;bottom:-8px;width:22px;height:13px;border:2px solid currentColor;border-top:0;border-radius:0 0 14px 14px;transform:translateX(-50%)}.mic-icon::after{content:"";position:absolute;left:50%;bottom:-13px;width:2px;height:7px;background:currentColor;transform:translateX(-50%)}
     .incoming-call{position:absolute;right:1rem;bottom:1rem;width:min(340px,calc(100vw - 2rem));border:1px solid #bde7ff;border-radius:8px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.18);padding:.9rem;display:grid;gap:.5rem;z-index:10}.incoming-call strong{color:#0f172a}.incoming-call span{color:#64748b}.incoming-call-actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.incoming-call button,.call-panel header button{border:0;border-radius:8px;background:#0284c7;color:#fff;padding:.55rem .85rem;font-weight:900;cursor:pointer}.incoming-call button.reject,.call-panel header button{background:#dc2626}
     .call-panel{position:absolute;right:1rem;bottom:1rem;width:min(420px,calc(100vw - 2rem));border:1px solid #bde7ff;border-radius:8px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.2);overflow:hidden;z-index:11}.call-panel header{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem;background:#0f172a;color:#fff}.call-panel header div{display:grid;gap:.15rem}.call-panel header span{color:#cbd5e1;font-size:.82rem}.call-panel p{margin:.75rem;color:#dc2626}.video-call-grid{position:relative;aspect-ratio:16/10;background:#0f172a}.video-call-grid video:first-child{width:100%;height:100%;object-fit:cover}.video-call-grid video:last-child{position:absolute;right:.65rem;bottom:.65rem;width:34%;max-width:150px;aspect-ratio:4/3;object-fit:cover;border:2px solid #fff;border-radius:8px;background:#111827}.audio-call-body{display:grid;place-items:center;gap:.55rem;min-height:180px;background:#f6fbff}.audio-avatar{width:72px;height:72px;border-radius:999px;background:#dff3ff;color:#075985;display:grid;place-items:center;font-weight:900;font-size:1.25rem}
     .locked-composer{grid-template-columns:1fr!important;place-items:center;min-height:62px}
@@ -481,7 +506,7 @@ interface SettingsInviteCandidate {
     .chat-settings-panel{min-width:0;height:100%;background:#fff;border-left:1px solid #bde7ff;overflow:auto;padding:1rem;display:grid;align-content:start;gap:1rem}.chat-settings-panel header{display:flex;justify-content:space-between;align-items:start;gap:1rem;border-bottom:1px solid #dff3ff;padding-bottom:.85rem}.chat-settings-panel h2,.chat-settings-panel h3{margin:0}.chat-settings-panel header p{margin:.2rem 0 0;color:#667781}.chat-settings-panel header button{width:38px;height:38px;border:1px solid #bde7ff;border-radius:8px;background:#fff;color:#0284c7;font-weight:900;cursor:pointer}.settings-section{border:1px solid #bde7ff;border-radius:8px;background:#f6fbff;padding:1rem;display:grid;gap:.8rem}.settings-section>label{display:grid;gap:.35rem;font-weight:800}.settings-section input[type="text"],.settings-section textarea,.settings-section select{width:100%;border:1px solid #bde7ff;border-radius:8px;background:#fff;padding:.72rem .8rem;font-size:1rem;outline:0}.settings-section select{min-height:46px;color:#0f172a;font-weight:800;cursor:pointer}.settings-select-field span{color:#28465a}.settings-photo{width:96px;height:96px;border:0;border-radius:14px;color:#fff;display:grid;place-items:center;font-size:1.35rem;font-weight:900;overflow:hidden;cursor:pointer}.settings-photo img{width:100%;height:100%;object-fit:cover}.settings-photo-actions{display:flex;flex-wrap:wrap;gap:.55rem}.settings-photo-actions button,.settings-member-row button{border:1px solid #bde7ff;border-radius:8px;background:#fff;color:#0284c7;padding:.55rem .75rem;font-weight:800;cursor:pointer}.settings-photo-actions button:last-child,.settings-member-row button{color:#dc2626;border-color:#fecaca}.settings-save,.settings-delete{border:0;border-radius:8px;min-height:46px;font-weight:900;cursor:pointer}.settings-save{background:#0284c7;color:#fff}.settings-delete{background:#fff5f5;color:#dc2626;border:1px solid #fecaca}.settings-save:disabled,.settings-delete:disabled{opacity:.6;cursor:not-allowed}.settings-member-list{display:grid;gap:.45rem;max-height:220px;overflow:auto}.settings-member-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:.55rem;border:1px solid #bde7ff;border-radius:8px;background:#fff;padding:.55rem}.current-member-row{grid-template-columns:auto minmax(0,1fr) auto}.settings-member-row>span{width:34px;height:34px;border-radius:999px;background:#dff3ff;color:#075985;display:grid;place-items:center;font-size:.75rem;font-weight:900;overflow:hidden}.settings-member-row>span img{width:100%;height:100%;object-fit:cover}.settings-member-row strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.settings-member-role{justify-self:end;text-align:right;font-style:normal;color:#334155;background:#fff;border:1px solid #dbe2ef;border-radius:999px;box-shadow:0 1px 1px rgba(11,20,26,.08);font-size:.82rem;font-weight:800;line-height:1;padding:.32rem .62rem;white-space:nowrap}.settings-member-copy{min-width:0;display:grid;gap:.12rem}.settings-member-copy small{color:#64748b;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.settings-member-row.selected{border-color:#8bd7ff;background:#eff8ff}.settings-member-row label{display:flex;align-items:center;gap:.35rem;color:#334155;font-size:.9rem}
     @media(max-width:1200px){.chat-shell.settings-open{grid-template-columns:300px minmax(0,1fr) minmax(340px,420px)}.group-pane-head{padding:0 1rem}.group-list-item{padding:.65rem .8rem}}
     @media(max-width:1020px){.chat-shell{grid-template-columns:300px minmax(0,1fr)}.chat-shell.settings-open{grid-template-columns:300px minmax(0,1fr)}.chat-shell.settings-open .chat-main{display:none}.chat-settings-panel{border-left:1px solid #bde7ff}}
-    @media(max-width:760px){:host{height:calc(100vh - 80px);max-height:calc(100vh - 80px);margin:-1rem}.chat-shell,.chat-shell.settings-open{grid-template-columns:1fr}.group-pane{display:none}.chat-top{grid-template-columns:42px minmax(0,1fr) auto;padding:0 .65rem}.header-actions{gap:.75rem}.message-list{padding:.85rem}.message-row{grid-template-columns:32px minmax(0,1fr)}.message-row.mine{grid-template-columns:minmax(0,1fr)}.composer{grid-template-columns:38px minmax(0,1fr) 50px;padding:.45rem}}
+    @media(max-width:760px){:host{height:calc(100vh - 80px);max-height:calc(100vh - 80px);margin:-1rem}.chat-shell,.chat-shell.settings-open{grid-template-columns:1fr}.group-pane{display:none}.chat-top{grid-template-columns:42px minmax(0,1fr) auto;padding:0 .65rem}.header-actions{gap:.75rem}.message-list{padding:.85rem}.message-row{grid-template-columns:32px minmax(0,1fr)}.message-row.mine{grid-template-columns:minmax(0,1fr)}.composer{grid-template-columns:minmax(0,1fr) 50px;min-height:64px;padding:.4rem}.message-input{height:52px;grid-template-columns:36px minmax(0,1fr) 36px 36px}.input-icon-btn{width:34px!important;height:34px!important}.send-btn.composer-mic{width:46px!important;min-width:46px!important;height:46px!important;transform:translateY(-2px)}}
   `]
 })
 export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
@@ -509,6 +534,9 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
   private adminEmails = new Set<string>();
   search = '';
   draft = '';
+  editingMessageId = 0;
+  editDraft = '';
+  savingMessage = false;
   loading = true;
   sending = false;
   chatOpen = true;
@@ -551,6 +579,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
   private returnHomeOnClose = false;
   private routeSubscription?: Subscription;
   private realtimeSubscription?: Subscription;
+  private deletedMessageSubscription?: Subscription;
   private onlineUsersSubscription?: Subscription;
   private incomingCallSubscription?: Subscription;
   private callStatusSubscription?: Subscription;
@@ -629,6 +658,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.routeSubscription?.unsubscribe();
     this.realtimeSubscription?.unsubscribe();
+    this.deletedMessageSubscription?.unsubscribe();
     this.onlineUsersSubscription?.unsubscribe();
     this.incomingCallSubscription?.unsubscribe();
     this.callStatusSubscription?.unsubscribe();
@@ -1058,6 +1088,63 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
     this.sendTextMessage(text);
   }
 
+  canEditMessage(message: ChatMessage): boolean {
+    return Boolean(message.mine && !message.attachment && !message.system &&
+      Date.now() - Date.parse(message.createdAtUtc) <= 15 * 60 * 1000);
+  }
+
+  canDeleteMessage(message: ChatMessage): boolean {
+    return Boolean(message.mine && !message.system &&
+      Date.now() - Date.parse(message.createdAtUtc) <= 60 * 60 * 60 * 1000);
+  }
+
+  startEditMessage(message: ChatMessage): void {
+    if (!this.canEditMessage(message)) return;
+    this.editingMessageId = message.id;
+    this.editDraft = message.text;
+  }
+
+  cancelEditMessage(): void {
+    this.editingMessageId = 0;
+    this.editDraft = '';
+  }
+
+  saveEditMessage(message: ChatMessage): void {
+    const text = this.editDraft.trim();
+    if (!text || this.savingMessage || !this.canEditMessage(message)) return;
+    this.savingMessage = true;
+    this.api.editGroupChatMessage(this.groupId, message.id, text).subscribe({
+      next: (updated) => {
+        this.mergeMessages([updated]);
+        this.cancelEditMessage();
+        this.savingMessage = false;
+        this.renderMessages();
+      },
+      error: (error) => {
+        this.toast.show(this.formatApiError(error) || 'Message could not be edited.');
+        this.savingMessage = false;
+      }
+    });
+  }
+
+  async deleteMessage(message: ChatMessage): Promise<void> {
+    if (!this.canDeleteMessage(message)) return;
+    const allowed = await this.confirm.confirm({
+      title: 'Delete for everyone?',
+      message: 'This message will be removed for everyone in the group.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel'
+    });
+    if (!allowed) return;
+    this.api.deleteGroupChatMessage(this.groupId, message.id).subscribe({
+      next: () => {
+        this.messages = this.messages.filter((item) => item.id !== message.id);
+        this.renderMessages();
+      },
+      error: (error) => this.toast.show(this.formatApiError(error) || 'Message could not be deleted.')
+    });
+  }
+
   private sendTextMessage(text: string): void {
     const optimisticId = this.nextOptimisticId--;
     const optimisticMessage: ChatMessage = {
@@ -1065,6 +1152,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
       author: this.auth.currentUser() || this.auth.currentUserEmail() || 'You',
       role: 'You',
       time: this.formatMessageTime(new Date().toISOString()),
+      createdAtUtc: new Date().toISOString(),
       text,
       mine: true
     };
@@ -1096,6 +1184,7 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
       author: this.auth.currentUser() || this.auth.currentUserEmail() || 'You',
       role: 'You',
       time: this.formatMessageTime(new Date().toISOString()),
+      createdAtUtc: new Date().toISOString(),
       text: attachment.kind === 'voice' ? 'Voice message' : attachment.name,
       attachment,
       mine: true
@@ -1578,10 +1667,12 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
       author: message.senderName || 'Member',
       role: mine ? 'You' : 'Member',
       time: this.formatMessageTime(message.createdAtUtc),
+      createdAtUtc: message.createdAtUtc,
       text: attachment ? (attachment.kind === 'voice' ? 'Voice message' : attachment.name) : message.message,
       attachment,
       mine,
-      system
+      system,
+      edited: message.edited
     };
   }
 
@@ -1677,6 +1768,8 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
   private cleanupChatConnection(): void {
     this.realtimeSubscription?.unsubscribe();
     this.realtimeSubscription = undefined;
+    this.deletedMessageSubscription?.unsubscribe();
+    this.deletedMessageSubscription = undefined;
     this.onlineUsersSubscription?.unsubscribe();
     this.onlineUsersSubscription = undefined;
     this.incomingCallSubscription?.unsubscribe();
@@ -1713,6 +1806,13 @@ export class AccountGroupChatPageComponent implements OnInit, OnDestroy {
         if (message.groupId === this.groupId) {
           this.mergeMessages([message]);
         }
+      });
+    });
+    this.deletedMessageSubscription = this.realtime.deletedMessages$.subscribe((deleted) => {
+      this.zone.run(() => {
+        if (deleted.groupId !== this.groupId) return;
+        this.messages = this.messages.filter((message) => message.id !== deleted.messageId);
+        this.renderMessages();
       });
     });
     this.onlineUsersSubscription?.unsubscribe();

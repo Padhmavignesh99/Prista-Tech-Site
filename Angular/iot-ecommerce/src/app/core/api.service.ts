@@ -721,9 +721,9 @@ export class ApiService {
       .pipe(tap(() => this.clearOrgCaches()));
   }
 
-  sendGroupInvite(groupId: number, email: string, employeeId?: number): Observable<GroupInviteItem> {
+  sendGroupInvite(groupId: number, email: string, employeeId?: number, tenantUserId?: number): Observable<GroupInviteItem> {
     return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/invites`, { email, employeeId })
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/invites`, { email, employeeId, tenantUserId })
       .pipe(
         map((res) => mapGroupInvite(res)),
         tap(() => this.clearOrgCaches())
@@ -763,6 +763,18 @@ export class ApiService {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat`, { message })
       .pipe(map((res) => mapGroupChatMessage(res)));
+  }
+
+  editGroupChatMessage(groupId: number, messageId: number, message: string): Observable<GroupChatMessageItem> {
+    return this.http
+      .put<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat/${Number(messageId)}`, { message })
+      .pipe(map((res) => mapGroupChatMessage(res)));
+  }
+
+  deleteGroupChatMessage(groupId: number, messageId: number): Observable<void> {
+    return this.http.delete<void>(
+      `${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat/${Number(messageId)}`
+    );
   }
 
   getEmployeeById(id: number): Observable<EmployeeItem> {

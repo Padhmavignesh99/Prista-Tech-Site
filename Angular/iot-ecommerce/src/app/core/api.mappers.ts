@@ -947,10 +947,20 @@ export function mapGroups(raw: unknown): GroupItem[] {
       createdByUserId: toNumberValue(pick(obj, 'createdByUserId', 'CreatedByUserId')) || undefined,
       adminEmployeeIds: toNumberArray(pick(obj, 'adminEmployeeIds', 'AdminEmployeeIds')),
       memberEmployeeIds: toNumberArray(pick(obj, 'memberEmployeeIds', 'MemberEmployeeIds')),
+      memberTenantUserIds: toNumberArray(pick(obj, 'memberTenantUserIds', 'MemberTenantUserIds')),
       pendingInviteEmployeeIds: toNumberArray(pick(obj, 'pendingInviteEmployeeIds', 'PendingInviteEmployeeIds')),
       employeeCount: toNumberValue(pick(obj, 'employeeCount', 'EmployeeCount')),
       pendingInvites: toNumberValue(pick(obj, 'pendingInvites', 'PendingInvites')),
-      canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false)
+      canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false),
+      memberUsers: (Array.isArray(pick(obj, 'memberUsers', 'MemberUsers'))
+        ? pick(obj, 'memberUsers', 'MemberUsers') as unknown[]
+        : []).map((item) => {
+          const member = asObject(item);
+          return {
+            employeeId: toNumberValue(pick(member, 'employeeId', 'EmployeeId')),
+            tenantUserId: toNumberValue(pick(member, 'tenantUserId', 'TenantUserId'))
+          };
+        }).filter((item) => item.employeeId > 0 && item.tenantUserId > 0)
     };
   });
 }
@@ -986,7 +996,8 @@ export function mapGroupChatMessages(raw: unknown): GroupChatMessageItem[] {
       senderName: toStringValue(pick(obj, 'senderName', 'SenderName'), 'Member'),
       message: toStringValue(pick(obj, 'message', 'Message')),
       createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
-      mine: toBooleanValue(pick(obj, 'mine', 'Mine'), false)
+      mine: toBooleanValue(pick(obj, 'mine', 'Mine'), false),
+      edited: toBooleanValue(pick(obj, 'edited', 'Edited'), false)
     };
   });
 }

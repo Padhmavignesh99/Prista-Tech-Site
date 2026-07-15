@@ -381,17 +381,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<OrganizationGroupMember>(entity =>
         {
             entity.HasKey(x => x.OrganizationGroupMemberId);
+            // Group membership is keyed only by TenantUserId. Prevent EF conventions
+            // from recreating the removed legacy Employee/EmployeeEmpId relationship.
+            entity.Ignore("Employee");
+            entity.Ignore("EmployeeEmpId");
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.AddedOn).HasDefaultValueSql("GETUTCDATE()");
-            entity.HasIndex(x => new { x.OrganizationGroupId, x.EmpId }).IsUnique();
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.TenantUserId }).IsUnique();
             entity.HasOne(x => x.OrganizationGroup)
                 .WithMany(g => g.Members)
                 .HasForeignKey(x => x.OrganizationGroupId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasOne(x => x.Employee)
-                .WithMany(e => e.OrganizationGroupMembers)
-                .HasForeignKey(x => x.EmpId)
-                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.TenantUser)
+                .WithMany(u => u.OrganizationGroupMembers)
+                .HasForeignKey(x => x.TenantUserId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.AddedByUser)
                 .WithMany(u => u.AddedOrganizationGroupMembers)
                 .HasForeignKey(x => x.AddedByUserId)
@@ -402,6 +406,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(x => x.OrganizationGroupChatMessageId);
             entity.Property(x => x.Message).HasColumnType("nvarchar(max)").IsRequired();
+            entity.Property(x => x.EditedAtUtc);
             entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.HasIndex(x => new { x.OrganizationGroupId, x.CreatedAtUtc });

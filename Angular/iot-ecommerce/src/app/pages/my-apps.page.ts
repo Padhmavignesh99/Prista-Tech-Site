@@ -49,7 +49,9 @@ import { SoftwareApp } from '../core/models';
           <div class="plans-stack" aria-label="Installed apps">
             @for (section of planSections(); track section.title) {
               <section class="plan-section" [attr.aria-label]="section.title">
-                <h2 class="plan-heading">{{ section.title }}</h2>
+                @if (section.title) {
+                  <h2 class="plan-heading">{{ section.title }}</h2>
+                }
                 <div class="grid">
                   @for (app of section.apps; track app.appPlanKey || app.softwareAppId + ':' + $index) {
                     <article class="card">
@@ -58,15 +60,17 @@ import { SoftwareApp } from '../core/models';
                       </div>
                       <h3>{{ app.name }}</h3>
                       <p class="subtitle">{{ app.subtitle }}</p>
-                      <div class="plan-row">
+                      @if (!isGroupPlan(app) || showGroupPlanDetails()) {
+                        <div class="plan-row">
                         <div class="pill-row">
                           <p class="plan-line" [class.group]="isGroupPlan(app)">
                             {{ resolvePlanType(app) }}
                           </p>
                           <span class="subscribed-pill">Subscribed</span>
                         </div>
-                      </div>
-                      @if (app.licenseEndOn) {
+                        </div>
+                      }
+                      @if (app.licenseEndOn && (!isGroupPlan(app) || showGroupPlanDetails())) {
                         <p class="license-line" [class.expired]="app.isLicenseExpired">
                           License valid until: {{ formatDate(app.licenseEndOn) }}
                         </p>
@@ -297,13 +301,13 @@ export class MyAppsPageComponent implements OnInit {
   readonly installedApps = computed(() =>
     this.accountContext.isGroupAccount()
       ? this.apps.groupSubscribedApps()
-      : this.apps.subscribedApps().filter((app) => !this.isGroupPlan(app))
+      : this.apps.subscribedApps()
   );
   readonly individualApps = computed(() => this.installedApps().filter((app) => !this.isGroupPlan(app)));
   readonly groupApps = computed(() => this.installedApps().filter((app) => this.isGroupPlan(app)));
   readonly planSections = computed(() => [
     { title: 'Individual Plan', apps: this.individualApps() },
-    { title: 'Group Plan', apps: this.groupApps() }
+    { title: this.showGroupPlanDetails() ? 'Group Plan' : '', apps: this.groupApps() }
   ].filter((section) => section.apps.length > 0));
   readonly pageTitle = computed(() =>
     this.accountContext.isGroupAccount()
@@ -373,9 +377,43 @@ export class MyAppsPageComponent implements OnInit {
     return this.resolvePlanType(app).toLowerCase().includes('group');
   }
 
-  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean; siteUrl?: string; launchUrl?: string }): boolean {
-    return Number(app.softwareAppId || 0) > 0 &&
-      app.isLicenseExpired !== true;
+  showGroupPlanDetails(): boolean {
+    if (!this.accountContext.isGroupAccount()) {
+      return this.apps.mySubscriptions().some((subscription) =>
+        (subscription.planType || '').trim().toLowerCase() === 'group plan' ||
+        Number(subscription.noOfLicenses || 0) > 1);
+    }
+
+    const group = this.accountContext.selectedGroup();
+    return this.apps.mySubscriptions().some((subscription) =>
+      (subscription.planType || '').trim().toLowerCase() === 'group plan' ||
+      Number(subscription.noOfLicenses || 0) > 1) ||
+      this.auth.isAdmin() ||
+      (Number(group?.createdByUserId || 0) > 0 &&
+       Number(group?.createdByUserId) === Number(this.auth.currentUserId()));
+  }
+
+  canOpenApp(app: { softwareAppId?: number; isLicenseExpired?: boolean; siteUrl?: string; launchUrl?: string; planType?: string; licenseCount?: number }): boolean {
+    const softwareAppId = Number(app.softwareAppId || 0);
+    if (softwareAppId <= 0) {
+      return false;
+    }
+
+    // A group-plan buyer owns the subscription, so the app is visible in the
+    // normal user account, but the license is opened only from a group account
+    // after it has been assigned to the current group member.
+    if (this.isGroupPlan(app) && !this.accountContext.isGroupAccount()) {
+      return false;
+    }
+
+    // The app payload can be stale while subscriptions are refreshed. For
+    // group accounts, an active subscription is authoritative after the API
+    // has already restricted the app list to the current assigned member.
+    if (this.apps.getActiveSubscriptionForProduct(softwareAppId)) {
+      return true;
+    }
+
+    return app.isLicenseExpired !== true;
   }
 
 }

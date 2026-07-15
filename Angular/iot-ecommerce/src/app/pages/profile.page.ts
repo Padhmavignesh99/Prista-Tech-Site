@@ -79,159 +79,51 @@ import { ToastService } from '../core/toast.service';
       </div>
 
       <section class="delete-zone">
-        <div class="delete-head">
-          <div>
-            <h3>Deactivate or delete account</h3>
-            <p>Choose whether to take a temporary break or schedule permanent deletion.</p>
-          </div>
-          @if (!deletePanelOpen) {
-            <button type="button" class="delete-open" (click)="openDeletePanel()">Account options</button>
+        <h3>Delete account</h3>
+        <label>Current password</label>
+        <input type="password" [(ngModel)]="deleteAccountPassword" autocomplete="current-password" placeholder="Enter your current password" />
+        @if (deleteImpactLoading()) {
+          <p class="impact-note">Checking your groups and licenses...</p>
+        } @else {
+          @if (activeSubscriptions().length > 0) {
+            <div class="delete-impact">
+              <strong>Active licenses</strong>
+              <p>You have {{ activeSubscriptions().length }} active purchased license{{ activeSubscriptions().length === 1 ? '' : 's' }}.</p>
+              <ul>
+                @for (subscription of activeSubscriptions().slice(0, 3); track subscription.subscriptionId) {
+                  <li>{{ subscription.productTitle || 'Subscription' }} - {{ subscription.noOfLicenses }} license{{ subscription.noOfLicenses === 1 ? '' : 's' }}</li>
+                }
+              </ul>
+              <label class="impact-confirm">
+                <input type="checkbox" [(ngModel)]="confirmSubscriptionImpact" />
+                <span>I understand these licenses will be removed.</span>
+              </label>
+            </div>
           }
-        </div>
-
-        @if (deletePanelOpen) {
-          <div class="delete-flow">
-            <div class="delete-step">
-              <span>1</span>
-              <strong>Deactivating or deleting your account</strong>
-            </div>
-            <div class="account-choice-list">
-              <label class="account-choice" [class.selected]="accountAction === 'deactivate'">
-                <input type="radio" name="accountAction" value="deactivate" [(ngModel)]="accountAction" />
-                <span>
-                  <strong>Deactivate account</strong>
-                  <small>Deactivating your account is temporary. Your profile and app access will be hidden until you log in again.</small>
-                </span>
-              </label>
-              <label class="account-choice" [class.selected]="accountAction === 'delete'">
-                <input type="radio" name="accountAction" value="delete" [(ngModel)]="accountAction" />
-                <span>
-                  <strong>Delete account</strong>
-                  <small>Deleting your account is permanent. Your account is scheduled for deletion after the 1-month recovery period.</small>
-                </span>
+          @if (createdGroups().length > 0) {
+            <div class="delete-impact">
+              <strong>Groups created by you</strong>
+              <p>You created {{ createdGroups().length }} active group{{ createdGroups().length === 1 ? '' : 's' }}.</p>
+              <ul>
+                @for (group of createdGroups().slice(0, 3); track group.groupId) {
+                  <li>{{ group.name }}</li>
+                }
+              </ul>
+              <label class="impact-confirm">
+                <input type="checkbox" [(ngModel)]="confirmGroupImpact" />
+                <span>I understand these groups and their memberships will be removed.</span>
               </label>
             </div>
-
-            @if (accountAction === 'delete') {
-              <div class="schedule-box">
-                <strong>Your account is scheduled for permanent deletion.</strong>
-                <p>Prista Tech will start deleting your account in 1 month.</p>
-                <p>{{ deletionWindowLabel() }}</p>
-                <p>To cancel the deletion and keep your content, log in before {{ scheduledDeletionDateLabel() }}.</p>
-              </div>
-            }
-
-            <div class="delete-step">
-              <span>2</span>
-              <strong>Why are you deleting your account?</strong>
-            </div>
-            <select name="deleteReason" [(ngModel)]="deleteReason">
-              <option value="">Select a reason</option>
-              @for (reason of deleteReasons; track reason) {
-                <option [value]="reason">{{ reason }}</option>
-              }
-            </select>
-
-            <div class="warning-box">
-              <strong>{{ accountAction === 'delete' ? 'Before you delete' : 'Before you deactivate' }}</strong>
-              @if (accountAction === 'delete') {
-                <p>Your profile, sign-in access, app openings, saved addresses, notifications, groups access, and account settings will no longer be available after deletion.</p>
-                <p>You may want to delete or cancel your subscription plans before deleting your account.</p>
-                <p>Your account will be scheduled for deletion after 1 month. If you log in within 1 month, deletion is cancelled and your account stays active. If you do not log in during that time, the account will be deleted.</p>
-              } @else {
-                <p>Your profile, app openings, notifications, groups access, and account settings will be unavailable while your account is deactivated.</p>
-                <p>Your subscription plans are not deleted by deactivation. You can log in again any time to reactivate your account.</p>
-              }
-            </div>
-
-            <div class="delete-step">
-              <span>3</span>
-              <strong>Confirm subscription licenses and groups</strong>
-            </div>
-            @if (deleteImpactLoading()) {
-              <div class="impact-box">
-                <p>Checking your subscription licenses and created groups...</p>
-              </div>
-            } @else {
-              <div class="impact-box">
-                @if (activeSubscriptions().length > 0) {
-                  <div class="impact-section">
-                    <strong>Subscription licenses</strong>
-                    <p>You have {{ activeSubscriptions().length }} active purchased subscription license{{ activeSubscriptions().length === 1 ? '' : 's' }}.</p>
-                    <ul>
-                      @for (subscription of activeSubscriptions().slice(0, 3); track subscription.subscriptionId) {
-                        <li>{{ subscription.productTitle || 'Subscription' }} - {{ subscription.noOfLicenses }} license{{ subscription.noOfLicenses === 1 ? '' : 's' }}</li>
-                      }
-                    </ul>
-                    @if (activeSubscriptions().length > 3) {
-                      <p>+ {{ activeSubscriptions().length - 3 }} more subscription{{ activeSubscriptions().length - 3 === 1 ? '' : 's' }}</p>
-                    }
-                    <label class="impact-confirm">
-                      <input type="checkbox" name="confirmSubscriptionImpact" [(ngModel)]="confirmSubscriptionImpact" />
-                      <span>I understand my purchased subscription licenses may be unavailable while this account is {{ accountAction === 'delete' ? 'scheduled for deletion' : 'deactivated' }}.</span>
-                    </label>
-                  </div>
-                } @else {
-                  <p>No active purchased subscription licenses were found for this account.</p>
-                }
-
-                @if (createdGroups().length > 0) {
-                  <div class="impact-section">
-                    <strong>Created groups</strong>
-                    <p>You created {{ createdGroups().length }} active group{{ createdGroups().length === 1 ? '' : 's' }}.</p>
-                    <ul>
-                      @for (group of createdGroups().slice(0, 3); track group.groupId) {
-                        <li>{{ group.name }}</li>
-                      }
-                    </ul>
-                    @if (createdGroups().length > 3) {
-                      <p>+ {{ createdGroups().length - 3 }} more group{{ createdGroups().length - 3 === 1 ? '' : 's' }}</p>
-                    }
-                    <label class="impact-confirm">
-                      <input type="checkbox" name="confirmGroupImpact" [(ngModel)]="confirmGroupImpact" />
-                      <span>I understand groups I created may be unavailable or affected when this account is {{ accountAction === 'delete' ? 'scheduled for deletion' : 'deactivated' }}.</span>
-                    </label>
-                  </div>
-                } @else {
-                  <p>No active groups created by this account were found.</p>
-                }
-              </div>
-            }
-
-            <div class="delete-step">
-              <span>4</span>
-              <strong>Confirm your identity</strong>
-            </div>
-            <label>Current password</label>
-            <input
-              type="password"
-              name="deletePassword"
-              autocomplete="current-password"
-              [(ngModel)]="deletePassword"
-              placeholder="Enter your current password" />
-
-            <div class="delete-step">
-              <span>5</span>
-              <strong>Type {{ confirmationWord() }} to confirm</strong>
-            </div>
-            <input
-              name="deleteConfirmation"
-              [(ngModel)]="deleteConfirmation"
-              [placeholder]="confirmationWord()" />
-
-            @if (deleteError) {
-              <p class="delete-error">{{ deleteError }}</p>
-            }
-
-            <div class="delete-actions">
-              <button type="button" class="cancel-delete" (click)="closeDeletePanel()" [disabled]="deleteLoading()">Cancel</button>
-              <button type="button" class="confirm-delete" (click)="deleteAccount()" [disabled]="deleteLoading()">
-                {{ deleteLoading() ? actionLoadingLabel() : actionButtonLabel() }}
-              </button>
-            </div>
-          </div>
+          }
         }
+        @if (deleteAccountError) {
+          <p class="delete-error">{{ deleteAccountError }}</p>
+        }
+        <button type="button" class="confirm-delete" (click)="deleteAccount()" [disabled]="deleteAccountLoading()">
+          {{ deleteAccountLoading() ? 'Deleting...' : 'Delete my account' }}
+        </button>
       </section>
+
     </section>
   `,
   styles: `
@@ -352,175 +244,38 @@ import { ToastService } from '../core/toast.service';
       border-top: 1px solid #f0caca;
       padding-top: .9rem;
       display: grid;
-      gap: .75rem;
+      gap: .45rem;
     }
-    .delete-head {
-      display: flex;
-      justify-content: space-between;
-      gap: .75rem;
-      align-items: flex-start;
-    }
-    .delete-head h3 { margin: 0; color: #991b1b; }
-    .delete-head p { margin: .15rem 0 0; color: #6b7280; font-size: .9rem; }
-    .delete-open,
+    .delete-zone h3 { margin: 0; color: #991b1b; }
     .confirm-delete {
+      justify-self: end;
       border-color: #dc2626;
       color: #dc2626;
       background: #fff;
       white-space: nowrap;
     }
-    .delete-open:hover,
-    .confirm-delete:hover {
-      background: #dc2626;
-      color: #fff;
-    }
-    .delete-flow {
+    .confirm-delete:hover { background: #dc2626; color: #fff; }
+    .delete-error { margin: 0; color: #b91c1c; font-weight: 700; }
+    .impact-note { margin: 0; color: #6b7280; font-size: .9rem; }
+    .delete-impact {
       display: grid;
-      gap: .65rem;
-      border: 1px solid #fecaca;
-      border-radius: .75rem;
-      background: #fff7f7;
-      padding: .85rem;
-    }
-    .delete-step {
-      display: flex;
-      align-items: center;
-      gap: .5rem;
-      color: #7f1d1d;
-    }
-    .delete-step span {
-      width: 1.45rem;
-      height: 1.45rem;
-      border-radius: 999px;
-      background: #fee2e2;
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: .85rem;
-    }
-    .account-choice-list {
-      display: grid;
-      gap: .55rem;
-    }
-    .account-choice {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      gap: .75rem;
-      border: 1px solid #e5bcbc;
+      gap: .3rem;
+      border: 1px solid #fde68a;
       border-radius: .6rem;
-      background: #fff;
-      padding: .65rem .75rem;
-      color: #173e4a;
-      cursor: pointer;
-      font-weight: 500;
+      background: #fffbeb;
+      padding: .65rem;
+      color: #713f12;
     }
-    .account-choice.selected {
-      border-color: #dc2626;
-      box-shadow: 0 0 0 2px rgba(220, 38, 38, .08);
-    }
-    .account-choice input {
-      grid-column: 2;
-      grid-row: 1;
-      width: 18px;
-      height: 18px;
-      accent-color: #2563eb;
-    }
-    .account-choice span {
-      grid-column: 1;
-      display: grid;
-      gap: .2rem;
-    }
-    .account-choice strong {
-      color: #7f1d1d;
-    }
-    .account-choice small {
-      color: #4b5563;
-      line-height: 1.35;
-    }
-    .schedule-box {
-      border: 1px solid #bfdbfe;
-      border-radius: .6rem;
-      background: #eff6ff;
-      padding: .7rem;
-      color: #1e3a8a;
-    }
-    .schedule-box p {
-      margin: .25rem 0 0;
-      color: #1f2937;
-      line-height: 1.4;
-    }
+    .delete-impact p, .delete-impact ul { margin: 0; color: #4b5563; line-height: 1.4; }
+    .delete-impact ul { padding-left: 1.1rem; }
+    .impact-confirm { display: flex; gap: .5rem; align-items: flex-start; color: #374151; font-weight: 600; }
+    .impact-confirm input { margin-top: .15rem; accent-color: #dc2626; }
     select {
       border: 1px solid #bcd1da;
       border-radius: .55rem;
       padding: .5rem;
       background: #fff;
       color: #173e4a;
-    }
-    .warning-box {
-      border: 1px solid #fecaca;
-      border-radius: .6rem;
-      background: #fff;
-      padding: .65rem;
-      color: #7f1d1d;
-    }
-    .warning-box p { margin: .25rem 0 0; color: #4b5563; line-height: 1.4; }
-    .impact-box {
-      border: 1px solid #facc15;
-      border-radius: .6rem;
-      background: #fffbeb;
-      padding: .65rem;
-      color: #713f12;
-      display: grid;
-      gap: .65rem;
-    }
-    .impact-box p { margin: 0; color: #4b5563; line-height: 1.4; }
-    .impact-section {
-      display: grid;
-      gap: .35rem;
-    }
-    .impact-section strong { color: #713f12; }
-    .impact-section ul {
-      margin: 0;
-      padding-left: 1.1rem;
-      color: #4b5563;
-    }
-    .impact-confirm {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: .5rem;
-      align-items: start;
-      border: 1px solid #fde68a;
-      border-radius: .5rem;
-      background: #fff;
-      padding: .55rem;
-      color: #374151;
-      font-weight: 600;
-    }
-    .impact-confirm input {
-      margin-top: .15rem;
-      width: 18px;
-      height: 18px;
-      accent-color: #dc2626;
-    }
-    .delete-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: .6rem;
-      flex-wrap: wrap;
-    }
-    .cancel-delete {
-      border-color: #9ca3af;
-      color: #374151;
-    }
-    .cancel-delete:hover {
-      background: #374151;
-      color: #fff;
-    }
-    .delete-error {
-      margin: 0;
-      color: #b91c1c;
-      font-weight: 700;
     }
     button {
       margin-top: .5rem;
@@ -543,28 +298,16 @@ export class ProfilePageComponent implements OnInit {
   readonly email = signal('');
   readonly addresses = signal<UserAddress[]>([]);
   readonly selectedShippingAddressId = signal<number | null>(null);
-  readonly deleteLoading = signal(false);
+  fullName = '';
+  profileImageDataUrl = '';
+  deleteAccountPassword = '';
+  deleteAccountError = '';
+  readonly deleteAccountLoading = signal(false);
   readonly deleteImpactLoading = signal(false);
   readonly activeSubscriptions = signal<Subscription[]>([]);
   readonly createdGroups = signal<GroupItem[]>([]);
-  fullName = '';
-  profileImageDataUrl = '';
-  deletePanelOpen = false;
-  accountAction: 'delete' | 'deactivate' = 'delete';
-  deleteReason = '';
-  deletePassword = '';
-  deleteConfirmation = '';
-  deleteError = '';
   confirmSubscriptionImpact = false;
   confirmGroupImpact = false;
-  readonly deleteReasons = [
-    'I created another account',
-    'I am concerned about privacy',
-    'I do not use Prista Tech anymore',
-    'I receive too many notifications',
-    'I want to remove my data',
-    'Something else'
-  ];
 
   constructor(
     private readonly api: ApiService,
@@ -591,6 +334,7 @@ export class ProfilePageComponent implements OnInit {
     });
 
     this.loadAddresses();
+    this.loadAccountImpact();
   }
 
   onImageSelected(event: Event): void {
@@ -665,115 +409,90 @@ export class ProfilePageComponent implements OnInit {
     });
   }
 
-  openDeletePanel(): void {
-    this.deletePanelOpen = true;
-    this.deleteError = '';
-    this.confirmSubscriptionImpact = false;
-    this.confirmGroupImpact = false;
-    this.loadAccountImpact();
-  }
-
-  closeDeletePanel(): void {
-    if (this.deleteLoading()) {
-      return;
-    }
-    this.deletePanelOpen = false;
-    this.accountAction = 'delete';
-    this.deleteReason = '';
-    this.deletePassword = '';
-    this.deleteConfirmation = '';
-    this.deleteError = '';
-    this.confirmSubscriptionImpact = false;
-    this.confirmGroupImpact = false;
-  }
-
-  deleteAccount(): void {
-    this.deleteError = '';
+  async deleteAccount(): Promise<void> {
+    this.deleteAccountError = '';
     if (this.deleteImpactLoading()) {
-      this.deleteError = 'Please wait while subscription licenses and created groups are checked.';
-      return;
-    }
-    if (!this.deleteReason) {
-      this.deleteError = 'Please select a reason.';
+      this.deleteAccountError = 'Please wait while your groups and licenses are checked.';
       return;
     }
     if (this.activeSubscriptions().length > 0 && !this.confirmSubscriptionImpact) {
-      this.deleteError = 'Please confirm the subscription license impact.';
+      this.deleteAccountError = 'Please confirm the license impact before deleting your account.';
       return;
     }
     if (this.createdGroups().length > 0 && !this.confirmGroupImpact) {
-      this.deleteError = 'Please confirm the created group impact.';
+      this.deleteAccountError = 'Please confirm the group impact before deleting your account.';
       return;
     }
-    if (!this.deletePassword.trim()) {
-      this.deleteError = 'Please enter your current password.';
-      return;
-    }
-    if (this.deleteConfirmation.trim() !== this.confirmationWord()) {
-      this.deleteError = `Type ${this.confirmationWord()} to confirm.`;
+    if (!this.deleteAccountPassword.trim()) {
+      this.deleteAccountError = 'Please enter your current password.';
       return;
     }
 
-    this.deleteLoading.set(true);
+    const confirmed = await this.confirm.confirm({
+      title: 'Delete account',
+      message: 'This permanently removes your groups, memberships, plans, assigned licenses, and applications. Continue?',
+      confirmText: 'Delete account',
+      cancelText: 'Cancel',
+      destructive: true
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    this.deleteAccountLoading.set(true);
     this.api.deleteMyAccount({
-      action: this.accountAction,
-      reason: this.deleteReason,
-      currentPassword: this.deletePassword,
-      confirmation: this.deleteConfirmation.trim(),
+      action: 'delete',
+      reason: 'Account deleted by user.',
+      currentPassword: this.deleteAccountPassword,
+      confirmation: 'DELETE',
       acknowledgeActiveSubscriptions: this.activeSubscriptions().length === 0 || this.confirmSubscriptionImpact,
       acknowledgeCreatedGroups: this.createdGroups().length === 0 || this.confirmGroupImpact
     }).subscribe({
       next: () => {
-        this.deleteLoading.set(false);
+        this.deleteAccountLoading.set(false);
         this.auth.logout();
-        this.toast.show(this.accountAction === 'delete'
-          ? 'Account deletion scheduled. Log in within 1 month to keep your account.'
-          : 'Account deactivated. Log in again to reactivate your account.');
+        this.toast.show('Account deleted. You can register again later with the same email.');
         void this.router.navigateByUrl('/');
       },
       error: (err) => {
-        this.deleteLoading.set(false);
+        this.deleteAccountLoading.set(false);
         const apiMessage = typeof err?.error === 'string'
           ? err.error
-          : (err?.error?.message || err?.error?.title || '');
-        this.deleteError = apiMessage || 'Unable to delete account.';
+          : (err?.error?.message || err?.error?.title || 'Unable to delete account.');
+        this.deleteAccountError = apiMessage;
       }
     });
   }
 
-  confirmationWord(): 'DELETE' | 'DEACTIVATE' {
-    return this.accountAction === 'delete' ? 'DELETE' : 'DEACTIVATE';
+  private loadAccountImpact(): void {
+    const currentUserId = Number(this.auth.currentUserId() || 0);
+    this.deleteImpactLoading.set(true);
+    forkJoin({
+      subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
+      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[])))
+    }).subscribe({
+      next: ({ subscriptions, groups }) => {
+        const now = Date.now();
+        this.activeSubscriptions.set((subscriptions ?? []).filter((subscription) => this.isActiveSubscription(subscription, now)));
+        this.createdGroups.set((groups ?? []).filter((group) =>
+          group.isActive !== false && currentUserId > 0 && Number(group.createdByUserId || 0) === currentUserId
+        ));
+        this.deleteImpactLoading.set(false);
+      },
+      error: () => {
+        this.deleteImpactLoading.set(false);
+        this.activeSubscriptions.set([]);
+        this.createdGroups.set([]);
+      }
+    });
   }
 
-  actionButtonLabel(): string {
-    return this.accountAction === 'delete' ? 'Delete my account' : 'Deactivate my account';
-  }
-
-  actionLoadingLabel(): string {
-    return this.accountAction === 'delete' ? 'Scheduling...' : 'Deactivating...';
-  }
-
-  deletionWindowLabel(): string {
-    return `${this.formatUiDate(this.today())} to ${this.scheduledDeletionDateLabel()}`;
-  }
-
-  scheduledDeletionDateLabel(): string {
-    return this.formatUiDate(this.oneMonthFrom(this.today()));
-  }
-
-  private today(): Date {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  }
-
-  private oneMonthFrom(date: Date): Date {
-    return new Date(date.getFullYear(), date.getMonth() + 1, date.getDate());
-  }
-
-  private formatUiDate(date: Date): string {
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    return `${day}.${month}.${date.getFullYear()}`;
+  private isActiveSubscription(subscription: Subscription, nowMs: number): boolean {
+    if (!subscription || subscription.isActive === false || subscription.isExpired) {
+      return false;
+    }
+    const expiryMs = Date.parse(subscription.expiredOn || '');
+    return !Number.isFinite(expiryMs) || expiryMs >= nowMs;
   }
 
   private loadAddresses(preferredAddressId: number | null = null): void {
@@ -788,41 +507,6 @@ export class ProfilePageComponent implements OnInit {
         this.toast.show('Unable to load shipping addresses.');
       }
     });
-  }
-
-  private loadAccountImpact(): void {
-    const currentUserId = Number(this.auth.currentUserId() || 0);
-    this.deleteImpactLoading.set(true);
-    forkJoin({
-      subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[])))
-    }).subscribe({
-      next: ({ subscriptions, groups }) => {
-        this.deleteImpactLoading.set(false);
-        const now = Date.now();
-        this.activeSubscriptions.set((subscriptions ?? []).filter((subscription) => this.isActiveSubscription(subscription, now)));
-        this.createdGroups.set((groups ?? []).filter((group) =>
-          group.isActive !== false &&
-          currentUserId > 0 &&
-          Number(group.createdByUserId || 0) === currentUserId
-        ));
-      },
-      error: () => {
-        this.deleteImpactLoading.set(false);
-        this.activeSubscriptions.set([]);
-        this.createdGroups.set([]);
-        this.toast.show('Unable to check subscription licenses and groups.');
-      }
-    });
-  }
-
-  private isActiveSubscription(subscription: Subscription, nowMs: number): boolean {
-    if (!subscription || subscription.isActive === false || subscription.isExpired) {
-      return false;
-    }
-
-    const expiryMs = Date.parse(subscription.expiredOn || '');
-    return !Number.isFinite(expiryMs) || expiryMs >= nowMs;
   }
 
   profilePreviewSrc(): string {

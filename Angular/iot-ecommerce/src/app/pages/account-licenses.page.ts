@@ -470,6 +470,12 @@ export class AccountLicensesPageComponent implements OnInit {
     }
 
     for (const app of this.apps.subscribedApps()) {
+      // Group-plan assignments are visible only from the group account My Apps
+      // page. They are not purchases made by the assigned user and must not be
+      // converted into rows on Purchase License.
+      if (this.isGroupPlan(app)) {
+        continue;
+      }
       const row = this.rowFromApp(app);
       if (!row) {
         continue;
@@ -495,11 +501,23 @@ export class AccountLicensesPageComponent implements OnInit {
     return this.isGroupPlan(item) ? 'Group Plan' : 'Individual Plan';
   }
 
-  private isGroupPlan(item: Pick<LicenseRow, 'planType' | 'appPlanType' | 'noOfLicenses' | 'noOfLicensesAssigned' | 'appLicenseCount'>): boolean {
+  private isGroupPlan(item: {
+    planType?: string;
+    appPlanType?: string;
+    noOfLicenses?: number;
+    noOfLicensesAssigned?: number;
+    appLicenseCount?: number;
+    licenseCount?: number;
+  }): boolean {
     const explicit = (item.planType?.trim() || item.appPlanType?.trim() || '').toLowerCase();
     if (explicit === 'group plan') return true;
     if (explicit === 'individual plan') return false;
-    return Math.max(Number(item.noOfLicensesAssigned || 0), Number(item.appLicenseCount || 0), Number(item.noOfLicenses || 0)) > 1;
+    return Math.max(
+      Number(item.noOfLicensesAssigned || 0),
+      Number(item.appLicenseCount || 0),
+      Number(item.noOfLicenses || 0),
+      Number(item.licenseCount || 0)
+    ) > 1;
   }
 
   private dateMs(value: string): number {

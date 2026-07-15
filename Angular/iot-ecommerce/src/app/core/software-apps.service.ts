@@ -105,6 +105,13 @@ export class SoftwareAppsService {
       const planType = (app.planType ||
         (subscription ? this.resolveSubscriptionPlanType(subscription) : '') ||
         (Number(app.licenseCount || 0) > 1 ? 'Group Plan' : 'Individual Plan')).trim();
+      // A group assignment can be returned by /softwareapps/mine, but it is
+      // not the current user's purchased group subscription. Keep it out of
+      // the normal My Apps account; it is exposed through the group account.
+      if (this.normalizePlanType(planType) === 'group-plan' &&
+          !this.hasPurchasedGroupPlan(app.softwareAppId)) {
+        continue;
+      }
       const key = this.resolveAppPlanKey({ ...app, planType });
       if (mergedKeys.has(key)) {
         continue;
@@ -162,6 +169,11 @@ export class SoftwareAppsService {
         continue;
       }
       const key = this.resolveAppPlanKey(app);
+      const appPlanType = (app.planType || (Number(app.licenseCount || 1) > 1 ? 'Group Plan' : 'Individual Plan')).trim();
+      if (this.normalizePlanType(appPlanType) === 'group-plan' &&
+          !this.hasPurchasedGroupPlan(app.softwareAppId)) {
+        continue;
+      }
       if (mergedKeys.has(key)) {
         continue;
       }
@@ -579,6 +591,12 @@ export class SoftwareAppsService {
       return planType;
     }
     return Number(sub.noOfLicenses || 0) > 1 ? 'Group Plan' : 'Individual Plan';
+  }
+
+  private hasPurchasedGroupPlan(softwareAppId: number): boolean {
+    return this.mySubscriptions().some((subscription) =>
+      Number(subscription.productId || 0) === Number(softwareAppId || 0) &&
+      this.normalizePlanType(this.resolveSubscriptionPlanType(subscription)) === 'group-plan');
   }
 
   private findSubscribedPlanTypes(softwareAppId: number): string[] {

@@ -5,7 +5,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, concatMap, forkJoin, from, map, of, switchMap, toArray } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
-import { AccountContextService } from '../core/account-context.service';
 import { AssignLicenseItem, EmployeeItem, GroupItem, Order, Product, ProductPlan, SoftwareApp, Subscription } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
 
@@ -113,7 +112,6 @@ type SubscriptionOption = {
                       <span>
                         <strong>{{ member.label }}</strong>
                         <small>{{ member.meta }}</small>
-                        @if (member.disabledReason) { <em>{{ member.disabledReason }}</em> }
                       </span>
                     </label>
                   }
@@ -217,7 +215,6 @@ type SubscriptionOption = {
 export class AccountAssignLicenseFormPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly softwareApps = inject(SoftwareAppsService);
-  private readonly accountContext = inject(AccountContextService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -250,7 +247,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
 
   get filteredMemberOptions(): MemberOption[] {
     const q = this.memberSearch.trim().toLowerCase();
-    const options = this.selectableMemberOptions;
+    const options = this.memberDisplayOptions;
     return q
       ? options.filter((item) => (`${item.label} ${item.meta}`).toLowerCase().includes(q))
       : options;
@@ -258,6 +255,10 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
 
   get selectableMemberOptions(): MemberOption[] {
     return this.memberOptions.filter((item) => !item.disabled && !this.isEmployeeAssignedToSelectedApps(item.empId));
+  }
+
+  get memberDisplayOptions(): MemberOption[] {
+    return this.memberOptions.filter((item) => !this.isEmployeeAssignedToSelectedApps(item.empId));
   }
 
   get availableSubscriptionOptions(): SubscriptionOption[] {
@@ -485,8 +486,8 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
             this.error = 'No licenses found for assignment.';
           } else if (this.activeGroups.length === 0) {
             this.error = 'No groups found. Please create a group first.';
-          } else if (this.memberOptions.length === 0) {
-            this.error = 'No assignable members found in the selected group.';
+            } else if (this.selectableMemberOptions.length === 0) {
+              this.error = 'No assignable members found in the selected group.';
           } else {
             this.error = '';
           }
@@ -503,12 +504,23 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       .map((employee) => {
         const name = [employee.firstName, employee.lastName].filter(Boolean).join(' ').trim();
         const baseName = name || employee.primaryEmail || `Employee #${employee.empId}`;
+        const memberUser = group?.memberUsers?.find((item) => item.employeeId === employee.empId);
+        const employeeIndex = group?.memberEmployeeIds?.findIndex((id) => Number(id) === employee.empId) ?? -1;
+        const groupTenantUserId = employeeIndex >= 0
+          ? Number(group?.memberTenantUserIds?.[employeeIndex] || 0)
+          : 0;
         return {
           optionKey: `emp-${employee.empId}`,
           empId: employee.empId,
-          tenantUserId: employee.tenantUserId,
+          // OrganizationGroupMembers.TenantUserId is the authoritative ID
+          // for this assignment. Do not replace it with the employee API's
+          // linked-user value, which may belong to a different tenant.
+          tenantUserId: memberUser?.tenantUserId || groupTenantUserId || employee.tenantUserId || undefined,
           label: `${employee.empCode || `EMP-${employee.empId}`} - ${baseName}`,
           meta: employee.primaryEmail || 'No email',
+          // Group members must remain selectable even when their account has
+          // not been linked yet. The API still validates the existing tenant
+          // user and never provisions one during license assignment.
           disabled: false,
           disabledReason: ''
         };
@@ -686,15 +698,11 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   }
 
   private async handleCreateSuccess(created: AssignLicenseItem[]): Promise<void> {
-    const selectedGroup = this.activeGroups.find((group) => group.groupId === this.selectedGroupId);
-    if (selectedGroup) {
-      this.accountContext.selectGroup(selectedGroup);
-    }
     await this.softwareApps.refreshMyApps();
     if (this.selectedGroupId > 0) {
       await this.softwareApps.refreshGroupApps(this.selectedGroupId);
     }
-    await this.router.navigateByUrl('/my-apps');
+    await this.router.navigateByUrl('/account/user');
   }
 
   private buildFallbackSubscriptionsFromOrders(

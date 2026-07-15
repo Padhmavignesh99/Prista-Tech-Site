@@ -4,7 +4,6 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { appConfigValues } from '../core/config';
-import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'app-login-page',
@@ -336,8 +335,7 @@ export class LoginPageComponent implements OnInit {
   constructor(
     private readonly auth: AuthService,
     private readonly route: ActivatedRoute,
-    private readonly router: Router,
-    private readonly toast: ToastService
+    private readonly router: Router
   ) {}
 
   ngOnInit(): void {
@@ -382,8 +380,7 @@ export class LoginPageComponent implements OnInit {
         }
         const loginMessage = this.resolveLoginErrorMessage(err);
         if (this.isBlockedAccountMessage(loginMessage)) {
-          this.message.set('');
-          this.toast.show(loginMessage);
+          this.message.set('Your Account is blocked. Please contact PristaTech.');
           return;
         }
         this.message.set(loginMessage);

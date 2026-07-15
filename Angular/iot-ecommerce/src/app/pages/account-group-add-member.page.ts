@@ -375,7 +375,7 @@ export class AccountGroupAddMemberPageComponent implements OnInit, OnDestroy {
     this.saving = true;
     this.sendingEmployeeId = employee.empId;
     const employeeId = employee.empId > 0 ? employee.empId : undefined;
-    this.api.sendGroupInvite(groupId, employee.primaryEmail, employeeId).subscribe({
+    this.api.sendGroupInvite(groupId, employee.primaryEmail, employeeId, employee.tenantUserId).subscribe({
       next: () => {
         this.saving = false;
         this.sendingEmployeeId = 0;

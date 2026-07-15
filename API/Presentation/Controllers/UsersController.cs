@@ -19,7 +19,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
 {
     private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
     private const string ManualBlockReason = "Account blocked by PristaTech admin.";
-    private const int AccountDeletionGraceDays = 30;
 
     private long? CurrentUserId()
     {
@@ -98,20 +97,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             }
         }
 
-        var hasActiveSubscriptions = await dbContext.Subscriptions.AsNoTracking()
-            .AnyAsync(x => x.CreatedBy == user.UserId && x.IsActive != false && !x.IsExpired && x.ExpiredOn >= DateTime.UtcNow);
-        if (hasActiveSubscriptions && !request.AcknowledgeActiveSubscriptions)
-        {
-            return BadRequest("Confirm that you understand your active subscription licenses before continuing.");
-        }
-
-        var hasCreatedGroups = await dbContext.OrganizationGroups.AsNoTracking()
-            .AnyAsync(x => x.CreatedByUserId == user.UserId && x.IsActive != false);
-        if (hasCreatedGroups && !request.AcknowledgeCreatedGroups)
-        {
-            return BadRequest("Confirm that you understand what happens to your created groups before continuing.");
-        }
-
         var now = DateTime.UtcNow;
         user.IsActive = false;
         if (action == "deactivate")
@@ -130,21 +115,89 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         }
 
         var deleteReason = request.Reason.Trim();
+        await CleanupDeletedAccountDataAsync(user, now, deleteReason);
         user.DeleteReason = deleteReason;
         user.DeleteRequestedAtUtc = now;
-        user.DeleteScheduledAtUtc = now.AddDays(AccountDeletionGraceDays);
-        user.DeletedAtUtc = null;
+        user.DeleteScheduledAtUtc = null;
+        user.DeletedAtUtc = now;
         user.DeactivatedAtUtc = null;
         user.DeactivationReason = null;
 
         await dbContext.SaveChangesAsync();
-        userEmailService.QueueAccountDeletionScheduledEmail(user.UserName, user.DisplayName, deleteReason, user.DeleteScheduledAtUtc);
+        userEmailService.QueueAccountDeletionScheduledEmail(user.UserName, user.DisplayName, deleteReason, null);
         return Ok(new
         {
-            message = "Account deletion scheduled. Log in within 1 month to keep your account.",
+            message = "Account deleted. Your account record is retained so you can restore the same user ID by registering again with this email.",
             deleteRequestedAtUtc = user.DeleteRequestedAtUtc,
-            deleteScheduledAtUtc = user.DeleteScheduledAtUtc
+            deletedAtUtc = user.DeletedAtUtc
         });
+    }
+
+    private async Task CleanupDeletedAccountDataAsync(TenantUser user, DateTime now, string reason)
+    {
+        var ownedGroups = await dbContext.OrganizationGroups
+            .Where(x => x.CreatedByUserId == user.UserId)
+            .ToListAsync();
+        var ownedGroupIds = ownedGroups.Select(x => x.OrganizationGroupId).ToList();
+
+        if (ownedGroupIds.Count > 0)
+        {
+            var ownedGroupMessages = await dbContext.OrganizationGroupChatMessages
+                .Where(x => ownedGroupIds.Contains(x.OrganizationGroupId))
+                .ToListAsync();
+            dbContext.OrganizationGroupChatMessages.RemoveRange(ownedGroupMessages);
+
+            var ownedGroupMembers = await dbContext.OrganizationGroupMembers
+                .Where(x => ownedGroupIds.Contains(x.OrganizationGroupId))
+                .ToListAsync();
+            dbContext.OrganizationGroupMembers.RemoveRange(ownedGroupMembers);
+            dbContext.OrganizationGroups.RemoveRange(ownedGroups);
+        }
+
+        var addedGroupMembers = await dbContext.OrganizationGroupMembers
+            .Where(x => x.AddedByUserId == user.UserId)
+            .ToListAsync();
+        dbContext.OrganizationGroupMembers.RemoveRange(addedGroupMembers);
+
+        if (user.EmployeeId.HasValue)
+        {
+            var memberships = await dbContext.OrganizationGroupMembers
+                .Where(x => x.TenantUserId == user.UserId)
+                .ToListAsync();
+            dbContext.OrganizationGroupMembers.RemoveRange(memberships);
+        }
+
+        var ownedSubscriptions = await dbContext.Subscriptions
+            .Where(x => x.CreatedBy == user.UserId)
+            .ToListAsync();
+        var ownedSubscriptionIds = ownedSubscriptions.Select(x => x.SubscriptionId).ToList();
+        var licenseAssignments = await dbContext.AssignLicenses
+            .Where(x => x.TenantUserId == user.UserId || ownedSubscriptionIds.Contains(x.SubscriptionId))
+            .ToListAsync();
+        dbContext.AssignLicenses.RemoveRange(licenseAssignments);
+        foreach (var subscription in ownedSubscriptions)
+        {
+            subscription.IsActive = false;
+            subscription.IsExpired = true;
+        }
+
+        var apps = await dbContext.UserApplications
+            .Where(x => x.UserId == user.UserId)
+            .ToListAsync();
+        dbContext.UserApplications.RemoveRange(apps);
+
+        var addresses = await dbContext.UserAddresses.Where(x => x.UserId == user.UserId).ToListAsync();
+        dbContext.UserAddresses.RemoveRange(addresses);
+        var notifications = await dbContext.UserNotifications.Where(x => x.UserId == user.UserId).ToListAsync();
+        dbContext.UserNotifications.RemoveRange(notifications);
+
+        user.IsBlocked = true;
+        user.BlockedAtUtc = now;
+        user.BlockReason = reason;
+        user.Password = null;
+        user.TwoFactorEnabled = false;
+        user.TwoFactorMethod = null;
+        user.TwoFactorSecret = null;
     }
 
     [Authorize]

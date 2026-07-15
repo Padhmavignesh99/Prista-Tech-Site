@@ -15,6 +15,7 @@ import { mapGroupChatMessage } from './api.mappers';
 export class GroupChatRealtimeService {
   private readonly auth = inject(AuthService);
   private readonly incomingSubject = new Subject<GroupChatMessageItem>();
+  private readonly deletedSubject = new Subject<{ groupId: number; messageId: number }>();
   private readonly onlineUsersSubject = new Subject<number[]>();
   private readonly incomingCallSubject = new Subject<GroupCallEvent>();
   private readonly callStatusSubject = new Subject<GroupCallEvent>();
@@ -26,6 +27,7 @@ export class GroupChatRealtimeService {
   private joinedGroupId = 0;
 
   readonly incomingMessages$: Observable<GroupChatMessageItem> = this.incomingSubject.asObservable();
+  readonly deletedMessages$: Observable<{ groupId: number; messageId: number }> = this.deletedSubject.asObservable();
   readonly onlineUsers$: Observable<number[]> = this.onlineUsersSubject.asObservable();
   readonly incomingCalls$: Observable<GroupCallEvent> = this.incomingCallSubject.asObservable();
   readonly callStatuses$: Observable<GroupCallEvent> = this.callStatusSubject.asObservable();
@@ -52,6 +54,9 @@ export class GroupChatRealtimeService {
 
     this.connection.on('GroupMessageReceived', (message: unknown) => {
       this.incomingSubject.next(mapGroupChatMessage(message));
+    });
+    this.connection.on('GroupMessageDeleted', (groupId: unknown, messageId: unknown) => {
+      this.deletedSubject.next({ groupId: Number(groupId), messageId: Number(messageId) });
     });
     this.connection.on('GroupOnlineUsersChanged', (userIds: unknown) => {
       this.onlineUsersSubject.next(this.toNumberArray(userIds));
@@ -99,6 +104,7 @@ export class GroupChatRealtimeService {
     }
 
     connection.off('GroupMessageReceived');
+    connection.off('GroupMessageDeleted');
     connection.off('GroupOnlineUsersChanged');
     connection.off('IncomingGroupCall');
     connection.off('CallerGroupCallStatus');

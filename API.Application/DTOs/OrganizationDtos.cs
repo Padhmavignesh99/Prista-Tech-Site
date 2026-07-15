@@ -46,6 +46,7 @@ public record GroupLicenseAssignResultDto(
     int AssignedUsers,
     int SkippedUsers,
     int RemainingLicenses);
+public record GroupMemberUserDto(long EmployeeId, long TenantUserId);
 public record GroupDto(
     int GroupId,
     string Name,
@@ -60,10 +61,12 @@ public record GroupDto(
     long CreatedByUserId,
     List<long> AdminEmployeeIds,
     List<long> MemberEmployeeIds,
+    List<long> MemberTenantUserIds,
     List<long> PendingInviteEmployeeIds,
     int EmployeeCount,
     int PendingInvites,
-    bool CanManageMembers);
+    bool CanManageMembers,
+    List<GroupMemberUserDto>? MemberUsers = null);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,
@@ -79,7 +82,8 @@ public record GroupChatMessageDto(
     string SenderName,
     string Message,
     DateTime CreatedAtUtc,
-    bool Mine);
+    bool Mine,
+    bool Edited = false);
 
 public class UpsertDepartmentRequest
 {
@@ -175,9 +179,15 @@ public class CreateGroupInviteRequest
 {
     public string Email { get; set; } = string.Empty;
     public long? EmployeeId { get; set; }
+    public long? TenantUserId { get; set; }
 }
 
 public class CreateGroupChatMessageRequest
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+public class EditGroupChatMessageRequest
 {
     public string Message { get; set; } = string.Empty;
 }
