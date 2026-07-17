@@ -78,6 +78,7 @@ public class AuthController(
             existingUser.BlockedAtUtc = null;
             existingUser.BlockReason = null;
             existingUser.DeleteReason = null;
+            existingUser.DeleteConfirm = false;
             existingUser.DeleteRequestedAtUtc = null;
             existingUser.DeleteScheduledAtUtc = null;
             existingUser.DeletedAtUtc = null;
@@ -805,6 +806,7 @@ public class AuthController(
     {
         user.IsActive = true;
         user.DeleteReason = null;
+        user.DeleteConfirm = false;
         user.DeleteRequestedAtUtc = null;
         user.DeleteScheduledAtUtc = null;
         user.DeletedAtUtc = null;
@@ -831,6 +833,7 @@ public class AuthController(
         user.IsBlocked = true;
         user.BlockedAtUtc ??= now;
         user.BlockReason = "Account deleted after 1 month recovery period.";
+        user.DeleteConfirm = true;
         user.DeletedAtUtc = now;
         user.DeactivatedAtUtc = null;
         user.DeactivationReason = null;

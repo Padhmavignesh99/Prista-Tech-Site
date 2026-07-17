@@ -37,6 +37,7 @@ public partial class TenantUser
     public DateTime? DeleteScheduledAtUtc { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
     public string? DeleteReason { get; set; }
+    public bool DeleteConfirm { get; set; }
     public DateTime? DeactivatedAtUtc { get; set; }
     public string? DeactivationReason { get; set; }
 

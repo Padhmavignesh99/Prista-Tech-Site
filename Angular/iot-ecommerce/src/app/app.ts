@@ -497,6 +497,11 @@ export class App implements OnDestroy {
     return path === '/login' || path === '/register' || path === '/reset-password';
   }
 
+  get isWorkspaceRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/account/groups' || path.startsWith('/account/groups/');
+  }
+
   get isHomeRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/' || path === '';

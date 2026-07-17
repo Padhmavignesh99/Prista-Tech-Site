@@ -46,6 +46,10 @@ import { ToastService } from '../core/toast.service';
             <span>Status</span>
             <strong>{{ user()!.isActive ? 'Active' : 'Inactive' }}</strong>
           </div>
+          <div class="detail">
+            <span>Delete Confirm</span>
+            <strong>{{ user()!.deleteConfirm ? 1 : 0 }}</strong>
+          </div>
         </div>
 
         <section class="address-section">

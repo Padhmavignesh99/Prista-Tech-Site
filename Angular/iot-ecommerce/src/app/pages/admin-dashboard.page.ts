@@ -396,6 +396,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                     <th>Last Name</th>
                     <th>Email</th>
                     <th>Status</th>
+                    <th>Delete Confirm</th>
                     <th>Last Login</th>
                     <th>Created Date</th>
                     <th>Created By</th>
@@ -422,6 +423,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                           {{ user.isBlocked ? 'Blocked' : (user.isActive ? 'Active' : 'Inactive') }}
                         </span>
                       </td>
+                      <td>{{ user.deleteConfirm ? 1 : 0 }}</td>
                       <td>{{ user.lastLoginAtUtc ? (user.lastLoginAtUtc | date:'dd MMM yyyy') : '-' }}</td>
                       <td>{{ user.createdAtUtc | date:'dd MMM yyyy' }}</td>
                       <td>{{ user.roles.includes('Admin') ? 'Admin' : 'System' }}</td>

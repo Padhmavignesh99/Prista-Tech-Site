@@ -105,6 +105,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             user.DeactivationReason = reason;
             user.DeactivatedAtUtc = now;
             user.DeleteReason = null;
+            user.DeleteConfirm = false;
             user.DeleteRequestedAtUtc = null;
             user.DeleteScheduledAtUtc = null;
             user.DeletedAtUtc = null;
@@ -117,6 +118,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         var deleteReason = request.Reason.Trim();
         await CleanupDeletedAccountDataAsync(user, now, deleteReason);
         user.DeleteReason = deleteReason;
+        user.DeleteConfirm = true;
         user.DeleteRequestedAtUtc = now;
         user.DeleteScheduledAtUtc = null;
         user.DeletedAtUtc = now;

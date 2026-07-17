@@ -222,6 +222,7 @@ export interface ApiUser {
   deleteRequestedAtUtc?: string;
   deleteScheduledAtUtc?: string;
   deletedAtUtc?: string;
+  deleteConfirm: boolean;
   deactivatedAtUtc?: string;
   createdAtUtc: string;
   roles: string[];

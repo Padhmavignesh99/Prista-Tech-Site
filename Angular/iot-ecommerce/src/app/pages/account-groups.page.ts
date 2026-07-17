@@ -16,12 +16,12 @@ type GroupsMenu = 'groups' | 'invites';
   standalone: true,
   imports: [FormsModule, RouterLink],
   template: `
-    <section class="sync-shell">
+    <section class="sync-shell" style="display:grid!important;grid-template-columns:260px minmax(0,1fr)!important;width:100%!important;min-height:calc(100vh - 5.3rem)!important;background:#f7f9ff!important;">
       @if (sidebarOpen) {
         <button type="button" class="sidebar-backdrop" aria-label="Close menu" (click)="closeSidebar()"></button>
       }
 
-      <aside class="sync-sidebar" [class.open]="sidebarOpen" aria-label="Group navigation">
+      <aside class="sync-sidebar" [class.open]="sidebarOpen" aria-label="Group navigation" style="display:grid!important;position:static!important;transform:none!important;width:260px!important;min-height:calc(100vh - 5.3rem)!important;background:#061d53!important;">
         <button type="button" class="sidebar-close" aria-label="Close menu" (click)="closeSidebar()">&#10005;</button>
 
         <div class="hub-brand">
@@ -97,7 +97,7 @@ type GroupsMenu = 'groups' | 'invites';
         </div>
       </aside>
 
-      <main class="sync-main">
+      <main class="sync-main" style="width:100%!important;min-width:0!important;min-height:calc(100vh - 5.3rem)!important;background:#f7f9ff!important;">
         <p class="clean-breadcrumb">
           <a routerLink="/account">Account</a>
           <span class="sep">/</span>
@@ -408,7 +408,7 @@ type GroupsMenu = 'groups' | 'invites';
           </section>
         }
 
-        <section class="groups-grid" [class.hidden-view]="activeMenu !== 'groups'" aria-label="Groups list">
+        <section class="groups-grid" [class.hidden-view]="activeMenu !== 'groups'" aria-label="Groups list" style="display:grid!important;grid-template-columns:repeat(3,minmax(190px,1fr))!important;gap:.7rem!important;width:100%!important;">
           @if (loading && groups.length === 0) {
             @for (item of loadingCards; track item) {
               <article class="group-card skeleton-card" aria-hidden="true">
@@ -598,6 +598,37 @@ type GroupsMenu = 'groups' | 'invites';
       box-shadow: none !important;
       filter: none !important;
     }
+    /* Final Office Suite workspace skin */
+    :host{background:#eef2fa}.sync-shell{grid-template-columns:178px minmax(0,1fr);background:#f7f9ff;border:0;border-radius:0}.sync-sidebar{background:#061d53;border:0;padding:1.25rem .7rem;gap:1rem}.hub-brand{grid-template-columns:1fr;padding:.25rem .6rem}.hub-profile{display:none}.hub-brand strong{color:#fff;font-size:1rem}.hub-brand div:after{content:'Enterprise Edition';display:block;color:#aabbdc;font-size:.64rem}.clean-side-nav{gap:.2rem}.clean-side-nav button,.clean-side-nav .side-link,.clean-side-nav .all-groups-control{background:transparent!important;color:#aabbdc!important;box-shadow:none!important;border-radius:4px!important;padding:.62rem .7rem!important;font-size:.76rem!important}.clean-side-nav button.active,.clean-side-nav .all-groups-control.active{background:#173a7c!important;color:#fff!important}.sidebar-group-list a{background:#102e69;color:#dbeafe;box-shadow:none}.sync-main{padding:0 1.2rem 2rem;background:#f7f9ff}.sync-topbar{display:grid!important;height:52px;grid-template-columns:auto minmax(220px,360px) 1fr;border-bottom:1px solid #d9e0ee}.sync-topbar h1{font-size:1rem}.sync-topbar .group-search{height:32px;background:#eef2ff;border:1px solid #d5ddeb}.top-actions{font-size:.8rem;color:#2563eb}.clean-breadcrumb,.clean-title-row,.clean-actions,.groups-section-title{display:none!important}.overview-head{display:flex!important;padding:1.25rem 0 1rem}.overview-head h2{font-size:1.45rem;font-weight:800}.overview-head p{font-size:.75rem}.create-btn{min-height:34px;border-radius:6px;font-size:.72rem}.group-summary-grid{display:none!important}.groups-grid{grid-template-columns:repeat(3,minmax(190px,1fr));gap:.7rem}.group-card-link{width:auto!important;min-height:178px!important;display:grid!important;grid-template-rows:auto auto 1fr!important;border:1px solid #d6ddeb!important;border-radius:8px!important;box-shadow:none!important;background:#fff!important}.group-card-link .card-top{height:auto!important;min-height:0!important;padding:1rem!important;display:flex!important;background:#fff!important;border:0!important}.group-card-link .group-card-photo,.group-card-link .group-icon{width:34px!important;height:34px!important;border-radius:7px!important;transform:none!important;font-size:.75rem!important;box-shadow:none!important}.group-card-link h3{padding:.15rem 1rem .25rem!important;text-align:left!important;font-size:.88rem!important;color:#0f172a!important}.group-card-link .card-top:after{content:'Manage updates, planning, and collaboration for this group.';margin-left:.7rem;color:#526579;font-size:.68rem;line-height:1.25}.group-card-link .card-tools,.group-card-link .group-desc,.group-card-link .member-line,.group-card-link .last-active{display:none!important}.group-card-link:after{content:'View workspace  ›';padding:.55rem 1rem;border-top:1px solid #eef1f6;color:#2563eb;font-size:.68rem;font-weight:800}.manage-panel{border:1px solid #d5ddeb;border-radius:8px;background:#fff;box-shadow:0 14px 32px rgba(15,23,42,.08)}.manage-card{border-color:#d5ddeb;background:#eef3ff}.manage-card.wide{grid-column:span 2}@media(max-width:900px){.sync-shell{grid-template-columns:1fr}.sync-sidebar{display:none}.groups-grid{grid-template-columns:repeat(2,minmax(180px,1fr))}}@media(max-width:560px){.groups-grid{grid-template-columns:1fr}}
+    :host{display:block!important;min-height:calc(100vh - 92px)!important;background:#eef2fa!important}.sync-shell{display:grid!important;grid-template-columns:178px minmax(0,1fr)!important;min-height:calc(100vh - 92px)!important;border:0!important;border-radius:0!important;background:#f7f9ff!important}.sync-sidebar{background:#061d53!important;border:0!important;padding:1.25rem .7rem!important}.hub-profile{display:none!important}.hub-brand{grid-template-columns:1fr!important;padding:.25rem .6rem!important}.hub-brand strong{color:#fff!important;font-size:1rem!important}.hub-brand div:after{content:'Enterprise Edition';display:block;color:#aabbdc;font-size:.64rem}.clean-side-nav button,.clean-side-nav .side-link,.clean-side-nav .all-groups-control{background:transparent!important;color:#aabbdc!important;box-shadow:none!important;border-radius:4px!important;padding:.62rem .7rem!important;font-size:.76rem!important}.clean-side-nav button.active,.clean-side-nav .all-groups-control.active{background:#173a7c!important;color:#fff!important}.sync-main{padding:0 1.2rem 2rem!important;background:#f7f9ff!important}.sync-topbar{display:grid!important;height:52px!important;grid-template-columns:auto minmax(220px,360px) 1fr!important;border-bottom:1px solid #d9e0ee!important}.sync-topbar h1{font-size:1rem!important}.sync-topbar .group-search{height:32px!important;background:#eef2ff!important;border:1px solid #d5ddeb!important}.clean-breadcrumb,.clean-title-row,.clean-actions,.groups-section-title{display:none!important}.overview-head{display:flex!important;padding:1.25rem 0 1rem!important}.overview-head h2{font-size:1.45rem!important;font-weight:800!important}.overview-head p{font-size:.75rem!important}.create-btn{min-height:34px!important;border-radius:6px!important;font-size:.72rem!important}.group-summary-grid{display:none!important}.groups-grid{grid-template-columns:repeat(3,minmax(190px,1fr))!important;gap:.7rem!important}.group-card-link{width:auto!important;min-height:178px!important;display:grid!important;grid-template-rows:auto auto 1fr!important;border:1px solid #d6ddeb!important;border-radius:8px!important;box-shadow:none!important;background:#fff!important}.group-card-link .card-top{height:auto!important;min-height:0!important;padding:1rem!important;display:flex!important;background:#fff!important;border:0!important}.group-card-link .group-card-photo,.group-card-link .group-icon{width:34px!important;height:34px!important;border-radius:7px!important;transform:none!important;font-size:.75rem!important;box-shadow:none!important}.group-card-link h3{padding:.15rem 1rem .25rem!important;text-align:left!important;font-size:.88rem!important;color:#0f172a!important}.group-card-link .card-top:after{content:'Manage updates, planning, and collaboration for this group.';margin-left:.7rem;color:#526579;font-size:.68rem;line-height:1.25}.group-card-link .card-tools,.group-card-link .group-desc,.group-card-link .member-line,.group-card-link .last-active{display:none!important}.group-card-link:after{content:'View workspace  ›';padding:.55rem 1rem;border-top:1px solid #eef1f6;color:#2563eb;font-size:.68rem;font-weight:800}.manage-panel{border:1px solid #d5ddeb!important;border-radius:8px!important;background:#fff!important;box-shadow:0 14px 32px rgba(15,23,42,.08)!important}@media(max-width:900px){.sync-shell{display:block!important}.sync-sidebar{display:none!important}.groups-grid{grid-template-columns:repeat(2,minmax(180px,1fr))!important}}@media(max-width:560px){.groups-grid{grid-template-columns:1fr!important}}
+    /* Make this route a full-screen workspace, matching the supplied Office Suite reference. */
+    :host { display: block !important; width: 100% !important; min-height: 100vh !important; background: #f7f9ff !important; }
+    .sync-shell { width: 100% !important; min-height: 100vh !important; }
+    /* Keep the reference desktop workspace even when browser zoom makes the CSS viewport narrow. */
+    @media(max-width:900px){
+      .sync-shell{display:grid!important;grid-template-columns:178px minmax(0,1fr)!important;min-height:calc(100vh - 92px)!important}
+      .sync-sidebar{display:grid!important;position:static!important;transform:none!important;width:auto!important;box-shadow:none!important}
+      .groups-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:.7rem!important}
+      .sync-main{padding:0 .8rem 1rem!important}
+      .overview-head{display:flex!important}
+    }
+    /* Clean, aligned left navigation panel. */
+    .sync-sidebar{box-sizing:border-box!important;overflow:hidden!important;align-content:start!important;grid-template-rows:auto 1fr auto!important;gap:1.25rem!important;padding:2rem .9rem 1.25rem!important}
+    .hub-brand{width:100%!important;min-width:0!important;padding:0 .35rem!important}
+    .hub-brand strong{display:block!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;color:#fff!important;font-size:1.05rem!important}
+    .clean-side-nav{display:grid!important;width:100%!important;min-width:0!important;gap:.35rem!important;align-content:start!important}
+    .clean-side-nav button,.clean-side-nav .side-link{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:44px!important;padding:.7rem .75rem!important;border-radius:6px!important;display:flex!important;align-items:center!important;gap:.6rem!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+    .clean-side-nav .all-groups-control{box-sizing:border-box!important;width:100%!important;min-width:0!important;display:flex!important;align-items:center!important;gap:.25rem!important;padding:0!important;border-radius:6px!important;overflow:hidden!important}
+    .clean-side-nav .all-groups-main{flex:1 1 auto!important;width:auto!important;min-width:0!important;justify-content:flex-start!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+    .clean-side-nav .group-expand-toggle{flex:0 0 34px!important;width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;border-radius:50%!important;display:grid!important;place-items:center!important}
+    .sidebar-group-list{width:100%!important;min-width:0!important;max-width:100%!important;overflow:hidden!important;padding:.15rem 0!important}
+    .sidebar-group-list a{box-sizing:border-box!important;width:100%!important;min-width:0!important;display:flex!important;align-items:center!important;gap:.55rem!important;padding:.65rem .7rem!important;border-radius:6px!important;overflow:hidden!important}
+    .sidebar-group-list a>span:last-child{flex:1 1 auto!important;min-width:0!important;max-width:none!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.2!important}
+    .sidebar-group-list a,.sidebar-group-list a span,.sidebar-group-list a>span:last-child{color:#fff!important}
+    .sidebar-group-avatar{flex:0 0 30px!important;width:30px!important;height:30px!important}
+    .side-nav{display:none!important}
+    .side-footer{width:100%!important;min-width:0!important;gap:.55rem!important;padding-top:1rem!important}
+    .side-footer button{box-sizing:border-box!important;width:100%!important;min-height:42px!important;justify-content:flex-start!important;padding:.65rem .8rem!important;border-radius:999px!important;white-space:nowrap!important}
   `]
 })
 export class AccountGroupsPageComponent implements OnInit {

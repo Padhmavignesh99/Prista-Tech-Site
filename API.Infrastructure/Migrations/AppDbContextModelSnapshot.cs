@@ -1897,6 +1897,11 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<bool>("DeleteConfirm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("DeleteReason")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
@@ -2004,6 +2009,7 @@ namespace API.Infrastructure.Migrations
                         {
                             UserId = 1L,
                             CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DeleteConfirm = false,
                             DisplayName = "Prista Admin",
                             FirstName = "Prista",
                             IsActive = true,
@@ -2020,6 +2026,7 @@ namespace API.Infrastructure.Migrations
                         {
                             UserId = 2L,
                             CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DeleteConfirm = false,
                             DisplayName = "Prista Admin Two",
                             FirstName = "Prista",
                             IsActive = true,
@@ -2036,6 +2043,7 @@ namespace API.Infrastructure.Migrations
                         {
                             UserId = 3L,
                             CreatedOn = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DeleteConfirm = false,
                             DisplayName = "Prista Admin Three",
                             FirstName = "Prista",
                             IsActive = true,

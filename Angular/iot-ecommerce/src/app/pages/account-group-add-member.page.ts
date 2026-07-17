@@ -18,6 +18,7 @@ type InviteCandidate = EmployeeItem & {
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <section class="add-shell">
+      <aside class="suite-sidebar"><strong>Office Suite</strong><small>Enterprise Edition</small><button type="button">＋ New Message</button><nav><a routerLink="/account">♧ Activity</a><a routerLink="/account/groups">▤ Chat</a><a class="active" routerLink="/account/groups">♣ Teams</a><a routerLink="/account">▣ Calendar</a></nav></aside>
       <header class="add-topbar">
         <button type="button" class="close-btn" routerLink="/account/groups" aria-label="Close">X</button>
         <h1>Add Employee to Group</h1>
@@ -196,6 +197,7 @@ type InviteCandidate = EmployeeItem & {
       .group-stats{grid-template-columns:1fr}
       table{min-width:660px}
     }
+    :host{background:#eef2fa}.add-shell{display:grid;grid-template-columns:178px minmax(0,1fr);min-height:calc(100vh - 92px);background:#eef2fa}.suite-sidebar{grid-row:1/4;background:#061d53;color:#fff;padding:1.25rem .7rem;display:grid;align-content:start;gap:.2rem}.suite-sidebar strong{font-size:1rem;padding:.25rem .6rem}.suite-sidebar small{color:#aabbdc;font-size:.64rem;padding:0 .6rem}.suite-sidebar button{margin:1.2rem .35rem 1rem;border:0;border-radius:6px;background:#2563eb;color:#fff;min-height:30px;font-size:.72rem;font-weight:800}.suite-sidebar nav{display:grid;gap:.2rem}.suite-sidebar nav a{padding:.62rem .7rem;border-radius:4px;color:#aabbdc;text-decoration:none;font-size:.76rem}.suite-sidebar nav a.active,.suite-sidebar nav a:hover{background:#173a7c;color:#fff}.add-topbar,.add-content,.action-bar{grid-column:2}.add-topbar{height:58px;padding:0 1.25rem;background:#fff}.add-topbar h1{font-size:1.1rem}.add-content{max-width:780px;margin:1.5rem auto}.group-panel{border:1px solid #d5ddeb;background:#eef3ff;border-radius:8px;box-shadow:none;padding:1rem}.employee-card{border:1px solid #d5ddeb;border-radius:8px;box-shadow:0 14px 32px rgba(15,23,42,.08)}.employee-toolbar{padding:.9rem}.employee-search{height:38px;background:#f1f4fb;border:1px solid #d5ddeb}.employee-search input{font-size:.8rem}.employee-card th{font-size:.68rem;background:#f8faff}.employee-card td{font-size:.78rem;padding:.75rem .9rem}.employee-avatar{width:32px;height:32px}.employee-copy strong{font-size:.8rem}.employee-copy small{font-size:.7rem}.row-action{min-height:32px;min-width:6rem;font-size:.7rem;box-shadow:none}.action-bar{position:static;height:auto;background:transparent;border:0;padding:1rem;justify-content:flex-end}@media(max-width:900px){.add-shell{display:block}.suite-sidebar{display:none}.add-topbar,.add-content,.action-bar{grid-column:auto}}
   `]
 })
 export class AccountGroupAddMemberPageComponent implements OnInit, OnDestroy {

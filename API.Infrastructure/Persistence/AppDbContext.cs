@@ -260,6 +260,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.IsBlocked).HasDefaultValue(false);
             entity.Property(x => x.BlockReason).HasMaxLength(300);
             entity.Property(x => x.DeleteReason).HasMaxLength(120);
+            entity.Property(x => x.DeleteConfirm).HasDefaultValue(false);
             entity.Property(x => x.DeactivationReason).HasMaxLength(120);
             entity.Property(x => x.IsEmailVerified).HasDefaultValue(false);
             entity.Property(x => x.TwoFactorEnabled).HasDefaultValue(false);

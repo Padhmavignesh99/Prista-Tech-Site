@@ -74,6 +74,7 @@ public static class ApiMappingExtensions
             user.DeleteRequestedAtUtc,
             user.DeleteScheduledAtUtc,
             user.DeletedAtUtc,
+            user.DeleteConfirm,
             user.DeactivatedAtUtc,
             user.CreatedOn,
             roles.ToList()

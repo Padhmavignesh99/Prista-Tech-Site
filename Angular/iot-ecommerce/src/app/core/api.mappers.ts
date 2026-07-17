@@ -308,6 +308,7 @@ function normalizeUser(raw: unknown): ApiUser {
     deleteRequestedAtUtc: toStringValue(pick(obj, 'deleteRequestedAtUtc', 'DeleteRequestedAtUtc')) || undefined,
     deleteScheduledAtUtc: toStringValue(pick(obj, 'deleteScheduledAtUtc', 'DeleteScheduledAtUtc')) || undefined,
     deletedAtUtc: toStringValue(pick(obj, 'deletedAtUtc', 'DeletedAtUtc')) || undefined,
+    deleteConfirm: toBooleanValue(pick(obj, 'deleteConfirm', 'DeleteConfirm'), false),
     deactivatedAtUtc: toStringValue(pick(obj, 'deactivatedAtUtc', 'DeactivatedAtUtc')) || undefined,
     createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
     roles: toStringArray(pick(obj, 'roles', 'Roles'))

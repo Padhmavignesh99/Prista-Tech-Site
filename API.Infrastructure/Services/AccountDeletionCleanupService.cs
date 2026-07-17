@@ -47,6 +47,7 @@ public class AccountDeletionCleanupService(
             user.IsBlocked = true;
             user.BlockedAtUtc ??= now;
             user.BlockReason = "Account deleted after 1 month recovery period.";
+            user.DeleteConfirm = true;
             user.DeletedAtUtc = now;
             user.DeactivatedAtUtc = null;
             user.DeactivationReason = null;

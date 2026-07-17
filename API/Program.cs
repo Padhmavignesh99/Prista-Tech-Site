@@ -43,6 +43,8 @@ using (var scope = app.Services.CreateScope())
                 ALTER TABLE dbo.TenantUsers ADD BlockReason nvarchar(300) NULL;
             IF COL_LENGTH('dbo.TenantUsers', 'DeleteReason') IS NULL
                 ALTER TABLE dbo.TenantUsers ADD DeleteReason nvarchar(120) NULL;
+            IF COL_LENGTH('dbo.TenantUsers', 'DeleteConfirm') IS NULL
+                ALTER TABLE dbo.TenantUsers ADD DeleteConfirm bit NOT NULL CONSTRAINT DF_TenantUsers_DeleteConfirm DEFAULT(0);
             IF COL_LENGTH('dbo.TenantUsers', 'DeleteRequestedAtUtc') IS NULL
                 ALTER TABLE dbo.TenantUsers ADD DeleteRequestedAtUtc datetime2 NULL;
             IF COL_LENGTH('dbo.TenantUsers', 'DeleteScheduledAtUtc') IS NULL

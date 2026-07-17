@@ -60,6 +60,7 @@ public record UserResponseDto(
     DateTime? DeleteRequestedAtUtc,
     DateTime? DeleteScheduledAtUtc,
     DateTime? DeletedAtUtc,
+    bool DeleteConfirm,
     DateTime? DeactivatedAtUtc,
     DateTime CreatedAtUtc,
     IReadOnlyList<string> Roles
