@@ -150,7 +150,7 @@ type SubscriptionOption = {
                   }
                 </span>
                 <span class="app-text">
-                  <strong>{{ item.productTitle }}</strong>
+                  <strong>{{ item.productTitle }} <b class="app-status">ACTIVE</b></strong>
                   <small>{{ item.total > 1 ? 'Group Plan' : 'Individual Plan' }}</small>
                   <small>{{ item.remaining }} remaining of {{ item.total }} licenses</small>
                   <small>Expires {{ formatDate(item.expiresOn) }}</small>

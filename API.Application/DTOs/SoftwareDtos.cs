@@ -1,5 +1,7 @@
 namespace API.DTOs;
 
+public record SoftwareLaunchTokenValidationRequest(string SsoToken, int SoftwareAppId);
+
 public record SoftwareAppDto(
     int SoftwareAppId,
     string Code,

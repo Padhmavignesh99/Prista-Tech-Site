@@ -53,7 +53,7 @@ type LicenseRow = Subscription & {
                 <td colspan="8" class="empty-state">No subscriptions found for this user.</td>
               </tr>
             } @else {
-              @for (row of rows(); track row.subscriptionId || row.productId) {
+              @for (row of pagedRows(); track row.subscriptionId || row.productId) {
                 <tr>
                   <td>{{ currentUserLabel() }}</td>
                   <td>{{ subscriptionLabel(row) }}</td>
@@ -87,6 +87,81 @@ type LicenseRow = Subscription & {
           </tbody>
         </table>
 
+        <div class="license-mobile-list" aria-label="Purchased licenses">
+          @if (loading()) {
+            <p class="empty-state">Loading subscriptions...</p>
+          } @else if (error()) {
+            <p class="empty-state error">{{ error() }}</p>
+          } @else if (rows().length === 0) {
+            <p class="empty-state">No subscriptions found for this user.</p>
+          } @else {
+            @for (row of pagedRows(); track row.subscriptionId || row.productId) {
+              <article class="license-mobile-card">
+                <div class="mobile-card-top">
+                  <div>
+                    <span class="mobile-label">USER</span>
+                    <strong>{{ currentUserLabel() }}</strong>
+                  </div>
+                  @if (!isExpired(row)) {
+                    <span class="status active"><i aria-hidden="true"></i>Subscribed</span>
+                  } @else {
+                    <span class="status expired">Expired</span>
+                  }
+                </div>
+
+                <div class="mobile-card-grid mobile-card-divider">
+                  <div>
+                    <span class="mobile-label">SUBSCRIPTION</span>
+                    <strong>{{ subscriptionLabel(row) }}</strong>
+                  </div>
+                  <div>
+                    <span class="mobile-label">LICENSES</span>
+                    <strong>{{ licenseCount(row) }} Total</strong>
+                  </div>
+                </div>
+
+                <div class="mobile-license-id mobile-card-divider">
+                  <span class="mobile-label">LICENSE ID</span>
+                  <span><span class="document-icon" aria-hidden="true">▤</span>{{ licenseBundleLabel(row) }}</span>
+                </div>
+
+                <div class="mobile-card-grid mobile-card-divider">
+                  <div>
+                    <span class="mobile-label">START DATE</span>
+                    <span>{{ formatDate(row.startOn) }}</span>
+                  </div>
+                  <div>
+                    <span class="mobile-label">END DATE</span>
+                    <span>{{ formatDate(row.expiredOn) }}</span>
+                  </div>
+                </div>
+
+                <div class="mobile-action mobile-card-divider">
+                  <span class="mobile-label">ACTION</span>
+                  @if (isExpired(row)) {
+                    <a class="buy-btn" [routerLink]="['/products', row.productId]">Buy Plan</a>
+                  } @else if (!row.synthetic && canCancel(row)) {
+                    <button type="button" class="cancel-btn" [disabled]="cancellingSubscriptionId() === row.subscriptionId" (click)="cancel(row)">
+                      {{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Cancel Subscription' }}
+                    </button>
+                  } @else if (row.synthetic) {
+                    <em>Managed from My Apps</em>
+                  } @else {
+                    <em>Cancellation period ended</em>
+                  }
+                </div>
+              </article>
+            }
+          }
+        </div>
+
+        <section class="enterprise-security" aria-label="Enterprise security">
+          <div class="shield-icon" aria-hidden="true"></div>
+          <strong>Enterprise Security Active</strong>
+          <p>Your licenses are managed under<br /> corporate policy. Contact support for<br /> additional seat requests.</p>
+          <button type="button">Contact Support</button>
+        </section>
+
         @if (actionError()) {
           <p class="action-text error">{{ actionError() }}</p>
         }
@@ -95,7 +170,12 @@ type LicenseRow = Subscription & {
         }
 
         <div class="pager" aria-label="Pagination">
-          <button type="button" disabled>1</button>
+          <button type="button" class="pager-control" [disabled]="currentPage() === 1" (click)="previousPage()" aria-label="Previous page">Prev</button>
+          @for (page of pageNumbers(); track page) {
+            <button type="button" [class.current]="currentPage() === page" (click)="goToPage(page)">{{ page }}</button>
+          }
+          <button type="button" class="pager-control" [disabled]="currentPage() === totalPages()" (click)="nextPage()" aria-label="Next page">Next</button>
+          <span class="pager-size">Page size: 5</span>
         </div>
       </div>
     </section>
@@ -142,6 +222,10 @@ type LicenseRow = Subscription & {
       width: 100%;
       border-collapse: collapse;
       table-layout: fixed;
+    }
+    .license-mobile-list,
+    .enterprise-security {
+      display: none;
     }
     .license-table th {
       text-align: left;
@@ -236,7 +320,8 @@ type LicenseRow = Subscription & {
       color: #067647;
     }
     .pager {
-      display: inline-flex;
+      display: flex;
+      align-items: center;
       gap: .25rem;
       margin-top: 1rem;
       margin-left: auto;
@@ -248,17 +333,33 @@ type LicenseRow = Subscription & {
       padding: .4rem .55rem;
     }
     .pager button {
-      width: 34px;
+      min-width: 34px;
       height: 26px;
-      border: none;
+      border: 1px solid #e0e5ea;
       border-radius: .2rem;
-      background: transparent;
-      color: #8392a4;
+      background: #fff;
+      color: #475569;
       font-size: .86rem;
-      cursor: not-allowed;
+      cursor: pointer;
+    }
+    .pager button.current {
+      border-color: #e00000;
+      background: #e00000;
+      color: #fff;
+      font-weight: 700;
     }
     .pager button:disabled {
-      opacity: 1;
+      opacity: .5;
+      cursor: not-allowed;
+    }
+    .pager .pager-control {
+      padding: 0 .55rem;
+    }
+    .pager-size {
+      margin-left: .5rem;
+      color: #64748b;
+      font-size: .78rem;
+      white-space: nowrap;
     }
     @media (max-width: 1400px) {
       .breadcrumb {
@@ -301,8 +402,211 @@ type LicenseRow = Subscription & {
         padding: .3rem .45rem;
       }
       .pager button {
-        width: 30px;
+        min-width: 30px;
         height: 24px;
+      }
+    }
+    @media (max-width: 767px) {
+      :host {
+        background: #f6f8fa;
+      }
+      .license-shell {
+        min-height: calc(100vh - 4.3rem);
+        padding: 2.85rem 1.3rem 8.6rem;
+        background: #f6f8fa;
+      }
+      .breadcrumb {
+        margin: 0 0 2.85rem;
+        font-size: 1.1rem;
+        color: #5b3b35;
+      }
+      .breadcrumb .sep {
+        padding: 0 .4rem;
+        color: #e3aaa0;
+      }
+      .breadcrumb .active {
+        color: #bc0000;
+        font-weight: 700;
+      }
+      .license-card {
+        display: block;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        padding: 0;
+      }
+      .license-table {
+        display: none;
+      }
+      .license-mobile-list {
+        display: block;
+      }
+      .license-mobile-card {
+        display: block;
+        border: 1px solid #f0aaa1;
+        border-radius: .7rem;
+        background: #fff;
+        padding: 1.95rem 2rem 1.65rem;
+        color: #151515;
+      }
+      .mobile-card-top,
+      .mobile-card-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.5rem;
+      }
+      .mobile-card-top {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+      }
+      .mobile-card-top strong,
+      .mobile-card-grid strong {
+        display: block;
+        margin-top: .55rem;
+        font-size: 1.12rem;
+      }
+      .mobile-label {
+        display: block;
+        color: #5d342e;
+        font-size: .9rem;
+        font-weight: 700;
+        letter-spacing: .06em;
+      }
+      .status {
+        border: 0;
+        padding: .62rem .9rem;
+        color: #197b2d;
+        background: #e6f3e8;
+        font-size: .94rem;
+        white-space: nowrap;
+      }
+      .status.active i {
+        display: inline-block;
+        width: .65rem;
+        height: .65rem;
+        margin-right: .25rem;
+        border-radius: 50%;
+        background: #238b35;
+      }
+      .mobile-card-divider {
+        margin-top: 1.85rem;
+        padding-top: 1.85rem;
+        border-top: 1px solid #f0b0a8;
+      }
+      .mobile-license-id > span:last-child,
+      .mobile-card-grid > div > span:last-child {
+        display: block;
+        margin-top: .6rem;
+        font-size: 1rem;
+      }
+      .document-icon {
+        display: inline-block;
+        margin: 0 .8rem 0 .25rem;
+        color: #1c4d80;
+        font-size: 1.4rem;
+      }
+      .mobile-action em {
+        display: block;
+        margin-top: .85rem;
+        color: #5d342e;
+        font-size: 1rem;
+      }
+      .mobile-action .buy-btn,
+      .mobile-action .cancel-btn {
+        margin-top: .75rem;
+      }
+      .enterprise-security {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 21rem;
+        margin-top: 1.35rem;
+        border: 1px dashed #efaaa0;
+        border-radius: .7rem;
+        background: #f0f1f2;
+        color: #111;
+        text-align: center;
+      }
+      .shield-icon {
+        position: relative;
+        width: 2rem;
+        height: 2.35rem;
+        margin-bottom: 1.25rem;
+      }
+      .shield-icon::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: #9b746c;
+        clip-path: polygon(50% 0, 100% 15%, 94% 65%, 78% 88%, 50% 100%, 22% 88%, 6% 65%, 0 15%);
+      }
+      .shield-icon::after {
+        content: '✓';
+        position: absolute;
+        inset: .25rem .35rem .35rem;
+        display: grid;
+        place-items: center;
+        color: #f0f1f2;
+        font-size: 1.25rem;
+        font-weight: 900;
+      }
+      .enterprise-security strong {
+        font-size: 1.05rem;
+        font-weight: 500;
+      }
+      .enterprise-security p {
+        margin: 1rem 0 1.8rem;
+        color: #5d342e;
+        font-size: 1rem;
+        line-height: 1.45;
+      }
+      .enterprise-security button {
+        min-width: 13.4rem;
+        border: 0;
+        border-radius: .6rem;
+        padding: .8rem 1.1rem;
+        background: #d40000;
+        color: #fff;
+        font-size: 1rem;
+        font-weight: 800;
+      }
+      .action-text {
+        margin-top: .8rem;
+      }
+      .pager {
+        margin-top: 3.35rem;
+        flex-wrap: nowrap;
+        justify-content: center;
+        max-width: 100%;
+        border: 0;
+        border-radius: .35rem;
+        background: transparent;
+        padding: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .pager::-webkit-scrollbar {
+        display: none;
+      }
+      .pager button {
+        min-width: 2.65rem;
+        height: 2.65rem;
+        border-radius: .35rem;
+        background: #e00000;
+        color: #fff;
+        font-size: 1.1rem;
+        font-weight: 700;
+      }
+      .pager .pager-control {
+        min-width: 3.6rem;
+        padding: 0 .45rem;
+        font-size: .82rem;
+      }
+      .pager-size {
+        flex: 0 0 auto;
+        margin: 0 0 0 .35rem;
+        font-size: .7rem;
       }
     }
   `
@@ -314,6 +618,14 @@ export class AccountLicensesPageComponent implements OnInit {
   readonly actionError = signal<string | null>(null);
   readonly cancellingSubscriptionId = signal<number | null>(null);
   readonly rows = signal<LicenseRow[]>([]);
+  readonly currentPage = signal(1);
+  readonly pageSize = 5;
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.rows().length / this.pageSize)));
+  readonly pagedRows = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize;
+    return this.rows().slice(start, start + this.pageSize);
+  });
+  readonly pageNumbers = computed(() => Array.from({ length: this.totalPages() }, (_, index) => index + 1));
   readonly currentUserLabel = computed(() => {
     const name = this.auth.currentUser().trim();
     if (name) {
@@ -333,6 +645,18 @@ export class AccountLicensesPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadSubscriptions();
+  }
+
+  goToPage(page: number): void {
+    this.currentPage.set(Math.min(Math.max(1, page), this.totalPages()));
+  }
+
+  previousPage(): void {
+    this.goToPage(this.currentPage() - 1);
+  }
+
+  nextPage(): void {
+    this.goToPage(this.currentPage() + 1);
   }
 
   isExpired(item: LicenseRow): boolean {
@@ -441,6 +765,7 @@ export class AccountLicensesPageComponent implements OnInit {
   private loadSubscriptions(): void {
     if (!this.auth.isAuthenticated()) {
       this.rows.set([]);
+      this.currentPage.set(1);
       this.error.set('Please login to view subscriptions.');
       return;
     }
@@ -453,9 +778,11 @@ export class AccountLicensesPageComponent implements OnInit {
     ])
       .then(() => {
         this.rows.set(this.buildRowsFromMyApps());
+        this.currentPage.set(1);
       })
       .catch(() => {
         this.rows.set([]);
+        this.currentPage.set(1);
         this.error.set('Unable to load subscriptions right now.');
       })
       .finally(() => this.loading.set(false));

@@ -729,7 +729,11 @@ public class OrganizationController(
                     m.OrganizationGroupId == x.OrganizationGroupId &&
                     m.IsActive != false &&
                     db.TenantUsers.Any(u => u.UserId == m.TenantUserId && u.EmployeeId.HasValue &&
-                        db.Employees.Any(e => e.EmpId == u.EmployeeId.Value && e.IsActive != false)))
+                        db.Employees.Any(e => e.EmpId == u.EmployeeId.Value && e.IsActive != false))),
+                LastActivityAtUtc = db.OrganizationGroupChatMessages
+                    .Where(message => message.OrganizationGroupId == x.OrganizationGroupId && message.IsActive != false)
+                    .Select(message => (DateTime?)message.CreatedAtUtc)
+                    .Max() ?? x.CreatedOn
             })
             .ToListAsync();
 
@@ -819,7 +823,8 @@ public class OrganizationController(
             x.EmployeeCount,
             pendingByGroup.TryGetValue(x.Group.OrganizationGroupId, out var pending) ? pending : 0,
             canManageMembers,
-            memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>());
+            memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>(),
+            x.LastActivityAtUtc);
         }).ToList());
     }
 
@@ -1051,6 +1056,10 @@ public class OrganizationController(
         var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
             .Where(activeMemberIds.Contains)
             .ToHashSet();
+        if (adminEmployeeIds.Count == 0)
+        {
+            return BadRequest("A group must have at least one admin. Assign another member as admin before removing the current admin.");
+        }
         foreach (var member in activeMembers)
         {
             member.IsAdmin = member.TenantUser.EmployeeId.HasValue && adminEmployeeIds.Contains(member.TenantUser.EmployeeId.Value);
@@ -1264,6 +1273,19 @@ public class OrganizationController(
             return NotFound("Group member not found.");
         }
 
+        if (member.IsAdmin)
+        {
+            var otherActiveAdminExists = await db.OrganizationGroupMembers.AsNoTracking().AnyAsync(x =>
+                x.OrganizationGroupId == group.OrganizationGroupId &&
+                x.TenantUserId != member.TenantUserId &&
+                x.IsActive != false &&
+                x.IsAdmin);
+            if (!otherActiveAdminExists)
+            {
+                return BadRequest("This is the last group admin. Assign another member as admin before deleting this member.");
+            }
+        }
+
         member.IsActive = false;
         group.ModifiedByUserId = currentTenantUser.UserId;
         group.ModifiedOn = DateTime.UtcNow;
@@ -1327,6 +1349,44 @@ public class OrganizationController(
             .ToListAsync();
 
         return Ok(messages.Select(x => ToGroupChatMessageDto(x, currentTenantUser.UserId)).ToList());
+    }
+
+    [HttpGet("groups/{groupId:int}/calls")]
+    public async Task<IActionResult> GetGroupCallHistory(int groupId, [FromQuery] int take = 30)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+        var group = await db.OrganizationGroups.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false);
+        if (group is null) return NotFound("Group not found.");
+        if (!await CanAccessGroupAsync(group, currentTenantUser)) return Forbid();
+
+        var users = db.TenantUsers.AsNoTracking();
+        var history = await db.OrganizationGroupCalls.AsNoTracking()
+            .Where(x => x.OrganizationGroupId == groupId &&
+                (x.CallerUserId == currentTenantUser.UserId || x.ReceiverUserId == currentTenantUser.UserId))
+            .OrderByDescending(x => x.StartedAtUtc)
+            .Take(Math.Clamp(take, 5, 100))
+            .Select(x => new
+            {
+                callId = x.OrganizationGroupCallId,
+                x.OrganizationGroupId,
+                x.CallerUserId,
+                callerName = users.Where(u => u.UserId == x.CallerUserId).Select(u => u.DisplayName).FirstOrDefault(),
+                x.ReceiverUserId,
+                receiverName = users.Where(u => u.UserId == x.ReceiverUserId).Select(u => u.DisplayName).FirstOrDefault(),
+                x.CallType,
+                x.Status,
+                x.StartedAtUtc,
+                x.AnsweredAtUtc,
+                x.EndedAtUtc,
+                x.DurationSeconds,
+                x.EndReason,
+                mine = x.CallerUserId == currentTenantUser.UserId
+            })
+            .ToListAsync();
+
+        return Ok(history);
     }
 
     [HttpPost("groups/{groupId:int}/chat")]

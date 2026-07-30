@@ -6,7 +6,6 @@ import { Subscription } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
 import { GroupItem, Product, ProductCategory, Subscription as UserSubscription } from './core/models';
-import { ChatbotWidgetComponent } from './shared/chatbot-widget.component';
 import { ToastComponent } from './shared/toast.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
 import { appConfigValues } from './core/config';
@@ -16,7 +15,7 @@ import { AccountContextService } from './core/account-context.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ChatbotWidgetComponent, ToastComponent, ConfirmDialogComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, ConfirmDialogComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -493,6 +492,10 @@ export class App implements OnDestroy {
   }
 
   get hideChromeLayout(): boolean {
+    return this.isAuthRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupChatRoute && !this.isGroupCreateRoute);
+  }
+
+  get isAuthRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/login' || path === '/register' || path === '/reset-password';
   }
@@ -502,9 +505,64 @@ export class App implements OnDestroy {
     return path === '/account/groups' || path.startsWith('/account/groups/');
   }
 
+  get isGroupOverviewRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/account/groups';
+  }
+
+  get isGroupChatRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/account/groups/chat' || /^\/account\/groups\/\d+\/chat$/.test(path);
+  }
+
+  get isGroupCreateRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/account/groups/create';
+  }
+
   get isHomeRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/' || path === '';
+  }
+
+  get isMyAppsRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/my-apps';
+  }
+
+  get isCategoryRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/categories';
+  }
+
+  get isProductCategoryRoute(): boolean {
+    if (!this.isCategoryRoute) {
+      return false;
+    }
+    const type = String(this.router.parseUrl(this.router.url).queryParams['type'] ?? 'product')
+      .trim()
+      .toLowerCase();
+    return type !== 'software';
+  }
+
+  get isSoftwareCategoryRoute(): boolean {
+    if (!this.isCategoryRoute) {
+      return false;
+    }
+    const type = String(this.router.parseUrl(this.router.url).queryParams['type'] ?? '')
+      .trim()
+      .toLowerCase();
+    return type === 'software';
+  }
+
+  get isMyGroupRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/account/groups' || path.startsWith('/account/groups/');
+  }
+
+  get isAccountMobileNavActive(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return (path === '/account' || path.startsWith('/account/')) && !this.isMyGroupRoute;
   }
 
   get anyMegaOpen(): boolean {
@@ -516,7 +574,7 @@ export class App implements OnDestroy {
     const primary = parsed.root.children['primary'];
     const path = `/${primary?.segments.map((x) => x.path).join('/') ?? ''}`;
     const type = String(parsed.queryParams['type'] ?? '').trim().toLowerCase();
-    return path === '/categories' && type !== 'software';
+    return (path === '/categories' || path === '/products') && type !== 'software';
   }
 
   isSoftwareNavActive(): boolean {
@@ -527,7 +585,7 @@ export class App implements OnDestroy {
       return true;
     }
     const type = String(parsed.queryParams['type'] ?? '').trim().toLowerCase();
-    return path === '/categories' && type === 'software';
+    return (path === '/categories' || path === '/products') && type === 'software';
   }
 
   softwareMenuCategories(): ProductCategory[] {
@@ -545,9 +603,15 @@ export class App implements OnDestroy {
   private updateBodyClasses(): void {
     const body = this.document.body;
     body.classList.toggle('home-route', this.isHomeRoute);
+    body.classList.toggle('category-route', this.isCategoryRoute);
+    body.classList.toggle('my-apps-route', this.isMyAppsRoute);
+    body.classList.toggle('workspace-route', this.isWorkspaceRoute && this.hideChromeLayout);
   }
 
   ngOnDestroy(): void {
+    this.document.body.classList.remove('workspace-route');
+    this.document.body.classList.remove('category-route');
+    this.document.body.classList.remove('my-apps-route');
     this.routerEventsSub.unsubscribe();
     if (this.footerProductsSub) {
       this.footerProductsSub.unsubscribe();
@@ -693,7 +757,7 @@ export class App implements OnDestroy {
 
   @HostListener('window:scroll')
   onWindowScroll(): void {
-    if (this.hideChromeLayout) {
+    if (this.hideChromeLayout || this.isGroupOverviewRoute || this.isGroupChatRoute || this.isGroupCreateRoute) {
       this.headerHidden = false;
       return;
     }

@@ -121,6 +121,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/account-assign-group-license.page').then((m) => m.AccountAssignGroupLicensePageComponent)
   },
   {
+    path: 'account/groups/chat',
+    loadComponent: () => import('./pages/account-group-chat.page').then((m) => m.AccountGroupChatPageComponent)
+  },
+  {
     path: 'account/groups/:groupId/chat',
     loadComponent: () => import('./pages/account-group-chat.page').then((m) => m.AccountGroupChatPageComponent)
   },

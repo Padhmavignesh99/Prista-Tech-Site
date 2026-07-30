@@ -29,7 +29,7 @@ type ProductSectionId =
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="products-shell" [class.all-products-mode]="isAllProductsMode()">
+    <section class="products-shell" [class.all-products-mode]="isAllProductsMode()" [class.category-mode]="categoryOnly()">
       <div class="products-hero">
         <div class="hero-card">
           <div class="products-head">
@@ -182,7 +182,7 @@ type ProductSectionId =
         [class.open]="mobileMenuOpen()"
         (click)="$event.stopPropagation()">
         <div class="drawer-head">
-          <span class="drawer-title">Menu</span>
+          <span class="drawer-title">Filters</span>
           <button type="button" class="drawer-close" (click)="closeMobileMenu()" aria-label="Close menu">&times;</button>
         </div>
 
@@ -343,6 +343,20 @@ type ProductSectionId =
                     </label>
                   </div>
 
+                  <div class="mobile-filter-sort" aria-label="Product filters and sorting">
+                    <button type="button" class="mobile-filter-button" (click)="toggleMobileMenu()">
+                      <span aria-hidden="true">☷</span> Filter &amp; Sort
+                    </button>
+                    <label class="mobile-sort-control">
+                      <span>Sort:</span>
+                      <select [ngModel]="selectedSort()" (ngModelChange)="setSort(($event || '').toString())" aria-label="Sort products">
+                        @for (sortOption of sortOptions; track sortOption.value) {
+                          <option [value]="sortOption.value">{{ sortOption.label }}</option>
+                        }
+                      </select>
+                    </label>
+                  </div>
+
                   @if (selectedFilterChips().length > 0) {
                     <div class="selected-filters">
                       <div class="selected-head">
@@ -389,6 +403,26 @@ type ProductSectionId =
                           }
                           <img class="product-logo" [src]="logoSrc(product)" [alt]="product.title" loading="lazy" />
                           <h3>{{ product.title }}</h3>
+                          <div class="category-mobile-card-content">
+                            <div class="category-mobile-card-copy">
+                              <h3>{{ product.title }}</h3>
+                              <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                              <div class="category-mobile-card-actions">
+                                <label class="category-mobile-compare" (click)="$event.stopPropagation()">
+                                  <span>Compare</span>
+                                  <span class="switch-wrap">
+                                    <input
+                                      type="checkbox"
+                                      [checked]="isProductSelectedForCompare(product.productId)"
+                                      [disabled]="isCompareSelectionLocked(product.productId)"
+                                      (change)="toggleCompareProduct(product.productId)" />
+                                    <span class="switch-slider"></span>
+                                  </span>
+                                </label>
+                                <button type="button" class="category-mobile-details" (click)="onProductCardClick($event, product)">Details</button>
+                              </div>
+                            </div>
+                          </div>
                           <div class="card-footer">
                             <span class="price">{{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span>
                             <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
@@ -484,6 +518,20 @@ type ProductSectionId =
                       </label>
                     </div>
 
+                    <div class="mobile-filter-sort" aria-label="Product filters and sorting">
+                      <button type="button" class="mobile-filter-button" (click)="toggleMobileMenu()">
+                        <span aria-hidden="true">☷</span> Filter &amp; Sort
+                      </button>
+                      <label class="mobile-sort-control">
+                        <span>Sort:</span>
+                        <select [ngModel]="selectedSort()" (ngModelChange)="setSort(($event || '').toString())" aria-label="Sort products">
+                          @for (sortOption of sortOptions; track sortOption.value) {
+                            <option [value]="sortOption.value">{{ sortOption.label }}</option>
+                          }
+                        </select>
+                      </label>
+                    </div>
+
                     @if (selectedFilterChips().length > 0) {
                       <div class="selected-filters">
                         <div class="selected-head">
@@ -530,6 +578,26 @@ type ProductSectionId =
                             }
                             <img class="product-logo" [src]="logoSrc(product)" [alt]="product.title" loading="lazy" />
                             <h3>{{ product.title }}</h3>
+                            <div class="category-mobile-card-content">
+                              <div class="category-mobile-card-copy">
+                                <h3>{{ product.title }}</h3>
+                                <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                                <div class="category-mobile-card-actions">
+                                  <label class="category-mobile-compare" (click)="$event.stopPropagation()">
+                                    <span>Compare</span>
+                                    <span class="switch-wrap">
+                                      <input
+                                        type="checkbox"
+                                        [checked]="isProductSelectedForCompare(product.productId)"
+                                        [disabled]="isCompareSelectionLocked(product.productId)"
+                                        (change)="toggleCompareProduct(product.productId)" />
+                                      <span class="switch-slider"></span>
+                                    </span>
+                                  </label>
+                                  <button type="button" class="category-mobile-details" (click)="onProductCardClick($event, product)">Details</button>
+                                </div>
+                              </div>
+                            </div>
                             <div class="card-footer">
                               <span class="price">{{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span>
                               <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
@@ -1560,6 +1628,7 @@ type ProductSectionId =
     .message { color: #0f5563; font-weight: 600; margin: 0 0 .7rem; }
     .empty-note { color: #335865; margin: .2rem 0; }
     .mobile-menu-button, .products-mobile-drawer, .products-mobile-drawer-overlay { display: none; }
+    .mobile-filter-sort, .category-mobile-card-content { display: none; }
     .mobile-menu-button {
       appearance: none;
       -webkit-appearance: none;
@@ -1748,6 +1817,345 @@ type ProductSectionId =
       .compare-switch { width: 100%; }
       .top-controls .compare-switch { white-space: normal; height: auto; padding: .5rem .6rem; }
       .check-list { max-height: 220px; }
+
+      .products-shell.category-mode {
+        background: #f7f9fa;
+        color: #180d0c;
+      }
+      .products-shell.category-mode .products-hero {
+        position: relative;
+        top: auto;
+        padding: 1.8rem 1rem 0;
+        margin: 0 -.75rem;
+        background: #f7f9fa;
+        border-bottom: 0;
+        box-shadow: none;
+      }
+      .products-shell.category-mode .hero-card { gap: 1.2rem; }
+      .products-shell.category-mode .products-head { margin: 0; }
+      .products-shell.category-mode .products-head-text { min-width: 0; }
+      .products-shell.category-mode .products-head h2 {
+        color: #090909;
+        font-size: 1.9rem;
+        line-height: 1.1;
+        letter-spacing: .01em;
+      }
+      .products-shell.category-mode .mobile-menu-button,
+      .products-shell.category-mode .mobile-sort-button { display: none; }
+      .products-shell.category-mode .products-subnav {
+        gap: 0;
+        padding: 0 0 .75rem;
+        border-bottom-color: #efb8b4;
+        overflow: visible;
+        justify-content: space-between;
+      }
+      .products-shell.category-mode .products-subnav .subnav-link {
+        display: none;
+        padding: .15rem .25rem .7rem;
+        color: #3b1b18 !important;
+        font-size: .82rem;
+        letter-spacing: .08em;
+      }
+      .products-shell.category-mode .products-subnav .subnav-link[data-section="category-overview"],
+      .products-shell.category-mode .products-subnav .subnav-link[data-section="product-list"],
+      .products-shell.category-mode .products-subnav .subnav-link[data-section="contact-sales"] { display: block; }
+      .products-shell.category-mode .products-subnav .subnav-link.active {
+        color: #bd0000 !important;
+        font-weight: 800;
+        border-bottom-width: 2px;
+      }
+      .products-shell.category-mode .products-layout {
+        padding: 0 1rem 2rem;
+        margin-left: -.75rem;
+        margin-right: -.75rem;
+      }
+      .products-shell.category-mode #what-we-offer,
+      .products-shell.category-mode #tools,
+      .products-shell.category-mode #watch-video,
+      .products-shell.category-mode #download,
+      .products-shell.category-mode #software { display: none; }
+      .products-shell.category-mode #category-overview {
+        display: block;
+        margin: 1.2rem 0 1.4rem;
+      }
+      .products-shell.category-mode #category-overview .overview-card {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: .85rem;
+        width: 100%;
+        max-width: none;
+        padding: .8rem;
+        border: 1px solid #efbbb6;
+        border-radius: .65rem;
+        background: #fff;
+        box-shadow: 0 5px 14px rgba(74, 31, 27, .06);
+      }
+      .products-shell.category-mode #category-overview .overview-media {
+        min-height: 150px;
+        padding: .35rem;
+        border: 1px solid #f0d7d3;
+        border-radius: .45rem;
+        background: #f7f9fa;
+      }
+      .products-shell.category-mode #category-overview .overview-media img {
+        width: 100%;
+        max-width: none;
+        height: 150px;
+        object-fit: contain;
+      }
+      .products-shell.category-mode #category-overview .overview-body h3 {
+        margin: 0 0 .45rem;
+        color: #090909;
+        font-size: 1.35rem;
+        line-height: 1.2;
+        text-align: left;
+      }
+      .products-shell.category-mode #category-overview .overview-copy {
+        margin: 0 0 .6rem;
+        color: #4a2925;
+        font-size: .8rem;
+        line-height: 1.5;
+      }
+      .products-shell.category-mode #category-overview .overview-subcats-list {
+        gap: .35rem;
+        padding-top: .55rem;
+        border-top-color: #f0d7d3;
+      }
+      .products-shell.category-mode #category-overview .overview-sub-link {
+        color: #bd0000 !important;
+        font-size: .78rem;
+      }
+      .products-shell.category-mode #product-list {
+        margin-top: 1.4rem;
+        display: flex;
+        flex-direction: column;
+      }
+      .products-shell.category-mode #product-list > h3 {
+        order: 1;
+        margin: 1.3rem 0 1.3rem;
+        color: #090909;
+        font-size: 1.55rem;
+        letter-spacing: .01em;
+      }
+      .products-shell.category-mode .product-list-layout {
+        display: block;
+        order: 2;
+      }
+      .products-shell.category-mode .product-list-area { width: 100%; }
+      .products-shell.category-mode .top-controls { display: block; margin: 0; }
+      .products-shell.category-mode .product-search-control { display: block; }
+      .products-shell.category-mode .sort-control { display: none !important; }
+      .products-shell.category-mode .product-search-control input {
+        height: 3.15rem;
+        padding: 0 1rem 0 2.55rem;
+        border: 1px solid #efbbb6;
+        border-radius: .35rem;
+        color: #5d6475;
+        background: #f1f2f4;
+        font-size: .95rem;
+        box-shadow: none;
+        background-image: radial-gradient(circle at 1.05rem 1.5rem, transparent 5px, #8a8f99 6px, #8a8f99 7px, transparent 8px), linear-gradient(45deg, transparent 46%, #8a8f99 47%, #8a8f99 54%, transparent 55%);
+        background-size: 1rem 1rem, .45rem .45rem;
+        background-position: .3rem 1rem, 1.15rem 1.72rem;
+        background-repeat: no-repeat;
+      }
+      .products-shell.category-mode .mobile-filter-sort {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .8rem;
+        margin: 1rem 0 1.65rem;
+      }
+      .mobile-filter-button {
+        min-height: 2.7rem;
+        padding: 0 1.1rem;
+        border: 1px solid #efbbb6;
+        border-radius: .35rem;
+        background: #fff;
+        color: #160c0a !important;
+        font-size: .86rem;
+        font-weight: 700;
+        letter-spacing: .08em;
+      }
+      .mobile-filter-button span { margin-right: .45rem; font-size: 1.25rem; }
+      .mobile-sort-control {
+        display: inline-flex;
+        align-items: center;
+        gap: .2rem;
+        color: #351916;
+        font-size: .72rem;
+        white-space: nowrap;
+      }
+      .mobile-sort-control select {
+        width: auto;
+        min-height: auto;
+        padding: 0 1rem 0 0;
+        border: 0;
+        background: transparent;
+        color: #351916;
+        font-size: .72rem;
+      }
+      .products-shell.category-mode .selected-filters,
+      .products-shell.category-mode .compare-bar { display: none; }
+      .products-shell.category-mode .product-grid { display: grid; gap: 1rem; order: 3; }
+      .products-shell.category-mode .product-card {
+        min-height: 0;
+        height: auto;
+        padding: 1rem;
+        grid-template-columns: 98px minmax(0, 1fr);
+        grid-template-rows: auto;
+        gap: 0 1rem;
+        align-items: center;
+        border-color: #efbbb6;
+        border-radius: .55rem;
+        background: #f7f9fa;
+        box-shadow: none;
+      }
+      .products-shell.category-mode .product-card > .product-logo {
+        grid-row: 1;
+        width: 98px;
+        height: 98px;
+        aspect-ratio: 1;
+        border: 0;
+        border-radius: .25rem;
+      }
+      .products-shell.category-mode .product-card > h3,
+      .products-shell.category-mode .product-card > .card-footer { display: none; }
+      .products-shell.category-mode .category-mobile-card-content { display: block; min-width: 0; }
+      .products-shell.category-mode .category-mobile-card-copy h3 {
+        display: block;
+        min-height: 0;
+        margin: 0 0 .35rem;
+        color: #080808;
+        font-size: .86rem;
+        line-height: 1.25;
+        letter-spacing: .08em;
+      }
+      .products-shell.category-mode .category-mobile-card-copy p {
+        margin: 0 0 .55rem;
+        color: #4a2925;
+        font-size: .75rem;
+        line-height: 1.35;
+      }
+      .category-mobile-card-actions { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+      .category-mobile-compare { display: inline-flex; align-items: center; gap: .45rem; color: #4a2925; font-size: .73rem; }
+      .category-mobile-compare .switch-wrap { transform: scale(.82); transform-origin: left center; margin-right: -.4rem; }
+      .category-mobile-compare .switch-slider { background: #dfe3e5; }
+      .category-mobile-compare .switch-wrap input:checked + .switch-slider { background: #d40000; }
+      .category-mobile-details {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #c40000 !important;
+        font-size: .75rem;
+        font-weight: 800;
+        letter-spacing: .08em;
+      }
+      .products-shell.category-mode .pagination { margin-top: 1.3rem; }
+
+      /* Category filters use a contained sheet so the page header and mobile nav stay usable. */
+      .products-shell.category-mode .products-mobile-drawer {
+        top: var(--header-height, 3.8rem);
+        bottom: 3.65rem;
+        left: 0;
+        width: min(88vw, 350px);
+        height: auto;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        border-right: 1px solid #efc7c3;
+        border-radius: 0 .85rem .85rem 0;
+        background: #f7f9fa;
+        box-shadow: 12px 0 30px rgba(74, 31, 27, .16);
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 0;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-head {
+        min-height: 3.4rem;
+        padding: .7rem .9rem .65rem 1rem;
+        border-bottom: 1px solid #efc7c3;
+        background: #fff;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-title {
+        color: #17100f;
+        font-size: 1.1rem;
+        letter-spacing: .03em;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-close {
+        width: 2rem;
+        height: 2rem;
+        border: 1px solid #efbbb6;
+        border-radius: .45rem;
+        color: #bd0000;
+        background: #fff;
+        font-size: 1.2rem;
+        box-shadow: none;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-body {
+        padding: .8rem .8rem 1rem;
+        overflow-x: hidden;
+        scrollbar-width: thin;
+        scrollbar-color: #d7a29c transparent;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-actions { display: none; }
+      .products-shell.category-mode .products-mobile-drawer .drawer-filters {
+        gap: .7rem;
+        margin: 0;
+        padding: 0 0 1rem;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-filters-head {
+        position: static;
+        min-height: 2rem;
+        padding: 0 0 .25rem;
+        background: transparent;
+        justify-content: flex-end;
+      }
+      .products-shell.category-mode .products-mobile-drawer .drawer-filters-head h3 {
+        display: none;
+      }
+      .products-shell.category-mode .products-mobile-drawer .reset-btn {
+        height: 2rem;
+        padding: 0 .75rem;
+        border: 1px solid #efbbb6;
+        border-radius: .4rem;
+        color: #bd0000;
+        background: #fff;
+        font-size: .75rem;
+        box-shadow: none;
+      }
+      .products-shell.category-mode .products-mobile-drawer .filter-group,
+      .products-shell.category-mode .products-mobile-drawer .price-range-card {
+        border: 1px solid #efd6d2;
+        border-radius: .6rem;
+        background: #fff;
+        box-shadow: 0 3px 10px rgba(74, 31, 27, .05);
+      }
+      .products-shell.category-mode .products-mobile-drawer .filter-group { padding: .75rem; }
+      .products-shell.category-mode .products-mobile-drawer .price-range-card { padding: .75rem; }
+      .products-shell.category-mode .products-mobile-drawer .price-range-title,
+      .products-shell.category-mode .products-mobile-drawer .filter-title {
+        margin: 0 0 .65rem;
+        color: #3f1e1a;
+        font-size: .72rem;
+        letter-spacing: .12em;
+      }
+      .products-shell.category-mode .products-mobile-drawer .check-list {
+        display: grid;
+        gap: .5rem;
+        max-height: none;
+        padding: 0;
+      }
+      .products-shell.category-mode .products-mobile-drawer .check-item {
+        align-items: center;
+        padding: .08rem 0;
+        color: #4a2925;
+        font-size: .78rem;
+      }
+      .products-shell.category-mode .products-mobile-drawer .check-item input {
+        width: 1rem;
+        height: 1rem;
+        accent-color: #bd0000;
+      }
     }
   `
 })
@@ -2291,8 +2699,27 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
     return this.categories().find((category) => category.productCategoryId === selected[0]) ?? null;
   });
   readonly selectedCategoryType = computed<'product' | 'software'>(() => {
-    const raw = (this.selectedCategory()?.type || 'Product').trim().toLowerCase();
-    return raw === 'software' ? 'software' : 'product';
+    const selectedCategory = this.selectedCategory();
+    if (selectedCategory) {
+      return (selectedCategory.type || 'Product').trim().toLowerCase() === 'software'
+        ? 'software'
+        : 'product';
+    }
+
+    // Keep the correct filter set visible while category data is loading. The
+    // menu supplies the type, and the product is a final fallback for older
+    // category links that do not include it.
+    if (this.categoryTypeFilter() === 'software') {
+      return 'software';
+    }
+
+    const selectedCategoryId = this.selectedCategoryIds().length === 1
+      ? this.selectedCategoryIds()[0]
+      : null;
+    const categoryProduct = selectedCategoryId === null
+      ? undefined
+      : this.products().find((product) => product.productCategoryId === selectedCategoryId);
+    return categoryProduct?.isApp === true ? 'software' : 'product';
   });
   readonly categoryTools = computed(() =>
     this.selectedCategoryType() === 'product'
@@ -2419,8 +2846,31 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
     }
     return 'Explore our complete product list curated for modern IoT deployments.';
   });
+  readonly productsInFilterContext = computed(() => {
+    const selectedCategoryIds = this.selectedCategoryIds();
+    if (selectedCategoryIds.length > 0) {
+      const selectedIds = new Set(selectedCategoryIds);
+      return this.products().filter((product) => selectedIds.has(product.productCategoryId));
+    }
+
+    const typeFilter = this.categoryTypeFilter();
+    if (typeFilter === 'all') {
+      return this.products();
+    }
+
+    const categoryTypeById = new Map(
+      this.categories().map((category) => [
+        category.productCategoryId,
+        (category.type || 'Product').trim().toLowerCase()
+      ])
+    );
+    return this.products().filter((product) => {
+      const categoryType = categoryTypeById.get(product.productCategoryId);
+      return categoryType ? categoryType === typeFilter : (product.isApp === true) === (typeFilter === 'software');
+    });
+  });
   readonly priceBounds = computed(() => {
-    const prices = this.products()
+    const prices = this.productsInFilterContext()
       .map((product) => product.price)
       .filter((value) => Number.isFinite(value));
 
@@ -2464,7 +2914,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
     return value !== null && value < bounds.max;
   });
   readonly isAllProductsMode = computed(() => !this.categoryOnly() && this.categoryTypeFilter() === 'product');
-  readonly showProductAttributeFilters = computed(() => this.categoryTypeFilter() !== 'software');
+  readonly showProductAttributeFilters = computed(() => this.selectedCategoryType() === 'product');
   readonly filteredProducts = computed(() => {
     const query = this.searchText().trim().toLowerCase();
     const selectedCategoryIds = this.selectedCategoryIds();

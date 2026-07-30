@@ -25,13 +25,17 @@ import { ToastService } from '../core/toast.service';
         </div>
         <div class="head-actions">
           <span class="count" *ngIf="wishlist.totalItems() > 0">Items: {{ wishlist.totalItems() }}</span>
-          <button type="button" class="ghost" routerLink="/products">Continue shopping</button>
+          <button type="button" class="ghost" routerLink="/">Continue shopping</button>
         </div>
       </div>
 
       @if (wishlist.items().length === 0) {
         <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none"><path d="M32 55S9 41.5 9 24.5C9 16.5 14.8 11 22 11c4.3 0 8 2.1 10 5.5C34 13.1 37.7 11 42 11c7.2 0 13 5.5 13 13.5C55 41.5 32 55 32 55Z" /></svg>
+          </div>
           <p>Your wishlist is empty.</p>
+          <span class="empty-copy">Explore our catalog and add items you love to your wishlist to save them for later.</span>
           <button type="button" routerLink="/products">Browse products</button>
         </div>
       } @else {
@@ -48,7 +52,10 @@ import { ToastService } from '../core/toast.service';
               </div>
               <div class="actions">
                 <button type="button" class="primary" (click)="addToCart(item)">Add to Cart</button>
-                <button type="button" class="ghost" (click)="remove(item.productId)">Remove</button>
+                <button type="button" class="ghost" (click)="remove(item.productId)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" /></svg>
+                  Remove
+                </button>
               </div>
             </article>
           }
@@ -85,6 +92,10 @@ import { ToastService } from '../core/toast.service';
     .head-actions { display: inline-flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
     .count { font-weight: 800; color: #111827; background: #f3f4f6; border-radius: 999px; padding: .35rem .75rem; }
     .empty-state { text-align: center; padding: 3rem 1rem; display: grid; gap: 1rem; background: linear-gradient(180deg, #f9fafb, #eef2ff); border: 1px solid #e5e7eb; border-radius: 1rem; }
+    .empty-icon { width: 8rem; height: 8rem; margin: 0 auto .2rem; border-radius: 50%; display: grid; place-items: center; background: #e4e4e4; color: #5d5d5d; }
+    .empty-icon svg { width: 5rem; height: 5rem; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .empty-state p { margin: 0; font-size: 1.35rem; font-weight: 800; color: #101820; }
+    .empty-copy { max-width: 34rem; margin: -.35rem auto 0; color: #6a4640; font-size: 1rem; }
     .empty-state button { align-self: center; padding: .65rem 1rem; border-radius: .65rem; border: 1px solid #111827; cursor: pointer; background: #111827; color: #fff; }
     .wish-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem; }
     .wish-card {
@@ -113,16 +124,54 @@ import { ToastService } from '../core/toast.service';
       border: 1px solid #111827;
       font-weight: 700;
     }
+    .actions button svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .actions .primary { background: #111827; color: #fff; }
     .actions .ghost { background: #fff; color: #111827; }
     .ghost { border: 1px solid #111827; background: #fff; color: #111827; border-radius: .65rem; padding: .5rem .9rem; cursor: pointer; }
     @media (max-width: 720px) {
-      .wishlist-shell { padding: 1rem .85rem 1.4rem; }
-      .wish-card { grid-template-columns: 1fr; grid-template-rows: auto auto auto; text-align: left; }
-      .thumb { width: 100%; height: 180px; grid-row: 1; }
-      .actions { width: 100%; justify-content: stretch; }
-      .actions button { flex: 1 1 48%; text-align: center; }
-      .head-actions { width: 100%; justify-content: space-between; }
+      .wishlist-shell {
+        max-width: none;
+        min-height: calc(100dvh - 4rem);
+        padding: 1.15rem .9rem calc(2.5rem + env(safe-area-inset-bottom));
+        background: #f4f8fc;
+      }
+      .breadcrumb { margin: 0 .1rem 1.35rem; font-size: 1rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+      .breadcrumb .sep { padding: 0 .55rem; color: #60656b; }
+      .wishlist-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .6rem; align-items: start; }
+      .head-text { display: block; grid-column: 1 / -1; min-width: 0; }
+      .eyebrow, .sub { display: none; }
+      h2 { width: auto; white-space: nowrap; font-size: 2rem; line-height: 1.05; color: #101820; }
+      .head-actions { display: contents; }
+      .count { grid-column: 1; grid-row: 2; align-self: center; padding: 0; background: transparent; color: #61656a; font-size: 1rem; font-weight: 500; }
+      .head-actions .ghost { grid-column: 2; grid-row: 2; justify-self: end; white-space: nowrap; padding: .7rem .9rem; border: 1px solid #f0dddd !important; border-radius: 2rem; background: transparent !important; color: #bb0000 !important; box-shadow: none; font-size: .76rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+      .wish-list { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 1.65rem; }
+      .wish-card {
+        display: grid;
+        grid-template-columns: 7rem minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        gap: .7rem .85rem;
+        padding: .95rem;
+        background: #eaf4ff;
+        border: 1px solid #e2ebf4;
+        border-radius: 1.1rem;
+        box-shadow: 0 5px 10px rgba(24, 50, 78, .08);
+      }
+      .thumb { width: 7rem; height: 7.1rem; grid-row: 1 / span 2; object-fit: contain; background: #fff; border: 1px solid #f6e3e0; border-radius: .8rem; }
+      .meta { min-width: 0; align-self: start; gap: .35rem; }
+      .meta-top { align-items: start; gap: .4rem; }
+      .meta h3 { min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; line-height: 1.35; }
+      .badge { flex: 0 0 auto; margin-top: -.15rem; padding: .18rem .5rem; background: #f6dfe4; color: #bd0000; border: 0; font-size: .72rem; font-weight: 500; }
+      .price { font-size: 1.35rem; color: #c90000; }
+      .actions { grid-column: 2; display: grid; grid-template-columns: 1fr; gap: .45rem; align-self: end; width: 100%; }
+      .actions button { width: 100%; min-height: 2.8rem; border-radius: 2rem; padding: .55rem .7rem; font-size: .9rem; }
+      .actions .primary { background: #c90000 !important; color: #fff !important; border: 0 !important; box-shadow: 0 6px 12px rgba(201,0,0,.16); }
+      .actions .ghost { grid-row: 2; justify-content: flex-end; border: 0 !important; background: transparent !important; color: #666 !important; box-shadow: none; font-size: .82rem; font-weight: 700; }
+      .actions .ghost svg { width: 1.2rem; height: 1.2rem; }
+      .empty-state { min-height: 32rem; margin-top: 1.5rem; padding: 4rem 1.25rem 3.5rem; gap: 1.1rem; border: 1px solid #f0dddd; border-radius: 1.2rem; background: #eaf4ff; box-shadow: 0 5px 10px rgba(24, 50, 78, .05); align-content: center; }
+      .empty-icon { width: 8rem; height: 8rem; }
+      .empty-state p { font-size: 1.35rem; }
+      .empty-copy { font-size: 1rem; line-height: 1.5; }
+      .empty-state button { width: min(100%, 18rem); min-height: 3.35rem; margin: .8rem auto 0; border: 1px solid #c90000 !important; border-radius: 2rem; background: transparent !important; color: #c90000 !important; font-size: 1rem; font-weight: 800; box-shadow: none; }
     }
   `
 })

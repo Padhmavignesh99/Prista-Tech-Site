@@ -24,7 +24,7 @@ import { ToastService } from '../core/toast.service';
       <label>Full Name</label>
       <input [(ngModel)]="fullName" />
       <label>Profile Picture</label>
-      <input type="file" accept="image/*" (change)="onImageSelected($event)" />
+      <input class="profile-picture-input" type="file" accept="image/*" (change)="onImageSelected($event)" />
       @if (profileImageDataUrl) {
         <img class="preview" [src]="profilePreviewSrc()" alt="Profile preview" />
       }
@@ -163,6 +163,71 @@ import { ToastService } from '../core/toast.service';
     .title-row .btn-view { margin: 0; }
     .address-head .btn-view { margin: 0; }
     @media (max-width: 767px) {
+      .profile-card {
+        max-width: none;
+        margin: 0;
+        padding: 1.45rem 1.35rem 3.4rem;
+        border: 0;
+        border-radius: 0;
+        background: #f8fafc;
+        gap: .55rem;
+      }
+      .title-row { margin-bottom: 1.1rem; }
+      h2 { font-size: 1.35rem; color: #10213a; }
+      .profile-card > label { margin-top: .55rem; color: #1f2937; font-size: .95rem; }
+      .profile-card > input:not([type='file']) {
+        min-height: 2.25rem;
+        padding: .55rem .75rem;
+        background: #eaf2ff;
+        color: #1f2937;
+        border-radius: .28rem;
+      }
+      .profile-picture-input {
+        width: 100%;
+        min-height: 2.25rem;
+        padding: 0;
+        background: #eaf2ff;
+        border-radius: .28rem;
+        overflow: hidden;
+      }
+      .profile-picture-input::file-selector-button {
+        height: 2.25rem;
+        margin-right: .7rem;
+        padding: 0 .8rem;
+        border: 0;
+        border-right: 1px solid #b8c5d4;
+        background: #e5e7eb;
+        color: #111827;
+        cursor: pointer;
+      }
+      .preview {
+        width: 76px;
+        height: 76px;
+        margin-top: .3rem;
+      }
+      .address-head {
+        margin-top: 1.15rem;
+        padding-top: 1.05rem;
+        border-top: 1px solid #cbd5e1;
+      }
+      .address-head h3 { margin: 0; font-size: 1.2rem; color: #10213a; }
+      .btn-view { box-shadow: none; border: 1px solid #cbd5e1; border-radius: .28rem; color: #b40000; background: #fff; }
+      .helper-note { margin: .2rem 0 1.7rem; font-style: italic; color: #374151; }
+      .save-actions { margin-bottom: 1.55rem; }
+      .save-actions .btn-save { min-height: 2.25rem; }
+      .delete-zone {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 1px solid #cbd5e1;
+        gap: .55rem;
+      }
+      .delete-zone h3 { padding-top: 1rem; font-size: 1.25rem; }
+      .delete-zone > input { min-height: 2.25rem; background: #eaf2ff; }
+      .delete-impact { padding: 1rem 1.1rem; border-radius: .25rem; gap: .45rem; }
+      .delete-impact strong { font-size: .98rem; }
+      .delete-impact p, .delete-impact ul { color: #713f12; font-size: .86rem; }
+      .impact-confirm { font-size: .85rem; font-weight: 500; }
+      .confirm-delete { margin-top: 1.1rem; min-height: 2.25rem; }
       .btn-view {
         font-size: 0.85rem;
         padding: 5px 0;

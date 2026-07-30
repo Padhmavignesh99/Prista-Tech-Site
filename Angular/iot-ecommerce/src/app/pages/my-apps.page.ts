@@ -1,12 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { finalize } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { AuthService } from '../core/auth.service';
 import { AccountContextService } from '../core/account-context.service';
 import { SoftwareApp } from '../core/models';
+import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'app-my-apps-page',
@@ -80,8 +81,9 @@ import { SoftwareApp } from '../core/models';
                           <button
                             type="button"
                             class="btn"
-                            (click)="openSiteUrl(app.siteUrl || app.launchUrl, app.softwareAppId)">
-                            Open
+                            [disabled]="launchingAppId() === app.softwareAppId"
+                            (click)="openApp(app.softwareAppId)">
+                            {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open' }}
                           </button>
                         }
                       </div>
@@ -235,6 +237,7 @@ import { SoftwareApp } from '../core/models';
       align-items: center;
     }
     .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
+    .btn:disabled { cursor: wait; opacity: .7; transform: none; }
     .subscribed-pill {
       display: inline-flex;
       align-items: center;
@@ -279,23 +282,69 @@ import { SoftwareApp } from '../core/models';
     @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(200px, 1fr)); } }
     @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 520px) {
-      .my-shell { padding: 1.1rem 1rem 2rem; }
+      .my-shell { padding: 1.55rem 1.05rem 2.6rem; }
       .login-gate { min-height: calc(100vh - 9rem); padding-top: 2rem; }
       .grid { grid-template-columns: 1fr; }
       .card-actions { grid-template-columns: 1fr; }
+      .breadcrumb { display: none; }
+      .my-header { margin-bottom: 1.15rem; }
+      h1 { font-size: 1.55rem; }
+      .link { font-size: .9rem; }
+      .plans-stack { gap: 1.25rem; }
+      .plan-section { gap: .95rem; }
+      .plan-heading { font-size: 1.25rem; }
+      .card {
+        border: 0;
+        border-radius: 0;
+        padding: .15rem 0 1.55rem;
+        box-shadow: none;
+        gap: .7rem;
+        min-height: 0;
+        border-bottom: 1px solid #edf0f4;
+      }
+      .icon {
+        width: 103px;
+        height: 103px;
+        border-radius: 18px;
+        margin: .3rem 0 .55rem;
+        box-shadow: none;
+      }
+      .icon span { font-size: 2.45rem; }
+      h3 { margin: 0; font-size: 1.25rem; }
+      .subtitle { font-size: .95rem; line-height: 1.45; }
+      .pill-row { gap: .5rem; }
+      .plan-line, .subscribed-pill { padding: .32rem .72rem; font-size: .78rem; }
+      .plan-line { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
+      .plan-line.group { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
+      .subscribed-pill { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
+      .license-line { font-size: .9rem; font-weight: 500; color: #004d4b; }
+      .card-actions {
+        display: grid;
+        margin-top: .45rem;
+        gap: .65rem;
+      }
+      .card-actions .btn {
+        min-height: 2.45rem;
+        border-radius: .7rem;
+        padding: .55rem 1rem;
+        font-size: .95rem;
+        box-shadow: 0 10px 18px rgba(255, 0, 0, .18);
+      }
     }
   ` 
 })
 export class MyAppsPageComponent implements OnInit {
   readonly showAccountBreadcrumb = signal(false);
   readonly isLoggedIn = computed(() => this.auth.isAuthenticated());
+  readonly launchingAppId = signal(0);
 
   constructor(
     readonly apps: SoftwareAppsService,
     private readonly api: ApiService,
     private readonly auth: AuthService,
     private readonly route: ActivatedRoute,
-    readonly accountContext: AccountContextService
+    readonly accountContext: AccountContextService,
+    private readonly toast: ToastService
   ) {}
 
   readonly installedApps = computed(() =>
@@ -335,21 +384,42 @@ export class MyAppsPageComponent implements OnInit {
     }
   }
 
-  openSiteUrl(siteUrl: string | undefined, softwareAppId: number): void {
-    const url = (siteUrl || '').trim();
-    if (url) {
-      window.open(url, '_blank', 'noopener,noreferrer');
+  openApp(softwareAppId: number): void {
+    if (softwareAppId <= 0 || this.launchingAppId() > 0) {
       return;
+    }
+
+    // Open the tab during the click event so browsers do not block it while
+    // the API creates the short-lived SSO launch token.
+    const launchWindow = window.open('about:blank', '_blank');
+    if (launchWindow) {
+      launchWindow.opener = null;
+      launchWindow.document.title = 'Opening application...';
     }
 
     const groupId = this.accountContext.isGroupAccount()
       ? this.accountContext.selectedGroupId()
       : undefined;
+    this.launchingAppId.set(softwareAppId);
     this.api.getSoftwareAppLaunchUrl(softwareAppId, groupId)
-      .pipe(catchError(() => of('')))
-      .subscribe((launchUrl) => {
-        if (launchUrl) {
-          window.open(launchUrl, '_blank', 'noopener,noreferrer');
+      .pipe(finalize(() => this.launchingAppId.set(0)))
+      .subscribe({
+        next: (launchUrl) => {
+          if (!launchUrl) {
+            launchWindow?.close();
+            this.toast.show('This application does not have a launch URL configured.');
+            return;
+          }
+
+          if (launchWindow) {
+            launchWindow.location.replace(launchUrl);
+          } else {
+            window.location.assign(launchUrl);
+          }
+        },
+        error: () => {
+          launchWindow?.close();
+          this.toast.show('Unable to open this application. Check your license and try again.');
         }
       });
   }

@@ -503,6 +503,7 @@ export interface GroupItem {
   pendingInvites: number;
   canManageMembers: boolean;
   memberUsers?: Array<{ employeeId: number; tenantUserId: number }>;
+  lastActivityAtUtc?: string;
 }
 
 export interface GroupInviteItem {
@@ -524,4 +525,21 @@ export interface GroupChatMessageItem {
   createdAtUtc: string;
   mine: boolean;
   edited: boolean;
+}
+
+export interface GroupCallHistoryItem {
+  callId: number;
+  organizationGroupId: number;
+  callerUserId: number;
+  callerName: string;
+  receiverUserId: number;
+  receiverName: string;
+  callType: 'audio' | 'video';
+  status: 'ringing' | 'connected' | 'rejected' | 'busy' | 'missed' | 'ended';
+  startedAtUtc: string;
+  answeredAtUtc?: string;
+  endedAtUtc?: string;
+  durationSeconds: number;
+  endReason?: string;
+  mine: boolean;
 }

@@ -5,7 +5,7 @@ import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ToastService } from '../core/toast.service';
-import { ApiUser, EmployeeItem } from '../core/models';
+import { ApiUser, EmployeeItem, GroupItem } from '../core/models';
 
 type GroupPrivacy = 'closed' | 'open';
 
@@ -14,15 +14,33 @@ type GroupPrivacy = 'closed' | 'open';
   standalone: true,
   imports: [FormsModule, RouterLink],
   template: `
-    <section class="create-shell">
-      <aside class="suite-sidebar"><strong>Office Suite</strong><small>Enterprise Edition</small><button type="button">＋ New Message</button><nav><a routerLink="/account">♧ Activity</a><a routerLink="/account/groups">▤ Chat</a><a class="active" routerLink="/account/groups">♣ Teams</a><a routerLink="/account">▣ Calendar</a></nav></aside>
+    <section class="create-shell" [class.sidebar-collapsed]="sidebarCollapsed">
+      <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb">
+        <button type="button" class="workspace-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleSidebar()">
+          <span aria-hidden="true">{{ sidebarCollapsed ? '☰' : '‹' }}</span>
+        </button>
+        <a routerLink="/account">Account</a>
+        <span aria-hidden="true">/</span>
+        <strong>Create Group</strong>
+      </nav>
+      <aside class="suite-sidebar" [class.collapsed]="sidebarCollapsed">
+        <strong class="sidebar-user-title">{{ userGroupTitle() }}</strong>
+        <nav>
+          @if (groups.length === 0) {
+            <a class="active" routerLink="/account/groups/create"><span aria-hidden="true">&#10010;</span>Create New Group</a>
+          } @else {
+            <a routerLink="/account/groups"><span aria-hidden="true">&#128101;</span>All Groups</a>
+            <a [routerLink]="['/account/groups', groups[0].groupId, 'chat']"><span aria-hidden="true">&#128172;</span>Chat</a>
+          }
+          <a routerLink="/account/groups" [queryParams]="{ view: 'invites' }"><span aria-hidden="true">&#9993;</span>Group Invited</a>
+        </nav>
+      </aside>
       <header class="create-topbar">
         <div>
           <p class="breadcrumb"><a routerLink="/account">Account</a><span>/</span><a routerLink="/account/groups">Groups</a><span>/</span><span>Create</span></p>
-          <h1>Create New Group</h1>
-          <p>Add details and members before saving the group.</p>
+          <h1>Create Group</h1>
+          <p>Configure the group profile, privacy, and settings.</p>
         </div>
-        <button type="button" class="cancel-top" (click)="cancel()">Cancel</button>
       </header>
 
       <form class="create-panel" (ngSubmit)="createGroup()">
@@ -38,7 +56,7 @@ type GroupPrivacy = 'closed' | 'open';
             </button>
             <div>
               <h2>Create Group</h2>
-              <p>Configure the group profile, rules, and initial members.</p>
+              <p>Configure the group profile, privacy, and settings.</p>
               @if (groupPhotoDataUrl) {
                 <button type="button" class="photo-remove" (click)="clearGroupPhoto(groupPhotoInput)">Remove photo</button>
               }
@@ -47,8 +65,8 @@ type GroupPrivacy = 'closed' | 'open';
 
           <div class="form-grid">
             <label>
-              <span>Group name</span>
-              <input type="text" name="groupName" placeholder="e.g., Engineering Team" [(ngModel)]="newGroupName" />
+              <span>Group name <b class="required-star" aria-label="required">*</b></span>
+              <input type="text" name="groupName" placeholder="e.g., Engineering Team" [(ngModel)]="newGroupName" required />
             </label>
             <label>
               <span>Privacy</span>
@@ -63,40 +81,27 @@ type GroupPrivacy = 'closed' | 'open';
             </label>
           </div>
 
-          <section class="member-zone">
-            <div class="member-head">
-              <div>
-                <h3>Add Members</h3>
-                <p>Search employee name or email to add members.</p>
-              </div>
-              <span>{{ selectedMemberIds.size }} selected</span>
+          <section class="member-zone picture-zone">
+            <div class="picture-heading">
+              <h3>Group Picture</h3>
+              <p>Add a picture so your group is easy to recognize.</p>
             </div>
-            <input class="member-search-input" type="text" name="memberSearch" placeholder="Search employees to add" [(ngModel)]="memberSearch" />
-
-            @if (loading) {
-              <p class="empty-copy">Loading employees...</p>
-            } @else if (memberSearch.trim()) {
-              <div class="member-list">
-                @for (emp of filteredMembers; track emp.empId) {
-                  <label class="member-row" [class.selected]="isMemberSelected(emp.empId)">
-                    <input type="checkbox" [checked]="isMemberSelected(emp.empId)" (change)="toggleMember(emp.empId)" />
-                    <span class="member-avatar" aria-hidden="true">{{ initials(emp) }}</span>
-                    <span class="member-copy">
-                      <strong>{{ emp.firstName }} {{ emp.lastName ?? '' }}</strong>
-                      <small>{{ emp.primaryEmail }}</small>
-                    </span>
-                    @if (isGroupAdmin(emp.empId)) {
-                      <span class="role-pill">Admin</span>
-                    }
-                  </label>
-                }
-                @if (filteredMembers.length === 0) {
-                  <p class="empty-copy">No employees match your search.</p>
-                }
-              </div>
-            } @else {
-              <p class="empty-copy">Search employee name or email to add members.</p>
-            }
+            <input #pictureInput type="file" accept="image/*" hidden (change)="onGroupPhotoSelected($event)" />
+            <button type="button" class="picture-preview" [style.background]="groupColor" (click)="pictureInput.click()" aria-label="Choose group picture">
+              @if (groupPhotoDataUrl) {
+                <img [src]="groupPhotoDataUrl" alt="Selected group picture" />
+              } @else {
+                <span>{{ groupInitials }}</span>
+              }
+            </button>
+            <div class="picture-actions">
+              <button type="button" class="upload-picture" (click)="pictureInput.click()">{{ groupPhotoDataUrl ? 'Change Picture' : 'Upload Picture' }}</button>
+              @if (groupPhotoDataUrl) {
+                <button type="button" class="remove-picture" (click)="clearGroupPhoto(pictureInput)">Remove</button>
+              }
+              <button type="button" class="color-picture" (click)="cycleGroupColor()">Change background color</button>
+            </div>
+            <small>JPG, PNG or WebP. Maximum file size: 2 MB.</small>
           </section>
         </div>
 
@@ -116,6 +121,13 @@ type GroupPrivacy = 'closed' | 'open';
           </div>
 
           <div class="settings-list">
+            <h3>Group Settings</h3>
+            <p class="settings-help">Choose who can find the group and how members can participate.</p>
+            <h4>Privacy <b class="required-star" aria-label="required">*</b></h4>
+            <div class="privacy-options" role="radiogroup" aria-label="Group privacy">
+              <label [class.selected]="privacy === 'open'"><input type="radio" name="privacyCard" value="open" [(ngModel)]="privacy" /><span><strong>Public Group</strong><small>Anyone in the enterprise can search for and join this group.</small></span></label>
+              <label [class.selected]="privacy === 'closed'"><input type="radio" name="privacyCard" value="closed" [(ngModel)]="privacy" /><span><strong>Private Group</strong><small>Only invited members can access content and see activity.</small></span></label>
+            </div>
             <label><input type="checkbox" name="requireAdminApproval" [(ngModel)]="requireAdminApproval" /> Admin approval</label>
             <label><input type="checkbox" name="onlyAdminsCanPost" [(ngModel)]="onlyAdminsCanPost" /> Only admins can post</label>
             <label><input type="checkbox" name="muteByDefault" [(ngModel)]="muteByDefault" /> Mute by default</label>
@@ -170,6 +182,47 @@ type GroupPrivacy = 'closed' | 'open';
     @media(max-width:640px){.create-shell{padding:1rem .75rem 2rem}.member-row{grid-template-columns:auto auto 1fr}.role-pill{grid-column:3}.cancel-top,.save-btn,.cancel-btn{width:100%}}
     :host{background:#eef2fa}.create-shell{max-width:none;margin:0;min-height:calc(100vh - 120px);display:grid;grid-template-columns:178px minmax(0,1fr);padding:0;background:#f7f9ff}.suite-sidebar{grid-row:1/3;background:#061d53;color:#fff;padding:1.25rem .7rem;display:grid;align-content:start;gap:.2rem}.suite-sidebar strong{font-size:1rem;padding:.25rem .6rem}.suite-sidebar small{color:#aabbdc;font-size:.64rem;padding:0 .6rem}.suite-sidebar button{margin:1.2rem .35rem 1rem;border:0;border-radius:6px;background:#2563eb;color:#fff;min-height:30px;font-size:.72rem;font-weight:800}.suite-sidebar nav{display:grid;gap:.2rem}.suite-sidebar nav a{padding:.62rem .7rem;border-radius:4px;color:#aabbdc;text-decoration:none;font-size:.76rem}.suite-sidebar nav a.active,.suite-sidebar nav a:hover{background:#173a7c;color:#fff}.create-topbar{grid-column:2;height:58px;margin:0;padding:.65rem 1.25rem;border-bottom:1px solid #d9e0ee}.create-topbar .breadcrumb{display:none}.create-topbar h1{font-size:1.4rem}.create-panel{grid-column:2;margin:1.5rem 1.25rem 2rem;border:0;box-shadow:none;background:transparent;padding:0;grid-template-columns:minmax(0,1fr) 274px}.create-title{display:none}.form-grid{border:1px solid #d5ddeb;border-radius:8px;background:#eef3ff;padding:1.35rem;grid-template-columns:1fr 1fr}.form-grid label{font-size:.72rem}.form-grid input,.form-grid textarea,.form-grid select,.member-search-input{border-radius:6px;background:#fff;font-size:.78rem;padding:.7rem}.form-grid::before{content:'☷  General Information';grid-column:1/-1;font-size:.95rem;font-weight:800}.member-zone,.create-side{border:1px solid #d5ddeb;border-radius:8px;background:#fff;padding:1rem}.member-head h3{font-size:.9rem}.member-head p{font-size:.7rem}.member-list{max-height:220px}.member-row{border-radius:6px;padding:.45rem}.member-avatar{width:30px;height:30px;font-size:.7rem}.create-side{background:#eef3ff;text-align:left;gap:.65rem}.create-side::before{content:'♧  Add Initial Members';font-size:.95rem;font-weight:800}.preview-icon{width:54px;height:54px;margin:0;border-radius:8px}.create-side h2{font-size:.95rem}.create-side p,.settings-list label,.admin-list label,.preview-pills span{font-size:.68rem}.save-btn{min-height:40px;border-radius:6px;font-size:.75rem}@media(max-width:900px){.create-shell{display:block}.suite-sidebar{display:none}.create-topbar,.create-panel{grid-column:auto}.create-panel{margin:1rem;grid-template-columns:1fr}}
     :host{display:block!important;min-height:calc(100vh - 92px)!important;background:#eef2fa!important}.create-shell{display:grid!important;grid-template-columns:178px minmax(0,1fr)!important;max-width:none!important;min-height:calc(100vh - 92px)!important;margin:0!important;padding:0!important;background:#f7f9ff!important}.suite-sidebar{grid-row:1/3!important;background:#061d53!important;color:#fff!important;padding:1.25rem .7rem!important}.create-topbar{grid-column:2!important;height:58px!important;margin:0!important;background:#f7f9ff!important;border-bottom:1px solid #d9e0ee!important}.create-topbar .breadcrumb{display:none!important}.create-topbar h1{font-size:1.4rem!important;font-weight:800!important}.create-panel{grid-column:2!important;margin:1.5rem 1.25rem 2rem!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;grid-template-columns:minmax(0,1fr) 274px!important}.create-title{display:none!important}.form-grid{border:1px solid #d5ddeb!important;border-radius:8px!important;background:#eef3ff!important;padding:1.35rem!important;grid-template-columns:1fr 1fr!important}.form-grid input,.form-grid textarea,.form-grid select,.member-search-input{border:1px solid #cbd6ea!important;border-radius:6px!important;background:#fff!important;font-size:.78rem!important}.form-grid::before{content:'☷  General Information'!important;grid-column:1/-1!important;font-size:.95rem!important;font-weight:800!important}.member-zone,.create-side{border:1px solid #d5ddeb!important;border-radius:8px!important;background:#fff!important;padding:1rem!important}.create-side{background:#eef3ff!important;text-align:left!important}.create-side::before{content:'♧  Add Initial Members'!important;font-size:.95rem!important;font-weight:800!important}.preview-icon{width:54px!important;height:54px!important;margin:0!important;border-radius:8px!important}.save-btn{min-height:40px!important;border-radius:6px!important}@media(max-width:900px){.create-shell{display:block!important}.suite-sidebar{display:none!important}.create-topbar,.create-panel{grid-column:auto!important}.create-panel{margin:1rem!important;grid-template-columns:1fr!important}}
+    /* Reference Office Suite create screen from supplied sample. */
+    :host{display:block!important;height:100%!important;min-height:0!important;margin:0!important;background:#f4f7fb!important;color:#07111f!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important}
+    .create-shell{--blue:#075ec8;--blue-2:#2f75ed;--line:#aeb7c5;display:grid!important;grid-template-columns:clamp(175px,18.5vw,245px) minmax(0,1fr)!important;grid-template-rows:66px minmax(0,1fr)!important;max-width:none!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:linear-gradient(135deg,#f7faff 0%,#f9fbfe 55%,#eef6ff 100%)!important;overflow:hidden!important}
+    .suite-sidebar{grid-row:1/3!important;background:#061f57!important;color:#fff!important;border-right:1px solid #061f57!important;padding:28px!important;display:flex!important;flex-direction:column!important;gap:0!important}
+    .suite-sidebar strong{font-size:22px!important;line-height:1!important;padding:0!important;color:#fff!important}.suite-sidebar small{margin:6px 0 38px!important;padding:0!important;color:#d7e4ff!important;font-size:11px!important}
+    .suite-sidebar button{order:5!important;margin-top:auto!important;margin-bottom:0!important;border:0!important;border-radius:7px!important;background:var(--blue-2)!important;color:#fff!important;min-height:48px!important;font-weight:800!important;box-shadow:none!important}
+    .suite-sidebar nav{display:grid!important;gap:8px!important}.suite-sidebar nav a{min-height:42px!important;border-radius:8px!important;color:rgba(255,255,255,.72)!important;text-decoration:none!important;padding:0 14px!important;display:flex!important;align-items:center!important;font-size:15px!important}.suite-sidebar nav a.active,.suite-sidebar nav a:hover{background:rgba(255,255,255,.13)!important;color:#fff!important}
+    .create-topbar{grid-column:2!important;height:66px!important;margin:0!important;padding:0 28px 0 42px!important;border-bottom:1px solid var(--line)!important;background:rgba(255,255,255,.72)!important;display:flex!important;align-items:center!important}.create-topbar .breadcrumb{display:none!important}.create-topbar h1{margin:0!important;font-size:23px!important;font-weight:800!important;color:#07111f!important}.create-topbar p:last-child{display:none!important}
+    .cancel-top{margin-left:auto!important;min-height:42px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:#fff!important;color:#102037!important;padding:0 18px!important;font-weight:800!important;box-shadow:none!important}
+    .create-panel{grid-column:2!important;margin:0!important;padding:42px 36px 40px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;display:grid!important;grid-template-columns:minmax(0,620px) minmax(300px,440px)!important;gap:26px!important;overflow:auto!important}
+    .create-main{display:grid!important;gap:24px!important;align-content:start!important}.create-title{display:block!important;margin-bottom:10px!important}.create-title .group-photo{display:none!important}.create-title h2{margin:0 0 14px!important;font-size:40px!important;line-height:1!important;font-weight:900!important;color:#07111f!important}.create-title p{margin:0!important;color:#35435a!important;font-size:16px!important;max-width:610px!important}
+    .form-grid,.member-zone,.create-side{border:1px solid #c5ceda!important;border-radius:10px!important;background:#f0f5ff!important;box-shadow:none!important}.form-grid{padding:32px 34px 36px!important;grid-template-columns:1fr 1fr!important;gap:18px!important}.form-grid::before{content:"▰ General Information"!important;grid-column:1/-1!important;font-size:24px!important;font-weight:900!important;color:#07111f!important}
+    .form-grid label{font-size:16px!important;color:#22324b!important;font-weight:700!important;gap:10px!important}.form-grid span{font-size:16px!important}.form-grid input,.form-grid textarea,.form-grid select,.member-search-input{border:1px solid #bdc8d8!important;border-radius:7px!important;background:#fff!important;box-shadow:none!important;outline-color:var(--blue)!important;padding:16px 18px!important;font-size:15px!important}.form-grid textarea{min-height:142px!important}
+    .member-zone{padding:28px 34px!important;background:#fff!important}.member-zone:before{content:"♙ Add Initial Members";font-size:24px;font-weight:900;color:#07111f}.member-head h3{margin:0!important;font-size:18px!important}.member-head p{font-size:13px!important;color:#536177!important}.member-row{border:1px solid #bdc8d8!important;border-radius:8px!important;background:#fff!important;padding:12px!important}.member-row.selected{border-color:var(--blue)!important;background:#eef5ff!important}.member-avatar{width:34px!important;height:34px!important;background:#dcecff!important;color:#075ec8!important}
+    .create-side{padding:32px 28px!important;background:#f0f5ff!important;text-align:left!important;align-content:start!important;gap:16px!important}.create-side::before{content:"♙ Add Initial Members";font-size:24px;font-weight:900;color:#07111f}.preview-icon{width:62px!important;height:62px!important;margin:0!important;border-radius:14px!important}.create-side h2{font-size:22px!important;margin:0!important}.create-side p{font-size:14px!important;color:#536177!important}.preview-pills span{background:#e5ecff!important;color:#273f9c!important}
+    .save-btn{min-height:64px!important;border:0!important;border-radius:8px!important;background:var(--blue)!important;color:#fff!important;box-shadow:0 3px 8px rgba(7,94,200,.22)!important;font-size:16px!important}.cancel-btn{min-height:64px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:#fff!important;color:#102037!important;box-shadow:none!important}
+    .create-panel{grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr)!important;grid-template-rows:auto auto auto!important;align-content:start!important}.create-main,.create-side{display:contents!important}.create-title{grid-column:1/-1!important}.form-grid{grid-column:1!important;grid-row:2!important}.form-grid label:nth-of-type(2){display:none!important}.member-zone{grid-column:2!important;grid-row:2!important;align-self:stretch!important}.create-side>.preview-icon,.create-side>h2,.create-side>p,.preview-pills{display:none!important}.settings-list{grid-column:1!important;grid-row:3!important;border:1px solid #c5ceda!important;border-radius:10px!important;background:#f0f5ff!important;padding:28px 34px!important}.settings-list:before{content:"Privacy Settings";font-size:24px;font-weight:900;color:#07111f}.privacy-options{display:grid!important;grid-template-columns:1fr 1fr!important;gap:14px!important}.privacy-options>label{min-height:92px!important;border:1px solid #bdc8d8!important;border-radius:9px!important;background:#fff!important;padding:16px!important;display:grid!important;grid-template-columns:auto 1fr!important;align-items:start!important}.privacy-options>label.selected{border:2px solid var(--blue)!important;background:#eaf2ff!important}.privacy-options strong,.privacy-options small{display:block!important}.privacy-options strong{font-size:15px!important;color:#07111f!important}.privacy-options small{margin-top:5px!important;font-size:11px!important;line-height:1.35!important;color:#526078!important}.settings-list>label{display:none!important}.admin-list{grid-column:2!important;grid-row:3!important;margin-bottom:132px!important;border:1px solid #c5ceda!important;border-radius:10px!important;background:#fff!important;padding:18px!important}.save-btn{grid-column:2!important;grid-row:3!important;align-self:end!important;width:66%!important;justify-self:start!important}.cancel-btn{grid-column:2!important;grid-row:3!important;align-self:end!important;width:30%!important;justify-self:end!important}.create-side>.error-msg{grid-column:2!important;grid-row:3!important;align-self:center!important}
+    @media(max-width:980px){.create-shell{grid-template-columns:86px minmax(0,1fr)!important}.suite-sidebar{padding:18px 10px!important}.suite-sidebar strong,.suite-sidebar small,.suite-sidebar button{display:none!important}.suite-sidebar nav a{justify-content:center!important;font-size:0!important}.create-panel{grid-template-columns:1fr!important;padding:28px 18px!important}.create-title,.form-grid,.member-zone,.settings-list,.admin-list,.save-btn,.cancel-btn,.create-side>.error-msg{grid-column:1!important;grid-row:auto!important}.form-grid{grid-template-columns:1fr!important}.admin-list{margin:0!important}.save-btn,.cancel-btn{width:100%!important}}
+    @media(max-width:640px){:host{margin:0!important}.create-shell{display:block!important;overflow:auto!important}.suite-sidebar{display:none!important}.create-topbar{padding:0 14px!important}.create-panel{padding:24px 14px!important}.privacy-options{grid-template-columns:1fr!important}}
+    /* Requested create-page navigation and header refinements. */
+    .create-shell{grid-template-rows:104px minmax(0,1fr)!important}.suite-sidebar button{display:none!important}.suite-sidebar nav{margin-top:0!important}.suite-sidebar nav a{gap:12px!important;font-weight:700!important}.suite-sidebar nav a span{width:20px!important;text-align:center!important;color:inherit!important}.suite-sidebar nav a.active{background:#29477e!important;color:#fff!important}
+    .suite-sidebar{position:sticky!important;top:0!important;height:100%!important;max-height:100%!important}.sidebar-user-title{display:block!important;margin:7px 0 46px!important;padding:0!important;color:#fff!important;font-size:22px!important;line-height:1.2!important;font-weight:900!important;overflow-wrap:anywhere!important}
+    .create-topbar{height:104px!important;padding:0 36px 0 46px!important}.create-topbar>div{display:grid!important;gap:5px!important}.create-topbar h1{font-size:30px!important;line-height:1.1!important}.create-topbar p:last-child{display:block!important;margin:0!important;color:#45536a!important;font-size:14px!important}.cancel-top{min-width:112px!important;height:48px!important}
+    .create-title{display:none!important}.create-panel{grid-template-rows:auto auto!important;padding-top:34px!important}.form-grid,.member-zone{grid-row:1!important}.settings-list,.admin-list,.save-btn,.cancel-btn,.create-side>.error-msg{grid-row:2!important}.member-zone:before{content:"Add Initial Member"!important}.create-side::before{display:none!important;content:none!important}.member-head h3{display:none!important}.member-head>span{padding:0!important;border-radius:0!important;background:transparent!important;color:#15803d!important;font-size:14px!important;font-weight:900!important}.member-row.selected{border:2px solid #20a35a!important;background:#edfff4!important}.member-row.selected .member-copy strong{color:#15803d!important}.privacy-options>label.selected{border:2px solid #20a35a!important;background:#edfff4!important}.privacy-options>label.selected strong{color:#15803d!important}
+    @media(max-width:980px){.create-shell{grid-template-rows:90px minmax(0,1fr)!important}.create-topbar{height:90px!important}.create-title,.form-grid,.member-zone,.settings-list,.admin-list,.save-btn,.cancel-btn,.create-side>.error-msg{grid-row:auto!important}}
+    /* Fit create workspace inside the permanent site header/footer layout. */
+    :host{height:calc(100vh - 8.5rem)!important;min-height:680px!important}.create-shell{height:100%!important;min-height:680px!important}
+    @media(max-width:640px){:host{height:auto!important;min-height:100vh!important}.create-shell{min-height:100vh!important}}
+    /* Create-group profile, picture and settings layout. */
+    .required-star{color:#dc2626!important;font-size:1em!important;font-weight:900!important}
+    .picture-zone{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:16px!important;text-align:center!important;padding:30px!important}
+    .picture-zone:before{display:none!important;content:none!important}.picture-heading h3{margin:0!important;font-size:24px!important;font-weight:900!important;color:#07111f!important}.picture-heading p{margin:7px 0 0!important;color:#536177!important;font-size:14px!important}
+    .picture-preview{width:132px!important;height:132px!important;border:5px solid #fff!important;border-radius:22px!important;box-shadow:0 8px 24px rgba(15,23,42,.16)!important;color:#fff!important;font-size:34px!important;font-weight:900!important;overflow:hidden!important;cursor:pointer!important}.picture-preview img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:16px!important}
+    .picture-actions{display:flex!important;justify-content:center!important;gap:9px!important;flex-wrap:wrap!important}.picture-actions button{min-height:38px!important;border-radius:7px!important;padding:0 13px!important;font-weight:800!important;cursor:pointer!important}.upload-picture{border:0!important;background:var(--blue)!important;color:#fff!important}.remove-picture{border:1px solid #dc2626!important;background:#fff!important;color:#dc2626!important}.color-picture{border:1px solid #aeb7c5!important;background:#fff!important;color:#24334a!important}.picture-zone>small{color:#64748b!important;font-size:12px!important}
+    .settings-list{grid-column:1/-1!important;grid-row:2!important;display:grid!important;grid-template-columns:1fr 1fr 1fr!important;gap:14px!important}.settings-list:before{display:none!important;content:none!important}.settings-list>h3,.settings-list>.settings-help,.settings-list>h4,.privacy-options{grid-column:1/-1!important}.settings-list>h3{margin:0!important;font-size:24px!important;color:#07111f!important}.settings-list>.settings-help{margin:-7px 0 2px!important;color:#536177!important;font-size:14px!important}.settings-list>h4{margin:0!important;font-size:16px!important}.settings-list>label{display:flex!important;min-height:58px!important;border:1px solid #bdc8d8!important;border-radius:8px!important;background:#fff!important;padding:14px!important;font-size:14px!important;font-weight:700!important;align-items:center!important}.admin-list{display:none!important}.save-btn,.cancel-btn,.create-side>.error-msg{grid-row:3!important}.save-btn{grid-column:2!important}.cancel-btn{grid-column:2!important}
+    @media(max-width:980px){.settings-list{grid-template-columns:1fr!important}.settings-list,.save-btn,.cancel-btn,.create-side>.error-msg{grid-column:1!important;grid-row:auto!important}}
+    /* Persistent group sidebar toggle and collapsed icon rail. */
+    .create-shell{position:relative!important}.create-shell.sidebar-collapsed{grid-template-columns:72px minmax(0,1fr)!important}.workspace-sidebar-toggle{position:absolute!important;left:225px!important;top:18px!important;z-index:40!important;width:42px!important;height:42px!important;border:1px solid #fff!important;border-radius:9px!important;background:#fff!important;color:#061f57!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:0!important;box-shadow:0 6px 18px rgba(15,23,42,.24)!important;cursor:pointer!important}.workspace-sidebar-toggle span{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;height:100%!important;color:inherit!important;font-size:25px!important;font-weight:900!important;line-height:1!important;padding-bottom:3px!important}.sidebar-collapsed .workspace-sidebar-toggle{left:36px!important;transform:translateX(-50%)!important}.sidebar-collapsed .workspace-sidebar-toggle span{font-size:19px!important;padding:0!important}.suite-sidebar.collapsed{padding:18px 10px!important;overflow:hidden!important}.suite-sidebar.collapsed .sidebar-user-title{visibility:hidden!important}.suite-sidebar.collapsed nav{margin-top:64px!important;justify-items:center!important;gap:12px!important}.suite-sidebar.collapsed nav a{width:48px!important;min-width:48px!important;height:48px!important;min-height:48px!important;padding:0!important;justify-content:center!important;gap:0!important;font-size:0!important}.suite-sidebar.collapsed nav a span{width:48px!important;height:48px!important;display:flex!important;align-items:center!important;justify-content:center!important;color:#fff!important;font-size:19px!important}
+    @media(max-width:640px){.workspace-sidebar-toggle{display:none!important}}
+    .create-shell,.create-shell.sidebar-collapsed{grid-template-rows:54px 104px minmax(0,1fr)!important}.group-workspace-breadcrumb{grid-column:1/-1!important;grid-row:1!important;height:54px!important;min-width:0!important;padding:0 22px!important;border-bottom:1px solid #d4dce9!important;background:#fff!important;display:flex!important;align-items:center!important;gap:9px!important;color:#172033!important;font-size:16px!important;z-index:41!important}.group-workspace-breadcrumb a{color:#172033!important;text-decoration:none!important}.group-workspace-breadcrumb a:hover{text-decoration:underline!important}.group-workspace-breadcrumb>strong{color:#e60000!important;font-weight:500!important}.create-shell .group-workspace-breadcrumb .workspace-sidebar-toggle{position:static!important;left:auto!important;top:auto!important;transform:none!important;z-index:auto!important;width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;margin:0 10px 0 0!important;border:1px solid #c7d0df!important;border-radius:8px!important;background:#fff!important;color:#061f57!important;box-shadow:0 3px 10px rgba(15,23,42,.10)!important;display:flex!important}.create-shell .group-workspace-breadcrumb .workspace-sidebar-toggle span{font-size:21px!important;padding:0!important}.suite-sidebar{grid-row:2/4!important}.create-topbar{grid-row:2!important}.create-panel{grid-row:3!important}
+    @media(max-width:640px){.create-shell,.create-shell.sidebar-collapsed{display:grid!important;grid-template-columns:1fr!important;grid-template-rows:54px auto minmax(0,1fr)!important}.group-workspace-breadcrumb{padding:0 14px!important}.create-shell .group-workspace-breadcrumb .workspace-sidebar-toggle{display:flex!important}.suite-sidebar{display:none!important}.create-topbar{grid-column:1!important;grid-row:2!important}.create-panel{grid-column:1!important;grid-row:3!important}}
   `]
 })
 export class AccountGroupCreatePageComponent implements OnInit {
@@ -181,6 +234,7 @@ export class AccountGroupCreatePageComponent implements OnInit {
   private readonly groupColors = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0f172a'];
 
   employees: EmployeeItem[] = [];
+  groups: GroupItem[] = [];
   private adminEmails = new Set<string>();
   memberSearch = '';
   newGroupName = '';
@@ -196,9 +250,24 @@ export class AccountGroupCreatePageComponent implements OnInit {
   loading = false;
   savingGroup = false;
   error = '';
+  sidebarCollapsed = false;
 
   ngOnInit(): void {
+    try {
+      this.sidebarCollapsed = localStorage.getItem('group-sidebar-collapsed') === 'true';
+    } catch {
+      this.sidebarCollapsed = false;
+    }
     this.load();
+  }
+
+  toggleSidebar(): void {
+    this.sidebarCollapsed = !this.sidebarCollapsed;
+    try {
+      localStorage.setItem('group-sidebar-collapsed', String(this.sidebarCollapsed));
+    } catch {
+      // Sidebar remains usable when browser storage is unavailable.
+    }
   }
 
   get groupColor(): string {
@@ -207,6 +276,11 @@ export class AccountGroupCreatePageComponent implements OnInit {
 
   get groupInitials(): string {
     return this.initialsFromName(this.newGroupName || 'New Group');
+  }
+
+  userGroupTitle(): string {
+    const name = this.auth.currentUser().trim() || 'UserName';
+    return `${name} Group`;
   }
 
   get selectedMembers(): EmployeeItem[] {
@@ -225,10 +299,12 @@ export class AccountGroupCreatePageComponent implements OnInit {
     this.loading = true;
     this.error = '';
     forkJoin({
+      groups: this.api.getGroups().pipe(catchError(() => of([] as GroupItem[]))),
       employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
       users: this.api.getUsers().pipe(catchError(() => of([] as ApiUser[])))
     }).subscribe({
       next: (res) => {
+        this.groups = res.groups;
         this.employees = res.employees;
         this.adminEmails = new Set(
           res.users

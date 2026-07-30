@@ -11,7 +11,7 @@ import { Subscription } from 'rxjs';
   template: `
     <section class="category-page" [class.software-page]="categoryTypeLabel() === 'Software'">
       <header class="page-head">
-        <h2>CATEGORY CARDS</h2>
+        <h2>{{ categoryTypeLabel() }} Category</h2>
       </header>
 
       @if (categories().length === 0) {
@@ -146,19 +146,80 @@ import { Subscription } from 'rxjs';
         max-width: 760px;
       }
     }
-    @media (max-width: 720px) {
+    @media (max-width: 767px) {
+      :host {
+        display: block;
+      }
+      .category-page {
+        padding: 1.05rem .45rem 1.35rem;
+        background: #fff;
+        border-radius: 0;
+      }
+      .page-head {
+        margin-bottom: 1.2rem;
+      }
+      .page-head h2 {
+        font-size: 1.35rem;
+        color: #0b0b0b;
+        letter-spacing: .035em;
+        line-height: 1.2;
+      }
       .category-grid {
         grid-template-columns: 1fr;
+        gap: .65rem;
+        max-width: none;
+      }
+      .category-item-card {
+        grid-template-columns: 90px minmax(0, 1fr);
+        min-height: 102px;
+        gap: .9rem;
+        padding: .65rem .7rem;
+        border: 0;
+        border-radius: .65rem;
+        box-shadow: 0 4px 13px rgba(89, 45, 45, .07) !important;
+      }
+      .category-item-card:hover {
+        transform: none;
+        box-shadow: 0 4px 13px rgba(89, 45, 45, .07) !important;
       }
       .category-item-image-wrap {
-        height: 70px;
-        width: 84px;
+        height: 90px;
+        width: 90px;
+        border-radius: .3rem;
+      }
+      .category-item-image {
+        object-fit: cover;
+      }
+      .category-item-content {
+        align-content: center;
+        gap: .16rem;
+        min-width: 0;
+        padding: 0;
       }
       .category-item-title {
         font-size: 1rem;
+        color: #090909;
+        line-height: 1.25;
       }
-      .page-head h2 {
-        font-size: 1.65rem;
+      .category-item-desc {
+        color: #5b3434;
+        font-size: .8rem;
+        line-height: 1.55;
+        -webkit-line-clamp: 2;
+      }
+      .category-item-cta {
+        color: #d00000 !important;
+        font-size: .82rem;
+        line-height: 1.4;
+        padding: 0 !important;
+        width: auto !important;
+        min-height: 0;
+        box-shadow: none !important;
+      }
+      .category-item-cta:hover,
+      .category-item-cta:active {
+        color: #b00000 !important;
+        background: transparent !important;
       }
     }
     .empty {
@@ -198,7 +259,12 @@ export class CategoriesPageComponent implements OnInit, OnDestroy {
   }
 
   openCategory(category: ProductCategory): void {
-    void this.router.navigate(['/products'], { queryParams: { categoryId: category.productCategoryId, view: 'category' } });
+    const type = (category.type || this.categoryTypeLabel()).trim().toLowerCase() === 'software'
+      ? 'software'
+      : 'product';
+    void this.router.navigate(['/products'], {
+      queryParams: { categoryId: category.productCategoryId, type, view: 'category' }
+    });
   }
 
   imageSrc(base64?: string): string {

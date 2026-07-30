@@ -80,21 +80,35 @@ import { ToastService } from '../core/toast.service';
     .address-form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; margin-bottom: .7rem; }
     .field { display: flex; flex-direction: column; gap: .25rem; }
     .field-full { grid-column: 1 / span 2; }
-    .field-label { color: #1f4954; font-weight: 600; font-size: .9rem; }
-    .required { color: #b42318; }
+    .field-label { color: #4b2725; font-weight: 500; font-size: .9rem; }
+    .required { color: #e30000; }
     .address-form-grid textarea { min-height: 80px; }
-    textarea, input, select { width: 100%; border: 1px solid #bcd1da; border-radius: .55rem; padding: .45rem; }
+    textarea, input, select { width: 100%; box-sizing: border-box; border: 1px solid #f0aaa3; border-radius: .55rem; padding: .45rem .7rem; background: #fff; color: #261817; font: inherit; }
     .default-check { display: inline-flex; align-items: center; gap: .5rem; color: #1f4954; font-weight: 600; margin-bottom: .6rem; }
     .default-check input[type='checkbox'] { width: 14px; height: 14px; accent-color: #0f7589; }
     .actions { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: flex-end; width: 100%; }
-    button { background: #0f7589; color: #fff; border: none; border-radius: .55rem; padding: .5rem .8rem; cursor: pointer; }
+    button { background: #d60000; color: #fff; border: none; border-radius: .55rem; padding: .5rem .8rem; cursor: pointer; font-weight: 700; }
     button:disabled { opacity: .7; cursor: not-allowed; }
-    .secondary { background: #edf6f9; color: #0e5b6c; border: 1px solid #b7d3dd; }
+    .secondary { background: #fff; color: #d60000; border: 1px solid #f0aaa3; }
     .message { color: #0f5563; font-weight: 600; margin-top: .8rem; }
     @media (max-width: 900px) { .address-form-grid { grid-template-columns: 1fr; } .address-form-grid textarea { grid-column: auto; } }
     @media (max-width: 767px) {
-      .actions { justify-content: space-between; flex-wrap: nowrap; }
-      .actions button { flex: 1 1 0; }
+      :host { display: block; background: #f5faff; }
+      .address-shell { border: 0; border-radius: 0; padding: 1.55rem 1rem 4.4rem; background: #f5faff; }
+      h2 { margin: 0 0 1.7rem; color: #0b0b0b; font-size: 1.15rem; font-weight: 700; }
+      .address-form-grid { display: grid; gap: 1.75rem; margin-bottom: 1.35rem; }
+      .field { gap: .5rem; }
+      .field-label { font-size: .82rem; }
+      .address-form-grid textarea { min-height: 103px; resize: none; }
+      textarea, input, select { min-height: 47px; border-radius: .55rem; padding: .65rem .75rem; font-size: .82rem; }
+      select { appearance: auto; }
+      .default-check { margin-bottom: 1.55rem; font-size: .82rem; font-weight: 400; }
+      .default-check input[type='checkbox'] { width: 20px; height: 20px; accent-color: #d60000; }
+      .actions { display: flex; flex-direction: column; gap: .7rem; }
+      .actions button { width: 100%; min-height: 47px; }
+      .actions button:not(.secondary) { order: 1; }
+      .actions .secondary { order: 2; }
+      .message { font-size: .78rem; }
     }
   `
 })

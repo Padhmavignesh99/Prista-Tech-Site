@@ -18,6 +18,7 @@ import {
   DeviceItem,
   EmployeeItem,
   GroupChatMessageItem,
+  GroupCallHistoryItem,
   GroupInviteItem,
   GroupItem,
   GroupLicenseAssignResult,
@@ -757,6 +758,12 @@ export class ApiService {
     return this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/chat`)
       .pipe(map((res) => mapGroupChatMessages(res)));
+  }
+
+  getGroupCallHistory(groupId: number): Observable<GroupCallHistoryItem[]> {
+    return this.http.get<GroupCallHistoryItem[]>(
+      `${appConfigValues.apiBaseUrl}/organization/groups/${Number(groupId)}/calls`
+    );
   }
 
   sendGroupChatMessage(groupId: number, message: string): Observable<GroupChatMessageItem> {

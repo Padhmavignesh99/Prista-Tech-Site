@@ -42,6 +42,288 @@ body.home-route {
   padding: 0;
 }
 
+/* Final mobile chat reference pass: the app header stays in place and the chat
+   workspace flows underneath it instead of taking over the full viewport. */
+@media (max-width:700px){
+  body .app-shell .content-shell app-account-group-chat-page{
+    display:block!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;overflow:visible!important;background:#f8f9ff!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell,
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell.header-entry{
+    display:block!important;position:relative!important;width:100%!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#f8f9ff!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .chat-workspace-breadcrumb,
+  body .app-shell .content-shell app-account-group-chat-page .group-pane{display:none!important}
+
+  /* Chat landing page / Messages list */
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane{
+    display:grid!important;position:relative!important;grid-template-rows:76px minmax(0,1fr)!important;width:100%!important;height:calc(100vh - 145px)!important;min-height:620px!important;margin:20px 0 0!important;border:0!important;background:#f8f9ff!important;overflow:hidden!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane>header{
+    display:flex!important;align-items:flex-end!important;padding:0 22px 17px!important;border-bottom:1px solid #efb3b8!important;background:#f8f9ff!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane h2{
+    margin:0!important;color:#c90016!important;font-size:29px!important;line-height:1!important;font-weight:700!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-list{
+    display:block!important;width:100%!important;overflow-y:auto!important;padding:17px 0 0!important;background:#f8f9ff!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-item{
+    width:100%!important;min-height:94px!important;box-sizing:border-box!important;padding:14px 22px!important;display:grid!important;grid-template-columns:64px minmax(0,1fr) auto!important;gap:17px!important;align-items:center!important;border:0!important;border-bottom:1px solid #e3e6f0!important;border-radius:0!important;background:#f8f9ff!important;text-align:left!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-item.active,
+  body .app-shell .content-shell app-account-group-chat-page .message-group-item:hover{background:#fff!important;box-shadow:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-group-avatar{
+    width:64px!important;height:64px!important;border-radius:13px!important;background:#fff!important;color:#365b86!important;box-shadow:0 2px 9px rgba(32,55,96,.08)!important;font-size:17px!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-copy strong{
+    display:block!important;max-width:170px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;color:#101828!important;font-size:21px!important;font-weight:700!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-copy small{
+    display:block!important;margin-top:6px!important;color:#365b86!important;font-size:17px!important;white-space:nowrap!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .message-group-item time{display:none!important}
+
+  /* Selected group conversation */
+  body .app-shell .content-shell app-account-group-chat-page .chat-main{
+    display:grid!important;position:relative!important;grid-template-rows:76px minmax(560px,1fr) 88px!important;width:100%!important;height:calc(100vh - 145px)!important;min-height:700px!important;margin:20px 0 0!important;background:#f8f9ff!important;overflow:hidden!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .chat-top{
+    display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;gap:8px!important;align-items:center!important;height:76px!important;min-height:76px!important;padding:0 12px!important;background:#fff!important;border-bottom:1px solid #efb3b8!important
+  }
+  body .app-shell .content-shell app-account-group-chat-page .mobile-back{display:grid!important;width:34px!important;height:42px!important;margin:0!important;border:0!important;background:transparent!important;color:#365b86!important;padding:0!important}
+  body .app-shell .content-shell app-account-group-chat-page .mobile-back svg{width:30px!important;height:30px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  body .app-shell .content-shell app-account-group-chat-page .chat-title{display:flex!important;min-width:0!important;align-items:center!important;gap:10px!important}
+  body .app-shell .content-shell app-account-group-chat-page .title-group-picture{width:48px!important;height:48px!important;min-width:48px!important;border-radius:6px!important;background:#ed1b24!important;color:#fff!important;font-size:0!important}
+  body .app-shell .content-shell app-account-group-chat-page .title-group-picture:after{content:'▦';font-size:29px!important;color:#fff!important}
+  body .app-shell .content-shell app-account-group-chat-page .title-group-picture img{display:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .chat-title-copy{min-width:0!important}
+  body .app-shell .content-shell app-account-group-chat-page .chat-title h1{margin:0!important;max-width:155px!important;color:#101828!important;font-size:22px!important;line-height:1.05!important;font-weight:700!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+  body .app-shell .content-shell app-account-group-chat-page .chat-title p{display:block!important;margin:4px 0 0!important;color:#365b86!important;font-size:13px!important;line-height:1!important;letter-spacing:.04em!important}
+  body .app-shell .content-shell app-account-group-chat-page .header-actions{display:flex!important;gap:5px!important;align-items:center!important}
+  body .app-shell .content-shell app-account-group-chat-page .meeting-action,
+  body .app-shell .content-shell app-account-group-chat-page .header-icon-btn{width:34px!important;height:42px!important;border:0!important;border-radius:0!important;background:transparent!important;color:#c90016!important;display:grid!important;place-items:center!important;padding:0!important}
+  body .app-shell .content-shell app-account-group-chat-page .meeting-action svg{width:27px!important;height:27px!important}
+  body .app-shell .content-shell app-account-group-chat-page .header-icon-btn{width:22px!important;color:#365b86!important;font-size:30px!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-list{min-height:0!important;padding:22px 18px 28px!important;background:#f8f9ff!important;overflow-y:auto!important}
+  body .app-shell .content-shell app-account-group-chat-page .date-pill{margin:0 auto 27px!important;padding:6px 18px!important;border:1px solid #d8e0ef!important;border-radius:18px!important;background:#fff!important;color:#365b86!important;font-size:11px!important;box-shadow:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .secure-pill,
+  body .app-shell .content-shell app-account-group-chat-page .system-pill{display:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-row,
+  body .app-shell .content-shell app-account-group-chat-page .message-row.mine{width:100%!important;display:grid!important;grid-template-columns:32px minmax(0,1fr)!important;gap:9px!important;margin:0 0 28px!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-row.mine{grid-template-columns:minmax(0,1fr)!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-row.mine .message-avatar{display:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-avatar{width:32px!important;height:32px!important;border-radius:50%!important;background:#b9d7ff!important;color:#365b86!important;font-size:12px!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-body,
+  body .app-shell .content-shell app-account-group-chat-page .message-row.mine .message-body{grid-column:2!important;max-width:100%!important;min-width:0!important;padding:12px 14px 27px!important;border:1px solid #c9dcf6!important;border-radius:13px!important;background:#eaf3ff!important;color:#101828!important;box-shadow:0 2px 5px rgba(34,65,114,.08)!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-row.mine .message-body{grid-column:1!important;justify-self:end!important;width:auto!important;max-width:70%!important;background:#e5f0ff!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-author{margin:0 0 8px!important;color:#101828!important;font-size:12px!important;font-weight:700!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-body p{font-size:14px!important;line-height:1.35!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-time{right:11px!important;bottom:6px!important;color:#b3cceb!important;font-size:9px!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-time span{color:#1769ee!important;font-size:14px!important}
+  body .app-shell .content-shell app-account-group-chat-page .composer{grid-template-columns:42px minmax(0,1fr) 52px!important;gap:8px!important;min-height:88px!important;margin:0!important;padding:10px 10px 13px!important;background:#fff!important;border-top:1px solid #efb3b8!important;box-shadow:none!important}
+  body .app-shell .content-shell app-account-group-chat-page .composer:before{content:'+'!important;width:32px!important;height:32px!important;border:2px solid #365b86!important;border-radius:50%!important;color:#365b86!important;font-size:27px!important;display:grid!important;place-items:center!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-input{height:52px!important;grid-column:2!important;grid-row:1!important;grid-template-columns:34px minmax(0,1fr) 34px!important;border:0!important;border-radius:22px!important;background:#eef2ff!important;padding:0 8px!important}
+  body .app-shell .content-shell app-account-group-chat-page .message-input input{font-size:16px!important}
+  body .app-shell .content-shell app-account-group-chat-page .send-btn.composer-mic{grid-column:3!important;grid-row:1!important;width:52px!important;min-width:52px!important;height:52px!important;border-radius:17px!important;background:#c90016!important}
+  body .app-shell .content-shell app-account-group-chat-page .composer:after{left:96px!important;bottom:2px!important;color:#aec9f3!important;font-size:9px!important;letter-spacing:.15em!important}
+}
+
+/* Messenger route: use the supplied office-messenger canvas as the entire app surface. */
+body:has(app-account-group-chat-page){padding:0!important;background:#f5f7fa!important}
+.app-shell.chat-route{height:100vh!important;min-height:100vh!important;padding:0!important;background:#f5f7fa!important}
+.app-shell.chat-route>.header-shell,.app-shell.chat-route>.footer-hik,.app-shell.chat-route>.mobile-home-nav{display:none!important}
+.app-shell.chat-route>.content-shell{height:100vh!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important}
+.app-shell.chat-route>.content-shell>.page-container{height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#f5f7fa!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page{height:100%!important;min-height:0!important;margin:0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry{height:100%!important;min-height:0!important;grid-template-rows:1fr!important;grid-template-columns:300px minmax(0,1fr)!important;background:#f5f7fa!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>:is(.chat-workspace-breadcrumb,.group-pane){display:none!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>:is(.message-groups-pane,.chat-main){grid-row:1!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane{border-right:1px solid #d8e0ea!important;background:#fff!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane>header{height:82px!important;padding:0 24px!important;background:#fff!important;border-bottom:1px solid #e0e6ee!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane h2{color:#172033!important;font-size:22px!important;font-weight:750!important;letter-spacing:-.01em!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-item{min-height:88px!important;padding:14px 18px!important;grid-template-columns:48px minmax(0,1fr) auto!important;gap:12px!important;background:#fff!important;border-bottom:1px solid #edf0f4!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-item.active{background:#edf5ff!important;box-shadow:inset 3px 0 #1769b0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-avatar{width:48px!important;height:48px!important;border-radius:50%!important;background:#d9e7f5!important;color:#173754!important;box-shadow:none!important;font-size:13px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-copy strong{color:#172033!important;font-size:14px!important;font-weight:700!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-copy small{color:#69788b!important;font-size:12px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-main{grid-template-rows:82px minmax(0,1fr) 118px!important;background:#f7f8fa!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-top{height:82px!important;min-height:82px!important;padding:0 30px!important;background:#fff!important;border-bottom:1px solid #d8e0ea!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .title-group-picture{width:48px!important;height:48px!important;min-width:48px!important;border-radius:50%!important;background:#d9e7f5!important;color:#1769b0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-title h1{font-size:20px!important;font-weight:750!important;color:#172033!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-title p{font-size:12px!important;color:#69788b!important;letter-spacing:.01em!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .meeting-action{color:#1769b0!important;width:38px!important;height:38px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .header-icon-btn{color:#27384f!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-list{padding:30px clamp(24px,5vw,72px) 28px!important;background:#f7f8fa!important;background-image:none!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .date-pill{margin:0 auto 32px!important;background:transparent!important;border:0!important;color:#748194!important;font-size:12px!important;font-weight:700!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-row{width:min(82%,760px)!important;margin-bottom:20px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine{width:min(76%,760px)!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-avatar{width:36px!important;height:36px!important;background:#d9e7f5!important;color:#315778!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-body{padding:14px 18px 24px!important;border:1px solid #d7e0ea!important;border-radius:13px!important;background:#fff!important;box-shadow:0 2px 5px rgba(21,45,71,.05)!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine .message-body{background:#1769b0!important;border-color:#1769b0!important;color:#fff!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine .message-body p,body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine .message-author{color:#fff!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-author{font-size:12px!important;color:#172033!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-body p{font-size:15px!important;line-height:1.5!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .composer{min-height:118px!important;margin:0!important;padding:16px 30px 26px!important;background:#fff!important;border-top:1px solid #d8e0ea!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-input{height:54px!important;border:1px solid #c8d3e0!important;border-radius:12px!important;background:#fff!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-input input{font-size:15px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .send-btn.composer-mic{width:48px!important;min-width:48px!important;height:48px!important;border-radius:10px!important;background:#1769b0!important}
+
+/* Phone layout: keep every control on one stable horizontal rhythm. */
+@media(max-width:700px){
+  .app-shell.chat-route>.content-shell{height:100dvh!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry{height:100dvh!important;grid-template-columns:1fr!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane{height:100dvh!important;min-height:0!important;margin:0!important;grid-template-rows:124px minmax(0,1fr)!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane>header{height:124px!important;padding:16px 20px 14px!important;grid-template-rows:28px 54px!important;gap:12px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane h2{font-size:23px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-chat-search{height:54px!important;border-radius:12px!important;background:#f5f7fb!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-chat-search input{font-size:16px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-item{min-height:86px!important;padding:12px 20px!important;grid-template-columns:48px minmax(0,1fr) auto!important;gap:12px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-avatar{width:48px!important;height:48px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-copy strong{font-size:15px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-copy small{font-size:13px!important;margin-top:3px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-compose-chat{right:18px!important;bottom:82px!important;width:56px!important;height:56px!important;border-radius:16px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-chat-nav{height:68px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-main{height:100dvh!important;min-height:0!important;grid-template-rows:70px minmax(0,1fr) 92px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-top{height:70px!important;min-height:70px!important;padding:0 14px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-back{width:32px!important;height:38px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .title-group-picture{width:42px!important;height:42px!important;min-width:42px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-title{gap:9px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-title h1{max-width:145px!important;font-size:17px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-title p{font-size:11px!important;margin-top:2px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .header-actions{gap:1px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .meeting-action{width:32px!important;height:36px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .meeting-action svg{width:23px!important;height:23px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .header-icon-btn{width:20px!important;height:36px!important;font-size:25px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-list{padding:24px 14px 22px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .date-pill{margin-bottom:28px!important;font-size:11px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-row,body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine{width:100%!important;max-width:none!important;margin-bottom:20px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-row{grid-template-columns:32px minmax(0,1fr)!important;gap:8px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine{grid-template-columns:minmax(0,1fr)!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-avatar{width:30px!important;height:30px!important;font-size:11px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-body{padding:12px 14px 25px!important;border-radius:13px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine .message-body{max-width:86%!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-body p{font-size:16px!important;line-height:1.4!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-author{font-size:12px!important;margin-bottom:7px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-time{font-size:10px!important;right:12px!important;bottom:6px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message{display:grid!important;grid-template-columns:48px minmax(0,1fr) auto!important;gap:10px!important;align-items:center!important;min-height:76px!important;margin:-12px -14px -25px!important;padding:14px!important;border-radius:13px!important;background:#fff!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-icon{width:48px!important;height:48px!important;border-radius:14px!important;font-size:25px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-icon:after{font-size:26px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy{min-width:0!important;gap:2px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy strong{font-size:15px!important;white-space:nowrap!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy small{font-size:12px!important;line-height:1.25!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message button{min-width:66px!important;width:66px!important;height:42px!important;font-size:15px!important;border-radius:7px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .attachment-message{max-width:100%!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .attachment-message a{min-width:0!important;grid-template-columns:30px minmax(0,1fr) auto!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .composer{min-height:92px!important;padding:10px 10px 20px!important;grid-template-columns:38px minmax(0,1fr) 50px!important;gap:8px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-input{height:50px!important;border-radius:25px!important;grid-template-columns:32px minmax(0,1fr) 32px 0!important;padding:0 6px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-input input{font-size:15px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .send-btn.composer-mic{width:50px!important;min-width:50px!important;height:50px!important;border-radius:16px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .composer:after{left:58px!important;bottom:3px!important;font-size:8px!important;color:#9cb8df!important}
+}
+
+/* Mobile group-chat presentation matching the supplied reference screen. */
+.mobile-back{display:none}
+@media (max-width: 800px) {
+  body:has(app-account-group-chat-page){background:#f9f9ff!important}
+  app-account-group-chat-page{display:block!important;width:100%!important;height:100dvh!important;margin:0!important;background:#f9f9ff!important}
+  app-account-group-chat-page .chat-shell{position:relative!important;display:grid!important;grid-template-columns:1fr!important;grid-template-rows:100px minmax(0,1fr)!important;width:100%!important;height:100dvh!important;min-height:0!important;background:#f9f9ff!important;border:0!important}
+  app-account-group-chat-page .chat-workspace-breadcrumb,app-account-group-chat-page .group-pane,app-account-group-chat-page .message-groups-pane,app-account-group-chat-page .empty-chat{display:none!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane{display:grid!important;grid-column:1!important;grid-row:1/-1!important;grid-template-rows:100px 1fr!important;width:100%!important;height:100dvh!important;border:0!important;background:#f9f9ff!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane>header{height:100px!important;padding:0 28px!important;border-bottom:1px solid #f1afb0!important;background:#f9f9ff!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane h2{color:#c90016!important;font-size:32px!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-item{min-height:102px!important;padding:18px 28px!important;grid-template-columns:82px minmax(0,1fr) auto!important;gap:18px!important;background:#f9f9ff!important;border-bottom:1px solid #d9e0ef!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-avatar{width:72px!important;height:72px!important;border-radius:15px!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-copy strong{font-size:24px!important}
+  app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-group-copy small{font-size:18px!important}
+  app-account-group-chat-page .chat-main{grid-column:1!important;grid-row:1/-1!important;display:grid!important;grid-template-rows:100px minmax(0,1fr) 168px!important;width:100%!important;height:100%!important;min-height:0!important;background:#f9f9ff!important}
+  app-account-group-chat-page .chat-top{position:relative!important;z-index:2!important;display:grid!important;grid-template-columns:42px minmax(0,1fr) auto!important;gap:10px!important;align-items:center!important;height:100px!important;min-height:100px!important;padding:0 20px!important;background:#f9f9ff!important;border-bottom:1px solid #f1afb0!important}
+  app-account-group-chat-page .mobile-back{width:38px!important;height:44px!important;display:grid!important;place-items:center!important;border:0!important;background:transparent!important;color:#365b86!important;padding:0!important;cursor:pointer!important}
+  app-account-group-chat-page .mobile-back svg{width:34px!important;height:34px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  app-account-group-chat-page .chat-title{min-width:0!important;display:flex!important;align-items:center!important;gap:15px!important;padding:0!important}
+  app-account-group-chat-page .title-group-picture{width:58px!important;height:58px!important;min-width:58px!important;border-radius:7px!important;background:#ed1b24!important;color:#fff!important;font-size:0!important}
+  app-account-group-chat-page .title-group-picture:after{content:'▦';font-size:34px!important;line-height:1!important;color:#fff!important}
+  app-account-group-chat-page .title-group-picture img{display:none!important}
+  app-account-group-chat-page .chat-title-copy{min-width:0!important;display:block!important}
+  app-account-group-chat-page .chat-title h1{max-width:100%!important;margin:0!important;color:#101828!important;font-size:34px!important;font-weight:700!important;line-height:1.12!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+  app-account-group-chat-page .chat-title p{display:block!important;margin:6px 0 0!important;color:#365b86!important;font-size:22px!important;line-height:1!important;letter-spacing:.05em!important}
+  app-account-group-chat-page .header-actions{gap:22px!important;align-items:center!important}
+  app-account-group-chat-page .meeting-action,app-account-group-chat-page .header-icon-btn{width:38px!important;height:48px!important;border:0!important;border-radius:0!important;background:transparent!important;color:#c90016!important;padding:0!important;display:grid!important;place-items:center!important}
+  app-account-group-chat-page .meeting-action svg{width:34px!important;height:34px!important;stroke-width:1.8!important}
+  app-account-group-chat-page .header-icon-btn{font-size:38px!important;line-height:1!important;color:#365b86!important}
+  app-account-group-chat-page .message-list{min-height:0!important;padding:50px 22px 30px!important;overflow-y:auto!important;background:#f9f9ff!important;background-image:none!important}
+  app-account-group-chat-page .date-pill{margin:0 auto 56px!important;padding:9px 28px!important;border:0!important;border-radius:24px!important;background:#eef2ff!important;color:#365b86!important;box-shadow:none!important;font-size:20px!important;font-weight:600!important;letter-spacing:.03em!important}
+  app-account-group-chat-page .secure-pill,app-account-group-chat-page .system-pill{display:none!important}
+  app-account-group-chat-page .message-row,app-account-group-chat-page .message-row.mine{width:100%!important;max-width:none!important;display:grid!important;grid-template-columns:48px minmax(0,1fr)!important;gap:14px!important;margin:0 0 30px!important;align-items:start!important}
+  app-account-group-chat-page .message-row.mine{grid-template-columns:minmax(0,1fr)!important;margin-left:0!important}
+  app-account-group-chat-page .message-row.mine .message-avatar{display:none!important}
+  app-account-group-chat-page .message-avatar{width:44px!important;height:44px!important;border-radius:50%!important;background:#b9d7ff!important;color:#365b86!important;font-size:17px!important;font-weight:500!important}
+  app-account-group-chat-page .message-body,app-account-group-chat-page .message-row.mine .message-body{position:relative!important;grid-column:2!important;min-width:0!important;max-width:none!important;padding:18px 26px 37px!important;border:1px solid #e7e9f4!important;border-radius:15px!important;background:#fff!important;color:#101828!important;box-shadow:0 2px 6px rgba(41,61,105,.08)!important}
+  app-account-group-chat-page .message-row.mine .message-body{grid-column:1!important;justify-self:end!important;width:auto!important;max-width:68%!important;background:#d8e3fa!important;border-color:#d8e3fa!important}
+  app-account-group-chat-page .message-author{display:block!important;margin:0 0 10px!important;color:#365b86!important;font-size:22px!important;font-weight:500!important}
+  app-account-group-chat-page .message-body p{margin:0!important;color:#101828!important;font-size:24px!important;line-height:1.42!important}
+  app-account-group-chat-page .message-time{right:28px!important;bottom:10px!important;color:#365b86!important;font-size:18px!important}
+  app-account-group-chat-page .message-time span{color:#365b86!important;font-size:20px!important}
+  app-account-group-chat-page .group-call-message{display:grid!important;grid-template-columns:72px minmax(0,1fr) auto!important;align-items:center!important;gap:22px!important;min-height:112px!important;margin:-18px -26px -37px!important;padding:28px!important;background:#fff!important;border-radius:15px!important}
+  app-account-group-chat-page .group-call-message-icon{width:72px!important;height:72px!important;display:grid!important;place-items:center!important;border-radius:20px!important;background:#e1eaff!important;color:#c90016!important;font-size:0!important}
+  app-account-group-chat-page .group-call-message-icon:after{content:'☎';font-size:42px!important}
+  app-account-group-chat-page .group-call-message-copy{display:grid!important;gap:5px!important}
+  app-account-group-chat-page .group-call-message-copy strong{color:#101828!important;font-size:24px!important;font-weight:500!important}
+  app-account-group-chat-page .group-call-message-copy small{color:#365b86!important;font-size:21px!important;font-weight:600!important}
+  app-account-group-chat-page .group-call-message button{min-width:108px!important;height:58px!important;border:0!important;border-radius:2px!important;background:#c90016!important;color:#fff!important;font-size:24px!important;cursor:pointer!important}
+  app-account-group-chat-page .composer{grid-template-columns:48px minmax(0,1fr) 74px!important;gap:16px!important;align-items:center!important;min-height:168px!important;margin:0!important;padding:20px 20px 48px!important;background:#f9f9ff!important;border-top:1px solid #f1afb0!important;box-shadow:none!important}
+  app-account-group-chat-page .composer:before{content:'+';width:38px;height:38px;border:3px solid #365b86;border-radius:50%;display:grid;place-items:center;color:#365b86;font-size:36px;font-weight:300;line-height:30px}
+  app-account-group-chat-page .message-input{height:72px!important;min-width:0!important;grid-column:2!important;grid-row:1!important;display:grid!important;grid-template-columns:48px minmax(0,1fr) 42px!important;gap:0!important;padding:0 12px!important;border:0!important;border-radius:30px!important;background:#eef2ff!important;box-shadow:none!important}
+  app-account-group-chat-page .message-input input{font-size:24px!important;color:#17243a!important}
+  app-account-group-chat-page .message-input input::placeholder{color:#6d7890!important}
+  app-account-group-chat-page .composer .emoji-btn{grid-column:1!important;color:#365b86!important}
+  app-account-group-chat-page .composer .attachment-trigger{grid-column:3!important;color:#365b86!important}
+  app-account-group-chat-page .composer .input-icon-btn{width:40px!important;height:40px!important}
+  app-account-group-chat-page .send-btn.composer-mic{grid-column:3!important;grid-row:1!important;width:74px!important;min-width:74px!important;height:74px!important;border-radius:25px!important;background:#c90016!important;box-shadow:0 5px 12px rgba(109,0,12,.18)!important}
+  app-account-group-chat-page .composer:after{content:'@  MENTION   A  FORMAT'!important;left:234px!important;bottom:10px!important;color:#b0c8f1!important;font-size:15px!important;letter-spacing:.2em!important}
+}
+
+body.category-route {
+  background: #ffffff;
+}
+
+body.workspace-route {
+  padding: 24px;
+  background-color: #f7f8fa;
+  background-image: radial-gradient(#cbd2da 0.75px, transparent 0.75px);
+  background-size: 14px 14px;
+}
+
+.app-shell.workspace-route {
+  min-height: calc(100vh - 48px);
+  height: calc(100vh - 48px);
+}
+
+.app-shell.workspace-route .content-shell.no-chrome {
+  min-height: 0;
+  height: 100%;
+}
+
+.app-shell.workspace-route .page-container {
+  height: 100%;
+  min-height: 0 !important;
+  overflow: hidden;
+  border: 8px solid #a8b0bb !important;
+  border-radius: 30px !important;
+  background: #f7f9fc !important;
+  box-shadow: 0 8px 16px rgba(26, 39, 53, 0.14) !important;
+}
+
+@media (max-width: 700px) {
+  body.workspace-route { padding: 0; background: #f7f9fc; }
+  .app-shell.workspace-route { min-height: 100vh; height: 100vh; }
+  .app-shell.workspace-route .page-container {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
 body:has(app-admin-product-form-page) {
   padding: 0;
 }
@@ -136,6 +418,7 @@ button:active,
 @media (max-width: 500px) {
   body { padding: 0.5rem; }
   body.home-route { padding: 0; }
+  body.category-route { padding: 0; }
 
   .page-container {
     padding: 0.75rem;
@@ -205,6 +488,311 @@ button:active,
     padding: 0 !important;
     margin: 0 !important;
     min-height: auto !important;
+  }
+}
+
+
+/* Shared dimensions for every page in the group workspace. Keep this global so
+   component-specific layouts cannot make the navigation jump between routes. */
+:root {
+  --group-workspace-sidebar-width: 245px;
+  --group-workspace-height: calc(100vh - 8.5rem);
+  --group-workspace-min-height: 620px;
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'liga';
+}
+
+body app-account-groups-page,
+body app-account-group-create-page,
+body app-account-group-chat-page,
+body app-account-group-add-member-page {
+  display: block !important;
+  width: 100% !important;
+  height: var(--group-workspace-height) !important;
+  min-height: var(--group-workspace-min-height) !important;
+  overflow: hidden !important;
+}
+
+body app-account-groups-page .sync-shell,
+body app-account-group-create-page .create-shell,
+body app-account-group-chat-page .chat-shell,
+body app-account-group-add-member-page .add-shell {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: var(--group-workspace-min-height) !important;
+  max-height: 100% !important;
+  grid-template-columns: var(--group-workspace-sidebar-width) minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+}
+
+body app-account-groups-page .sync-shell:not(.sidebar-collapsed) .sync-sidebar,
+body app-account-group-create-page .suite-sidebar,
+body app-account-group-chat-page .group-pane,
+body app-account-group-add-member-page .suite-sidebar {
+  box-sizing: border-box !important;
+  width: var(--group-workspace-sidebar-width) !important;
+  min-width: var(--group-workspace-sidebar-width) !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  position: sticky !important;
+  top: 0 !important;
+  align-self: stretch !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+body app-account-groups-page .sync-main,
+body app-account-group-create-page .create-panel,
+body app-account-group-chat-page .chat-main,
+body app-account-group-add-member-page .add-content {
+  min-width: 0 !important;
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  body app-account-groups-page .sync-shell:not(.sidebar-collapsed),
+  body app-account-group-create-page .create-shell,
+  body app-account-group-chat-page .chat-shell,
+  body app-account-group-chat-page .chat-shell.settings-open,
+  body app-account-group-add-member-page .add-shell {
+    grid-template-columns: var(--group-workspace-sidebar-width) minmax(0, 1fr) !important;
+  }
+
+  body app-account-group-create-page .suite-sidebar,
+  body app-account-group-chat-page .group-pane,
+  body app-account-group-add-member-page .suite-sidebar {
+    padding: 28px !important;
+  }
+
+  body app-account-group-create-page .suite-sidebar strong,
+  body app-account-group-chat-page .group-pane-head h2,
+  body app-account-group-add-member-page .suite-sidebar strong,
+  body app-account-group-add-member-page .suite-sidebar small {
+    display: block !important;
+    font-size: 22px !important;
+  }
+
+  body app-account-group-create-page .suite-sidebar nav a,
+  body app-account-group-chat-page .workspace-side-nav a,
+  body app-account-group-add-member-page .suite-sidebar nav a {
+    justify-content: flex-start !important;
+    padding: 0 14px !important;
+    font-size: 15px !important;
+  }
+}
+
+/* Final group-chat workspace polish: meeting and content-sharing flows. */
+app-account-group-chat-page .chat-shell{--chat-blue:#245ea8;--chat-blue-soft:#eaf2fb;--chat-ink:#17243a;--chat-muted:#66758a;--chat-line:#dbe2ea}
+app-account-group-chat-page .chat-top{min-height:68px!important;padding:0 22px!important}
+app-account-group-chat-page .chat-title h1{font-size:16px!important;letter-spacing:-.01em!important}
+app-account-group-chat-page .chat-title p{margin-top:3px!important;color:var(--chat-muted)!important;font-size:12px!important}
+app-account-group-chat-page .header-actions{gap:7px!important}
+app-account-group-chat-page .meeting-action{width:38px;height:38px;border:1px solid #cad5e2;border-radius:8px;background:#fff;color:#294968;display:grid;place-items:center;cursor:pointer;transition:background .16s,border-color .16s,color .16s,transform .16s}
+app-account-group-chat-page .meeting-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+app-account-group-chat-page .meeting-action:hover{border-color:var(--chat-blue);background:var(--chat-blue-soft);color:var(--chat-blue);transform:translateY(-1px)}
+app-account-group-chat-page .add-chat-member,app-account-group-chat-page .header-icon-btn{width:38px!important;height:38px!important;border:1px solid #cad5e2!important;border-radius:8px!important;background:#fff!important;color:#294968!important}
+app-account-group-chat-page .message-list{padding-top:22px!important;padding-bottom:22px!important;scrollbar-color:#b9c5d2 transparent!important;scrollbar-width:thin!important}
+app-account-group-chat-page .message-row{margin-bottom:14px!important}
+app-account-group-chat-page .message-body{max-width:min(680px,78vw)!important;padding:10px 12px 7px!important;line-height:1.5!important}
+app-account-group-chat-page .message-body>p{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+app-account-group-chat-page .message-time{margin-top:3px!important;color:#718096!important;font-variant-numeric:tabular-nums!important}
+app-account-group-chat-page .composer{min-height:88px!important;padding:14px 18px 20px!important}
+app-account-group-chat-page .composer:after{content:"Enter to send  •  Share photos, video, audio or documents"!important;left:22px!important;bottom:5px!important;color:#7b8797!important;font-size:10px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important}
+app-account-group-chat-page .message-input{position:relative!important;height:50px!important;border-radius:10px!important;background:#fff!important}
+app-account-group-chat-page .attachment-trigger.active{background:var(--chat-blue-soft)!important;color:var(--chat-blue)!important}
+app-account-group-chat-page .attachment-menu-backdrop{position:fixed!important;inset:0!important;z-index:995!important;border:0!important;background:transparent!important;cursor:default!important}
+app-account-group-chat-page .attachment-menu{position:absolute;right:-7px;bottom:58px;z-index:1000;width:330px;padding:8px;border:1px solid #cfd8e4;border-radius:12px;background:#fff;box-shadow:0 18px 48px rgba(15,23,42,.2);display:grid;gap:3px;text-align:left}
+app-account-group-chat-page .attachment-menu>header{display:grid;gap:2px;padding:8px 10px 10px;border-bottom:1px solid #e6eaf0;margin-bottom:3px}
+app-account-group-chat-page .attachment-menu>header strong{color:var(--chat-ink);font-size:14px}
+app-account-group-chat-page .attachment-menu>header small{color:var(--chat-muted);font-size:11px}
+app-account-group-chat-page .attachment-menu>button{width:100%;min-height:58px;border:0;border-radius:8px;background:#fff;padding:7px 8px;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:10px;text-align:left;cursor:pointer}
+app-account-group-chat-page .attachment-menu>button:hover,app-account-group-chat-page .attachment-menu>button:focus-visible{background:#f0f5fb;outline:0}
+app-account-group-chat-page .attachment-menu>button>span:last-child{min-width:0;display:grid;gap:3px}
+app-account-group-chat-page .attachment-menu>button strong{color:var(--chat-ink);font-size:12px}
+app-account-group-chat-page .attachment-menu>button small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--chat-muted);font-size:10px}
+app-account-group-chat-page .share-option-icon{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;color:#245ea8;background:#e5effb}
+app-account-group-chat-page .share-option-icon.document-icon{color:#7c3eb5;background:#f1e9fb}
+app-account-group-chat-page .share-option-icon.audio-icon{color:#087b68;background:#e2f4ef}
+app-account-group-chat-page .share-option-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+app-account-group-chat-page .attachment-menu>p{margin:4px 6px 2px!important;padding-top:8px;border-top:1px solid #e6eaf0;color:#718096;font-size:10px!important}
+app-account-group-chat-page .audio-file-card{min-height:96px;border:1px solid #d5deea;border-radius:9px;background:#f8fafc;padding:11px;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:11px}
+app-account-group-chat-page .audio-file-icon{width:40px;height:40px;border-radius:50%;background:#e2f4ef;color:#087b68;display:grid;place-items:center}
+app-account-group-chat-page .audio-file-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+app-account-group-chat-page .audio-file-content{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+app-account-group-chat-page .audio-file-content strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--chat-ink);font-size:12px!important}
+app-account-group-chat-page .audio-file-content small{color:var(--chat-muted);font-size:10px!important}
+app-account-group-chat-page .audio-file-content audio{grid-column:1/-1;width:100%;height:34px;margin-top:5px}
+@media(max-width:800px){app-account-group-chat-page .chat-top{padding:0 12px!important}app-account-group-chat-page .header-member-stack,app-account-group-chat-page .group-settings-trigger{display:none!important}app-account-group-chat-page .meeting-action,app-account-group-chat-page .add-chat-member,app-account-group-chat-page .header-icon-btn{width:34px!important;height:34px!important}app-account-group-chat-page .composer{padding:10px 10px 18px!important}app-account-group-chat-page .composer:after{left:13px!important}app-account-group-chat-page .attachment-menu{position:fixed;left:10px;right:10px;bottom:82px;width:auto}}
+@media(max-width:520px){app-account-group-chat-page .add-chat-member,app-account-group-chat-page .header-icon-btn{display:none!important}app-account-group-chat-page .attachment-menu>button{min-height:54px}app-account-group-chat-page .message-body{max-width:84vw!important}}
+
+/* High-specificity enforcement for Angular's component-scoped group styles. */
+body .app-shell .content-shell app-account-groups-page,
+body .app-shell .content-shell app-account-group-create-page,
+body .app-shell .content-shell app-account-group-chat-page,
+body .app-shell .content-shell app-account-group-add-member-page {
+  height: var(--group-workspace-height) !important;
+  min-height: var(--group-workspace-min-height) !important;
+  overflow: hidden !important;
+}
+
+body .app-shell .content-shell app-account-groups-page .sync-shell,
+body .app-shell .content-shell app-account-group-create-page .create-shell,
+body .app-shell .content-shell app-account-group-chat-page .chat-shell,
+body .app-shell .content-shell app-account-group-add-member-page .add-shell {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: var(--group-workspace-min-height) !important;
+  max-height: 100% !important;
+  grid-template-columns: var(--group-workspace-sidebar-width) minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+}
+
+body .app-shell .content-shell app-account-groups-page .sync-shell.sidebar-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr) !important;
+}
+
+body .app-shell .content-shell app-account-group-create-page .create-shell.sidebar-collapsed,
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.sidebar-collapsed,
+body .app-shell .content-shell app-account-group-add-member-page .add-shell.sidebar-collapsed {
+  grid-template-columns: 72px minmax(0, 1fr) !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.sidebar-collapsed.settings-open {
+  grid-template-columns: 72px 280px minmax(0, 1fr) 300px !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell {
+  grid-template-columns: var(--group-workspace-sidebar-width) 280px minmax(0, 1fr) !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.settings-open {
+  grid-template-columns: var(--group-workspace-sidebar-width) 280px minmax(0, 1fr) 300px !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.sidebar-collapsed {
+  grid-template-columns: 72px 280px minmax(0, 1fr) !important;
+}
+
+/* Header links use the workspace without the Account breadcrumb/sidebar. */
+body .app-shell .content-shell app-account-groups-page .sync-shell.header-entry {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+
+body .app-shell .content-shell app-account-groups-page .sync-shell.header-entry .sync-main {
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  width: 100% !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.header-entry {
+  grid-template-columns: 280px minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.header-entry.settings-open {
+  grid-template-columns: 280px minmax(0, 1fr) 300px !important;
+}
+
+body .app-shell .content-shell app-account-group-chat-page .chat-shell.header-entry > :is(.message-groups-pane, .chat-main, .empty-chat, .chat-settings-panel) {
+  grid-row: 1 !important;
+}
+
+body .app-shell .content-shell app-account-group-create-page .suite-sidebar.collapsed,
+body .app-shell .content-shell app-account-group-chat-page .group-pane.collapsed,
+body .app-shell .content-shell app-account-group-add-member-page .sidebar-collapsed .suite-sidebar {
+  width: 72px !important;
+  min-width: 72px !important;
+}
+
+body .app-shell .content-shell app-account-groups-page .sync-shell:not(.sidebar-collapsed) .sync-sidebar,
+body .app-shell .content-shell app-account-group-create-page .suite-sidebar,
+body .app-shell .content-shell app-account-group-chat-page .group-pane,
+body .app-shell .content-shell app-account-group-add-member-page .suite-sidebar {
+  box-sizing: border-box !important;
+  width: var(--group-workspace-sidebar-width) !important;
+  min-width: var(--group-workspace-sidebar-width) !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  position: sticky !important;
+  top: 0 !important;
+  align-self: stretch !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+@media (min-width: 701px) and (max-width: 1100px) {
+  body .app-shell .content-shell app-account-groups-page .sync-shell:not(.sidebar-collapsed),
+  body .app-shell .content-shell app-account-group-create-page .create-shell,
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell,
+  body .app-shell .content-shell app-account-group-add-member-page .add-shell {
+    grid-template-columns: var(--group-workspace-sidebar-width) minmax(0, 1fr) !important;
+  }
+
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell {
+    grid-template-columns: var(--group-workspace-sidebar-width) 250px minmax(0, 1fr) !important;
+  }
+
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell.sidebar-collapsed {
+    grid-template-columns: 72px 250px minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  body .app-shell .content-shell app-account-groups-page,
+  body .app-shell .content-shell app-account-group-create-page,
+  body .app-shell .content-shell app-account-group-chat-page,
+  body .app-shell .content-shell app-account-group-add-member-page {
+    height: auto !important;
+    min-height: calc(100vh - 7rem) !important;
+    overflow: visible !important;
+  }
+
+  body .app-shell .content-shell app-account-group-create-page .create-shell,
+  body .app-shell .content-shell app-account-group-chat-page .chat-shell,
+  body .app-shell .content-shell app-account-group-add-member-page .add-shell {
+    height: auto !important;
+    min-height: calc(100vh - 7rem) !important;
+    max-height: none !important;
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 700px) {
+  body app-account-groups-page,
+  body app-account-group-create-page,
+  body app-account-group-chat-page,
+  body app-account-group-add-member-page {
+    height: auto !important;
+    min-height: calc(100vh - 7rem) !important;
+    overflow: visible !important;
+  }
+
+  body app-account-group-create-page .create-shell,
+  body app-account-group-chat-page .chat-shell,
+  body app-account-group-add-member-page .add-shell {
+    height: auto !important;
+    min-height: calc(100vh - 7rem) !important;
+    max-height: none !important;
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -571,6 +1159,304 @@ a {
 }
 .products-shell .mobile-sort-button:hover { border-color: rgba(255, 0, 0, .7); color: #ff0000; }
 .products-shell .sort-icon { font-weight: 900; font-size: 1.1rem; line-height: 1; }
+
+/* Group chat: professional in-page member invitation modal. */
+app-account-group-chat-page .add-chat-member{width:32px!important;height:32px!important;min-width:32px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#51627b!important;display:grid!important;place-items:center!important;padding:0!important;font-size:24px!important;line-height:1!important;cursor:pointer!important}
+app-account-group-chat-page .add-chat-member:hover{background:#edf3f9!important;color:#2563a8!important}
+app-account-group-chat-page .invite-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:rgba(15,23,42,.58);backdrop-filter:blur(2px)}
+app-account-group-chat-page .invite-modal{width:min(700px,100%);max-height:min(88vh,780px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;border:1px solid #cbd5e1;border-radius:10px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.3);overflow:hidden}
+app-account-group-chat-page .invite-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:24px 28px;border-bottom:1px solid #d9e0e8;background:#fff}
+app-account-group-chat-page .invite-modal-head h2{margin:0;color:#172033;font-size:23px;font-weight:800}
+app-account-group-chat-page .invite-modal-head p{margin:5px 0 0;color:#5f6f82;font-size:14px}
+app-account-group-chat-page .invite-modal-head>button{width:38px;height:38px;min-width:38px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#334155;padding:0;font-size:25px;line-height:1;cursor:pointer}
+app-account-group-chat-page .invite-modal-head>button:hover{background:#f1f5f9;color:#0f172a}
+app-account-group-chat-page .invite-modal-body{min-height:0;display:grid;align-content:start;gap:20px;padding:24px 28px;overflow-y:auto}
+app-account-group-chat-page .invite-field{display:grid;gap:8px}
+app-account-group-chat-page .invite-field>span,app-account-group-chat-page .invite-selected-block>span{color:#344256;text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.04em}
+app-account-group-chat-page .invite-search-box{height:48px;border:1px solid #bfc9d6;border-radius:7px;background:#fff;display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;padding:0 12px;color:#718096}
+app-account-group-chat-page .invite-search-box:focus-within{border-color:#2563a8;box-shadow:0 0 0 3px rgba(37,99,168,.13)}
+app-account-group-chat-page .invite-search-box input{height:auto!important;min-height:0!important;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;color:#172033!important;font-size:14px!important}
+app-account-group-chat-page .invite-candidate-list{max-height:210px;margin-top:-12px;border:1px solid #d9e0e8;border-radius:8px;background:#fff;overflow-y:auto;box-shadow:0 10px 24px rgba(15,23,42,.09)}
+app-account-group-chat-page .invite-candidate-list>p{margin:0;padding:20px;color:#5f6f82;text-align:center}
+app-account-group-chat-page .invite-candidate{width:100%!important;min-height:62px!important;display:grid!important;grid-template-columns:38px minmax(0,1fr) auto!important;align-items:center!important;gap:12px!important;padding:10px 14px!important;border:0!important;border-bottom:1px solid #edf0f4!important;border-radius:0!important;background:#fff!important;color:#172033!important;text-align:left!important;box-shadow:none!important;cursor:pointer!important}
+app-account-group-chat-page .invite-candidate:hover,app-account-group-chat-page .invite-candidate.selected{background:#f0f5fb!important}
+app-account-group-chat-page .invite-candidate-avatar{width:38px;height:38px;border-radius:50%;background:#dce8f5;color:#173754;display:grid;place-items:center;overflow:hidden;font-size:11px;font-weight:800}
+app-account-group-chat-page .invite-candidate-avatar img{width:100%;height:100%;object-fit:cover}
+app-account-group-chat-page .invite-candidate-copy{min-width:0}
+app-account-group-chat-page .invite-candidate-copy strong,app-account-group-chat-page .invite-candidate-copy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+app-account-group-chat-page .invite-candidate-copy strong{font-size:14px}
+app-account-group-chat-page .invite-candidate-copy small{margin-top:3px;color:#5f6f82;font-size:12px}
+app-account-group-chat-page .invite-candidate-action{color:#2563a8;font-size:12px;font-weight:800}
+app-account-group-chat-page .invite-selected-block{display:grid;gap:10px}
+app-account-group-chat-page .invite-selected-chips{min-height:32px;display:flex;flex-wrap:wrap;gap:8px}
+app-account-group-chat-page .invite-selected-chips>button{min-height:32px!important;border:1px solid #cdd8e5!important;border-radius:999px!important;background:#edf3f9!important;color:#2f4055!important;padding:4px 11px!important;font-size:12px!important;cursor:pointer!important}
+app-account-group-chat-page .invite-selected-chips>button span{margin-left:5px;color:#64748b;font-size:15px}
+app-account-group-chat-page .invite-selected-chips>small{align-self:center;color:#8490a3;font-size:12px}
+app-account-group-chat-page .invite-note-field>span{display:flex;justify-content:space-between}
+app-account-group-chat-page .invite-note-field>span small{color:#718096;text-transform:none;font-weight:500}
+app-account-group-chat-page .invite-note-field textarea{width:100%!important;min-height:90px!important;resize:vertical;border:1px solid #bfc9d6!important;border-radius:7px!important;background:#fff!important;padding:12px 14px!important;color:#172033!important;font-size:14px!important;box-sizing:border-box}
+app-account-group-chat-page .invite-note-field textarea:focus{border-color:#2563a8!important;box-shadow:0 0 0 3px rgba(37,99,168,.13)!important;outline:0!important}
+app-account-group-chat-page .invite-modal-actions{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;padding:18px 28px;border-top:1px solid #d9e0e8;background:#f7f9fb}
+app-account-group-chat-page .invite-copy-link,app-account-group-chat-page .invite-cancel,app-account-group-chat-page .invite-send{min-height:42px!important;border-radius:6px!important;padding:0 16px!important;font-size:14px!important;font-weight:700!important;cursor:pointer!important}
+app-account-group-chat-page .invite-copy-link{justify-self:start;border:0!important;background:transparent!important;color:#2563a8!important;text-decoration:underline;padding-left:0!important}
+app-account-group-chat-page .invite-cancel{border:1px solid #bfc9d6!important;background:#fff!important;color:#344256!important}
+app-account-group-chat-page .invite-send{border:0!important;background:#2563a8!important;color:#fff!important}
+app-account-group-chat-page .invite-send:disabled{background:#94a3b8!important;cursor:not-allowed!important}
+@media(max-width:620px){app-account-group-chat-page .invite-modal-backdrop{padding:10px}app-account-group-chat-page .invite-modal{max-height:94vh}app-account-group-chat-page .invite-modal-head,app-account-group-chat-page .invite-modal-body{padding:18px}app-account-group-chat-page .invite-modal-actions{grid-template-columns:1fr 1fr;padding:16px 18px}app-account-group-chat-page .invite-copy-link{grid-column:1/-1}app-account-group-chat-page .invite-send,app-account-group-chat-page .invite-cancel{width:100%!important;padding:0 10px!important}}
+
+/* Group chat emoji picker inspired by the compact native emoji panel. */
+app-account-group-chat-page .emoji-picker-backdrop{position:fixed!important;inset:0!important;z-index:900!important;width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;cursor:default!important}
+app-account-group-chat-page .emoji-picker{left:8px!important;bottom:64px!important;z-index:901!important;width:min(420px,calc(100vw - 24px))!important;height:min(450px,68vh)!important;padding:12px 12px 8px!important;gap:8px!important;border:1px solid #d5dbe3!important;border-radius:10px!important;background:#fff!important;box-shadow:0 18px 45px rgba(15,23,42,.22)!important}
+app-account-group-chat-page .emoji-search{height:38px!important;flex:0 0 38px!important;border:1px solid #e1e6ec!important;border-radius:7px!important;background:#f7f8fa!important;padding:0 10px!important}
+app-account-group-chat-page .emoji-search input{font-size:13px!important}
+app-account-group-chat-page .emoji-tones{min-height:24px!important;justify-content:flex-end!important;gap:3px!important}
+app-account-group-chat-page .emoji-tones button{width:25px!important;height:23px!important;border-radius:5px!important}
+app-account-group-chat-page .emoji-section-title{display:block!important;color:#5d6470!important;font-size:14px!important;font-weight:700!important;line-height:20px!important;text-transform:none!important}
+app-account-group-chat-page .emoji-recent-row{display:grid!important;grid-template-columns:repeat(9,minmax(0,1fr))!important;gap:3px!important;flex:0 0 auto!important}
+app-account-group-chat-page .emoji-recent-row button,app-account-group-chat-page .emoji-grid button{height:35px!important;min-width:0!important;border:0!important;border-radius:6px!important;background:#fff!important;box-shadow:none!important;padding:0!important;display:grid!important;place-items:center!important;font-family:"Segoe UI Emoji","Apple Color Emoji",sans-serif!important;font-size:24px!important;line-height:1!important;cursor:pointer!important}
+app-account-group-chat-page .emoji-recent-row button:hover,app-account-group-chat-page .emoji-grid button:hover{background:#eef2f6!important;transform:scale(1.06)!important}
+app-account-group-chat-page .emoji-grid{grid-template-columns:repeat(9,minmax(0,1fr))!important;gap:3px!important;padding:0 2px 4px!important;scrollbar-width:thin!important;scrollbar-color:#b8c1cc transparent!important}
+app-account-group-chat-page .emoji-tabs{order:6!important;min-height:42px!important;justify-content:space-between!important;gap:2px!important;margin:0 -12px!important;padding:6px 10px 0!important;border-top:1px solid #e2e6eb!important;background:#fff!important;overflow-x:auto!important}
+app-account-group-chat-page .emoji-tabs button{flex:1 0 34px!important;min-width:34px!important;height:34px!important;border-radius:6px!important;font-family:"Segoe UI Emoji","Apple Color Emoji",sans-serif!important;font-size:19px!important;filter:grayscale(.35)!important}
+app-account-group-chat-page .emoji-tabs button:hover,app-account-group-chat-page .emoji-tabs button.active{background:#eef2f5!important;color:#172033!important;filter:none!important;box-shadow:none!important}
+app-account-group-chat-page .emoji-tabs button.active{box-shadow:inset 0 -2px 0 #2563a8!important}
+app-account-group-chat-page .emoji-footer{display:none!important}
+@media(max-width:480px){app-account-group-chat-page .emoji-picker{position:fixed!important;left:8px!important;right:8px!important;bottom:76px!important;width:auto!important;height:min(430px,64vh)!important}app-account-group-chat-page .emoji-recent-row,app-account-group-chat-page .emoji-grid{grid-template-columns:repeat(8,minmax(0,1fr))!important}}
+
+/* Compact microphone control for the Group Chat composer. */
+app-account-group-chat-page .composer .send-btn.composer-mic{width:40px!important;min-width:40px!important;height:40px!important;min-height:40px!important;align-self:center!important;border:0!important;border-radius:50%!important;background:#2f7d68!important;color:#fff!important;display:grid!important;place-items:center!important;padding:0!important;transform:none!important;box-shadow:0 2px 7px rgba(47,125,104,.28)!important}
+app-account-group-chat-page .composer .send-btn.composer-mic:hover,app-account-group-chat-page .composer .send-btn.composer-mic:focus-visible{background:#276b59!important;box-shadow:0 3px 9px rgba(47,125,104,.34)!important}
+app-account-group-chat-page .composer .send-btn.composer-mic.recording{background:#c93636!important;box-shadow:0 0 0 4px rgba(201,54,54,.16)!important}
+app-account-group-chat-page .composer .mic-icon{position:relative!important;width:12px!important;height:17px!important;border:2px solid currentColor!important;border-radius:8px!important;display:block!important;box-sizing:border-box!important}
+app-account-group-chat-page .composer .mic-icon::before{content:""!important;position:absolute!important;left:50%!important;bottom:-7px!important;width:19px!important;height:10px!important;border:2px solid currentColor!important;border-top:0!important;border-radius:0 0 12px 12px!important;transform:translateX(-50%)!important;box-sizing:border-box!important}
+app-account-group-chat-page .composer .mic-icon::after{content:""!important;position:absolute!important;left:50%!important;bottom:-12px!important;width:2px!important;height:6px!important;background:currentColor!important;transform:translateX(-50%)!important}
+app-account-group-chat-page .composer .send-label{font-size:11px!important;font-weight:800!important}
+app-account-group-chat-page .composer .message-input:has(.recording-status){grid-template-columns:1fr!important;background:#fff!important;border-color:#c6d1df!important}
+app-account-group-chat-page .recording-status{grid-column:1/-1;min-width:0;height:100%;display:grid;grid-template-columns:auto auto minmax(100px,1fr) auto;align-items:center;gap:11px;padding:0 12px;color:#4b596c}
+app-account-group-chat-page .recording-status strong{min-width:38px;color:#172033;font-size:14px;font-variant-numeric:tabular-nums}
+app-account-group-chat-page .recording-status>span:last-child{font-size:12px;white-space:nowrap}
+app-account-group-chat-page .recording-dot{width:9px;height:9px;border-radius:50%;background:#d63a45;box-shadow:0 0 0 4px rgba(214,58,69,.12);animation:group-recording-pulse 1.15s ease-in-out infinite}
+app-account-group-chat-page .recording-wave{height:30px;min-width:0;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+app-account-group-chat-page .recording-wave i{width:3px;height:8px;flex:0 0 3px;border-radius:999px;background:#728094;animation:group-recording-wave .9s ease-in-out infinite alternate}
+app-account-group-chat-page .recording-wave i:nth-child(3n){animation-delay:-.25s;height:18px}app-account-group-chat-page .recording-wave i:nth-child(4n){animation-delay:-.5s;height:25px}app-account-group-chat-page .recording-wave i:nth-child(5n){animation-delay:-.7s;height:13px}
+app-account-group-chat-page .recording-stop-icon{width:13px;height:13px;border-radius:3px;background:#fff;display:block}
+@keyframes group-recording-pulse{50%{opacity:.55;transform:scale(.82)}}
+@keyframes group-recording-wave{from{transform:scaleY(.45);opacity:.55}to{transform:scaleY(1);opacity:1}}
+@media(max-width:620px){app-account-group-chat-page .recording-status{grid-template-columns:auto auto 1fr;padding:0 8px}app-account-group-chat-page .recording-status>span:last-child{display:none}app-account-group-chat-page .recording-wave{gap:2px}}
+
+/* Group chat settings modal */
+app-account-group-chat-page .chat-shell.settings-open,
+app-account-group-chat-page .chat-shell.sidebar-collapsed.settings-open{grid-template-columns:245px 280px minmax(0,1fr)!important}
+app-account-group-chat-page .group-settings-trigger{height:38px;border:1px solid #c7d2e2;border-radius:8px;background:#fff;color:#17365d;padding:0 11px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer;box-shadow:0 2px 7px rgba(15,23,42,.06)}
+app-account-group-chat-page .group-settings-trigger:hover{border-color:#2563a8;background:#f2f7fc;color:#1d5d9f}
+app-account-group-chat-page .group-settings-trigger>span:first-child{font-size:18px;line-height:1}
+app-account-group-chat-page .group-settings-backdrop{position:absolute;inset:54px 0 0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.48);backdrop-filter:blur(2px)}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel{position:relative!important;inset:auto!important;width:min(820px,calc(100vw - 48px))!important;max-width:820px!important;height:min(760px,calc(100vh - 190px))!important;max-height:calc(100vh - 190px)!important;overflow:auto!important;border:1px solid #cbd5e1!important;border-radius:12px!important;background:#fff!important;padding:0!important;display:block!important;box-shadow:0 24px 70px rgba(15,23,42,.28)!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header{position:sticky;top:0;z-index:2;margin:0!important;padding:20px 24px!important;border-bottom:1px solid #dbe3ee!important;background:#fff!important;align-items:center!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header h2{font-size:22px!important;color:#172033!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header p{color:#64748b!important}
+app-account-group-chat-page .group-settings-backdrop .settings-section{margin:0 24px!important;padding:22px 0!important;border:0!important;border-bottom:1px solid #e2e8f0!important;background:#fff!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>.settings-save,
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>.settings-delete{margin:18px 24px 0!important;width:calc(100% - 48px)!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>.settings-delete{margin-bottom:24px!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header{width:100%!important;box-sizing:border-box!important;margin:0!important;padding:20px 24px 18px!important;border-bottom:1px solid #dbe3ee!important;background:#fff!important;align-items:center!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header>div{min-width:0!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header h2{margin:0!important;line-height:1.25!important}
+app-account-group-chat-page .group-settings-backdrop .chat-settings-panel>header p{margin:4px 0 0!important}
+app-account-group-chat-page .current-settings-member-list{overflow:visible!important;max-height:none!important}
+app-account-group-chat-page .current-member-row{position:relative!important;grid-template-columns:auto minmax(0,1fr) auto!important;overflow:visible!important}
+app-account-group-chat-page .settings-member-more{width:34px!important;height:34px!important;min-width:34px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#334155!important;padding:0!important;display:grid!important;place-items:center!important;font-size:20px!important;font-weight:900!important;cursor:pointer!important}
+app-account-group-chat-page .settings-member-more:hover,app-account-group-chat-page .settings-member-more:focus-visible{background:#dbeafe!important;color:#075ec8!important}
+app-account-group-chat-page .settings-member-menu-backdrop{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;border:0!important;border-radius:0!important;background:transparent!important;padding:0!important;z-index:8!important}
+app-account-group-chat-page .settings-member-options{position:absolute;right:8px;top:calc(100% - 5px);z-index:9;width:190px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;padding:6px;display:grid;gap:2px;box-shadow:0 14px 35px rgba(15,23,42,.2)}
+app-account-group-chat-page .settings-member-options button{width:100%!important;min-height:38px!important;border:0!important;border-radius:6px!important;background:#fff!important;color:#172033!important;padding:7px 10px!important;display:flex!important;align-items:center!important;gap:9px!important;text-align:left!important;font-size:13px!important;font-weight:800!important;cursor:pointer!important}
+app-account-group-chat-page .settings-member-options button:hover:not(:disabled),app-account-group-chat-page .settings-member-options button:focus-visible{background:#eff6ff!important;color:#075ec8!important}
+app-account-group-chat-page .settings-member-options button.danger{color:#dc2626!important}
+app-account-group-chat-page .settings-member-options button:disabled{opacity:.45!important;cursor:not-allowed!important}
+app-account-group-chat-page .settings-member-options button span{width:20px;text-align:center}
+app-account-group-chat-page .settings-admin-toggle{min-width:108px;border:1px solid #2563a8!important;border-radius:7px!important;background:#fff!important;color:#1d5d9f!important;padding:7px 10px!important;font-size:12px;font-weight:800;cursor:pointer}
+app-account-group-chat-page .settings-admin-toggle.active{border-color:#d7a21e!important;background:#fff8dd!important;color:#8a5b00!important}
+@media(max-width:1150px){app-account-group-chat-page .chat-shell.settings-open,app-account-group-chat-page .chat-shell.sidebar-collapsed.settings-open{grid-template-columns:86px 250px minmax(0,1fr)!important}}
+@media(max-width:800px){app-account-group-chat-page .chat-shell.settings-open,app-account-group-chat-page .chat-shell.sidebar-collapsed.settings-open{grid-template-columns:1fr!important}app-account-group-chat-page .group-settings-backdrop{inset:54px 0 0;padding:12px}app-account-group-chat-page .group-settings-backdrop .chat-settings-panel{width:100%!important;height:calc(100vh - 130px)!important;max-height:calc(100vh - 130px)!important}app-account-group-chat-page .group-settings-trigger>span:last-child{display:none}app-account-group-chat-page .group-settings-trigger{width:38px;padding:0;justify-content:center}}
+
+/* Rich group chat attachments */
+app-account-group-chat-page .attachment-message{width:min(430px,62vw)!important;min-width:280px!important}
+app-account-group-chat-page .group-call-message{min-width:min(340px,70vw);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin-top:7px;padding:12px;border:1px solid #bfdbfe;border-radius:10px;background:#eff6ff;color:#172033}
+app-account-group-chat-page .group-call-message-icon{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#dbeafe;font-size:18px}
+app-account-group-chat-page .group-call-message-copy{display:grid;gap:2px}
+app-account-group-chat-page .group-call-message-copy strong{font-size:14px}
+app-account-group-chat-page .group-call-message-copy small{color:#64748b;font-size:12px}
+app-account-group-chat-page .group-call-message button{border:0;border-radius:8px;background:#075ec8;color:#fff;padding:9px 18px;font-weight:900;cursor:pointer}
+app-account-group-chat-page .group-call-message button:disabled{opacity:.55;cursor:not-allowed}
+app-account-group-chat-page .message-row.mine .group-call-message{background:#fff;color:#172033}
+app-account-group-chat-page .message-row.mine .group-call-message-copy small{color:#64748b}
+app-account-group-chat-page .attachment-message.media{width:min(440px,62vw)!important}
+app-account-group-chat-page .media-attachment-card{overflow:hidden;border:1px solid #cfd9e7;border-radius:9px;background:#f8fafc;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+app-account-group-chat-page .attachment-message.media .media-attachment-card .media-preview-link{display:block!important;grid-template-columns:none!important;min-width:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#e8edf3!important;color:inherit!important;overflow:hidden}
+app-account-group-chat-page .media-preview-link img{display:block;width:100%;max-height:340px;object-fit:contain;background:#e8edf3}
+app-account-group-chat-page .video-attachment-card video{display:block;width:100%;max-height:340px;background:#101827;object-fit:contain}
+app-account-group-chat-page .media-attachment-meta{min-height:58px;padding:9px 10px 9px 12px;display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center;gap:10px;background:#fff}
+app-account-group-chat-page .media-attachment-meta>span{min-width:0;display:grid;gap:3px}
+app-account-group-chat-page .media-attachment-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:12px!important}
+app-account-group-chat-page .media-attachment-meta small{color:#66758a;font-size:10px!important}
+app-account-group-chat-page .document-attachment-card{min-height:66px;border:1px solid #d5deea;border-radius:8px;background:#f8fafc;padding:9px 10px;display:grid;grid-template-columns:44px minmax(0,1fr) 38px;align-items:center;gap:11px}
+app-account-group-chat-page .document-type-icon{width:42px;height:46px;border-radius:7px;background:#dbeafe;color:#205493;display:grid;place-items:center;font-size:10px;font-weight:900;letter-spacing:.02em}
+app-account-group-chat-page .document-type-icon.pdf{background:#fee2e2;color:#b42318}
+app-account-group-chat-page .document-attachment-copy{min-width:0;display:grid;gap:4px}
+app-account-group-chat-page .document-attachment-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:12px!important}
+app-account-group-chat-page .document-attachment-copy small{color:#66758a;font-size:10px!important}
+app-account-group-chat-page .attachment-message .attachment-download.attachment-download{width:36px!important;height:36px!important;min-width:36px!important;padding:0!important;border:1px solid #cbd6e4!important;border-radius:50%!important;background:#fff!important;color:#1d5d9f!important;display:grid!important;grid-template-columns:none!important;place-items:center!important;gap:0!important;text-decoration:none!important;font-size:22px!important;font-weight:800!important;line-height:1!important;box-shadow:0 2px 5px rgba(15,23,42,.07)}
+app-account-group-chat-page .attachment-message .attachment-download.attachment-download:hover{border-color:#2563a8!important;background:#eef6ff!important}
+app-account-group-chat-page .voice-attachment-card{min-height:76px;border:1px solid #d5deea;border-radius:9px;background:#f8fafc;padding:10px;display:grid;grid-template-columns:42px minmax(0,1fr) 38px;align-items:center;gap:10px}
+app-account-group-chat-page .voice-attachment-icon{width:40px;height:40px;border-radius:50%;background:#2f7c6b;display:grid;place-items:center}
+app-account-group-chat-page .voice-attachment-icon .mic-icon{transform:scale(.78)}
+app-account-group-chat-page .voice-attachment-content{min-width:0;display:grid;gap:3px}
+app-account-group-chat-page .voice-attachment-content strong{color:#172033;font-size:11px!important}
+app-account-group-chat-page .voice-attachment-content audio{width:100%!important;max-width:none!important;height:32px}
+app-account-group-chat-page .voice-attachment-content small{color:#66758a;font-size:9px!important}
+app-account-group-chat-page .attachment-download-card{min-height:76px;border:1px solid #d5deea;border-radius:9px;background:#f8fafc;padding:11px;display:grid;grid-template-columns:46px minmax(0,1fr) 40px;align-items:center;gap:11px}
+app-account-group-chat-page .attachment-download-card.loading{background:#f1f6fb}
+app-account-group-chat-page .download-file-type{width:44px;height:48px;border-radius:8px;background:#dbeafe;color:#205493;display:grid;place-items:center;font-size:10px;font-weight:900}
+app-account-group-chat-page .download-file-type.pdf{background:#fee2e2;color:#b42318}
+app-account-group-chat-page .download-file-type .mic-icon{transform:scale(.8);filter:invert(31%) sepia(18%) saturate(1480%) hue-rotate(115deg)}
+app-account-group-chat-page .download-file-copy{min-width:0;display:grid;gap:3px}
+app-account-group-chat-page .download-file-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:12px!important}
+app-account-group-chat-page .download-file-copy small{color:#64748b;font-size:10px!important}
+app-account-group-chat-page .download-file-copy em{color:#2563a8;font-size:10px;font-style:normal;font-weight:800}
+app-account-group-chat-page .attachment-download-card .initial-download:disabled{opacity:.62;cursor:wait}
+app-account-group-chat-page .document-attachment-card{grid-template-columns:44px minmax(0,1fr) auto}
+app-account-group-chat-page .document-actions{display:flex;align-items:center;gap:7px}
+app-account-group-chat-page .attachment-message .document-actions .attachment-open.attachment-open{min-width:auto!important;padding:7px 9px!important;border:1px solid #cbd6e4!important;border-radius:7px!important;background:#fff!important;color:#1d5d9f!important;display:inline-flex!important;grid-template-columns:none!important;align-items:center!important;justify-content:center!important;gap:0!important;text-decoration:none!important;font-size:10px!important;font-weight:800!important}
+app-account-group-chat-page .message-row.mine.mine .attachment-download.attachment-download{display:none!important}
+app-account-group-chat-page .message-row.mine .voice-attachment-card{grid-template-columns:42px minmax(0,1fr)}
+app-account-group-chat-page .message-row.mine .media-attachment-meta{grid-template-columns:minmax(0,1fr)}
+app-account-group-chat-page .message-row.mine .document-attachment-card{grid-template-columns:44px minmax(0,1fr) auto}
+app-account-group-chat-page .attachment-message.attachment-message .attachment-download.attachment-download:not(.initial-download){display:none!important}
+app-account-group-chat-page .attachment-message .voice-attachment-card{grid-template-columns:42px minmax(0,1fr)}
+app-account-group-chat-page .attachment-message .media-attachment-meta{grid-template-columns:minmax(0,1fr)}
+@media(max-width:620px){app-account-group-chat-page .attachment-message,app-account-group-chat-page .attachment-message.media{width:min(340px,72vw)!important;min-width:220px!important}app-account-group-chat-page .media-preview-link img,app-account-group-chat-page .video-attachment-card video{max-height:260px}app-account-group-chat-page .voice-attachment-card{grid-template-columns:34px minmax(0,1fr) 34px;gap:7px}app-account-group-chat-page .voice-attachment-icon{width:34px;height:34px}app-account-group-chat-page .attachment-download{width:32px!important;height:32px!important;min-width:32px!important}}
+
+/* Custom media controls and professional message actions */
+app-account-group-chat-page .voice-attachment-content>audio{display:none!important}
+app-account-group-chat-page .custom-voice-player{min-width:220px;height:38px;border-radius:999px;background:#edf1f5;padding:0 10px;display:grid;grid-template-columns:30px auto minmax(70px,1fr) auto 22px;align-items:center;gap:7px;color:#334155;font-size:11px;font-variant-numeric:tabular-nums}
+app-account-group-chat-page .voice-play-btn{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#111827;display:grid;place-items:center;cursor:pointer;font-size:12px;padding:0}
+app-account-group-chat-page .voice-play-btn:hover{background:#dce4ec}
+app-account-group-chat-page .custom-voice-player input[type="range"]{width:100%;height:4px;accent-color:#2563a8;cursor:pointer}
+app-account-group-chat-page .voice-volume{font-size:14px;text-align:center}
+app-account-group-chat-page .message-actions{position:absolute!important;right:5px!important;top:5px!important;z-index:15!important;opacity:0!important;margin:0!important;display:block!important}
+app-account-group-chat-page .message-body:hover .message-actions,app-account-group-chat-page .message-actions:focus-within{opacity:1!important}
+app-account-group-chat-page .message-actions.context-open{opacity:1!important}
+app-account-group-chat-page .message-row[tabindex]{outline:0;cursor:context-menu}
+app-account-group-chat-page .message-row[tabindex]:focus-visible .message-body{outline:2px solid #7aa7d7;outline-offset:2px}
+app-account-group-chat-page .message-actions .message-menu-trigger{width:28px!important;height:28px!important;padding:0!important;border:0!important;border-radius:50%!important;background:rgba(255,255,255,.9)!important;color:#526175!important;display:grid!important;place-items:center!important;font-size:18px!important;box-shadow:0 2px 8px rgba(15,23,42,.12)!important}
+app-account-group-chat-page .message-menu-backdrop{position:fixed!important;inset:0!important;z-index:1!important;display:block!important;background:transparent!important;pointer-events:auto!important}
+app-account-group-chat-page .message-options-menu{position:fixed!important;right:auto!important;bottom:auto!important;z-index:2;width:184px;border:1px solid #cfd8e5;border-radius:9px;background:#fff;padding:5px;box-shadow:0 14px 34px rgba(15,23,42,.19);display:grid;gap:0;overflow:hidden}
+
+/* Reference mobile chat list controls. */
+.mobile-chat-search,.mobile-compose-chat,.mobile-chat-nav{display:none}
+@media (max-width:700px){
+  body:has(app-account-group-chat-page) .mobile-home-nav{display:none!important}
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-groups-pane{
+    grid-template-rows:120px minmax(0,1fr)!important;
+    height:calc(100vh - 145px)!important;
+    min-height:650px!important;
+  }
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-groups-pane>header{
+    display:grid!important;
+    grid-template-rows:34px 58px!important;
+    align-content:center!important;
+    gap:12px!important;
+    height:120px!important;
+    padding:10px 22px 12px!important;
+    border-bottom:0!important;
+  }
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-groups-pane h2{
+    align-self:center!important;
+    color:#c90016!important;
+    font-size:28px!important;
+    line-height:1!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-chat-search{
+    display:grid!important;
+    grid-template-columns:34px minmax(0,1fr)!important;
+    align-items:center!important;
+    height:58px!important;
+    border:1px solid #efb3b8!important;
+    border-radius:8px!important;
+    background:#f0f3ff!important;
+    padding:0 14px!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-chat-search svg{
+    width:25px!important;height:25px!important;fill:none!important;stroke:#365b86!important;stroke-width:1.9!important;stroke-linecap:round!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-chat-search input{
+    width:100%!important;height:100%!important;border:0!important;outline:0!important;background:transparent!important;color:#17243a!important;font-size:18px!important;padding:0 8px!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-chat-search input::placeholder{color:#365b86!important;opacity:1!important}
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-group-list{
+    padding:0 0 70px!important;
+  }
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-group-item{
+    min-height:106px!important;
+    padding:16px 22px!important;
+    grid-template-columns:64px minmax(0,1fr) auto!important;
+    gap:17px!important;
+  }
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-group-avatar{
+    width:64px!important;height:64px!important;border:1px solid #efb3b8!important;border-radius:13px!important;
+  }
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-group-copy strong{font-size:20px!important}
+  body:has(app-account-group-chat-page) .chat-shell:not(:has(.chat-main)) .message-group-copy small{font-size:16px!important;color:#365b86!important}
+  body:has(app-account-group-chat-page) .mobile-compose-chat{
+    display:grid!important;position:absolute!important;right:22px!important;bottom:80px!important;z-index:4!important;width:62px!important;height:62px!important;place-items:center!important;border:0!important;border-radius:18px!important;background:#c90016!important;color:#fff!important;box-shadow:0 8px 15px rgba(111,0,12,.22)!important;cursor:pointer!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-compose-chat svg{width:31px!important;height:31px!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  body:has(app-account-group-chat-page) .mobile-chat-nav{
+    display:grid!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;z-index:3!important;grid-template-columns:repeat(4,1fr)!important;height:70px!important;border-top:1px solid #efb3b8!important;background:#f9f9ff!important;
+  }
+  body:has(app-account-group-chat-page) .mobile-chat-nav a{display:grid!important;place-items:center!important;align-content:center!important;gap:4px!important;color:#365b86!important;text-decoration:none!important;font-size:13px!important;font-weight:600!important;line-height:1!important}
+  body:has(app-account-group-chat-page) .mobile-chat-nav a.active{color:#c90016!important}
+  body:has(app-account-group-chat-page) .mobile-chat-nav svg{width:27px!important;height:27px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+  body:has(app-account-group-chat-page) .chat-shell:has(.chat-main) .mobile-chat-nav,
+  body:has(app-account-group-chat-page) .chat-shell:has(.chat-main) .mobile-compose-chat{display:none!important}
+}
+app-account-group-chat-page .message-actions.message-actions .message-options-menu.message-options-menu button{width:100%!important;min-height:38px!important;border:0!important;border-radius:5px!important;background:#fff!important;color:#27364b!important;padding:0 11px!important;display:grid!important;grid-template-columns:25px 1fr!important;align-items:center!important;text-align:left!important;font-size:12px!important;font-weight:700!important;box-shadow:none!important}
+app-account-group-chat-page .message-actions.message-actions .message-options-menu.message-options-menu button+button{box-shadow:inset 0 1px 0 #edf1f5!important}
+app-account-group-chat-page .message-actions.message-actions .message-options-menu.message-options-menu button>span{color:#607086;font-size:13px}
+app-account-group-chat-page .message-actions.message-actions .message-options-menu.message-options-menu button:hover{background:#eef4fa!important;color:#1d5d9f!important}
+app-account-group-chat-page .message-actions.message-actions .message-options-menu.message-options-menu button.danger{color:#b42318!important}
+app-account-group-chat-page .message-row.mine .message-options-menu{right:auto!important}
+app-account-group-chat-page .message-pinned{margin-right:4px;font-size:9px}
+app-account-group-chat-page .reply-preview{position:absolute;left:22px;right:86px;bottom:calc(100% - 4px);z-index:5;min-height:54px;border:1px solid #c8d6e6;border-left:4px solid #2563a8;border-radius:8px 8px 0 0;background:#fff;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 -5px 18px rgba(15,23,42,.1)}
+app-account-group-chat-page .reply-preview>span{min-width:0;display:grid;gap:2px}
+app-account-group-chat-page .reply-preview strong{color:#1d5d9f;font-size:11px}
+app-account-group-chat-page .reply-preview small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748b;font-size:10px}
+app-account-group-chat-page .reply-preview button{width:28px;height:28px;border:0;border-radius:50%;background:#eef2f7;color:#475569;font-size:20px;cursor:pointer}
+app-account-group-chat-page .message-dialog-backdrop{position:absolute;inset:54px 0 0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.5);backdrop-filter:blur(2px)}
+app-account-group-chat-page .message-dialog{width:min(460px,calc(100vw - 36px));border:1px solid #d5deea;border-radius:12px;background:#fff;padding:22px;box-shadow:0 24px 65px rgba(15,23,42,.3)}
+app-account-group-chat-page .message-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+app-account-group-chat-page .message-dialog h2{margin:0;color:#172033;font-size:20px}
+app-account-group-chat-page .message-dialog header>button{width:34px;height:34px;border:1px solid #d6deea;border-radius:8px;background:#fff;color:#526175;font-size:20px;cursor:pointer}
+app-account-group-chat-page .message-dialog>p{margin:10px 0 20px;color:#64748b;font-size:13px}
+app-account-group-chat-page .message-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+app-account-group-chat-page .message-dialog-actions button{min-height:40px;border:0;border-radius:8px;background:#2563a8;color:#fff;padding:0 14px;font-size:12px;font-weight:800;cursor:pointer}
+app-account-group-chat-page .message-dialog-actions button.secondary{border:1px solid #cbd5e1;background:#fff;color:#475569}
+app-account-group-chat-page .message-dialog-actions button.danger{background:#b42318}
+app-account-group-chat-page .forward-dialog{width:min(520px,calc(100vw - 36px))}
+app-account-group-chat-page .forward-group-list{max-height:330px;overflow:auto;display:grid;gap:7px}
+app-account-group-chat-page .forward-group-list>button{min-height:58px;border:1px solid #d8e0eb;border-radius:8px;background:#f8fafc;padding:8px 10px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;cursor:pointer}
+app-account-group-chat-page .forward-group-list>button:hover{border-color:#2563a8;background:#f1f7fe}
+app-account-group-chat-page .forward-group-list>button>span{width:38px;height:38px;border-radius:50%;background:#dceafb;color:#17365d;display:grid;place-items:center;font-size:11px;font-weight:900}
+app-account-group-chat-page .forward-group-list strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#172033;font-size:12px}
+app-account-group-chat-page .forward-group-list small{color:#64748b;font-size:10px}
+@media(max-width:620px){app-account-group-chat-page .custom-voice-player{min-width:150px;grid-template-columns:28px auto minmax(45px,1fr) auto}.custom-voice-player .voice-volume{display:none}app-account-group-chat-page .message-actions{opacity:1!important}app-account-group-chat-page .message-options-menu{width:160px}app-account-group-chat-page .reply-preview{left:10px;right:64px}}
+
+/* Keep group workspace navigation icons crisp on the navy sidebar. */
+body app-account-group-chat-page .group-pane .workspace-side-nav a .workspace-nav-icon{width:24px!important;height:24px!important;min-width:24px!important;color:#fff!important;opacity:1!important;display:grid!important;place-items:center!important}
+body app-account-group-chat-page .group-pane .workspace-side-nav a .workspace-nav-icon svg,
+body app-account-group-chat-page .group-pane .workspace-side-nav a .workspace-nav-icon svg path{width:23px!important;height:23px!important;fill:none!important;stroke:#fff!important;stroke-width:2!important;stroke-linecap:round!important;stroke-linejoin:round!important;opacity:1!important}
+body app-account-group-chat-page .group-pane .workspace-side-nav a:hover .workspace-nav-icon,
+body app-account-group-chat-page .group-pane .workspace-side-nav a.active .workspace-nav-icon{color:#fff!important;opacity:1!important}
 .products-shell .sort-overlay { display: none; }
 .products-shell .sort-overlay.open {
   display: block;
@@ -649,4 +1535,567 @@ a {
   }
 }
 
+/* Keep the workspace polish authoritative after legacy chat overrides. */
+app-account-group-chat-page .chat-top{min-height:68px!important;padding:0 22px!important}
+app-account-group-chat-page .chat-title h1{font-size:16px!important;letter-spacing:-.01em!important}
+app-account-group-chat-page .chat-title p{margin-top:3px!important;color:#66758a!important;font-size:12px!important}
+app-account-group-chat-page .header-actions{gap:7px!important}
+app-account-group-chat-page .message-list{padding-top:22px!important;padding-bottom:22px!important;scrollbar-color:#b9c5d2 transparent!important;scrollbar-width:thin!important}
+app-account-group-chat-page .message-row{margin-bottom:14px!important}
+app-account-group-chat-page .message-body{max-width:min(680px,78vw)!important;padding:10px 12px 7px!important;line-height:1.5!important}
+app-account-group-chat-page .message-body>p{white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+app-account-group-chat-page .message-time{margin-top:3px!important;color:#718096!important;font-variant-numeric:tabular-nums!important}
+app-account-group-chat-page .composer{min-height:88px!important;padding:14px 18px 20px!important}
+app-account-group-chat-page .composer:after{content:"Enter to send  •  Share photos, video, audio or documents"!important;left:22px!important;bottom:5px!important;color:#7b8797!important;font-size:10px!important;font-weight:600!important;letter-spacing:0!important;text-transform:none!important}
+app-account-group-chat-page .message-input{position:relative!important;height:50px!important;border-radius:10px!important;background:#fff!important}
+@media(max-width:800px){app-account-group-chat-page .chat-top{padding:0 12px!important}app-account-group-chat-page .composer{padding:10px 10px 18px!important}app-account-group-chat-page .composer:after{left:13px!important}}
 
+/* Teams-style call workspace. */
+app-account-group-chat-page .call-panel{position:absolute!important;inset:54px 0 0!important;z-index:1200!important;width:auto!important;border:0!important;border-radius:0!important;background:#11151d!important;color:#fff!important;box-shadow:none!important;display:grid!important;grid-template-rows:58px minmax(0,1fr) 84px!important;overflow:hidden!important}
+app-account-group-chat-page .call-panel-head{min-height:58px!important;padding:0 18px!important;border-bottom:1px solid rgba(255,255,255,.08)!important;background:#191e28!important;color:#fff!important;display:flex!important;align-items:center!important;justify-content:space-between!important}
+app-account-group-chat-page .call-identity{display:flex;align-items:center;gap:10px;min-width:0}
+app-account-group-chat-page .call-secure{width:32px;height:32px;border-radius:8px;background:#253044;display:grid;place-items:center;font-size:13px}
+app-account-group-chat-page .call-identity>span:last-child{min-width:0;display:grid;gap:1px}
+app-account-group-chat-page .call-identity strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+app-account-group-chat-page .call-identity small{color:#aeb8c8;font-size:10px;font-variant-numeric:tabular-nums}
+app-account-group-chat-page .call-window-actions{display:flex;gap:5px}
+app-account-group-chat-page .call-window-actions button{width:34px!important;height:32px!important;border:0!important;border-radius:7px!important;background:transparent!important;color:#d8dee9!important;display:grid;place-items:center;cursor:pointer;font-size:14px!important;padding:0!important}
+app-account-group-chat-page .call-window-actions button:hover{background:#2a3240!important}
+app-account-group-chat-page .call-stage{position:relative;min-height:0;background:radial-gradient(circle at 50% 35%,#263042 0,#171c26 48%,#10141b 100%);overflow:hidden;display:grid;place-items:center}
+app-account-group-chat-page .video-call-grid{position:absolute!important;inset:12px!important;width:auto!important;height:auto!important;aspect-ratio:auto!important;border-radius:12px!important;background:#090c11!important;overflow:hidden!important}
+app-account-group-chat-page .video-call-grid>video:first-child{width:100%!important;height:100%!important;object-fit:contain!important;background:#090c11!important}
+app-account-group-chat-page .remote-video-placeholder{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:radial-gradient(circle,#26344b,#10141b)}
+app-account-group-chat-page .remote-video-placeholder span{width:94px;height:94px;border-radius:50%;background:linear-gradient(135deg,#4181d4,#23476f);display:grid;place-items:center;font-size:28px;font-weight:800}
+app-account-group-chat-page .remote-video-placeholder strong{margin-top:5px;font-size:16px}
+app-account-group-chat-page .remote-video-placeholder small{color:#aeb8c8}
+app-account-group-chat-page .local-video-tile{position:absolute;right:18px;bottom:18px;width:clamp(140px,20vw,230px);aspect-ratio:16/10;border:2px solid rgba(255,255,255,.7);border-radius:12px;background:#202734;box-shadow:0 10px 28px rgba(0,0,0,.4);overflow:hidden;z-index:3}
+app-account-group-chat-page .local-video-tile video{width:100%!important;height:100%!important;object-fit:cover!important;transform:scaleX(-1)}
+app-account-group-chat-page .local-video-tile.camera-off video{display:none}
+app-account-group-chat-page .local-video-tile>span{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;font-weight:800;color:#fff}
+app-account-group-chat-page .local-video-tile small{position:absolute;left:8px;bottom:6px;padding:2px 6px;border-radius:5px;background:rgba(0,0,0,.55);color:#fff;font-size:9px}
+app-account-group-chat-page .audio-call-body{position:relative!important;min-height:0!important;width:100%!important;height:100%!important;background:transparent!important;display:grid!important;place-content:center!important;justify-items:center!important;gap:9px!important;overflow:hidden}
+app-account-group-chat-page .audio-call-body .audio-avatar{position:relative;z-index:2;width:124px!important;height:124px!important;border:3px solid rgba(255,255,255,.2)!important;background:linear-gradient(135deg,#3b78c5,#233e64)!important;color:#fff!important;font-size:32px!important;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+app-account-group-chat-page .audio-call-body strong{position:relative;z-index:2;margin-top:10px;font-size:20px}
+app-account-group-chat-page .audio-call-body small{position:relative;z-index:2;color:#b8c2d1}
+app-account-group-chat-page .call-pulse{position:absolute;width:180px;height:180px;border:1px solid rgba(98,153,226,.35);border-radius:50%;animation:call-pulse-ring 2.4s ease-out infinite}
+app-account-group-chat-page .call-pulse.two{animation-delay:1.2s}
+@keyframes call-pulse-ring{0%{transform:scale(.65);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+app-account-group-chat-page .call-stage-status{position:absolute;left:22px;top:18px;z-index:5;min-height:30px;padding:0 10px;border-radius:8px;background:rgba(9,13,19,.7);backdrop-filter:blur(8px);display:flex;align-items:center;gap:7px;color:#dce3ed;font-size:10px}
+app-account-group-chat-page .call-stage-status b{padding-left:8px;border-left:1px solid rgba(255,255,255,.2);color:#ffd98c;font-weight:700}
+app-account-group-chat-page .connection-dot{width:7px;height:7px;border-radius:50%;background:#f2b84b}.connection-dot.connected{background:#35c98a;box-shadow:0 0 0 3px rgba(53,201,138,.15)}
+app-account-group-chat-page .live-caption{position:absolute;left:50%;bottom:28px;z-index:6;max-width:min(680px,80%);transform:translateX(-50%);border-radius:8px;background:rgba(0,0,0,.78);padding:9px 14px;color:#fff;text-align:center;font-size:13px;line-height:1.4}
+app-account-group-chat-page .live-caption strong{margin-right:6px;color:#8fc2ff}
+app-account-group-chat-page .recording-badge{position:absolute;right:22px;top:18px;z-index:5;height:30px;padding:0 10px;border-radius:8px;background:rgba(9,13,19,.72);display:flex;align-items:center;gap:7px;color:#fff;font-size:10px;font-variant-numeric:tabular-nums}
+app-account-group-chat-page .recording-badge i{width:8px;height:8px;border-radius:50%;background:#ef4d58;animation:group-recording-pulse 1s infinite}
+app-account-group-chat-page .call-error{position:absolute;left:50%;top:54px;z-index:7;transform:translateX(-50%);margin:0!important;border-radius:7px;background:#6e2028!important;color:#fff!important;padding:8px 12px;font-size:11px}
+app-account-group-chat-page .call-controls{position:relative;min-height:84px;padding:10px 16px!important;background:#191e28!important;border-top:1px solid rgba(255,255,255,.08);display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;overflow:visible!important}
+app-account-group-chat-page .call-controls>button{min-width:62px;height:60px;border:0!important;border-radius:9px!important;background:transparent!important;color:#dce3ec!important;padding:5px 7px!important;display:grid!important;place-items:center!important;align-content:center!important;gap:3px!important;cursor:pointer!important;box-shadow:none!important}
+app-account-group-chat-page .call-controls>button:hover,app-account-group-chat-page .call-controls>button.active{background:#2a3240!important;color:#fff!important}
+app-account-group-chat-page .call-controls>button>span{min-width:28px;height:28px;display:grid;place-items:center;font-size:17px;font-weight:800}
+app-account-group-chat-page .call-controls>button>small{font-size:9px;color:inherit;white-space:nowrap}
+app-account-group-chat-page .call-controls .end-call-control{margin-left:8px!important;background:#d9414d!important;color:#fff!important}
+app-account-group-chat-page .call-controls .end-call-control:hover{background:#c4313d!important}
+app-account-group-chat-page .call-controls .end-call-control>span{transform:rotate(135deg)}
+app-account-group-chat-page .call-more-menu{position:absolute;right:86px;bottom:76px;width:265px;padding:7px;border:1px solid #3c4657;border-radius:10px;background:#242b37;box-shadow:0 14px 38px rgba(0,0,0,.45);display:grid;gap:2px;z-index:10}
+app-account-group-chat-page .call-more-menu button{min-height:39px;border:0;border-radius:7px;background:transparent;color:#ecf0f5;padding:0 10px;text-align:left;cursor:pointer;font-size:11px}
+app-account-group-chat-page .call-more-menu button:hover,app-account-group-chat-page .call-more-menu button.active{background:#364154}
+app-account-group-chat-page .call-more-menu small{padding:8px 10px 5px;border-top:1px solid #3c4657;color:#9eabba;font-size:9px;line-height:1.4}
+app-account-group-chat-page .call-panel.minimized{inset:auto 18px 18px auto!important;width:340px!important;height:210px!important;border:1px solid #394354!important;border-radius:12px!important;grid-template-rows:46px minmax(0,1fr)!important;box-shadow:0 18px 50px rgba(0,0,0,.42)!important}
+app-account-group-chat-page .call-panel.minimized .call-panel-head{min-height:46px!important}
+app-account-group-chat-page .call-panel.minimized .call-controls,app-account-group-chat-page .call-panel.minimized .call-stage-status,app-account-group-chat-page .call-panel.minimized .recording-badge{display:none!important}
+app-account-group-chat-page .call-panel.minimized .video-call-grid{inset:0!important;border-radius:0!important}
+app-account-group-chat-page .call-panel.minimized .local-video-tile{width:90px;right:8px;bottom:8px;border-radius:8px}
+@media(max-width:900px){app-account-group-chat-page .call-controls{justify-content:flex-start!important;overflow-x:auto!important}app-account-group-chat-page .call-controls>button{min-width:56px}app-account-group-chat-page .call-stage-status{left:10px;top:10px}app-account-group-chat-page .recording-badge{right:10px;top:10px}}
+@media(max-width:600px){app-account-group-chat-page .call-panel{inset:54px 0 0!important;grid-template-rows:52px minmax(0,1fr) 76px!important}app-account-group-chat-page .call-panel-head{padding:0 10px!important}app-account-group-chat-page .call-secure{display:none}app-account-group-chat-page .video-call-grid{inset:0!important;border-radius:0!important}app-account-group-chat-page .local-video-tile{right:10px;bottom:10px;width:120px}app-account-group-chat-page .call-controls{min-height:76px;padding:6px!important}app-account-group-chat-page .call-controls>button{min-width:52px;height:56px}app-account-group-chat-page .call-controls>button>small{font-size:8px}app-account-group-chat-page .call-more-menu{position:fixed;left:10px;right:10px;bottom:80px;width:auto}app-account-group-chat-page .call-stage-status b{display:none}app-account-group-chat-page .audio-call-body .audio-avatar{width:100px!important;height:100px!important}app-account-group-chat-page .call-panel.minimized{inset:auto 8px 8px 8px!important;width:auto!important}}
+app-account-group-chat-page .call-menu{max-height:min(620px,calc(100vh - 100px));overflow:auto}
+app-account-group-chat-page .recent-call-list{display:grid;gap:3px;margin-top:4px;padding-top:9px;border-top:1px solid #e1e7ee}
+app-account-group-chat-page .recent-call-list>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+app-account-group-chat-page .recent-call-list>header strong{color:#34445a;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+app-account-group-chat-page .recent-call-list>header button{border:0;background:transparent;color:#2563a8;font-size:9px;font-weight:700;cursor:pointer}
+app-account-group-chat-page .recent-call-item{min-height:42px;display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 5px;border-radius:7px}
+app-account-group-chat-page .recent-call-item:hover{background:#f2f6fa}
+app-account-group-chat-page .recent-call-item>span:first-child{width:28px;height:28px;border-radius:50%;background:#e5f4ee;color:#087b68;display:grid;place-items:center;font-size:9px;font-weight:900}
+app-account-group-chat-page .recent-call-item>span:first-child.missed{background:#fee8e8;color:#bc3038}
+app-account-group-chat-page .recent-call-item>span:nth-child(2){min-width:0;display:grid;gap:1px}
+app-account-group-chat-page .recent-call-item strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#17243a;font-size:10px}
+app-account-group-chat-page .recent-call-item small,app-account-group-chat-page .recent-call-item em{color:#728096;font-size:8px;font-style:normal;text-transform:capitalize}
+app-account-group-chat-page .empty-call-history{padding:10px;color:#7a8797;text-align:center;font-size:9px}
+
+/* Group-member presence and call availability. */
+app-account-group-chat-page .header-member-stack>span{position:relative!important;overflow:visible!important}
+app-account-group-chat-page .header-member-stack>span::after{content:"";position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;border:2px solid #fff;border-radius:50%;background:#98a3b2;box-sizing:content-box}
+app-account-group-chat-page .header-member-stack>span.online::after{background:#24a36a;box-shadow:0 0 0 2px rgba(36,163,106,.13)}
+app-account-group-chat-page .call-menu label{gap:6px!important}
+app-account-group-chat-page .call-member-picker{max-height:218px;overflow:auto;border:1px solid #cdd8e5;border-radius:9px;background:#fff;padding:4px;display:grid;gap:2px}
+app-account-group-chat-page .call-member-picker>button{width:100%;min-height:54px;border:0;border-radius:7px;background:#fff;padding:6px;display:grid;grid-template-columns:36px minmax(0,1fr) 20px;align-items:center;gap:9px;text-align:left;cursor:pointer}
+app-account-group-chat-page .call-member-picker>button:hover,app-account-group-chat-page .call-member-picker>button.selected{background:#edf4fb}
+app-account-group-chat-page .call-member-avatar{position:relative;width:34px;height:34px;border-radius:50%;background:#dce9f8;color:#24558d;display:grid;place-items:center;font-size:10px;font-weight:900}
+app-account-group-chat-page .call-member-avatar i{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border:2px solid #fff;border-radius:50%;background:#9ca6b4}
+app-account-group-chat-page .call-member-avatar i.online{background:#24a36a}
+app-account-group-chat-page .call-member-picker>button>span:nth-child(2){min-width:0;display:grid;gap:2px}
+app-account-group-chat-page .call-member-picker strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#17243a;font-size:11px}
+app-account-group-chat-page .call-member-picker small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#718096;font-size:8px;font-weight:500}
+app-account-group-chat-page .call-member-picker b{color:#245ea8;font-size:12px}
+app-account-group-chat-page .call-member-picker>p{margin:0!important;padding:14px 8px;color:#778598;font-size:10px!important;text-align:center}
+
+ .mobile-notification-link { display:none; }
+
+ .mobile-notification-link,
+ .mobile-notification-popover { display:none; }
+
+@media (max-width: 767px) {
+  .app-shell .header-shell .session,
+  .app-shell.home-route .header-shell .session,
+  .app-shell.category-route .header-shell .session {
+    display: contents !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: .65rem !important;
+  }
+
+  .app-shell .header-shell .session .user-menu,
+  .app-shell.home-route .header-shell .session .user-menu,
+  .app-shell.category-route .header-shell .session .user-menu { order: 3 !important; }
+
+  .app-shell .header-shell .cart-link,
+  .app-shell.home-route .header-shell .cart-link,
+  .app-shell.category-route .header-shell .cart-link { order: 4 !important; margin-left: .35rem !important; }
+
+  .app-shell .header-shell .session .notification-menu,
+  .app-shell.home-route .header-shell .session .notification-menu,
+  .app-shell.category-route .header-shell .session .notification-menu {
+    display: block !important;
+    position: relative !important;
+    order: 5 !important;
+    margin-left: .15rem !important;
+  }
+
+  .app-shell .header-shell .session .notification-link,
+  .app-shell.home-route .header-shell .session .notification-link,
+  .app-shell.category-route .header-shell .session .notification-link {
+    display: grid !important;
+    place-items: center !important;
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    padding: 0 !important;
+    border: 1px solid #334c58 !important;
+    border-radius: 50% !important;
+    background: #fff !important;
+    color: #152d38 !important;
+  }
+
+  .app-shell .header-shell .session .notification-header-icon,
+  .app-shell.home-route .header-shell .session .notification-header-icon,
+  .app-shell.category-route .header-shell .session .notification-header-icon { width: 1.2rem !important; height: 1.2rem !important; }
+
+  .app-shell .header-shell .session .notification-count,
+  .app-shell.home-route .header-shell .session .notification-count,
+  .app-shell.category-route .header-shell .session .notification-count {
+    display: grid !important;
+    position: absolute !important;
+    top: -.18rem !important;
+    right: -.18rem !important;
+    min-width: 1rem !important;
+    height: 1rem !important;
+    padding: 0 .15rem !important;
+    place-items: center !important;
+    border-radius: 999px !important;
+    background: #e56b22 !important;
+    color: #fff !important;
+    font-size: .58rem !important;
+    font-weight: 800 !important;
+    line-height: 1 !important;
+  }
+
+  app-shipping-address-page .address-shell {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 1.55rem 1rem 4.4rem !important;
+    background: #f5faff !important;
+  }
+
+  app-shipping-address-page .address-form-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 1.75rem !important;
+    width: 100% !important;
+  }
+
+  app-shipping-address-page .address-form-grid .field,
+  app-shipping-address-page .address-form-grid .field-full {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  app-shipping-address-page .address-form-grid input,
+  app-shipping-address-page .address-form-grid textarea,
+  app-shipping-address-page .address-form-grid select {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  app-shipping-address-page .actions {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: .7rem !important;
+  }
+
+  app-shipping-address-page .actions button {
+    width: 100% !important;
+    min-height: 47px !important;
+  }
+
+  app-shipping-address-page .actions button:not(.secondary) { order: 1 !important; }
+  app-shipping-address-page .actions .secondary { order: 2 !important; }
+
+  /* License manager mobile layouts. */
+  app-account-assign-license-form-page .form-shell,
+  app-account-assign-licenses-page .assign-shell { width:100% !important; max-width:none !important; box-sizing:border-box !important; padding:1rem .95rem 5rem !important; background:#f7f8fb !important; }
+  app-account-assign-license-form-page .breadcrumb,
+  app-account-assign-licenses-page .breadcrumb { margin:0 0 1rem !important; font-size:.76rem !important; }
+  app-account-assign-license-form-page .title-row { display:block !important; margin:0 !important; padding:1.25rem 1.2rem .9rem !important; border:1px solid #e0e4ec !important; border-bottom:0 !important; border-radius:.9rem .9rem 0 0 !important; background:#fff !important; }
+  app-account-assign-license-form-page h2 { margin:0 0 .45rem !important; font-size:1.85rem !important; color:#050505 !important; }
+  app-account-assign-license-form-page .title-row p { margin:0 !important; font-size:1rem !important; line-height:1.45 !important; }
+  app-account-assign-license-form-page .count-panel { min-width:0 !important; margin-top:1.35rem !important; padding:.8rem !important; border:1px solid #bdc6db !important; border-radius:.7rem !important; text-align:center !important; }
+  app-account-assign-license-form-page .count-panel strong { font-size:1.8rem !important; color:#0645ad !important; }
+  app-account-assign-license-form-page .count-panel span { font-size:.82rem !important; text-transform:uppercase !important; }
+  app-account-assign-license-form-page .form-card { gap:1.5rem !important; padding:.8rem 1.2rem 1.25rem !important; border:1px solid #e0e4ec !important; border-top:0 !important; border-radius:0 0 .9rem .9rem !important; box-shadow:none !important; }
+  app-account-assign-license-form-page .assignment-grid { display:grid !important; grid-template-columns:1fr !important; gap:1.6rem !important; }
+  app-account-assign-license-form-page .section-label label { font-size:1rem !important; color:#101010 !important; }
+  app-account-assign-license-form-page .group-select,
+  app-account-assign-license-form-page .member-dropdown-toggle { min-height:74px !important; border-radius:.65rem !important; padding:.8rem 1rem !important; font-size:1rem !important; }
+  app-account-assign-license-form-page .member-dropdown-toggle { border-style:dashed !important; background:#f8f8fa !important; }
+  app-account-assign-license-form-page .member-dropdown-toggle span { font-weight:400 !important; color:#727988 !important; font-size:1rem !important; }
+  app-account-assign-license-form-page .member-dropdown-toggle small { font-size:1rem !important; }
+  app-account-assign-license-form-page .app-grid { grid-template-columns:1fr !important; gap:.8rem !important; }
+  app-account-assign-license-form-page .app-option { grid-template-columns:58px 84px minmax(0,1fr) !important; min-height:250px !important; padding:1.15rem .8rem !important; border:3px solid #006477 !important; border-radius:1rem !important; background:#f4fcff !important; }
+  app-account-assign-license-form-page .app-option input { width:34px !important; height:34px !important; margin:.2rem 0 0 .2rem !important; accent-color:#0645ad !important; }
+  app-account-assign-license-form-page .app-logo { width:68px !important; height:68px !important; border-radius:.65rem !important; }
+  app-account-assign-license-form-page .app-text { gap:.35rem !important; }
+  app-account-assign-license-form-page .app-text strong { font-size:1.25rem !important; }
+  app-account-assign-license-form-page .app-status { display:inline-block !important; margin-left:.35rem !important; padding:.25rem .55rem !important; border-radius:1rem !important; background:#c6e3ea !important; color:#056276 !important; font-size:.68rem !important; vertical-align:middle !important; }
+  app-account-assign-license-form-page .app-text small { font-size:1rem !important; line-height:1.45 !important; }
+  app-account-assign-license-form-page .empty-options { margin:0 !important; padding-top:1.2rem !important; border-top:1px solid #bdc6d8 !important; color:#c40000 !important; font-size:1rem !important; line-height:1.55 !important; }
+  app-account-assign-license-form-page .actions { display:grid !important; grid-template-columns:1fr 1fr !important; gap:.8rem !important; }
+  app-account-assign-license-form-page .actions button { min-height:54px !important; border:1px solid #bdc6db !important; border-radius:.65rem !important; background:#fff !important; color:#c40000 !important; font-size:1rem !important; box-shadow:none !important; }
+  app-account-assign-license-form-page .actions button[type=submit] { border-color:#c40000 !important; }
+
+  app-account-assign-licenses-page .assign-shell { padding-top:.8rem !important; }
+  app-account-assign-licenses-page .assign-card { min-height:0 !important; border:1px solid #c7cede !important; border-radius:.7rem !important; background:#fff !important; }
+  app-account-assign-licenses-page .assign-head { display:grid !important; grid-template-columns:1fr auto !important; gap:.8rem !important; padding:1rem .9rem .8rem !important; background:#fff !important; border:0 !important; }
+  app-account-assign-licenses-page .assign-head h2 { font-size:1.35rem !important; }
+  app-account-assign-licenses-page .head-actions { grid-column:1/-1 !important; display:grid !important; grid-template-columns:1fr !important; gap:.7rem !important; width:100% !important; }
+  app-account-assign-licenses-page .add-btn { grid-row:1 !important; justify-self:end !important; min-width:112px !important; padding:.55rem .7rem !important; border:1px solid #df0000 !important; border-radius:.55rem !important; background:#fff !important; color:#d00000 !important; }
+  app-account-assign-licenses-page .filter-select { height:44px !important; width:100% !important; border:1px solid #c4ccdd !important; border-radius:.55rem !important; background:#f5f6f8 !important; }
+  app-account-assign-licenses-page .search-wrap { min-width:0 !important; height:44px !important; border:1px solid #c4ccdd !important; border-radius:.55rem !important; background:#f5f6f8 !important; }
+  app-account-assign-licenses-page .license-summary { padding:.55rem .9rem !important; font-size:.68rem !important; background:#eef0f4 !important; white-space:nowrap !important; }
+  app-account-assign-licenses-page .assign-body { padding:0 !important; gap:0 !important; }
+  app-account-assign-licenses-page .app-section { border:0 !important; border-radius:0 !important; }
+  app-account-assign-licenses-page .app-section-head { padding:.9rem .9rem .7rem !important; background:#fff !important; border:0 !important; }
+  app-account-assign-licenses-page .app-section-head h3 { color:#0645ad !important; font-size:1rem !important; }
+  app-account-assign-licenses-page .app-section-head p { font-size:.75rem !important; }
+  app-account-assign-licenses-page .app-section-head>span { padding:.35rem .65rem !important; border-radius:1rem !important; background:#e00000 !important; color:#fff !important; font-size:.72rem !important; }
+  app-account-assign-licenses-page .app-section-list { grid-template-columns:1fr !important; gap:.75rem !important; padding:.35rem .9rem 1rem !important; }
+  app-account-assign-licenses-page .user-item { min-height:84px !important; grid-template-columns:50px minmax(0,1fr) 38px !important; padding:.55rem !important; border:1px solid #c4ccdd !important; border-radius:.55rem !important; background:#fff !important; }
+  app-account-assign-licenses-page .avatar { width:44px !important; height:44px !important; background:#f0f1f4 !important; border-color:#c4ccdd !important; }
+  app-account-assign-licenses-page .user-text h4 { font-size:.78rem !important; }
+  app-account-assign-licenses-page .user-text p { overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; font-size:.68rem !important; color:#697489 !important; }
+  app-account-assign-licenses-page .bundle-line { color:#0645ad !important; }
+  app-account-assign-licenses-page .user-actions { flex-direction:column !important; gap:.2rem !important; }
+  app-account-assign-licenses-page .user-actions button { width:32px !important; height:32px !important; border:1px solid #e4e7ee !important; border-radius:50% !important; font-size:.9rem !important; }
+
+  /* Keep the drawer equal to the desktop header navigation on mobile. */
+  .mobile-notification-link { display:grid !important; position:relative !important; order:5 !important; place-items:center !important; width:2.25rem !important; min-width:2.25rem !important; height:2.25rem !important; padding:0 !important; border:1px solid #334c58 !important; border-radius:50% !important; background:#fff !important; color:#152d38 !important; }
+  .mobile-notification-link img { width:1.2rem !important; height:1.2rem !important; object-fit:contain !important; }
+  .mobile-notification-count { display:grid !important; position:absolute !important; top:-.18rem !important; right:-.18rem !important; min-width:1rem !important; height:1rem !important; padding:0 .15rem !important; place-items:center !important; border-radius:999px !important; background:#e56b22 !important; color:#fff !important; font-size:.58rem !important; font-weight:800 !important; line-height:1 !important; }
+  .mobile-notification-popover { display:grid !important; position:fixed !important; top:calc(var(--header-offset, 0rem) + var(--header-height, 5.6rem) + .45rem) !important; right:.55rem !important; width:min(350px, calc(100vw - 1.1rem)) !important; max-height:calc(100vh - var(--header-height, 5.6rem) - 1.5rem) !important; overflow:auto !important; z-index:3600 !important; border:1px solid #d6dce7 !important; border-radius:.7rem !important; background:#fff !important; box-shadow:0 16px 35px rgba(15,23,42,.22) !important; color:#182338 !important; }
+  .mobile-notification-popover-head { display:flex !important; align-items:center !important; justify-content:space-between !important; gap:.6rem !important; padding:.8rem .9rem !important; border-bottom:1px solid #e6e9ef !important; }
+  .mobile-notification-popover-head strong { font-size:1rem !important; }
+  .mobile-notification-popover-head button { border:0 !important; background:transparent !important; color:#e00000 !important; font-size:.74rem !important; font-weight:700 !important; cursor:pointer !important; }
+  .mobile-notification-tabs { display:flex !important; gap:.35rem !important; padding:.55rem .7rem !important; border-bottom:1px solid #edf0f4 !important; }
+  .mobile-notification-tabs button { border:0 !important; border-radius:999px !important; background:#fff !important; color:#e00000 !important; padding:.35rem .7rem !important; font-size:.78rem !important; font-weight:700 !important; cursor:pointer !important; }
+  .mobile-notification-tabs button.active { background:#fff1f1 !important; }
+  .mobile-notification-list { display:grid !important; }
+  .mobile-notification-item { display:grid !important; grid-template-columns:38px minmax(0,1fr) !important; gap:.65rem !important; width:100% !important; padding:.7rem .8rem !important; border:0 !important; border-bottom:1px solid #edf0f4 !important; background:#fff !important; text-align:left !important; cursor:pointer !important; }
+  .mobile-notification-item.unread { background:#f7f9ff !important; }
+  .mobile-notification-avatar { width:34px !important; height:34px !important; display:grid !important; place-items:center !important; border-radius:.25rem !important; background:#111827 !important; color:#fff !important; font-size:.72rem !important; font-weight:800 !important; }
+  .mobile-notification-copy { min-width:0 !important; display:grid !important; gap:.12rem !important; }
+  .mobile-notification-copy strong { overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; font-size:.78rem !important; }
+  .mobile-notification-copy span { color:#475569 !important; font-size:.75rem !important; line-height:1.3 !important; }
+  .mobile-notification-copy small { color:#64748b !important; font-size:.68rem !important; }
+  .mobile-notification-view-all { width:100% !important; border:0 !important; background:#fff !important; color:#e00000 !important; padding:.75rem !important; font-weight:700 !important; text-decoration:underline !important; cursor:pointer !important; }
+  .app-shell .header-shell .session .notification-menu,
+  .app-shell.home-route .header-shell .session .notification-menu,
+  .app-shell.category-route .header-shell .session .notification-menu { display:none !important; }
+
+  .mobile-drawer-nav .drawer-link {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    min-height: 44px !important;
+    padding: 0 .8rem !important;
+    color: #6a5151 !important;
+    font-size: .82rem !important;
+    font-weight: 500 !important;
+    text-indent: 0 !important;
+  }
+  .mobile-drawer-nav .drawer-link::before { display:none !important; content:none !important; }
+  .mobile-drawer-nav .products-drawer-link,
+  .mobile-drawer-nav .products-drawer-link .products-drawer-label {
+    display:flex !important;
+    visibility:visible !important;
+    opacity:1 !important;
+    color:#6a5151 !important;
+    font-size:.82rem !important;
+    line-height:1.2 !important;
+    text-indent:0 !important;
+  }
+  .mobile-drawer-nav .products-drawer-link .products-drawer-label { width:auto !important; height:auto !important; }
+  .app-shell.home-route .mobile-drawer-nav .drawer-link:first-child {
+    background: #fff !important;
+    color: #6a5151 !important;
+    font-weight: 500 !important;
+  }
+  .mobile-drawer-nav .drawer-link:hover,
+  .mobile-drawer-nav .drawer-link.active { color:#d00000 !important; text-decoration:none !important; }
+
+  /* Address screens use the light blue mobile canvas from the product reference. */
+  .page-container:has(app-shipping-address-page),
+  .page-container:has(app-account-addresses-page) {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #f5faff !important;
+    min-height: auto !important;
+  }
+
+  .content-shell:has(app-shipping-address-page),
+  .content-shell:has(app-account-addresses-page) {
+    padding-bottom: 0 !important;
+  }
+
+  .page-container:has(app-account-addresses-page) {
+    background: #fafafa !important;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "brand brand"
+      "about news"
+      "social social"
+      "actions actions"
+      "divider divider"
+      "legal legal";
+    gap: 1.25rem 1rem;
+    padding: 1.65rem .9rem 1.25rem;
+    background: #f1f2f3;
+    color: #0f172a;
+    box-shadow: inset 0 1px 0 #dce1e4;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-topbar,
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-main {
+    display: contents;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-brand-link {
+    grid-area: brand !important;
+    justify-self: start;
+    gap: .55rem;
+    font-size: .95rem;
+    font-weight: 900;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-brand-logo {
+    display: block;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: .4rem;
+    box-shadow: none;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col {
+    min-width: 0;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col:nth-child(1) {
+    display: block;
+    grid-area: about !important;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col:nth-child(2) {
+    display: block;
+    grid-area: news !important;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col:nth-child(3) {
+    display: none;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col h4 {
+    margin: 0 0 .75rem;
+    padding: 0;
+    border: 0;
+    color: #111827;
+    font-size: .72rem;
+    font-weight: 800;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col h4::after {
+    display: none;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col ul {
+    display: grid;
+    gap: .55rem;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-col a {
+    display: inline;
+    color: #40535e !important;
+    font-size: .65rem;
+    line-height: 1.35;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-social {
+    grid-area: social !important;
+    justify-self: start;
+    gap: .65rem;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-social a {
+    width: 30px;
+    height: 30px;
+    border-color: #cfd7dc;
+    background: transparent !important;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-social svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-actions {
+    grid-area: actions !important;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .65rem;
+    margin: 0;
+    justify-items: stretch;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-pill,
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-pill:last-child {
+    width: 100%;
+    min-height: 40px;
+    border: 1px solid #cbd3d8 !important;
+    border-radius: .15rem;
+    padding: .55rem .8rem !important;
+    background: #fff !important;
+    color: #111827 !important;
+    font-size: .58rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-divider {
+    grid-area: divider !important;
+    width: 100%;
+    height: 1px;
+    margin: .25rem 0 0;
+    background: #d8dee2;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-legal {
+    grid-area: legal !important;
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: 0;
+    color: #657680;
+    text-align: left;
+    font-size: .58rem;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-legal p {
+    margin: 0;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-legal-links {
+    justify-content: flex-start;
+    gap: .6rem;
+    font-size: .52rem;
+    text-transform: none;
+  }
+
+  body :is(.app-shell, .app-shell.home-route, .app-shell.category-route) .footer-hik .footer-legal-links a:nth-child(n + 3) {
+    display: inline;
+  }
+}
+
+
+@media(max-width:700px){
+  body .app-shell:has(app-account-groups-page) .content-shell{margin-top:78px!important;padding-top:0!important;padding-bottom:0!important;background:#fff!important}
+  body .app-shell:has(app-account-groups-page) .page-container{padding:0!important;background:#fff!important}
+  body .app-shell .content-shell app-account-groups-page{height:auto!important;min-height:calc(100vh - 78px)!important;overflow:visible!important}
+  body .app-shell .content-shell app-account-groups-page .sync-shell,
+  body .app-shell .content-shell app-account-groups-page .sync-shell.header-entry{height:auto!important;min-height:calc(100vh - 78px)!important;max-height:none!important;overflow:visible!important;background:#fff!important}
+  body .app-shell .content-shell app-account-groups-page .group-workspace-breadcrumb{display:none!important}
+  body .app-shell .content-shell app-account-groups-page .sync-main{height:auto!important;min-height:calc(100vh - 78px)!important;overflow:visible!important;background:#fff!important}
+}
+
+/* Final cascade guard for the messenger route. */
+body:has(app-account-group-chat-page) .app-shell.chat-route>.header-shell,
+body:has(app-account-group-chat-page) .app-shell.chat-route>.footer-hik,
+body:has(app-account-group-chat-page) .app-shell.chat-route>.mobile-home-nav{display:none!important}
+body:has(app-account-group-chat-page) .app-shell.chat-route,
+body:has(app-account-group-chat-page) .app-shell.chat-route>.content-shell,
+body:has(app-account-group-chat-page) .app-shell.chat-route>.content-shell>.page-container{height:100vh!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:hidden!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page{height:100%!important;min-height:0!important;margin:0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry{height:100%!important;min-height:0!important;grid-template-rows:1fr!important;grid-template-columns:300px minmax(0,1fr)!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>.chat-workspace-breadcrumb,
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>.group-pane{display:none!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>.message-groups-pane,
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry>.chat-main{grid-row:1!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane{height:100%!important;min-height:0!important;background:#fff!important;border-right:1px solid #d8e0ea!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane>header{height:82px!important;padding:0 24px!important;background:#fff!important;border-bottom:1px solid #e0e6ee!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-groups-pane h2{color:#172033!important;font-size:22px!important;font-weight:750!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-item{min-height:88px!important;padding:14px 18px!important;background:#fff!important;border-bottom:1px solid #edf0f4!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-item.active{background:#edf5ff!important;box-shadow:inset 3px 0 #1769b0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-group-avatar{width:48px!important;height:48px!important;border-radius:50%!important;background:#d9e7f5!important;color:#173754!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-main{height:100%!important;min-height:0!important;grid-template-rows:82px minmax(0,1fr) 118px!important;background:#f7f8fa!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .chat-top{height:82px!important;min-height:82px!important;padding:0 30px!important;background:#fff!important;border-bottom:1px solid #d8e0ea!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-list{background:#f7f8fa!important;background-image:none!important;padding:30px clamp(24px,5vw,72px) 28px!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-body{border:1px solid #d7e0ea!important;border-radius:13px!important;background:#fff!important;box-shadow:0 2px 5px rgba(21,45,71,.05)!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine .message-body{background:#1769b0!important;border-color:#1769b0!important}
+body:has(app-account-group-chat-page) app-account-group-chat-page .composer{min-height:118px!important;padding:16px 30px 26px!important;background:#fff!important;border-top:1px solid #d8e0ea!important}
+
+@media(max-width:700px){
+  body:has(app-account-group-chat-page) .app-shell.chat-route,
+  body:has(app-account-group-chat-page) .app-shell.chat-route>.content-shell,
+  body:has(app-account-group-chat-page) .app-shell.chat-route>.content-shell>.page-container{height:100dvh!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell.header-entry{height:100dvh!important;grid-template-columns:1fr!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane{height:100dvh!important;grid-template-rows:124px minmax(0,1fr)!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-shell:not(:has(.chat-main)) .message-groups-pane>header{height:124px!important;padding:16px 20px 14px!important;grid-template-rows:28px 54px!important;gap:12px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-chat-search{height:54px!important;border-radius:12px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .mobile-compose-chat{bottom:82px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-main{height:100dvh!important;grid-template-rows:70px minmax(0,1fr) 92px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .chat-top{height:70px!important;min-height:70px!important;padding:0 14px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-list{padding:24px 14px 22px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .message-row,body:has(app-account-group-chat-page) app-account-group-chat-page .message-row.mine{width:100%!important;max-width:none!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message{display:grid!important;grid-template-columns:48px minmax(0,1fr) 66px!important;gap:10px!important;align-items:center!important;min-height:76px!important;margin:-12px -14px -25px!important;padding:14px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-icon{width:48px!important;height:48px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy{min-width:0!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy strong{font-size:15px!important;white-space:nowrap!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message-copy small{font-size:12px!important;line-height:1.25!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .group-call-message button{width:66px!important;min-width:66px!important;height:42px!important;border-radius:7px!important;font-size:15px!important}
+  body:has(app-account-group-chat-page) app-account-group-chat-page .composer{min-height:92px!important;padding:10px 10px 20px!important}
+}

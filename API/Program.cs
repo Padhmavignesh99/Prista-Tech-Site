@@ -136,6 +136,25 @@ using (var scope = app.Services.CreateScope())
                         AND max_length <> -1)
                 ALTER TABLE dbo.OrganizationGroupChatMessages ALTER COLUMN Message nvarchar(max) NOT NULL;
 
+            IF OBJECT_ID(N'dbo.OrganizationGroupCalls', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.OrganizationGroupCalls
+                (
+                    OrganizationGroupCallId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupCalls PRIMARY KEY,
+                    OrganizationGroupId int NOT NULL,
+                    CallerUserId bigint NOT NULL,
+                    ReceiverUserId bigint NOT NULL,
+                    CallType nvarchar(20) NOT NULL,
+                    Status nvarchar(24) NOT NULL CONSTRAINT DF_OrganizationGroupCalls_Status DEFAULT(N'ringing'),
+                    StartedAtUtc datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupCalls_StartedAtUtc DEFAULT(GETUTCDATE()),
+                    AnsweredAtUtc datetime2 NULL,
+                    EndedAtUtc datetime2 NULL,
+                    DurationSeconds int NOT NULL CONSTRAINT DF_OrganizationGroupCalls_DurationSeconds DEFAULT(0),
+                    EndReason nvarchar(80) NULL,
+                    CONSTRAINT FK_OrganizationGroupCalls_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE
+                );
+            END;
+
             IF OBJECT_ID(N'dbo.UserNotifications', N'U') IS NULL
             BEGIN
                 CREATE TABLE dbo.UserNotifications
@@ -167,6 +186,10 @@ using (var scope = app.Services.CreateScope())
                 CREATE INDEX IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc ON dbo.OrganizationGroupChatMessages(OrganizationGroupId, CreatedAtUtc);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_SenderUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
                 CREATE INDEX IX_OrganizationGroupChatMessages_SenderUserId ON dbo.OrganizationGroupChatMessages(SenderUserId);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupCalls_OrganizationGroupId_StartedAtUtc' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupCalls'))
+                CREATE INDEX IX_OrganizationGroupCalls_OrganizationGroupId_StartedAtUtc ON dbo.OrganizationGroupCalls(OrganizationGroupId, StartedAtUtc DESC);
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupCalls_CallerUserId_ReceiverUserId_Status' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupCalls'))
+                CREATE INDEX IX_OrganizationGroupCalls_CallerUserId_ReceiverUserId_Status ON dbo.OrganizationGroupCalls(CallerUserId, ReceiverUserId, Status);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_UserNotifications_UserId_IsRead_CreatedAtUtc' AND object_id = OBJECT_ID(N'dbo.UserNotifications'))
                 CREATE INDEX IX_UserNotifications_UserId_IsRead_CreatedAtUtc ON dbo.UserNotifications(UserId, IsRead, CreatedAtUtc);
             """

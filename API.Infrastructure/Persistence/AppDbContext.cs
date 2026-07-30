@@ -66,9 +66,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OrganizationGroup> OrganizationGroups => Set<OrganizationGroup>();
     public DbSet<OrganizationGroupMember> OrganizationGroupMembers => Set<OrganizationGroupMember>();
     public DbSet<OrganizationGroupChatMessage> OrganizationGroupChatMessages => Set<OrganizationGroupChatMessage>();
+    public DbSet<OrganizationGroupCall> OrganizationGroupCalls => Set<OrganizationGroupCall>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<OrganizationGroupCall>(entity =>
+        {
+            entity.HasKey(x => x.OrganizationGroupCallId);
+            entity.Property(x => x.CallType).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.EndReason).HasMaxLength(80);
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.StartedAtUtc });
+            entity.HasIndex(x => new { x.CallerUserId, x.ReceiverUserId, x.Status });
+        });
+
         builder.Entity<TenantType>(entity =>
         {
             entity.HasKey(x => x.TenantTypeId);

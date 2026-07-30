@@ -28,14 +28,15 @@ import { toImageDataUrl } from '../core/image-data-url';
             type="video/mp4" />
           Your browser does not support the video tag.
         </video>
-        <div class="ai-video-overlay" aria-hidden="true">
+        <div class="ai-video-overlay">
           <p>We convert your products into smart products using the IOT platform</p>
+          <button type="button" (click)="openAllProductCategories()">Discover more</button>
         </div>
       </div>
     </section>
 
     @if (homeCategories().length > 0) {
-      <section class="category-carousel">
+      <section class="category-carousel product-category-carousel">
         <div class="category-carousel-head">
           <h3>Product categories</h3>
           <button type="button" class="view-all-btn" (click)="openAllProductCategories()">
@@ -65,7 +66,7 @@ import { toImageDataUrl } from '../core/image-data-url';
       </section>
     }
     @if (softwareHomeCategories().length > 0) {
-      <section class="category-carousel">
+      <section class="category-carousel software-category-carousel">
         <div class="category-carousel-head">
           <h3>Software categories</h3>
           <button type="button" class="view-all-btn" (click)="openAllSoftwareCategories()">
@@ -181,7 +182,7 @@ import { toImageDataUrl } from '../core/image-data-url';
         </section>
       }
 
-      <section class="news-slider">
+      <section id="home-news" class="news-slider">
         <div class="news-head">
           <h3>AI and Technology World News</h3>
           <p>Auto-refreshing headlines in slider view.</p>
@@ -336,7 +337,10 @@ import { toImageDataUrl } from '../core/image-data-url';
       justify-content: flex-end;
       padding: clamp(.8rem, 2.2vw, 2rem);
       pointer-events: none;
-      background: linear-gradient(270deg, rgba(4, 16, 24, .62) 0%, rgba(4, 16, 24, .22) 34%, rgba(4, 16, 24, 0) 62%);
+      background: linear-gradient(270deg, rgba(4, 16, 24, .62) 0%, rgba(4, 16, 24, .22) 52%, rgba(4, 16, 24, 0) 100%);
+    }
+    .ai-video-overlay button {
+      display: none;
     }
     .ai-video-overlay p {
       margin: 0;
@@ -546,6 +550,154 @@ import { toImageDataUrl } from '../core/image-data-url';
       .news-track { grid-template-columns: 1fr; }
       .news-card { grid-template-columns: 1fr; }
       .ai-video-overlay p { max-width: 78%; font-size: clamp(1.35rem, 6.2vw, 2.6rem); }
+    }
+    @media (max-width: 767px) {
+      :host { display: block; background: #fff; }
+      .ai-video-hero {
+        width: 100vw;
+        height: min(70svh, 620px);
+        min-height: 430px;
+        margin: 0 calc(50% - 50vw);
+        border-bottom: 5px solid #0f7780;
+      }
+      .ai-video-frame video { min-height: 430px; }
+      .ai-video-overlay {
+        align-items: flex-end;
+        justify-content: center;
+        align-content: center;
+        flex-direction: column;
+        gap: 1.35rem;
+        padding: 4.5rem 1rem 1.5rem;
+        background: linear-gradient(90deg, rgba(3,12,17,.76), rgba(3,12,17,.36) 72%, rgba(3,12,17,.2));
+        pointer-events: none;
+      }
+      .ai-video-overlay p {
+        width: 100%;
+        max-width: 18ch;
+        margin: 0;
+        text-align: right;
+        text-transform: uppercase;
+        font-size: clamp(1.8rem, 9.2vw, 3rem);
+        line-height: .98;
+        font-weight: 900;
+        letter-spacing: -.035em;
+      }
+      .ai-video-overlay button {
+        display: none !important;
+        align-self: flex-start;
+        min-width: 128px;
+        min-height: 44px;
+        margin-left: calc((100% - min(18ch, 100%)) / 2);
+        border: 0;
+        border-radius: 3px;
+        background: #d90000;
+        color: #fff;
+        padding: 0 1rem;
+        align-items: center;
+        justify-content: center;
+        text-transform: uppercase;
+        font-size: .68rem;
+        font-weight: 800;
+        letter-spacing: .04em;
+        cursor: pointer;
+      }
+      .category-carousel {
+        margin: 0;
+        padding: 1.75rem .75rem 1.25rem;
+        background: #fff;
+      }
+      .software-category-carousel { padding-top: 1.2rem; }
+      .category-carousel-head {
+        align-items: center;
+        margin-bottom: .8rem;
+      }
+      .category-carousel-head h3 {
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .view-all-btn {
+        border: 0;
+        background: transparent;
+        color: #333;
+        padding: .25rem 0;
+        font-size: .68rem;
+        font-weight: 500;
+      }
+      .view-all-btn span:first-child { display: none; }
+      .view-all-btn span:last-child::after { content: "  →"; }
+      .category-viewport { overflow: visible; padding: 0; }
+      .category-track {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .65rem;
+        transform: none !important;
+      }
+      .category-tile {
+        width: auto;
+        min-width: 0;
+        aspect-ratio: .76;
+        border-radius: 6px;
+        box-shadow: 0 5px 11px rgba(15,23,42,.2);
+      }
+      .category-tile img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .category-tile-label {
+        padding: 2.2rem .55rem .55rem;
+        font-size: .75rem;
+        line-height: 1.15;
+      }
+      .product-category-carousel .category-tile:nth-child(n+5),
+      .software-category-carousel .category-tile:nth-child(n+4) { display: none; }
+      .home-content { padding: 0; }
+      .tech-render, .ad-banner { display: none; }
+      .news-slider {
+        margin: 1rem 0 0;
+        padding: 2rem .75rem 2.25rem;
+        border: 0;
+        background: #f1f3f5;
+      }
+      .news-head h3 { font-size: 1rem; font-weight: 600; }
+      .news-head p {
+        margin: .25rem 0 1rem;
+        text-transform: uppercase;
+        letter-spacing: .1em;
+        font-size: .52rem;
+      }
+      .news-card {
+        padding: 0;
+        border: 1px solid #efb8b8;
+        border-radius: 7px;
+        background: #fff;
+        box-shadow: 0 5px 14px rgba(15,23,42,.08);
+        overflow: hidden;
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      .news-image {
+        border: 0;
+        border-radius: 0;
+        aspect-ratio: 16/9;
+      }
+      .news-content { padding: 1rem; }
+      .news-source {
+        color: #d60000;
+        text-transform: uppercase;
+        letter-spacing: .09em;
+        font-size: .53rem;
+      }
+      .news-card h4 {
+        margin: .65rem 0 .9rem;
+        font-size: .9rem;
+        line-height: 1.35;
+      }
+      .news-link {
+        color: #075ec8;
+        font-size: .66rem;
+      }
+      .news-link::after { content: "  ↗"; }
     }
   `
 })

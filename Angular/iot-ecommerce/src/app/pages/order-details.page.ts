@@ -212,6 +212,24 @@ import { ToastService } from '../core/toast.service';
     }
     .btn-return:hover:not(:disabled) { background-color: #0a5361; }
     .btn-return:disabled { opacity: .7; cursor: not-allowed; }
+    .details-shell .head-actions .btn-cancel,
+    .details-shell .head-actions .btn-return,
+    .details-shell .head-actions .return-link {
+      min-height: 2.5rem;
+      padding: .55rem 1rem;
+      border: 1px solid #e30000 !important;
+      border-radius: .45rem;
+      background: #fff !important;
+      color: #e30000 !important;
+      box-shadow: 0 5px 12px rgba(0,0,0,.08);
+    }
+    .details-shell .head-actions .btn-cancel:hover:not(:disabled),
+    .details-shell .head-actions .btn-return:hover:not(:disabled),
+    .details-shell .head-actions .return-link:hover {
+      background: #e30000 !important;
+      border-color: #e30000 !important;
+      color: #fff !important;
+    }
     .state-note { margin: .4rem 0; color: #1f4852; }
     .state-note.error { color: #a11f1f; }
     .meta-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-bottom: .75rem; }

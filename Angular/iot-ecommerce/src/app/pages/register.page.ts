@@ -11,6 +11,7 @@ import { appConfigValues } from '../core/config';
   template: `
     <div class="mini-box">
       <h3>Register</h3>
+      <p class="auth-kicker">Initialize User Profile v4.0.1</p>
       <!-- Prevent browser autofill from injecting stale credentials -->
       <input type="text" name="fake_user" aria-label="Hidden username field" title="Hidden username field" autocomplete="username" tabindex="-1" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" />
       <input type="password" name="fake_pass" aria-label="Hidden password field" title="Hidden password field" autocomplete="current-password" tabindex="-1" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" />
@@ -140,6 +141,7 @@ import { appConfigValues } from '../core/config';
       color: #f0fbff;
     }
     h3 { margin: 0 0 .15rem; font-size: 1.45rem; color: #f4fcff; }
+    .auth-kicker { display: none; }
     label { font-weight: 700; font-size: .92rem; color: #fff; }
     input {
       border: 1px solid rgba(197, 232, 252, .84);
@@ -188,10 +190,40 @@ import { appConfigValues } from '../core/config';
     .message.success { background: rgba(20, 83, 45, .72); color: #ecfdf5; }
     @media (max-width: 700px) {
       .mini-box {
-        right: .8rem;
-        left: .8rem;
-        width: auto;
+        left:50%; right:auto; top:.75rem;
+        width:min(calc(100vw - 1.25rem),360px);
+        max-height:calc(100svh - 1.5rem);
+        transform:translateX(-50%);
+        border:1px solid rgba(127,164,193,.22);
+        border-radius:10px;
+        background:linear-gradient(155deg,rgba(11,31,51,.98),rgba(13,23,42,.98));
+        box-shadow:0 18px 45px rgba(0,0,0,.45);
+        padding:1.45rem 1.25rem 1.2rem;
+        gap:.62rem;
+        scrollbar-width:thin;
+        scrollbar-color:#60758d transparent;
       }
+      h3 { margin:0; color:#94cfff; font-size:1.65rem; }
+      .auth-kicker { display:block; margin:-.25rem 0 .75rem; color:#b4c0d2; letter-spacing:.06em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.76rem; font-weight:700; }
+      label { color:#aebbcf; text-transform:uppercase; letter-spacing:.08em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.68rem; }
+      label::before { color:#8396ad; margin-right:.35rem; }
+      label[for="registerFullName"]::before { content:"♙"; }
+      label[for="registerEmail"]::before { content:"@"; }
+      label[for="registerAlternateEmail"]::before { content:"✉"; }
+      label[for="registerPassword"]::before { content:"♙"; }
+      label[for="registerConfirmPassword"]::before { content:"♢"; }
+      label[for="registerProfilePicture"]::before { content:"▣"; }
+      input { width:100%; min-height:46px; border:1px solid #c7ccd4; border-radius:6px; background:#fff; color:#172033; padding:0 .8rem; font-size:.84rem; }
+      input::placeholder { color:#9aa3af; }
+      input[type="file"] { padding:.48rem .65rem; color:#606b78; font-size:.72rem; }
+      input[type="file"]::file-selector-button { margin-right:.75rem; border:0; border-radius:999px; background:#183453; color:#d7e9ff; padding:.35rem .65rem; font-size:.65rem; font-weight:700; }
+      .hint { color:#c9d4e2; font-size:.64rem; }
+      .preview { width:58px; height:58px; }
+      .save-btn { justify-self:stretch; width:100%; min-height:46px; margin-top:.9rem; border:0!important; border-radius:7px!important; background:#fff!important; color:#db2635!important; box-shadow:none!important; font-size:.78rem; font-weight:800; }
+      .save-btn::after { content:"  ›"; font-size:1.6rem; line-height:.5; vertical-align:-.15rem; }
+      .alt-row-right { justify-content:center; margin-top:.75rem; }
+      .text-link { color:#c0c9d7!important; text-decoration:none; font-size:.72rem; }
+      .message { font-size:.68rem; }
     }
   `
 })

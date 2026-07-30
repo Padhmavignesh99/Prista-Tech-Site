@@ -80,6 +80,58 @@ import { AuthService } from '../core/auth.service';
     .action-row button { margin: 0; }
     .error { margin: 0; color: #ffb2b2; font-weight: 700; }
     .success { margin: 0; color: #b6ffd0; font-weight: 700; }
+    @media (max-width: 700px) {
+      .mini-box {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: min(calc(100vw - 1.5rem), 360px);
+        margin: 0;
+        padding: 2rem 1.5rem 1.5rem;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(148, 163, 184, .24);
+        border-radius: 10px;
+        background: linear-gradient(145deg, rgba(20, 37, 61, .98), rgba(10, 22, 40, .98));
+        box-shadow: 0 18px 45px rgba(2, 10, 25, .45);
+      }
+      .brand-mark { display: none; }
+      h3 {
+        margin: 0 0 .35rem;
+        text-align: left;
+        color: #dce9ff;
+        font-size: 1.65rem;
+      }
+      .hint {
+        margin: 0 0 1rem;
+        color: #bdc9d9;
+        line-height: 1.5;
+      }
+      label {
+        color: #8ec5e8;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: .75rem;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+      }
+      input {
+        min-height: 46px;
+        border-color: #cbd5e1;
+        border-radius: 6px;
+        background: #fff;
+        color: #172033;
+      }
+      input[readonly] { background: #eef2f7; }
+      .action-row { margin-top: 1rem; }
+      .login-btn {
+        width: 100%;
+        min-height: 44px;
+        border-color: #fff;
+        border-radius: 6px;
+        background: #fff;
+        color: #c92734;
+        box-shadow: 0 5px 16px rgba(255, 255, 255, .12);
+      }
+    }
   `
 })
 export class ResetPasswordPageComponent implements OnInit {

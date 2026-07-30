@@ -5,6 +5,7 @@ using API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
 namespace API.Controllers;
@@ -692,22 +693,17 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
         var tenantUser = await db.TenantUsers
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
-
-        var normalizedEmail = (tenantUser?.UserName ?? user.UserName ?? string.Empty).Trim().ToLowerInvariant();
-        var hasAssignedLicense = false;
-        var currentEmployeeId = tenantUser?.EmployeeId.GetValueOrDefault() ?? 0;
-        if (currentEmployeeId <= 0 && !string.IsNullOrWhiteSpace(normalizedEmail))
+        if (tenantUser is null)
         {
-            currentEmployeeId = await db.Employees
-                .AsNoTracking()
-                .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
-                .Select(x => x.EmpId)
-                .FirstOrDefaultAsync();
+            return Unauthorized();
         }
 
-        if (tenantUser is not null && groupId.GetValueOrDefault() > 0)
+        var normalizedEmail = (tenantUser.UserName ?? user.UserName ?? string.Empty).Trim().ToLowerInvariant();
+        var hasAssignedLicense = false;
+
+        var requestedGroupId = groupId.GetValueOrDefault();
+        if (requestedGroupId > 0)
         {
-            var requestedGroupId = groupId.GetValueOrDefault();
             var canAccessRequestedGroup = await db.OrganizationGroups
                 .AsNoTracking()
                 .Where(g =>
@@ -721,38 +717,25 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                         m.TenantUserId == tenantUser.UserId &&
                         m.IsActive != false));
 
-            if (canAccessRequestedGroup)
+            if (!canAccessRequestedGroup)
             {
-                hasAssignedLicense = await db.AssignLicenses
-                    .AsNoTracking()
-                    .AnyAsync(x =>
-                        x.Subscription != null &&
-                        x.Subscription.ProductId == softwareAppId &&
-                        x.Subscription.IsActive != false &&
-                        x.Subscription.IsExpired == false &&
-                        x.Subscription.ExpiredOn > now &&
-                        x.IsActive != false &&
-                        x.TenantUserId == tenantUser.UserId &&
-                        x.GroupId == requestedGroupId);
+                return Forbid();
             }
-        }
 
-        if (!hasAssignedLicense && tenantUser is not null)
-        {
             hasAssignedLicense = await db.AssignLicenses
                 .AsNoTracking()
-                .Where(x =>
+                .AnyAsync(x =>
                     x.Subscription != null &&
                     x.Subscription.ProductId == softwareAppId &&
                     x.Subscription.IsActive != false &&
                     x.Subscription.IsExpired == false &&
                     x.Subscription.ExpiredOn > now &&
                     x.IsActive != false &&
-                    x.TenantUserId == tenantUser.UserId)
-                .AnyAsync();
+                    x.TenantUserId == tenantUser.UserId &&
+                    x.GroupId == requestedGroupId);
         }
 
-        if (!hasAssignedLicense && tenantUser is not null)
+        if (!hasAssignedLicense && requestedGroupId <= 0)
         {
             hasAssignedLicense = await db.AssignLicenses
                 .AsNoTracking()
@@ -764,16 +747,38 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     x.Subscription.ExpiredOn > now &&
                     x.IsActive != false &&
                     x.TenantUserId == tenantUser.UserId &&
-                    x.GroupId.HasValue)
-                .AnyAsync(x => db.OrganizationGroups.Any(g =>
-                    g.OrganizationGroupId == x.GroupId!.Value &&
-                    g.TenantId == tenantId &&
-                    g.IsActive != false &&
-                    (g.CreatedByUserId == tenantUser.UserId ||
-                     db.OrganizationGroupMembers.Any(m =>
-                         m.OrganizationGroupId == g.OrganizationGroupId &&
-                         m.TenantUserId == tenantUser.UserId &&
-                         m.IsActive != false))));
+                    !x.GroupId.HasValue)
+                .AnyAsync();
+        }
+
+        if (!hasAssignedLicense && requestedGroupId <= 0)
+        {
+            hasAssignedLicense = await db.UserApplications
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.TenantId == tenantId &&
+                    x.UserId == userId.Value &&
+                    x.ProductId == softwareAppId &&
+                    x.IsActive &&
+                    x.Subscription != null &&
+                    x.Subscription.IsActive != false &&
+                    x.Subscription.IsExpired == false &&
+                    x.Subscription.ExpiredOn > now &&
+                    !((x.Subscription.PlanType ?? string.Empty).ToLower().Contains("group")));
+        }
+
+        if (!hasAssignedLicense && requestedGroupId <= 0)
+        {
+            hasAssignedLicense = await db.Subscriptions
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.TenantId == tenantId &&
+                    x.CreatedBy == userId.Value &&
+                    x.ProductId == softwareAppId &&
+                    x.IsActive != false &&
+                    x.IsExpired == false &&
+                    x.ExpiredOn > now &&
+                    !((x.PlanType ?? string.Empty).ToLower().Contains("group")));
         }
 
         if (!hasAssignedLicense)
@@ -795,15 +800,70 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             return NotFound("Launch URL is not configured for this app.");
         }
 
-        var launchToken = tokenService.CreateSoftwareLaunchToken(user, softwareAppId, app.LaunchUrl, TimeSpan.FromMinutes(5));
-        var finalUrl = AppendLaunchIdentity(app.LaunchUrl, normalizedEmail, launchToken);
+        var launchToken = tokenService.CreateSoftwareLaunchToken(
+            tenantUser,
+            softwareAppId,
+            app.LaunchUrl,
+            TimeSpan.FromMinutes(5),
+            requestedGroupId > 0 ? requestedGroupId : null);
+        var finalUrl = AppendLaunchIdentity(
+            app.LaunchUrl,
+            normalizedEmail,
+            launchToken,
+            requestedGroupId > 0 ? requestedGroupId : null);
         return Ok(new { launchUrl = finalUrl });
     }
 
-    private static string AppendLaunchIdentity(string rawLaunchUrl, string email, string token)
+    private static string AppendLaunchIdentity(string rawLaunchUrl, string email, string token, int? groupId)
     {
-        var separator = rawLaunchUrl.Contains('?') ? "&" : "?";
-        return $"{rawLaunchUrl}{separator}email={Uri.EscapeDataString(email)}&ssoToken={Uri.EscapeDataString(token)}";
+        var fragmentIndex = rawLaunchUrl.IndexOf('#');
+        var baseUrl = fragmentIndex >= 0 ? rawLaunchUrl[..fragmentIndex] : rawLaunchUrl;
+        var fragment = fragmentIndex >= 0 ? rawLaunchUrl[fragmentIndex..] : string.Empty;
+        var separator = baseUrl.Contains('?') ? "&" : "?";
+        var launchGroupId = groupId.GetValueOrDefault();
+        var groupContext = launchGroupId > 0
+            ? $"&groupId={launchGroupId}"
+            : string.Empty;
+        return $"{baseUrl}{separator}email={Uri.EscapeDataString(email)}&ssoToken={Uri.EscapeDataString(token)}{groupContext}{fragment}";
+    }
+
+    [AllowAnonymous]
+    [HttpPost("launch/validate")]
+    public ActionResult<object> ValidateLaunchToken([FromBody] SoftwareLaunchTokenValidationRequest request)
+    {
+        if (request.SoftwareAppId <= 0 || string.IsNullOrWhiteSpace(request.SsoToken))
+        {
+            return BadRequest("A software app ID and SSO token are required.");
+        }
+
+        var principal = tokenService.ValidateSoftwareLaunchToken(request.SsoToken);
+        if (principal is null)
+        {
+            return Unauthorized("The SSO launch token is invalid or expired.");
+        }
+
+        var tokenSoftwareAppId = principal.FindFirst("softwareAppId")?.Value;
+        if (!int.TryParse(tokenSoftwareAppId, out var softwareAppId) || softwareAppId != request.SoftwareAppId)
+        {
+            return Unauthorized("The SSO launch token is not valid for this application.");
+        }
+
+        var userId = principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+            ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var email = principal.FindFirst(JwtRegisteredClaimNames.Email)?.Value
+            ?? principal.FindFirst(ClaimTypes.Email)?.Value
+            ?? principal.FindFirst(ClaimTypes.Name)?.Value;
+        var tenantId = principal.FindFirst("tenantId")?.Value;
+        var groupId = principal.FindFirst("groupId")?.Value;
+
+        return Ok(new
+        {
+            userId,
+            email,
+            tenantId,
+            softwareAppId,
+            groupId = int.TryParse(groupId, out var parsedGroupId) ? parsedGroupId : (int?)null
+        });
     }
 
     [Authorize]

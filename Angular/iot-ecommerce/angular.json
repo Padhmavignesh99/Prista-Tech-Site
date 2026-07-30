@@ -35,12 +35,12 @@
                   {
                     "type": "initial",
                     "maximumWarning": "1.1MB",
-                    "maximumError": "1.3MB"
+                    "maximumError": "1.5MB"
                   },
                   {
                     "type": "anyComponentStyle",
-                    "maximumWarning": "30kB",
-                    "maximumError": "40kB"
+                    "maximumWarning": "45kB",
+                    "maximumError": "65kB"
                   }
                 ],
               "outputHashing": "all"

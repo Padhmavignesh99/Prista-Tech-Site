@@ -15,12 +15,31 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
   imports: [CurrencyPipe, DatePipe, RouterLink, FormsModule],
   template: `
     <section class="orders-shell">
-      <p class="breadcrumb">
-        <a routerLink="/account">Account</a>
-        <span class="sep">/</span>
-        <span class="active">My Orders</span>
-      </p>
-      <h2>My Orders</h2>
+      <div class="account-layout">
+        <aside class="account-sidebar">
+          <h1>My Account</h1>
+          <p>Manage your orders and settings</p>
+          <nav>
+            <a class="active" routerLink="/my-orders"><span class="side-icon">◇</span>Orders</a>
+            <a routerLink="/profile"><span class="side-icon">♙</span>Profile</a>
+            <a routerLink="/account/addresses"><span class="side-icon">⌖</span>Addresses</a>
+            <a routerLink="/account/payments"><span class="side-icon">▣</span>Payments</a>
+          </nav>
+        </aside>
+        <main class="orders-main">
+          <p class="breadcrumb">
+            <a routerLink="/account">Account</a>
+            <span class="sep">/</span>
+            <span class="active">My Orders</span>
+          </p>
+          <h2>Order History</h2>
+          <p class="order-description"><span class="desktop-order-description">Check the status of recent orders, manage returns, and discover similar products.</span><span class="mobile-order-description">Track, return, or buy items again.</span></p>
+          <div class="mobile-status-tabs" role="tablist" aria-label="Order status filters">
+            <button type="button" [class.active]="statusFilter() === 0" (click)="setStatusFilter(0)">All Orders</button>
+            <button type="button" [class.active]="statusFilter() === 1 || statusFilter() === 2" (click)="setStatusFilter(2)">Processing</button>
+            <button type="button" [class.active]="statusFilter() === 3" (click)="setStatusFilter(3)">Shipped</button>
+            <button type="button" [class.active]="statusFilter() === 4" (click)="setStatusFilter(4)">Delivered</button>
+          </div>
 
       <div class="toolbar">
         <label class="order-search-control">
@@ -28,10 +47,10 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
           <input
             type="text"
             [ngModel]="searchText()"
-            (ngModelChange)="searchText.set(($event || '').toString())"
+            (ngModelChange)="setSearchText($event)"
             placeholder="Search by order id" />
         </label>
-        <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set(toNumber($event))">
+        <select [ngModel]="statusFilter()" (ngModelChange)="setStatusFilter($event)">
           <option [ngValue]="0">All Status</option>
           <option [ngValue]="1">Pending</option>
           <option [ngValue]="2">Confirmed</option>
@@ -40,7 +59,7 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
           <option [ngValue]="5">Cancelled</option>
           <option [ngValue]="6">Returned</option>
         </select>
-        <select [ngModel]="paymentFilter()" (ngModelChange)="paymentFilter.set(toNumber($event))">
+        <select [ngModel]="paymentFilter()" (ngModelChange)="setPaymentFilter($event)">
           <option [ngValue]="0">All Payments</option>
           <option [ngValue]="1">Unpaid</option>
           <option [ngValue]="2">Paid</option>
@@ -61,48 +80,62 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
       } @else if (filteredOrders().length === 0) {
         <p>No orders match your filters.</p>
       } @else {
-        <table>
-          <tr>
-            <th class="col-order">Order ID</th>
-            <th class="col-total">Total</th>
-            <th class="col-status">Status</th>
-            <th class="col-payment">Payment</th>
-            <th class="col-date">Date</th>
-            <th class="col-actions">Actions</th>
-          </tr>
-          @for (o of filteredOrders(); track o.id) {
-            <tr>
-              <td class="col-order">#{{ o.id }}</td>
-              <td class="col-total">{{ o.totalAmount | currency: 'INR' }}</td>
-              <td class="col-status">{{ statusLabel(o.status) }}</td>
-              <td class="col-payment">{{ paymentLabel(o.paymentStatus) }}</td>
-              <td class="col-date">{{ o.createdAtUtc | date: 'medium' }}</td>
-              <td class="col-actions">
-                <div class="row-actions">
-                  <button type="button" class="btn-view btn-inline" [routerLink]="['/orders', o.id]">View</button>
-                  @if (canCancelOrder(o)) {
-                    <button
-                      type="button"
-                      class="btn-cancel btn-inline"
-                      [disabled]="cancellingOrderId() === o.id"
-                      (click)="openCancelDialog(o)">
-                      {{ cancellingOrderId() === o.id ? 'Cancelling...' : 'Cancel Order' }}
-                    </button>
-                  } @else if (canReturnOrder(o)) {
-                    <button
-                      type="button"
-                      class="btn-return btn-inline"
-                      [disabled]="cancellingOrderId() === o.id"
-                      (click)="openReturnDialog(o)">
-                      {{ cancellingOrderId() === o.id ? 'Processing...' : 'Return Product' }}
-                    </button>
+        <div class="order-list">
+          @for (o of pagedOrders(); track o.id) {
+            <article class="order-card">
+              <div class="order-topline">
+                <div>
+                  <h3>Order #{{ o.id }}</h3>
+                  <p>Placed on {{ o.createdAtUtc | date: 'mediumDate' }}</p>
+                </div>
+                <div class="order-total">
+                  <span class="status-pill" [class]="statusClass(o.status)"><i></i>{{ statusLabel(o.status) }}</span>
+                  <strong>{{ o.totalAmount | currency: 'INR' }}</strong>
+                </div>
+              </div>
+              <div class="order-divider"></div>
+              <div class="order-products">
+                <div class="product-stack" aria-hidden="true">
+                  @for (item of o.items.slice(0, 2); track item.id) {
+                    <img [src]="orderPlaceholderImage" alt="" />
                   }
                 </div>
-              </td>
-            </tr>
+                <div class="product-summary">
+                  @if (o.items.length > 0) { <strong class="mobile-product-title">Product #{{ o.items[0].productId }}</strong> }
+                  <strong class="order-item-count">{{ o.items.length }} {{ o.items.length === 1 ? 'item' : 'items' }} in this order</strong>
+                  <span>{{ paymentLabel(o.paymentStatus) }} · {{ statusLabel(o.status) }}</span>
+                  @if (o.items.length > 0) { <strong class="mobile-item-price">{{ o.items[0].unitPrice | currency: 'INR' }}</strong> }
+                </div>
+              </div>
+              <div class="order-divider"></div>
+              <div class="order-actions">
+                <button type="button" class="btn-view btn-inline" [routerLink]="['/orders', o.id]">View Details</button>
+                @if (canCancelOrder(o)) {
+                  <button type="button" class="btn-cancel btn-inline" [disabled]="cancellingOrderId() === o.id" (click)="openCancelDialog(o)">
+                    {{ cancellingOrderId() === o.id ? 'Cancelling...' : 'Cancel Order' }}
+                  </button>
+                } @else if (canReturnOrder(o)) {
+                  <button type="button" class="btn-return btn-inline" [disabled]="cancellingOrderId() === o.id" (click)="openReturnDialog(o)">
+                    {{ cancellingOrderId() === o.id ? 'Processing...' : 'Return Items' }}
+                  </button>
+                } @else {
+                  <button type="button" class="btn-track btn-inline" [routerLink]="['/orders', o.id]">Track Order</button>
+                }
+              </div>
+            </article>
           }
-        </table>
+        </div>
+        <nav class="pagination" aria-label="Orders pagination">
+          <button type="button" class="page-control" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">Previous</button>
+          @for (page of pageNumbers(); track page) {
+            <button type="button" class="page-number" [class.active]="page === currentPage()" [attr.aria-current]="page === currentPage() ? 'page' : null" (click)="goToPage(page)">{{ page }}</button>
+          }
+          <button type="button" class="page-control" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next</button>
+        </nav>
       }
+
+        </main>
+      </div>
 
       @if (cancelOrderTarget()) {
         <div class="dialog-overlay" (click)="closeCancelDialog()">
@@ -125,7 +158,16 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
     </section>
   `,
   styles: `
-    .orders-shell { background: #fff; border: 1px solid #d8e7ee; border-radius: 1rem; padding: 1rem; }
+    .orders-shell { max-width: 1400px; margin: 0 auto; background: #f6f8fa; padding: 0; color: #0b1724; }
+    .account-layout { display: block; min-height: 920px; }
+    .account-sidebar { display: none; }
+    .account-sidebar h1 { margin: 0; font-size: 1.6rem; color: #0b1724; }
+    .account-sidebar p { margin: .25rem 0 3.5rem; font-size: .82rem; color: #343b43; }
+    .account-sidebar nav { display: grid; gap: .55rem; }
+    .account-sidebar nav a { display: flex; align-items: center; gap: .85rem; min-height: 3.35rem; padding: .7rem 1rem; border-radius: .55rem; color: #202a34; text-decoration: none; font-size: .95rem; letter-spacing: .04em; }
+    .account-sidebar nav a.active { background: #061a2b; color: #fff; font-weight: 700; }
+    .side-icon { width: 1.2rem; font-size: 1.45rem; line-height: 1; text-align: center; }
+    .orders-main { min-width: 0; padding: 3.5rem 3.3rem 4rem; }
     .breadcrumb {
       margin: 0 0 .9rem;
       font-size: 1.28rem;
@@ -145,8 +187,16 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
     .breadcrumb .active {
       color: #e30000;
     }
-    h2 { margin: .2rem 0 .7rem; color: #173e4a; }
-    .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: .55rem; margin-bottom: .8rem; }
+    h2 { margin: .2rem 0 .7rem; color: #101820; font-size: 2rem; font-weight: 500; }
+    .order-description { margin: 0; color: #20262d; font-size: 1rem; }
+    .mobile-order-title, .mobile-order-description { display: none; }
+    .mobile-product-title, .mobile-item-price { display: none; }
+    .mobile-status-tabs { display: none; }
+    .pagination { display: flex; justify-content: flex-end; align-items: center; gap: .45rem; margin-top: 3rem; }
+    .pagination button { min-width: 2.35rem; height: 2.35rem; padding: .35rem .7rem; border: 1px solid #bcc5ce !important; border-radius: .35rem; background: #fff !important; color: #172432 !important; box-shadow: none; font-size: .82rem; }
+    .pagination .page-number.active { background: #061a2b !important; border-color: #061a2b !important; color: #fff !important; font-weight: 800; }
+    .pagination button:disabled { opacity: .45; cursor: not-allowed; }
+    .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: .55rem; margin-top: 1.5rem; margin-bottom: .8rem; }
     .sr-only {
       position: absolute;
       width: 1px;
@@ -158,9 +208,29 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
       white-space: nowrap;
       border: 0;
     }
-    input, select { border: 1px solid #bcd1da; border-radius: .55rem; padding: .45rem; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border-top: 1px solid #e4eef2; padding: .45rem; text-align: left; }
+    input, select { min-height: 2.65rem; border: 1px solid #bcc5ce; border-radius: .35rem; padding: .45rem .7rem; background: #fff; color: #172432; }
+    .order-list { display: grid; gap: 1.35rem; margin-top: 2rem; }
+    .order-card { background: #fff; border: 1px solid #bbc3cc; border-radius: .65rem; padding: 1.55rem 1.7rem 1.65rem; }
+    .order-topline { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+    .order-topline h3 { margin: 0; font-size: 1.05rem; color: #101820; }
+    .order-topline p { margin: .15rem 0 0; font-size: .82rem; color: #343b43; }
+    .order-total { display: flex; align-items: center; gap: 1rem; }
+    .order-total strong { font-size: 1.1rem; color: #101820; white-space: nowrap; }
+    .status-pill { display: inline-flex; align-items: center; gap: .45rem; padding: .35rem .75rem; border-radius: 999px; background: #dceafb; color: #33465a; font-size: .82rem; white-space: nowrap; }
+    .status-pill i { width: .5rem; height: .5rem; border-radius: 50%; background: #566b80; }
+    .status-pill.delivered, .status-pill.cancelled, .status-pill.returned { background: #e5e7e9; }
+    .status-pill.delivered i { background: #70757a; }
+    .status-pill.pending, .status-pill.confirmed { background: #f6ead5; }
+    .status-pill.pending i, .status-pill.confirmed i { background: #ba7c22; }
+    .order-divider { height: 1px; background: #c6cbd0; margin: 1.55rem 0 1.35rem; }
+    .order-products { display: flex; align-items: center; gap: 1.3rem; min-height: 3.7rem; }
+    .product-stack { display: flex; flex: 0 0 auto; }
+    .product-stack img { width: 4.35rem; height: 4.35rem; object-fit: cover; border-radius: .25rem; border: 1px solid #e2e5e8; }
+    .product-stack img + img { margin-left: -1px; }
+    .product-summary { display: grid; gap: .15rem; }
+    .product-summary strong { font-size: .95rem; font-weight: 500; letter-spacing: .02em; }
+    .product-summary span { font-size: .8rem; color: #454b52; }
+    .order-actions { display: flex; justify-content: flex-end; gap: .7rem; }
     .btn-view {
       color: #ff0000;
       background-color: #ffffff;
@@ -187,6 +257,10 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
       width: 100%;
       padding: 5px 10px;
     }
+    .order-actions .btn-inline { width: auto; min-width: 9.8rem; min-height: 2.65rem; margin: 0; border: 1px solid #e30000 !important; border-radius: .35rem; color: #e30000 !important; background: #fff !important; box-shadow: 0 5px 12px rgba(0,0,0,.08); }
+    .order-actions .btn-track, .order-actions .btn-return { background: #e30000 !important; color: #fff !important; border-color: #e30000 !important; }
+    .order-actions .btn-inline:hover:not(:disabled), .toolbar .btn-view:hover:not(:disabled) { background: #f59e0b !important; color: #fff !important; border-color: #f59e0b !important; }
+    .toolbar .btn-view { width: auto; min-height: 2.65rem; margin: 0; padding: .45rem .9rem; border: 1px solid #e30000 !important; border-radius: .35rem; color: #e30000 !important; background: #fff !important; box-shadow: 0 5px 12px rgba(0,0,0,.08); }
     .row-actions {
       display: grid;
       grid-template-columns: 90px 140px;
@@ -286,28 +360,65 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
     .btn-yes { background: #c0392b; color: #fff; }
     .btn-yes:hover { background: #a93226; }
     @media (max-width: 767px) {
-      .col-payment,
-      .col-date { display: none; }
-      table { display: table; overflow-x: visible; }
-      .btn-view {
-        font-size: 0.85rem;
-        padding: 5px 0;
-        width: 100%;
-      }
-      .row-actions {
-        grid-template-columns: 1fr;
-        justify-content: stretch;
-      }
-      .btn-cancel,
-      .btn-return {
-        width: 100%;
-      }
+      .orders-shell { max-width: none; padding: 0; background: #f4f8fc; }
+      .account-layout { display: block; min-height: 0; }
+      .account-sidebar { display: none; }
+      .orders-main { padding: 1.2rem .9rem 2.5rem; }
+      .breadcrumb { display: block; margin: 0 0 1.25rem; font-size: 1rem; line-height: 1.2; font-weight: 500; text-transform: none; color: #20262d; }
+      .breadcrumb .sep { padding: 0 .35rem; color: #20262d; }
+      .breadcrumb .active { color: #e30000; }
+      h2 { font-size: 1.8rem; margin-bottom: .5rem; }
+      .desktop-order-title, .desktop-order-description { display: none; }
+      .mobile-order-title, .mobile-order-description { display: inline; }
+      .order-description { font-size: 1rem; line-height: 1.45; color: #303943; }
+      .toolbar { grid-template-columns: 1fr; gap: .5rem; margin-top: 1rem; margin-bottom: 1rem; }
+      .toolbar { display: none !important; }
+      .mobile-status-tabs { display: none; }
+      .mobile-status-tabs::-webkit-scrollbar { display: none; }
+      .mobile-status-tabs button { flex: 0 0 auto; min-width: 8.2rem; height: 2.35rem; padding: .35rem 1rem; border: 0 !important; border-radius: 999px; background: #e5e7e9 !important; color: #303943 !important; box-shadow: none; font-size: .85rem; font-weight: 500; }
+      .mobile-status-tabs button.active { background: #061a2b !important; color: #fff !important; }
+      .order-list { margin-top: 1rem; gap: .9rem; }
+      .pagination { justify-content: flex-end; margin-top: 2rem; gap: .3rem; }
+      .pagination button { min-width: 2.1rem; padding: .3rem .5rem; font-size: .75rem; }
+      .order-card { padding: 1rem; border-color: #dde5ed; border-radius: 1rem; box-shadow: 0 6px 14px rgba(24,50,78,.06); }
+      .order-topline { gap: .5rem; }
+      .order-topline h3 { font-size: .95rem; }
+      .order-topline p { font-size: .74rem; }
+      .order-total { flex-direction: column-reverse; align-items: flex-end; gap: .35rem; }
+      .order-total strong { font-size: 1rem; }
+      .status-pill { padding: .25rem .55rem; font-size: .7rem; }
+      .order-divider { margin: 1rem 0; }
+      .order-products { gap: .8rem; }
+      .product-stack img { width: 3.8rem; height: 3.8rem; }
+      .product-summary strong { font-size: .86rem; }
+      .product-summary span { font-size: .72rem; }
+      .product-summary .mobile-product-title { display: block; font-size: .9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12rem; }
+      .product-summary .order-item-count { display: none; }
+      .product-summary .mobile-item-price { display: block; margin-top: .15rem; font-size: 1.1rem; color: #101820; }
+      .order-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+      .order-actions .btn-inline { min-width: 0; width: 100%; min-height: 2.5rem; font-size: .78rem; }
     }
-    @media (max-width: 950px) { .toolbar { grid-template-columns: 1fr; } table { display: block; overflow-x: auto; } }
+    @media (max-width: 950px) { .toolbar { grid-template-columns: 1fr; } }
+    .orders-shell .toolbar { display: grid !important; }
+    .orders-shell .order-actions .btn-cancel,
+    .orders-shell .order-actions .btn-view { background: #fff !important; color: #e30000 !important; border: 1px solid #e30000 !important; }
+    .orders-shell .order-actions .btn-return,
+    .orders-shell .order-actions .btn-track { background: #fff !important; color: #e30000 !important; border: 1px solid #e30000 !important; }
+    .orders-shell .order-actions .btn-inline:hover:not(:disabled),
+    .orders-shell .toolbar .btn-view:hover:not(:disabled) { background: #e30000 !important; color: #fff !important; border-color: #e30000 !important; }
+    .orders-shell .pagination button { min-width: 2.35rem; min-height: 2.35rem; border: 1px solid #e30000 !important; border-radius: .35rem; background: #fff !important; color: #e30000 !important; box-shadow: none; }
+    .orders-shell .pagination button:hover:not(:disabled),
+    .orders-shell .pagination .page-number.active { background: #e30000 !important; color: #fff !important; border-color: #e30000 !important; }
+    .orders-shell .pagination button:disabled { background: #fff !important; color: #e30000 !important; border-color: #e30000 !important; opacity: .45; }
+    @media (max-width: 767px) { .orders-shell .toolbar { display: none !important; } }
   `
 })
 export class UserOrdersPageComponent implements OnInit {
+  readonly orderPlaceholderImage =
+    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=240&q=60';
+  readonly pageSize = 5;
   readonly orders = signal<Order[]>([]);
+  readonly currentPage = signal(1);
   readonly searchText = signal('');
   readonly statusFilter = signal(0);
   readonly paymentFilter = signal(0);
@@ -340,6 +451,14 @@ export class UserOrdersPageComponent implements OnInit {
     });
   });
 
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredOrders().length / this.pageSize)));
+  readonly pagedOrders = computed(() => {
+    const page = Math.min(this.currentPage(), this.totalPages());
+    const start = (page - 1) * this.pageSize;
+    return this.filteredOrders().slice(start, start + this.pageSize);
+  });
+  readonly pageNumbers = computed(() => Array.from({ length: this.totalPages() }, (_, index) => index + 1));
+
   constructor(
     private readonly api: ApiService,
     private readonly auth: AuthService,
@@ -369,6 +488,10 @@ export class UserOrdersPageComponent implements OnInit {
     return map[status] ?? 'Unknown';
   }
 
+  statusClass(status: number): string {
+    return this.statusLabel(status).toLowerCase();
+  }
+
   paymentLabel(status: number): string {
     const map: Record<number, string> = {
       1: 'Unpaid',
@@ -388,9 +511,26 @@ export class UserOrdersPageComponent implements OnInit {
     const raw = (value || '').toString();
     if (raw === 'oldest' || raw === 'amount-asc' || raw === 'amount-desc' || raw === 'newest') {
       this.sortBy.set(raw);
+      this.currentPage.set(1);
       return;
     }
     this.sortBy.set('newest');
+    this.currentPage.set(1);
+  }
+
+  setSearchText(value: unknown): void {
+    this.searchText.set((value || '').toString());
+    this.currentPage.set(1);
+  }
+
+  setStatusFilter(value: unknown): void {
+    this.statusFilter.set(this.toNumber(value));
+    this.currentPage.set(1);
+  }
+
+  setPaymentFilter(value: unknown): void {
+    this.paymentFilter.set(this.toNumber(value));
+    this.currentPage.set(1);
   }
 
   resetFilters(): void {
@@ -398,6 +538,11 @@ export class UserOrdersPageComponent implements OnInit {
     this.statusFilter.set(0);
     this.paymentFilter.set(0);
     this.sortBy.set('newest');
+    this.currentPage.set(1);
+  }
+
+  goToPage(page: number): void {
+    this.currentPage.set(Math.max(1, Math.min(page, this.totalPages())));
   }
 
   canCancelOrder(order: Order): boolean {

@@ -12,6 +12,7 @@ import { appConfigValues } from '../core/config';
   template: `
     <div class="mini-box">
       <h3>Login</h3>
+      <p class="auth-kicker">Prista Tech Industrial IoT</p>
       <form class="login-form" (ngSubmit)="login()">
         <label>Email</label>
         <input
@@ -22,6 +23,7 @@ import { appConfigValues } from '../core/config';
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
+          placeholder="engineer@prista.io"
         />
         <label>Password</label>
         <input
@@ -32,6 +34,7 @@ import { appConfigValues } from '../core/config';
           autocomplete="new-password"
           autocapitalize="off"
           spellcheck="false"
+          placeholder="Enter password"
         />
         <div class="action-row">
           <button type="button" class="home-btn" routerLink="/">Home</button>
@@ -120,6 +123,7 @@ import { appConfigValues } from '../core/config';
       color: #f0fbff;
     }
     h3 { margin: 0 0 .15rem; font-size: 1.45rem; color: #f4fcff; }
+    .auth-kicker { display: none; }
     .login-form { display: grid; gap: .42rem; }
     label { font-weight: 700; font-size: .92rem; color: #fff; }
     input {
@@ -302,10 +306,37 @@ import { appConfigValues } from '../core/config';
     .modal-message { color: #0c5a2a; }
     @media (max-width: 700px) {
       .mini-box {
-        right: .8rem;
-        left: .8rem;
-        width: auto;
+        left: 50%; right: auto; top: 50%;
+        width: min(calc(100vw - 2rem), 340px);
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(127,164,193,.2);
+        border-radius: 10px;
+        background: linear-gradient(150deg,rgba(8,24,46,.97),rgba(17,29,50,.96));
+        box-shadow: 0 18px 42px rgba(0,0,0,.42);
+        padding: 1.8rem 1.45rem 1.7rem;
+        gap: .65rem;
       }
+      h3 { margin:0; color:#e8eefb; text-align:center; font-size:1.7rem; }
+      .auth-kicker { display:block; margin:-.1rem 0 .65rem; color:#aebbd0; text-align:center; text-transform:uppercase; letter-spacing:.12em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.68rem; font-weight:800; }
+      .login-form { gap:.6rem; }
+      label { color:#afbdd1; letter-spacing:.06em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.72rem; }
+      input { width:100%; min-height:46px; border:1px solid #c8cdd5; border-radius:4px; background:#fff; color:#172033; padding:0 .8rem; font-size:.88rem; }
+      input::placeholder { color:#9ba3af; }
+      .action-row { gap:.75rem; margin-top:.85rem; }
+      .action-row button { min-height:44px; border-radius:4px!important; font-size:.78rem; font-weight:800; }
+      .home-btn { border:1px solid #e7edf6!important; background:transparent!important; color:#e7edf6!important; box-shadow:none!important; }
+      .login-btn { border:1px solid #fff!important; background:#fff!important; color:#a70000!important; box-shadow:0 7px 15px rgba(255,255,255,.12)!important; }
+      .bottom-row { display:grid; justify-items:center; gap:.9rem; margin-top:.9rem; }
+      .text-link { color:#9fc8f2!important; text-decoration:none; letter-spacing:.05em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.74rem; }
+      .register-link { color:#e6eaf2!important; text-align:center; }
+      .message { font-size:.72rem; text-align:center; }
+      .modal-backdrop { padding:.8rem; background:rgba(4,12,24,.7); }
+      .modal-card { width:min(calc(100vw - 1.5rem),360px); border:1px solid rgba(111,143,174,.2); border-radius:8px; background:linear-gradient(150deg,#13253a,#101a2d); color:#e7edf6; padding:1.45rem; gap:.8rem; box-shadow:0 20px 48px rgba(0,0,0,.48); }
+      .modal-card h4 { color:#e9effd; font-size:1.45rem; }
+      .modal-text { color:#bdc8d8; line-height:1.45; }
+      .modal-card label { color:#80b9e8; text-transform:uppercase; }
+      .modal-card .action-row { margin-top:.65rem; }
+      .modal-message { color:#9fe4ba; }
       .identity-card {
         min-height: 440px;
         padding-top: 3.4rem;

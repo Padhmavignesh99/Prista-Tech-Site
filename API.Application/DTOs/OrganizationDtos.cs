@@ -66,7 +66,8 @@ public record GroupDto(
     int EmployeeCount,
     int PendingInvites,
     bool CanManageMembers,
-    List<GroupMemberUserDto>? MemberUsers = null);
+    List<GroupMemberUserDto>? MemberUsers = null,
+    DateTime? LastActivityAtUtc = null);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,

@@ -953,6 +953,7 @@ export function mapGroups(raw: unknown): GroupItem[] {
       employeeCount: toNumberValue(pick(obj, 'employeeCount', 'EmployeeCount')),
       pendingInvites: toNumberValue(pick(obj, 'pendingInvites', 'PendingInvites')),
       canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false),
+      lastActivityAtUtc: toStringValue(pick(obj, 'lastActivityAtUtc', 'LastActivityAtUtc')) || undefined,
       memberUsers: (Array.isArray(pick(obj, 'memberUsers', 'MemberUsers'))
         ? pick(obj, 'memberUsers', 'MemberUsers') as unknown[]
         : []).map((item) => {

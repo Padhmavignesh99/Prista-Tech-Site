@@ -43,9 +43,21 @@ function resolveApiBaseUrl(): string {
   return `${protocol}//${host}${portSegment}/api`;
 }
 
+function resolveCallIceServers(): RTCIceServer[] {
+  const runtime = (globalThis as any).__APP_CONFIG__ as { callIceServers?: RTCIceServer[] } | undefined;
+  if (Array.isArray(runtime?.callIceServers) && runtime.callIceServers.length > 0) {
+    return runtime.callIceServers;
+  }
+  return [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ];
+}
+
 export const appConfigValues = {
   apiBaseUrl: resolveApiBaseUrl(),
   appName: 'PristaTech',
-  googleClientId: 'REPLACE_WITH_GOOGLE_WEB_CLIENT_ID'
+  googleClientId: 'REPLACE_WITH_GOOGLE_WEB_CLIENT_ID',
+  callIceServers: resolveCallIceServers()
 };
 

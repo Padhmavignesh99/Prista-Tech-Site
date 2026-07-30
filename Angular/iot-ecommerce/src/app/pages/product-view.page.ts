@@ -36,6 +36,11 @@ type SoftwarePlanCard = {
       } @else if (message()) {
         <p class="state-message error">{{ message() }}</p>
       } @else if (product()) {
+        <div class="detail-back-row">
+          <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
+            <span aria-hidden="true">‹</span> {{ returnLinkLabel() }}
+          </button>
+        </div>
         <article class="detail-card">
           <div class="title-row">
             <div class="title-meta">
@@ -48,11 +53,6 @@ type SoftwarePlanCard = {
                   }
                 </span>
               </h2>
-            </div>
-            <div class="title-actions">
-              <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
-                {{ returnLinkLabel() }}
-              </button>
             </div>
           </div>
 
@@ -448,6 +448,12 @@ type SoftwarePlanCard = {
   `,
   styles: `
     .view-shell { background: transparent; border: none; border-radius: 0; padding: 1rem 0; }
+    .detail-back-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin: 0 0 .9rem;
+    }
     .back-link {
       display: inline-flex;
       align-items: center;
@@ -457,7 +463,7 @@ type SoftwarePlanCard = {
       color: #ff0000;
       background-color: #ffffff;
       font-weight: 600;
-      margin: 40px 0 0 0;
+      margin: 0;
       padding: 5px;
       box-shadow: 0 5px 10px #4846461f;
       border: none;
@@ -955,17 +961,190 @@ type SoftwarePlanCard = {
       .similar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 767px) {
+      .view-shell {
+        padding: .45rem .35rem 1.5rem;
+        color: #1f1717;
+      }
+      .detail-card { gap: .7rem; }
+      .detail-back-row {
+        margin: 0 0 .45rem;
+      }
       .back-link {
-        font-size: 0.85rem;
-        padding: 5px 0;
+        min-width: 0;
+        min-height: 1.45rem;
+        padding: .15rem .4rem;
+        border-radius: .25rem;
+        color: #6a2926;
+        background: transparent;
+        box-shadow: none;
+        font-size: .55rem;
+        font-weight: 600;
+      }
+      .back-link:hover {
+        color: #bd0000;
+        background: transparent;
+      }
+      .title-row {
+        display: block;
+      }
+      .title-row h2 {
+        display: grid;
+        grid-template-columns: 3rem minmax(0, 1fr);
+        gap: .55rem;
+        align-items: center;
+      }
+      .title-logo {
+        width: 3rem;
+        height: 3rem;
+        padding: .25rem;
+        border-radius: .45rem;
+        box-shadow: 0 4px 10px rgba(74, 31, 27, .1);
+      }
+      .title-copy { gap: .1rem; }
+      .title-name {
+        font-size: 1.25rem;
+        line-height: 1.1;
+        color: #17100f;
+      }
+      .title-category {
+        font-size: .62rem;
+        color: #6a514d;
+      }
+      .product-head {
+        display: block;
+      }
+      .preview-gallery {
+        display: none;
+      }
+      .head-content {
         width: 100%;
       }
-    }
-    @media (max-width: 720px) {
-      .similar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 520px) {
-      .similar-grid { grid-template-columns: 1fr; }
+      .head-line { margin-top: .35rem; }
+      .badge {
+        font-size: .48rem;
+        padding: .08rem .35rem;
+      }
+      .price-row {
+        display: grid;
+        gap: .35rem;
+        margin: .45rem 0 .25rem;
+        padding: .55rem .65rem;
+        border: 1px solid #efd6d2;
+        border-radius: .45rem;
+        background: #fff;
+      }
+      .price-row .price {
+        font-size: 1rem;
+        color: #17100f;
+      }
+      .action-row {
+        width: 100%;
+        justify-content: center;
+        gap: .35rem;
+      }
+      .price-row button {
+        width: 100%;
+        min-height: 1.75rem;
+        padding: .25rem .55rem;
+        border: 1px solid #efbbb6;
+        border-radius: .3rem;
+        color: #bd0000;
+        background: #fff;
+        font-size: .58rem;
+      }
+      .price-row .wishlist-fab {
+        width: 1.75rem;
+        flex: 0 0 1.75rem;
+        color: #6a2926;
+      }
+      .plans-section { margin-top: .75rem; }
+      .plans-section h3 {
+        margin: 0 0 .45rem;
+        color: #17100f;
+        font-size: .82rem;
+        font-weight: 700;
+      }
+      .plans-grid { gap: .55rem; }
+      .plan-card,
+      .group-plan-card {
+        min-height: 0;
+        padding: .55rem;
+        gap: .35rem;
+        border-radius: .45rem;
+        box-shadow: 0 3px 10px rgba(74, 31, 27, .07);
+      }
+      .plan-title {
+        font-size: .62rem;
+        letter-spacing: .04em;
+      }
+      .plan-price-wrap { min-height: 1.5rem; gap: .2rem; }
+      .plan-price { font-size: 1.35rem; }
+      .plan-old-price { font-size: .7rem; }
+      .plan-duration { font-size: .55rem; }
+      .plan-features {
+        gap: .18rem;
+        margin-top: .2rem;
+        padding-top: .35rem;
+        border-top: 1px solid #f0d7d3;
+      }
+      .feature-row {
+        gap: .2rem;
+        font-size: .52rem;
+        line-height: 1.3;
+        color: #6a514d;
+      }
+      .plan-cta {
+        min-height: 1.55rem;
+        padding: .2rem .5rem;
+        border: 1px solid #efbbb6;
+        color: #bd0000;
+        font-size: .58rem;
+        box-shadow: none;
+      }
+      .section {
+        padding: .2rem 0;
+      }
+      .section h3 {
+        margin: 0 0 .15rem;
+        color: #17100f;
+        font-size: .68rem;
+      }
+      .section p,
+      .section a {
+        color: #6a514d;
+        font-size: .55rem;
+        line-height: 1.35;
+      }
+      .similar-section { margin-top: .55rem; }
+      .similar-grid {
+        display: flex;
+        grid-template-columns: none;
+        gap: .35rem;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        padding: 0 .05rem .2rem;
+      }
+      .similar-grid::-webkit-scrollbar { display: none; }
+      .similar-card {
+        flex: 0 0 calc((100% - .35rem) / 2);
+        scroll-snap-align: start;
+        gap: .25rem;
+        padding: .3rem;
+        border-radius: .35rem;
+        box-shadow: none;
+      }
+      .similar-card img {
+        height: 3rem;
+        border-radius: .25rem;
+      }
+      .similar-meta .title { font-size: .55rem; }
+      .similar-meta .price { font-size: .52rem; }
+      .similar-meta .category { font-size: .48rem; }
+      .similar-dots { margin-top: .25rem; }
+      .similar-dots button { width: 6px; height: 6px; }
+      .detail-back-row { margin-bottom: .7rem; }
     }
   `
 })

@@ -29,7 +29,11 @@ import { ToastService } from '../core/toast.service';
           @if (loading()) {
             <p class="status-text">Loading addresses...</p>
           } @else if (addresses().length === 0) {
-            <p class="status-text">No addresses found. Click Add to create one.</p>
+            <div class="empty-state">
+              <div class="empty-icon" aria-hidden="true">&#128465;</div>
+              <p>No addresses found. Click <button type="button" (click)="goToAddAddress()">Add</button><br />to create one.</p>
+              <div class="empty-illustration" aria-hidden="true"></div>
+            </div>
           } @else {
             @for (address of addresses(); track address.id) {
               <article class="address-item">
@@ -57,6 +61,11 @@ import { ToastService } from '../core/toast.service';
             <p class="status-text error">{{ pageMessage() }}</p>
           }
         </div>
+      </div>
+
+      <div class="support-cards" aria-label="Account support">
+        <article><span class="support-icon">?</span><div><strong>Help Center</strong><small>Need help with delivery?</small></div></article>
+        <article><span class="support-icon shield">◇</span><div><strong>Security</strong><small>Manage your data</small></div></article>
       </div>
     </section>
   `,
@@ -96,7 +105,7 @@ import { ToastService } from '../core/toast.service';
       border-radius: .3rem;
       min-width: 70px;
       padding: .38rem .65rem;
-      background: #11a247;
+      background: #e30000;
       color: #fff;
       font-size: .95rem;
       font-weight: 500;
@@ -162,6 +171,33 @@ import { ToastService } from '../core/toast.service';
       cursor: pointer;
       padding: 0;
       line-height: 1;
+    }
+    .empty-state { width: 100%; display: grid; place-items: center; gap: 1rem; padding: 4rem 1rem 1rem; text-align: center; }
+    .empty-icon { width: 6.5rem; height: 6.5rem; border-radius: 50%; display: grid; place-items: center; background: #e8f2fc; color: #e5bfc3; font-size: 2.3rem; transform: rotate(45deg); }
+    .empty-state p { margin: 1rem 0 1.2rem; color: #4b2725; font-size: 1.05rem; line-height: 1.5; }
+    .empty-state p button { border: 0; padding: 0; background: none; color: #e30000; font: inherit; font-weight: 700; cursor: pointer; }
+    .empty-illustration { width: min(360px, 90%); height: 205px; border-radius: 1rem; background: linear-gradient(180deg, rgba(217,229,238,.85), rgba(255,255,255,.98)), url('/1.jpg') center / cover; opacity: .72; }
+    .support-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.2rem; margin-top: 1.8rem; }
+    .support-cards article { min-height: 6.5rem; padding: 1.15rem 1.2rem; border: 1px solid #f0aaa3; border-radius: 1rem; background: #eef7ff; display: flex; gap: .8rem; align-items: flex-start; }
+    .support-cards article div { display: grid; gap: .25rem; }
+    .support-cards strong { font-size: 1.05rem; font-weight: 500; }
+    .support-cards small { color: #5c302d; font-size: .84rem; }
+    .support-icon { width: 1.6rem; height: 1.6rem; border: 2px solid #df0000; border-radius: 50%; display: grid; place-items: center; color: #df0000; font-weight: 800; font-size: 1.1rem; }
+    .support-icon.shield { border-radius: .3rem .3rem .8rem .8rem; }
+    @media (max-width: 767px) {
+      .addresses-shell { padding: 1.15rem 0 .7rem; }
+      .breadcrumb { padding: 0 1rem; margin-bottom: 1.6rem; font-size: 1rem; }
+      .addresses-card { margin: 0; min-height: 695px; border-radius: 1rem; border-color: #f1aaa3; background: #fff; }
+      .addresses-head { padding: 1.25rem 1.3rem; background: #fff; border-color: #f1aaa3; }
+      .addresses-head h2 { font-size: 1.45rem; font-weight: 500; }
+      .add-btn { min-width: 106px; padding: .65rem .85rem; font-size: 1rem; font-weight: 700; }
+      .add-btn::before { content: '+'; margin-right: .6rem; font-size: 1.35rem; }
+      .empty-state { padding-top: 5.2rem; gap: .7rem; }
+      .empty-icon { width: 6.5rem; height: 6.5rem; }
+      .empty-state p { font-size: 1.05rem; }
+      .empty-illustration { height: 205px; }
+      .support-cards { gap: 1.2rem; margin: 1.9rem 0 1.2rem; padding: 0 0; }
+      .support-cards article { padding: 1.15rem 1rem; }
     }
   `
 })
