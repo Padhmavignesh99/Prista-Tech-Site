@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using API.Presentation.Hubs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +8,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using API.Hubs;
+using API.Presentation.Services;
 
 namespace API.Presentation.Composition;
 
@@ -69,6 +70,7 @@ public static class DependencyInjection
             options.JsonSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
         });
         services.AddSignalR();
+        services.AddHostedService<WorkspaceChatDeliveryService>();
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
@@ -131,7 +133,7 @@ public static class DependencyInjection
         app.UseAuthorization();
 
         app.MapControllers();
-        app.MapHub<GroupChatHub>("/api/organization/chat-hub");
+        app.MapHub<WorkspaceChatHub>("/api/hubs/workspace-chat");
 
         return app;
     }

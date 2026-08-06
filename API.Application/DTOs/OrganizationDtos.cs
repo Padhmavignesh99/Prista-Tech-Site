@@ -55,7 +55,6 @@ public record GroupDto(
     string? Color,
     string? GroupPhotoDataUrl,
     bool RequireAdminApproval,
-    bool OnlyAdminsCanPost,
     bool MuteByDefault,
     bool? IsActive,
     long CreatedByUserId,
@@ -67,7 +66,8 @@ public record GroupDto(
     int PendingInvites,
     bool CanManageMembers,
     List<GroupMemberUserDto>? MemberUsers = null,
-    DateTime? LastActivityAtUtc = null);
+    DateTime? LastActivityAtUtc = null,
+    int? ParentOrganizationGroupId = null);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,
@@ -76,16 +76,6 @@ public record GroupInviteDto(
     DateTime CreatedOn,
     bool IsAccepted,
     string InvitedBy);
-public record GroupChatMessageDto(
-    long MessageId,
-    int GroupId,
-    long SenderUserId,
-    string SenderName,
-    string Message,
-    DateTime CreatedAtUtc,
-    bool Mine,
-    bool Edited = false);
-
 public class UpsertDepartmentRequest
 {
     public string Name { get; set; } = string.Empty;
@@ -100,11 +90,11 @@ public class CreateGroupRequest
     public List<long> MemberEmployeeIds { get; set; } = new();
     public List<long> AdminEmployeeIds { get; set; } = new();
     public bool RequireAdminApproval { get; set; } = true;
-    public bool OnlyAdminsCanPost { get; set; } = false;
     public bool MuteByDefault { get; set; } = false;
     public string Privacy { get; set; } = "closed";
     public string? Color { get; set; }
     public string? GroupPhotoDataUrl { get; set; }
+    public int? ParentOrganizationGroupId { get; set; }
 }
 
 public class UpdateGroupRequest
@@ -114,11 +104,11 @@ public class UpdateGroupRequest
     public bool? IsActive { get; set; } = true;
     public List<long> AdminEmployeeIds { get; set; } = new();
     public bool RequireAdminApproval { get; set; } = true;
-    public bool OnlyAdminsCanPost { get; set; } = false;
     public bool MuteByDefault { get; set; } = false;
     public string Privacy { get; set; } = "closed";
     public string? Color { get; set; }
     public string? GroupPhotoDataUrl { get; set; }
+    public int? ParentOrganizationGroupId { get; set; }
 }
 
 public class AddGroupMembersRequest
@@ -181,16 +171,6 @@ public class CreateGroupInviteRequest
     public string Email { get; set; } = string.Empty;
     public long? EmployeeId { get; set; }
     public long? TenantUserId { get; set; }
-}
-
-public class CreateGroupChatMessageRequest
-{
-    public string Message { get; set; } = string.Empty;
-}
-
-public class EditGroupChatMessageRequest
-{
-    public string Message { get; set; } = string.Empty;
 }
 
 public class BusinessAccessRequest

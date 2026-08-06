@@ -68,5 +68,4 @@ public partial class TenantUser
     public virtual ICollection<OrganizationGroup> CreatedOrganizationGroups { get; } = new List<OrganizationGroup>();
     public virtual ICollection<OrganizationGroupMember> AddedOrganizationGroupMembers { get; } = new List<OrganizationGroupMember>();
     public virtual ICollection<OrganizationGroupMember> OrganizationGroupMembers { get; } = new List<OrganizationGroupMember>();
-    public virtual ICollection<OrganizationGroupChatMessage> OrganizationGroupChatMessages { get; } = new List<OrganizationGroupChatMessage>();
 }

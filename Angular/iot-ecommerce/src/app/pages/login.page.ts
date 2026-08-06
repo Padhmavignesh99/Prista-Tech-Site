@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, ViewChild, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -41,6 +41,15 @@ import { appConfigValues } from '../core/config';
           <button type="submit" class="login-btn" [disabled]="loading()">Login</button>
         </div>
       </form>
+      <button type="button" class="qr-toggle" (click)="qrCodeDataUrl() ? cancelQrLogin() : startQrLogin()" [disabled]="qrLoading()">
+        {{ qrCodeDataUrl() ? 'Cancel QR sign-in' : 'Sign in with QR code' }}
+      </button>
+      @if (qrCodeDataUrl()) {
+        <section class="qr-panel" aria-live="polite">
+          <img [src]="qrCodeDataUrl()" alt="QR code to approve sign-in on another device" />
+          <div><strong>Scan with your signed-in phone</strong><span>{{ qrMessage() }}</span></div>
+        </section>
+      }
       <div class="alt-row bottom-row">
         <button type="button" class="text-link" (click)="openForgot()">Forgot password?</button>
         <button type="button" class="text-link register-link" routerLink="/register">New User? Register</button>
@@ -159,6 +168,11 @@ import { appConfigValues } from '../core/config';
     .register-link { text-align: right; }
     .text-link:hover { color: #ffffff !important; text-decoration-thickness: 2px; }
     .message { margin: 0; font-weight: 600; color: #f6feff; }
+    .qr-toggle { min-height: 40px; border: 1px solid rgba(255,255,255,.65); border-radius: .5rem; background: rgba(6,42,66,.35); color: #fff; font-weight: 800; cursor: pointer; }
+    .qr-panel { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: .8rem; padding: .65rem; border-radius: .65rem; background: rgba(255,255,255,.94); color: #13253a; }
+    .qr-panel img { width: 112px; height: 112px; border-radius: .3rem; }
+    .qr-panel div { display: grid; gap: .35rem; font-size: .8rem; line-height: 1.35; }
+    .qr-panel span { color: #52647b; }
     .identity-backdrop {
       position: fixed;
       inset: 0;
@@ -330,6 +344,9 @@ import { appConfigValues } from '../core/config';
       .text-link { color:#9fc8f2!important; text-decoration:none; letter-spacing:.05em; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:.74rem; }
       .register-link { color:#e6eaf2!important; text-align:center; }
       .message { font-size:.72rem; text-align:center; }
+      .qr-toggle { border-radius:4px; border-color:#7da2c8; background:#17324e; color:#e8f2ff; }
+      .qr-panel { grid-template-columns:104px 1fr; }
+      .qr-panel img { width:104px; height:104px; }
       .modal-backdrop { padding:.8rem; background:rgba(4,12,24,.7); }
       .modal-card { width:min(calc(100vw - 1.5rem),360px); border:1px solid rgba(111,143,174,.2); border-radius:8px; background:linear-gradient(150deg,#13253a,#101a2d); color:#e7edf6; padding:1.45rem; gap:.8rem; box-shadow:0 20px 48px rgba(0,0,0,.48); }
       .modal-card h4 { color:#e9effd; font-size:1.45rem; }
@@ -344,7 +361,7 @@ import { appConfigValues } from '../core/config';
     }
   `
 })
-export class LoginPageComponent implements OnInit {
+export class LoginPageComponent implements OnInit, OnDestroy {
   @ViewChild('emailInput') private emailInput?: ElementRef<HTMLInputElement>;
   @ViewChild('passwordInput') private passwordInput?: ElementRef<HTMLInputElement>;
   @ViewChild('twoFactorInput') private twoFactorInput?: ElementRef<HTMLInputElement>;
@@ -358,6 +375,12 @@ export class LoginPageComponent implements OnInit {
   readonly forgotLoading = signal(false);
   readonly forgotMessage = signal('');
   readonly awaitingTwoFactor = signal(false);
+  readonly qrLoading = signal(false);
+  readonly qrCodeDataUrl = signal('');
+  readonly qrMessage = signal('Waiting for approval…');
+  private qrChallengeId = '';
+  private qrSecret = '';
+  private qrPollHandle?: ReturnType<typeof setTimeout>;
   readonly twoFactorMethodLabel = signal('');
   private twoFactorToken = '';
   twoFactorCode = '';
@@ -376,6 +399,66 @@ export class LoginPageComponent implements OnInit {
   }
 
   ngAfterViewInit(): void { this.resetAutofilledValuesSoon(); }
+
+  ngOnDestroy(): void { this.cancelQrLogin(); }
+
+  startQrLogin(): void {
+    this.cancelQrLogin();
+    this.qrLoading.set(true);
+    this.message.set('');
+    this.auth.startQrLogin().subscribe({
+      next: (result) => {
+        this.qrLoading.set(false);
+        this.qrChallengeId = result.challengeId;
+        this.qrSecret = result.secret;
+        this.qrCodeDataUrl.set(result.qrCodeDataUrl);
+        this.qrMessage.set('Waiting for approval…');
+        this.scheduleQrPoll();
+      },
+      error: (err) => {
+        this.qrLoading.set(false);
+        this.message.set(this.qrErrorMessage(err, 'Unable to start QR sign-in.'));
+      }
+    });
+  }
+
+  cancelQrLogin(): void {
+    if (this.qrPollHandle) clearTimeout(this.qrPollHandle);
+    this.qrPollHandle = undefined;
+    this.qrChallengeId = '';
+    this.qrSecret = '';
+    this.qrCodeDataUrl.set('');
+    this.qrLoading.set(false);
+  }
+
+  private scheduleQrPoll(): void {
+    if (!this.qrChallengeId || !this.qrSecret) return;
+    this.qrPollHandle = setTimeout(() => {
+      this.auth.pollQrLogin(this.qrChallengeId, this.qrSecret).subscribe({
+        next: (result) => {
+          if (result.status === 'approved' && result.auth) {
+            this.qrMessage.set('Approved. Signing you in…');
+            if (this.qrPollHandle) clearTimeout(this.qrPollHandle);
+            if (this.auth.isAdmin()) void this.router.navigate(['/admin']);
+            else void this.router.navigateByUrl(this.returnUrl);
+            return;
+          }
+          this.scheduleQrPoll();
+        },
+        error: (err) => {
+          this.qrMessage.set(this.qrErrorMessage(err, 'QR sign-in expired. Generate a new code.'));
+          this.qrChallengeId = '';
+          this.qrSecret = '';
+        }
+      });
+    }, 1800);
+  }
+
+  private qrErrorMessage(error: any, fallback: string): string {
+    if (typeof error?.error === 'string' && error.error.trim()) return error.error.trim();
+    if (typeof error?.error?.message === 'string' && error.error.message.trim()) return error.error.message.trim();
+    return fallback;
+  }
 
   login(): void {
     const email = this.email.trim();

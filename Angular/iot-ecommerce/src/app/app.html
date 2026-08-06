@@ -1,4 +1,4 @@
-<div class="app-shell" [class.auth-route]="isAuthRoute" [class.workspace-route]="isWorkspaceRoute && hideChromeLayout" [class.home-route]="isHomeRoute" [class.category-route]="isCategoryRoute" [class.my-apps-route]="isMyAppsRoute" [class.chat-route]="isGroupChatRoute" [class.header-is-hidden]="headerHidden">
+<div class="app-shell" [class.auth-route]="isAuthRoute" [class.workspace-route]="isWorkspaceRoute && hideChromeLayout" [class.chat-route]="isChatRoute" [class.home-route]="isHomeRoute" [class.category-route]="isCategoryRoute" [class.my-apps-route]="isMyAppsRoute" [class.group-invites-route]="isGroupInvitesRoute" [class.header-is-hidden]="headerHidden">
   @if (isAuthRoute) {
     <div class="auth-route-bg" aria-hidden="true"></div>
   }
@@ -37,12 +37,6 @@
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: true }">
             My Group
-          </button>
-          <button
-            type="button"
-            [routerLink]="['/account/groups', accountContext.selectedGroupId(), 'chat']"
-            routerLinkActive="active">
-            Chat
           </button>
         } @else {
           <button type="button"
@@ -84,7 +78,6 @@
           <button type="button" routerLink="/my-apps" routerLinkActive="active">My Apps</button>
           @if (auth.isAuthenticated()) {
             <button type="button" routerLink="/account/groups" routerLinkActive="active">My Group</button>
-            <button type="button" routerLink="/account/groups/chat" routerLinkActive="active">Chat</button>
           }
           @if (auth.isAdmin()) {
             <button type="button" routerLink="/admin" routerLinkActive="active">Admin</button>
@@ -208,32 +201,16 @@
                   <span class="menu-item-text">Groups</span>
                   <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
                 </button>
-                <div class="menu-group-row">
-                  <button
-                    type="button"
-                    class="menu-item menu-flyout-trigger"
-                    [class.active]="profileFlyoutOpen === 'chat'"
-                    (click)="openProfileFlyout('chat')"
-                    (mouseenter)="openProfileFlyout('chat')"
-                    (focus)="openProfileFlyout('chat')"
-                    aria-haspopup="menu"
-                    [attr.aria-expanded]="profileFlyoutOpen === 'chat'">
-                    <img class="menu-item-image-icon" src="/account-groups-icon.png" alt="" aria-hidden="true" />
-                    <span class="menu-item-text">Chat</span>
-                    <span class="menu-item-count">{{ profileGroups().length }}</span>
-                    <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
-                  </button>
-                </div>
+                <div class="menu-group-row"></div>
                 <a class="menu-item" routerLink="/account" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
                 @if (profileFlyoutOpen) {
                   <div
                     class="menu-side-panel"
                     [class.groups-panel]="profileFlyoutOpen === 'groups'"
-                    [class.chat-panel]="profileFlyoutOpen === 'chat'"
                     role="menu">
                     <div class="menu-side-head">
                       <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back">&#8249;</button>
-                      <span>{{ profileFlyoutOpen === 'groups' ? 'Groups' : 'Chat' }}</span>
+                      <span>Groups</span>
                     </div>
                     @if (profileFlyoutOpen === 'groups') {
                       <div class="menu-side-list" aria-label="Groups">
@@ -280,34 +257,6 @@
                         <a class="menu-side-link menu-side-action menu-side-footer-link" routerLink="/account/groups/create" (click)="closeMenu()">
                           <span aria-hidden="true">+</span>
                           <span>Add Group</span>
-                        </a>
-                      </div>
-                    } @else {
-                      <div class="menu-side-list" aria-label="Chat">
-                        @if (profileGroups().length > 0) {
-                          @for (group of profileGroups(); track group.groupId) {
-                            <button
-                              type="button"
-                              class="menu-group-link"
-                              (click)="openGroupChat(group)">
-                              <span class="menu-group-avatar" [style.background-color]="group.color || '#0f766e'">
-                                @if (group.groupPhotoDataUrl) {
-                                  <img [src]="group.groupPhotoDataUrl" alt="" aria-hidden="true" />
-                                } @else {
-                                  {{ initialsFromName(group.name) }}
-                                }
-                              </span>
-                              <span class="menu-group-copy">
-                                <span class="menu-group-name">{{ group.name }}</span>
-                                <span class="menu-group-subtitle">Open as group account</span>
-                              </span>
-                            </button>
-                          }
-                        } @else {
-                          <div class="menu-group-empty">No groups yet</div>
-                        }
-                        <a class="menu-side-link menu-side-action menu-side-footer-link" routerLink="/account/groups" (click)="closeMenu()">
-                          <span>View all chats</span>
                         </a>
                       </div>
                     }
@@ -630,14 +579,6 @@
         @if (accountContext.isGroupAccount()) {
           <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
           <button type="button" class="drawer-link" routerLink="/account/groups" routerLinkActive="active" (click)="closeMobileMenu()">My Group</button>
-          <button
-            type="button"
-            class="drawer-link"
-            [routerLink]="['/account/groups', accountContext.selectedGroupId(), 'chat']"
-            routerLinkActive="active"
-            (click)="closeMobileMenu()">
-            Chat
-          </button>
         } @else {
           <button type="button" class="drawer-link products-drawer-link" (click)="openMobileDrawerSection('products')"><span class="products-drawer-label">Products</span></button>
           <button type="button" class="drawer-link" routerLink="/software" routerLinkActive="active" (click)="closeMobileMenu()">Software</button>
@@ -647,7 +588,6 @@
           <button type="button" class="drawer-link" routerLink="/my-apps" routerLinkActive="active" (click)="closeMobileMenu()">My Apps</button>
           @if (auth.isAuthenticated()) {
             <button type="button" class="drawer-link" routerLink="/account/groups" routerLinkActive="active" (click)="closeMobileMenu()">My Group</button>
-            <button type="button" class="drawer-link" routerLink="/account/groups/chat" routerLinkActive="active" (click)="closeMobileMenu()">Chat</button>
           }
           @if (auth.isAdmin()) {
             <button type="button" class="drawer-link" routerLink="/admin" routerLinkActive="active" (click)="closeMobileMenu()">Admin</button>
@@ -852,15 +792,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
           My Apps
         </a>
-        <a routerLink="/account/groups" [class.active]="isMyGroupRoute && !isGroupChatRoute">
+        <a routerLink="/account/groups" [class.active]="isMyGroupRoute">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c.4-4 2.4-6 6-6s5.6 2 6 6M14 15c3.8-.6 6 1.1 6.5 4.5"></path></svg>
           My Group
-        </a>
-        <a
-          [routerLink]="['/account/groups', accountContext.selectedGroupId(), 'chat']"
-          [class.active]="isGroupChatRoute">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"></path><path d="M8 9h8M8 12h5"></path></svg>
-          Chat
         </a>
         <a routerLink="/account" [class.active]="isAccountMobileNavActive">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
@@ -872,13 +806,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3Z"></path></svg>
             Home
           </a>
-          <a routerLink="/account/groups" [class.active]="isMyGroupRoute">
+          <a routerLink="/account/groups" [class.active]="isMyGroupRoute && !isGroupInvitesRoute">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c.4-4 2.4-6 6-6s5.6 2 6 6M14 15c3.8-.6 6 1.1 6.5 4.5"></path></svg>
             Groups
           </a>
-          <a [routerLink]="['/account/groups', accountContext.selectedGroupId(), 'chat']" [class.active]="isGroupChatRoute">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4Z"></path></svg>
-            Chat
+          <a routerLink="/account/groups" [queryParams]="{ view: 'invites' }" [class.active]="isGroupInvitesRoute">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1"></rect><path d="m4 7 8 6 8-6"></path></svg>
+            Requests
           </a>
           <a routerLink="/account" [class.active]="isAccountMobileNavActive">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>

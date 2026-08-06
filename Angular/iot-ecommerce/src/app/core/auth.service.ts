@@ -4,7 +4,7 @@ import { tap } from 'rxjs/operators';
 import { map } from 'rxjs/operators';
 import { Observable } from 'rxjs';
 import { appConfigValues } from './config';
-import { ApiMessage, AuthResponse } from './models';
+import { ApiMessage, AuthResponse, QrLoginStart, QrLoginStatus } from './models';
 import { mapAuthResponse, mapMessage, toGoogleAuthPayload, toLoginPayload, toRegisterPayload } from './api.mappers';
 
 const TOKEN_KEY = 'prista_token';
@@ -61,6 +61,29 @@ export class AuthService {
       })
       .pipe(map((res) => mapAuthResponse(res)))
       .pipe(tap((res) => this.setSession(res)));
+  }
+
+  startQrLogin(): Observable<QrLoginStart> {
+    return this.http.post<QrLoginStart>(`${appConfigValues.apiBaseUrl}/auth/qr/start`, {
+      approvalBaseUrl: window.location.origin
+    });
+  }
+
+  approveQrLogin(challengeId: string, secret: string): Observable<ApiMessage> {
+    return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/qr/approve`, { challengeId, secret })
+      .pipe(map((res) => mapMessage(res)));
+  }
+
+  pollQrLogin(challengeId: string, secret: string): Observable<QrLoginStatus> {
+    return this.http.post<QrLoginStatus>(`${appConfigValues.apiBaseUrl}/auth/qr/status`, { challengeId, secret })
+      .pipe(map((res): QrLoginStatus => ({
+        status: res?.status === 'approved' ? 'approved' : 'pending',
+        expiresAtUtc: res?.expiresAtUtc,
+        auth: res?.auth ? mapAuthResponse(res.auth) : undefined
+      })))
+      .pipe(tap((res) => {
+        if (res.status === 'approved' && res.auth) this.setSession(res.auth);
+      }));
   }
 
   generate2FA(email: string): Observable<{ secretKey: string; qrCodeImage: string; qrCodeDataUrl: string }> {

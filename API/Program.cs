@@ -75,7 +75,6 @@ using (var scope = app.Services.CreateScope())
                     Color nvarchar(20) NULL,
                     Photo varbinary(max) NULL,
                     RequireAdminApproval bit NOT NULL CONSTRAINT DF_OrganizationGroups_RequireAdminApproval DEFAULT(1),
-                    OnlyAdminsCanPost bit NOT NULL CONSTRAINT DF_OrganizationGroups_OnlyAdminsCanPost DEFAULT(0),
                     MuteByDefault bit NOT NULL CONSTRAINT DF_OrganizationGroups_MuteByDefault DEFAULT(0),
                     IsActive bit NULL CONSTRAINT DF_OrganizationGroups_IsActive DEFAULT(1),
                     CreatedByUserId bigint NOT NULL,
@@ -107,34 +106,6 @@ using (var scope = app.Services.CreateScope())
                     CONSTRAINT FK_OrganizationGroupMembers_TenantUsers_AddedByUserId FOREIGN KEY (AddedByUserId) REFERENCES dbo.TenantUsers(UserId)
                 );
             END;
-
-            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NULL
-            BEGIN
-                CREATE TABLE dbo.OrganizationGroupChatMessages
-                (
-                    OrganizationGroupChatMessageId bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationGroupChatMessages PRIMARY KEY,
-                    OrganizationGroupId int NOT NULL,
-                    SenderUserId bigint NOT NULL,
-                    Message nvarchar(max) NOT NULL,
-                    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OrganizationGroupChatMessages_CreatedAtUtc DEFAULT(GETUTCDATE()),
-                    IsActive bit NULL CONSTRAINT DF_OrganizationGroupChatMessages_IsActive DEFAULT(1),
-                    CONSTRAINT FK_OrganizationGroupChatMessages_OrganizationGroups_OrganizationGroupId FOREIGN KEY (OrganizationGroupId) REFERENCES dbo.OrganizationGroups(OrganizationGroupId) ON DELETE CASCADE,
-                    CONSTRAINT FK_OrganizationGroupChatMessages_TenantUsers_SenderUserId FOREIGN KEY (SenderUserId) REFERENCES dbo.TenantUsers(UserId)
-                );
-            END;
-
-            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NOT NULL
-                AND COL_LENGTH(N'dbo.OrganizationGroupChatMessages', N'EditedAtUtc') IS NULL
-                ALTER TABLE dbo.OrganizationGroupChatMessages ADD EditedAtUtc datetime2 NULL;
-
-            IF OBJECT_ID(N'dbo.OrganizationGroupChatMessages', N'U') IS NOT NULL
-                AND EXISTS (
-                    SELECT 1
-                    FROM sys.columns
-                    WHERE object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages')
-                        AND name = N'Message'
-                        AND max_length <> -1)
-                ALTER TABLE dbo.OrganizationGroupChatMessages ALTER COLUMN Message nvarchar(max) NOT NULL;
 
             IF OBJECT_ID(N'dbo.OrganizationGroupCalls', N'U') IS NULL
             BEGIN
@@ -182,10 +153,6 @@ using (var scope = app.Services.CreateScope())
                 CREATE INDEX IX_OrganizationGroupMembers_TenantUserId ON dbo.OrganizationGroupMembers(TenantUserId);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupMembers_OrganizationGroupId_TenantUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupMembers'))
                 CREATE UNIQUE INDEX IX_OrganizationGroupMembers_OrganizationGroupId_TenantUserId ON dbo.OrganizationGroupMembers(OrganizationGroupId, TenantUserId);
-            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
-                CREATE INDEX IX_OrganizationGroupChatMessages_OrganizationGroupId_CreatedAtUtc ON dbo.OrganizationGroupChatMessages(OrganizationGroupId, CreatedAtUtc);
-            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupChatMessages_SenderUserId' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupChatMessages'))
-                CREATE INDEX IX_OrganizationGroupChatMessages_SenderUserId ON dbo.OrganizationGroupChatMessages(SenderUserId);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupCalls_OrganizationGroupId_StartedAtUtc' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupCalls'))
                 CREATE INDEX IX_OrganizationGroupCalls_OrganizationGroupId_StartedAtUtc ON dbo.OrganizationGroupCalls(OrganizationGroupId, StartedAtUtc DESC);
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OrganizationGroupCalls_CallerUserId_ReceiverUserId_Status' AND object_id = OBJECT_ID(N'dbo.OrganizationGroupCalls'))

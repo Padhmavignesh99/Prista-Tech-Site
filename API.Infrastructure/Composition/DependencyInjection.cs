@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace API.Infrastructure.Composition;
 
@@ -21,9 +22,14 @@ public static class DependencyInjection
         services.Configure<RazorpayOptions>(configuration.GetSection(RazorpayOptions.SectionName));
         services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
         services.Configure<EmailSettingsOptions>(configuration.GetSection(EmailSettingsOptions.SectionName));
+        services.Configure<WorkspaceMeetingGatewayOptions>(configuration.GetSection(WorkspaceMeetingGatewayOptions.SectionName));
+        services.Configure<WorkspaceTranslationGatewayOptions>(configuration.GetSection(WorkspaceTranslationGatewayOptions.SectionName));
+        services.Configure<WorkspaceImageGenerationGatewayOptions>(configuration.GetSection(WorkspaceImageGenerationGatewayOptions.SectionName));
+        services.Configure<WorkspacePushGatewayOptions>(configuration.GetSection(WorkspacePushGatewayOptions.SectionName));
 
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
+        services.AddDataProtection().SetApplicationName("PristaTech");
 
         var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret));
@@ -52,13 +58,10 @@ public static class DependencyInjection
                     OnMessageReceived = context =>
                     {
                         var accessToken = context.Request.Query["access_token"];
-                        var path = context.HttpContext.Request.Path;
-                        if (!string.IsNullOrWhiteSpace(accessToken) &&
-                            path.StartsWithSegments("/api/organization/chat-hub"))
+                        if (!string.IsNullOrWhiteSpace(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/api/hubs/workspace-chat"))
                         {
                             context.Token = accessToken;
                         }
-
                         return Task.CompletedTask;
                     },
                     OnTokenValidated = async context =>
@@ -73,6 +76,16 @@ public static class DependencyInjection
                         }
 
                         var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        if (long.TryParse(context.Principal?.FindFirstValue("sessionId"), out var sessionId))
+                        {
+                            var sessionActive = await dbContext.LoginActivities.AsNoTracking().AnyAsync(x => x.LoginActivityId == sessionId && x.UserId == userId && !x.IsRevoked);
+                            if (!sessionActive)
+                            {
+                                context.HttpContext.Items["AuthFailureMessage"] = "This device session has been signed out.";
+                                context.Fail("User session was revoked.");
+                                return;
+                            }
+                        }
                         var user = await dbContext.TenantUsers
                             .AsNoTracking()
                             .Where(u => u.UserId == userId)
@@ -131,6 +144,10 @@ public static class DependencyInjection
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IOrderEmailService, OrderEmailService>();
         services.AddScoped<IUserEmailService, UserEmailService>();
+        services.AddScoped<IWorkspaceMeetingGateway, WorkspaceMeetingGateway>();
+        services.AddScoped<IWorkspaceTranslationGateway, WorkspaceTranslationGateway>();
+        services.AddScoped<IWorkspaceImageGenerationGateway, WorkspaceImageGenerationGateway>();
+        services.AddScoped<IWorkspacePushGateway, WorkspacePushGateway>();
         services.AddScoped<ITenantDatabaseProvisioner, TenantDatabaseProvisioner>();
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();

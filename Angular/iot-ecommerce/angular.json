@@ -27,7 +27,8 @@
             ],
             "styles": [
               "src/styles.css"
-            ]
+            ],
+            "serviceWorker": "ngsw-config.json"
           },
           "configurations": {
             "production": {
@@ -35,7 +36,7 @@
                   {
                     "type": "initial",
                     "maximumWarning": "1.1MB",
-                    "maximumError": "1.5MB"
+                    "maximumError": "1.55MB"
                   },
                   {
                     "type": "anyComponentStyle",

@@ -1353,9 +1353,6 @@
   --profile-flyout-top: 188px;
 }
 
-.menu-side-panel.chat-panel {
-  --profile-flyout-top: 231px;
-}
 
 @keyframes navSideMenuSlide {
   from {
@@ -3084,7 +3081,4 @@
   color: #000 !important;
   text-shadow: none !important;
 }
-
-
-
 

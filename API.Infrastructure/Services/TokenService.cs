@@ -10,7 +10,7 @@ namespace API.Services;
 
 public interface ITokenService
 {
-    string CreateToken(TenantUser user, IEnumerable<string> roles);
+    string CreateToken(TenantUser user, IEnumerable<string> roles, long sessionId);
     string CreateSoftwareLaunchToken(TenantUser user, int softwareAppId, string launchUrl, TimeSpan validFor, int? groupId = null);
     ClaimsPrincipal? ValidateSoftwareLaunchToken(string token);
 }
@@ -19,7 +19,7 @@ public class TokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
 {
     private readonly JwtOptions _jwt = jwtOptions.Value;
 
-    public string CreateToken(TenantUser user, IEnumerable<string> roles)
+    public string CreateToken(TenantUser user, IEnumerable<string> roles, long sessionId)
     {
         var email = user.UserName ?? string.Empty;
         var claims = new List<Claim>
@@ -28,7 +28,9 @@ public class TokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
             new(JwtRegisteredClaimNames.Email, email),
             new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
             new(ClaimTypes.Name, email),
-            new("tenantId", user.TenantId.ToString())
+            new("tenantId", user.TenantId.ToString()),
+            new("sessionId", sessionId.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
         };
 
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));

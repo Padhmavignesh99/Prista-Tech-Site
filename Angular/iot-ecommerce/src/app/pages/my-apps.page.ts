@@ -389,9 +389,13 @@ export class MyAppsPageComponent implements OnInit {
       return;
     }
 
-    // Open the tab during the click event so browsers do not block it while
-    // the API creates the short-lived SSO launch token.
-    const launchWindow = window.open('about:blank', '_blank');
+    // Mobile browsers may keep a blank `_blank` tab open when the async SSO
+    // request finishes. Navigate the current page on mobile instead, so the
+    // Open button always takes the user to the application in the same screen.
+    const isMobile = window.innerWidth <= 700 ||
+      (typeof window.matchMedia === 'function' &&
+       window.matchMedia('(max-width: 700px), (pointer: coarse)').matches);
+    const launchWindow = isMobile ? null : window.open('about:blank', '_blank');
     if (launchWindow) {
       launchWindow.opener = null;
       launchWindow.document.title = 'Opening application...';

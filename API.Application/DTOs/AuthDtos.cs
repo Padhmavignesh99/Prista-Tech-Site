@@ -16,6 +16,9 @@ public record LoginRequest(
     [Required, StringLength(128, MinimumLength = 8)] string Password
 );
 
+public record StartQrLoginRequest([Required, StringLength(1000)] string ApprovalBaseUrl);
+public record QrLoginProofRequest(Guid ChallengeId, [Required, StringLength(100)] string Secret);
+
 public record GoogleAuthRequest(
     [Required, StringLength(6000)] string IdToken
 );

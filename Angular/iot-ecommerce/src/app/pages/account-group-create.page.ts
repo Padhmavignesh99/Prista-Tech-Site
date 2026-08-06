@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { ToastService } from '../core/toast.service';
 import { ApiUser, EmployeeItem, GroupItem } from '../core/models';
 
-type GroupPrivacy = 'closed' | 'open';
+type GroupPrivacy = 'closed' | 'open' | 'channel' | 'broadcast' | 'community';
 
 @Component({
   selector: 'app-account-group-create-page',
@@ -30,7 +30,6 @@ type GroupPrivacy = 'closed' | 'open';
             <a class="active" routerLink="/account/groups/create"><span aria-hidden="true">&#10010;</span>Create New Group</a>
           } @else {
             <a routerLink="/account/groups"><span aria-hidden="true">&#128101;</span>All Groups</a>
-            <a [routerLink]="['/account/groups', groups[0].groupId, 'chat']"><span aria-hidden="true">&#128172;</span>Chat</a>
           }
           <a routerLink="/account/groups" [queryParams]="{ view: 'invites' }"><span aria-hidden="true">&#9993;</span>Group Invited</a>
         </nav>
@@ -73,6 +72,9 @@ type GroupPrivacy = 'closed' | 'open';
               <select name="privacy" [(ngModel)]="privacy">
                 <option value="closed">Closed - invite only</option>
                 <option value="open">Open - visible to employees</option>
+                <option value="channel">Channel - admins publish</option>
+                <option value="broadcast">Broadcast - announcements only</option>
+                <option value="community">Community - organize related channels</option>
               </select>
             </label>
             <label class="wide">
@@ -127,9 +129,12 @@ type GroupPrivacy = 'closed' | 'open';
             <div class="privacy-options" role="radiogroup" aria-label="Group privacy">
               <label [class.selected]="privacy === 'open'"><input type="radio" name="privacyCard" value="open" [(ngModel)]="privacy" /><span><strong>Public Group</strong><small>Anyone in the enterprise can search for and join this group.</small></span></label>
               <label [class.selected]="privacy === 'closed'"><input type="radio" name="privacyCard" value="closed" [(ngModel)]="privacy" /><span><strong>Private Group</strong><small>Only invited members can access content and see activity.</small></span></label>
+              <label [class.selected]="privacy === 'channel'"><input type="radio" name="privacyCard" value="channel" [(ngModel)]="privacy" /><span><strong>Channel</strong><small>Admins publish topic-based updates and members follow them.</small></span></label>
+              <label [class.selected]="privacy === 'broadcast'"><input type="radio" name="privacyCard" value="broadcast" [(ngModel)]="privacy" /><span><strong>Broadcast</strong><small>Admins send one-way announcements to all members.</small></span></label>
+              <label [class.selected]="privacy === 'community'"><input type="radio" name="privacyCard" value="community" [(ngModel)]="privacy" /><span><strong>Community</strong><small>Organize related groups, channels, and announcements in one place.</small></span></label>
             </div>
+            @if ((privacy === 'channel' || privacy === 'broadcast') && communities.length) { <label class="community-field"><span>Parent community</span><select name="parentCommunity" [(ngModel)]="parentCommunityId"><option [ngValue]="undefined">No community</option>@for (community of communities; track community.groupId) { <option [ngValue]="community.groupId">{{ community.name }}</option> }</select></label> }
             <label><input type="checkbox" name="requireAdminApproval" [(ngModel)]="requireAdminApproval" /> Admin approval</label>
-            <label><input type="checkbox" name="onlyAdminsCanPost" [(ngModel)]="onlyAdminsCanPost" /> Only admins can post</label>
             <label><input type="checkbox" name="muteByDefault" [(ngModel)]="muteByDefault" /> Mute by default</label>
           </div>
 
@@ -240,8 +245,8 @@ export class AccountGroupCreatePageComponent implements OnInit {
   newGroupName = '';
   newGroupAbout = '';
   privacy: GroupPrivacy = 'closed';
+  parentCommunityId?: number;
   requireAdminApproval = true;
-  onlyAdminsCanPost = false;
   muteByDefault = false;
   selectedMemberIds = new Set<number>();
   selectedAdminIds = new Set<number>();
@@ -286,6 +291,8 @@ export class AccountGroupCreatePageComponent implements OnInit {
   get selectedMembers(): EmployeeItem[] {
     return this.selectableEmployees.filter((emp) => this.selectedMemberIds.has(emp.empId));
   }
+
+  get communities(): GroupItem[] { return this.groups.filter(group => group.privacy === 'community'); }
 
   get filteredMembers(): EmployeeItem[] {
     const q = this.memberSearch.trim().toLowerCase();
@@ -375,11 +382,11 @@ export class AccountGroupCreatePageComponent implements OnInit {
       memberEmployeeIds,
       adminEmployeeIds,
       requireAdminApproval: this.requireAdminApproval,
-      onlyAdminsCanPost: this.onlyAdminsCanPost,
       muteByDefault: this.muteByDefault,
       privacy: this.privacy,
       color: this.groupColor,
-      groupPhotoDataUrl: this.groupPhotoDataUrl || null
+      groupPhotoDataUrl: this.groupPhotoDataUrl || null,
+      parentOrganizationGroupId: this.parentCommunityId
     }).subscribe({
       next: (group) => {
         this.savingGroup = false;

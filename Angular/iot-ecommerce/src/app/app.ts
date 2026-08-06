@@ -12,6 +12,10 @@ import { appConfigValues } from './core/config';
 import { CartService } from './core/cart.service';
 import { AppNotification, NotificationsService } from './core/notifications.service';
 import { AccountContextService } from './core/account-context.service';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { NativePushService } from './core/native-push.service';
 
 @Component({
   selector: 'app-root',
@@ -41,7 +45,7 @@ export class App implements OnDestroy {
     + `&su=${encodeURIComponent(this.supportEmailSubject)}`
     + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
   menuOpen = false;
-  profileFlyoutOpen: 'groups' | 'chat' | null = null;
+  profileFlyoutOpen: 'groups' | null = null;
   notificationOpen = false;
   mobileMenuOpen = false;
   mobileDrawerView: 'root' | 'products' | 'solutions' | 'support' | 'technologies' = 'root';
@@ -62,6 +66,8 @@ export class App implements OnDestroy {
   private navProductsFallbackSub: Subscription | null = null;
   private mySubscriptionsSub: Subscription | null = null;
   private profileGroupsSub: Subscription | null = null;
+  private nativeUrlListener: PluginListenerHandle | null = null;
+  private nativeNotificationListener: PluginListenerHandle | null = null;
   readonly hasPaidSoftwareSubscription = signal(false);
   private readonly syncSubscriptionState = effect(() => {
     const isAuthenticated = this.auth.isAuthenticated();
@@ -89,6 +95,7 @@ export class App implements OnDestroy {
     readonly accountContext: AccountContextService,
     readonly cart: CartService,
     readonly notifications: NotificationsService,
+    readonly nativePush: NativePushService,
     private readonly router: Router,
     @Inject(DOCUMENT) private readonly document: Document
   ) {
@@ -141,6 +148,7 @@ export class App implements OnDestroy {
     if (typeof window !== 'undefined') {
       this.lastScrollY = window.scrollY;
     }
+    void this.initializeNativeDeepLinks();
   }
 
   logout(): void {
@@ -171,7 +179,7 @@ export class App implements OnDestroy {
     this.profileFlyoutOpen = null;
   }
 
-  openProfileFlyout(panel: 'groups' | 'chat'): void {
+  openProfileFlyout(panel: 'groups'): void {
     this.profileFlyoutOpen = panel;
   }
 
@@ -318,26 +326,6 @@ export class App implements OnDestroy {
     this.accountContext.selectGroup(group);
     this.closeMenu();
     void this.router.navigateByUrl('/my-apps');
-  }
-
-  openGroupChat(group: GroupItem): void {
-    const groupId = Number(group?.groupId || 0);
-    if (groupId <= 0) {
-      return;
-    }
-    this.closeMenu();
-    void this.router.navigate(['/account/groups', groupId, 'chat'], {
-      queryParams: { from: 'profile-chat' }
-    });
-  }
-
-  openSelectedGroupChat(): void {
-    const groupId = this.accountContext.selectedGroupId();
-    if (groupId <= 0) {
-      return;
-    }
-    this.closeMenu();
-    void this.router.navigate(['/account/groups', groupId, 'chat']);
   }
 
   userSubtitle(): string {
@@ -492,12 +480,16 @@ export class App implements OnDestroy {
   }
 
   get hideChromeLayout(): boolean {
-    return this.isAuthRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupChatRoute && !this.isGroupCreateRoute);
+    return this.isAuthRoute || this.router.url.split('?')[0] === '/chat' || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
   }
 
   get isAuthRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
-    return path === '/login' || path === '/register' || path === '/reset-password';
+    return path === '/login' || path === '/register' || path === '/reset-password' || path === '/qr-login';
+  }
+
+  get isChatRoute(): boolean {
+    return this.router.url.split('?')[0].split('#')[0] === '/chat';
   }
 
   get isWorkspaceRoute(): boolean {
@@ -508,11 +500,6 @@ export class App implements OnDestroy {
   get isGroupOverviewRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/account/groups';
-  }
-
-  get isGroupChatRoute(): boolean {
-    const path = this.router.url.split('?')[0].split('#')[0];
-    return path === '/account/groups/chat' || /^\/account\/groups\/\d+\/chat$/.test(path);
   }
 
   get isGroupCreateRoute(): boolean {
@@ -558,6 +545,10 @@ export class App implements OnDestroy {
   get isMyGroupRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/account/groups' || path.startsWith('/account/groups/');
+  }
+
+  get isGroupInvitesRoute(): boolean {
+    return this.isGroupOverviewRoute && String(this.router.parseUrl(this.router.url).queryParams['view'] ?? '') === 'invites';
   }
 
   get isAccountMobileNavActive(): boolean {
@@ -633,6 +624,34 @@ export class App implements OnDestroy {
       this.profileGroupsSub.unsubscribe();
       this.profileGroupsSub = null;
     }
+    void this.nativeUrlListener?.remove();
+    this.nativeUrlListener = null;
+    void this.nativeNotificationListener?.remove();
+    this.nativeNotificationListener = null;
+  }
+
+  private async initializeNativeDeepLinks(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    this.nativeUrlListener = await CapacitorApp.addListener('appUrlOpen', ({ url }) => this.openNativeUrl(url));
+    this.nativeNotificationListener = await LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
+      const route = String(notification.extra?.['route'] ?? '');
+      if (route === '/chat') void this.router.navigate(['/chat'], { queryParams: { groupId: Number(notification.extra?.['groupId'] ?? 0) || undefined } });
+    });
+    const launch = await CapacitorApp.getLaunchUrl();
+    if (launch?.url) this.openNativeUrl(launch.url);
+  }
+
+  private openNativeUrl(rawUrl: string): void {
+    try {
+      const parsed = new URL(rawUrl);
+      const routePath = parsed.protocol === 'pristatech:'
+        ? `/${parsed.hostname}${parsed.pathname}`
+        : parsed.pathname;
+      const allowed = routePath === '/qr-login' || routePath === '/chat' || routePath === '/my-apps'
+        || routePath.startsWith('/products/') || routePath.startsWith('/orders/');
+      if (!allowed) return;
+      void this.router.navigateByUrl(`${routePath}${parsed.search}${parsed.hash}`);
+    } catch { /* Ignore malformed links delivered by the operating system. */ }
   }
 
   private loadProfileGroups(): void {
@@ -757,7 +776,7 @@ export class App implements OnDestroy {
 
   @HostListener('window:scroll')
   onWindowScroll(): void {
-    if (this.hideChromeLayout || this.isGroupOverviewRoute || this.isGroupChatRoute || this.isGroupCreateRoute) {
+    if (this.hideChromeLayout || this.isGroupOverviewRoute || this.isGroupCreateRoute) {
       this.headerHidden = false;
       return;
     }

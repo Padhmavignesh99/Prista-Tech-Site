@@ -1,16 +1,17 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs/operators';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ToastService } from '../core/toast.service';
-import { TwoFactorSecurityStatus } from '../core/models';
+import { AuthSession, TwoFactorSecurityStatus } from '../core/models';
 
 @Component({
   selector: 'app-account-security-page',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DatePipe],
   template: `
     <section class="security-wrap">
       <p class="breadcrumb">
@@ -85,6 +86,17 @@ import { TwoFactorSecurityStatus } from '../core/models';
           </article>
         }
       }
+      <article class="devices-card" aria-labelledby="devices-heading">
+        <header><div><h2 id="devices-heading">Devices and sessions</h2><p>Review where your account is signed in and remotely sign out any device.</p></div><button type="button" (click)="loadSessions()" [disabled]="sessionsLoading()">Refresh</button></header>
+        @if (sessionsLoading()) { <p class="session-state">Loading sessions...</p> }
+        @for (session of sessions(); track session.id) {
+          <div class="session-row" [class.current]="session.isCurrent">
+            <span class="device-icon" aria-hidden="true">{{ deviceIcon(session) }}</span>
+            <span><strong>{{ deviceName(session) }} @if (session.isCurrent) { <em>Current device</em> }</strong><small>{{ session.loginMethod }} · {{ session.loginAtUtc | date:'medium' }} @if (session.ipAddress) { · {{ session.ipAddress }} }</small></span>
+            <button type="button" class="revoke-btn" (click)="revokeSession(session)" [disabled]="sessionsLoading()">{{ session.isCurrent ? 'Sign out' : 'Remote logout' }}</button>
+          </div>
+        } @empty { @if (!sessionsLoading()) { <p class="session-state">No active device sessions were found. Sign in again to register this device.</p> } }
+      </article>
     </section>
   `,
   styles: `
@@ -305,6 +317,14 @@ import { TwoFactorSecurityStatus } from '../core/models';
       text-decoration: none;
       font-size: .95rem;
     }
+    .devices-card { width:100%; box-sizing:border-box; margin-top:1rem; padding:1rem; border:1px solid #dce3ec; border-radius:.55rem; background:#fff; display:grid; gap:.7rem; }
+    .devices-card header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+    .devices-card h2,.devices-card p { margin:0; } .devices-card h2 { font-size:1.2rem; } .devices-card header p,.session-state { color:#66778a; font-size:.9rem; }
+    .devices-card header button,.revoke-btn { border:1px solid #c8d3e0; border-radius:999px; padding:.45rem .8rem; background:#fff; color:#174a72; cursor:pointer; }
+    .session-row { display:grid; grid-template-columns:42px minmax(0,1fr) auto; align-items:center; gap:.75rem; padding:.75rem; border:1px solid #e4eaf1; border-radius:.5rem; }
+    .session-row.current { background:#f0f8ff; border-color:#bcd6ef; } .device-icon { font-size:1.5rem; text-align:center; } .session-row>span:nth-child(2) { display:grid; gap:.25rem; min-width:0; }
+    .session-row strong { color:#263b50; } .session-row small { color:#687b8e; overflow-wrap:anywhere; } .session-row em { margin-left:.35rem; color:#187443; font-size:.75rem; font-style:normal; }
+    .revoke-btn { color:#a22222; border-color:#e4bcbc; }
     @media (max-width: 820px) {
       .security-wrap {
         min-height: calc(100vh - 110px);
@@ -333,6 +353,7 @@ import { TwoFactorSecurityStatus } from '../core/models';
       .qr-stage {
         width: min(100%, 210px);
       }
+      .devices-card { padding:.8rem; } .devices-card header { align-items:stretch; flex-direction:column; } .session-row { grid-template-columns:36px minmax(0,1fr); } .session-row .revoke-btn { grid-column:2; justify-self:start; }
     }
   `
 })
@@ -346,12 +367,38 @@ export class AccountSecurityPageComponent implements OnInit {
   readonly status = signal<TwoFactorSecurityStatus | null>(null);
   readonly qrCodeDataUrl = signal('');
   readonly manualSecret = signal('');
+  readonly sessions = signal<AuthSession[]>([]);
+  readonly sessionsLoading = signal(false);
   verificationCode = '';
   showManualKey = false;
 
   ngOnInit(): void {
     this.loadStatus();
     this.startSetup();
+    this.loadSessions();
+  }
+
+  loadSessions(): void {
+    this.sessionsLoading.set(true);
+    this.api.getAuthSessions().pipe(finalize(() => this.sessionsLoading.set(false))).subscribe({ next: sessions => this.sessions.set(sessions), error: () => this.sessions.set([]) });
+  }
+
+  deviceName(session: AuthSession): string {
+    const agent = session.userAgent || '';
+    const browser = /Edg\//.test(agent) ? 'Edge' : /Chrome\//.test(agent) ? 'Chrome' : /Firefox\//.test(agent) ? 'Firefox' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
+    const platform = /Android/i.test(agent) ? 'Android' : /iPhone|iPad/i.test(agent) ? 'iOS' : /Windows/i.test(agent) ? 'Windows' : /Macintosh/i.test(agent) ? 'macOS' : /Linux/i.test(agent) ? 'Linux' : 'device';
+    return `${browser} on ${platform}`;
+  }
+
+  deviceIcon(session: AuthSession): string { return /Android|iPhone|iPad/i.test(session.userAgent || '') ? '📱' : '💻'; }
+
+  revokeSession(session: AuthSession): void {
+    if (!confirm(`${session.isCurrent ? 'Sign out this device' : 'Remotely sign out this device'}?`)) return;
+    this.sessionsLoading.set(true);
+    this.api.revokeAuthSession(session.id).pipe(finalize(() => this.sessionsLoading.set(false))).subscribe({ next: () => {
+      if (session.isCurrent) { this.auth.logout(); void this.router.navigateByUrl('/login'); return; }
+      this.sessions.update(items => items.filter(item => item.id !== session.id)); this.toast.show('Device signed out.');
+    }, error: () => this.toast.show('Unable to sign out this device.') });
   }
 
   friendlyMethod(method?: string): string {

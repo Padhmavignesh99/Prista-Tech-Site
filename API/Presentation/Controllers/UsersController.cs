@@ -144,11 +144,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
 
         if (ownedGroupIds.Count > 0)
         {
-            var ownedGroupMessages = await dbContext.OrganizationGroupChatMessages
-                .Where(x => ownedGroupIds.Contains(x.OrganizationGroupId))
-                .ToListAsync();
-            dbContext.OrganizationGroupChatMessages.RemoveRange(ownedGroupMessages);
-
             var ownedGroupMembers = await dbContext.OrganizationGroupMembers
                 .Where(x => ownedGroupIds.Contains(x.OrganizationGroupId))
                 .ToListAsync();

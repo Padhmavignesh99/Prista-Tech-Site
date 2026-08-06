@@ -35,9 +35,11 @@ type AccountTile = {
       <div class="tiles-grid">
         @for (tile of tiles(); track tile.title) {
           @if (tile.route) {
-            <a class="tile" [routerLink]="tile.route" [queryParams]="tile.queryParams">
+            <a class="tile" [class.group-menu-tile]="tile.title === 'Group'" [routerLink]="tile.route" [queryParams]="tile.queryParams">
               <div class="tile-media">
-                @if (tile.imageUrl) {
+                @if (tile.title === 'Group') {
+                  <span class="tile-icon material-groups-icon" [style.color]="tile.tint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.93 1.97 3.45V19h5v-2.5C21 14.17 18.33 13 16 13Z"></path></svg></span>
+                } @else if (tile.imageUrl) {
                   <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
                 } @else {
                   <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
@@ -50,7 +52,9 @@ type AccountTile = {
           } @else {
             <div class="tile tile-disabled">
               <div class="tile-media">
-                @if (tile.imageUrl) {
+                @if (tile.title === 'Group') {
+                  <span class="tile-icon material-groups-icon" [style.color]="tile.tint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.93 1.97 3.45V19h5v-2.5c0-2.33-3.67-3.5-6-3.5Z"></path></svg></span>
+                } @else if (tile.imageUrl) {
                   <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
                 } @else {
                   <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
@@ -253,6 +257,14 @@ type AccountTile = {
       font-weight: 500;
       color: #242424;
     }
+    .group-menu-tile { border-color: #b9cde5; background: #f6faff; }
+    .group-menu-tile .tile-media { background: #e5f0ff; }
+    .group-menu-tile .tile-copy { display: grid; gap: .28rem; }
+    .material-groups-icon svg { width: 100%; height: 100%; fill: currentColor; }
+    .tile-subtitle { color: #64748b; font-size: .78rem; line-height: 1.25; }
+    .group-menu-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .15rem; }
+    .group-menu-links a { border: 1px solid #b7cbe3; border-radius: 999px; background: #fff; color: #175a97; padding: .3rem .58rem; font-size: .72rem; font-weight: 700; line-height: 1; text-decoration: none; }
+    .group-menu-links a:hover, .group-menu-links a:focus-visible { border-color: #1769b0; background: #1769b0; color: #fff; }
     @media (max-width: 1200px) {
       .tiles-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
@@ -300,11 +312,12 @@ export class AccountPageComponent implements OnInit {
     'My Apps',
     'My Wishlist',
     'Account Profile',
+    'Chat',
     'Notifications',
     'Security',
     'Purchased Licenses',
     'Addresses',
-    'Chat Menu'
+    'Group',
   ]);
 
   private readonly allTiles: AccountTile[] = [
@@ -316,12 +329,13 @@ export class AccountPageComponent implements OnInit {
     { title: 'Security', tint: '#0f7589', icon: '', imageUrl: '/account-security-icon.png', route: '/account/security' },
     { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
     { title: 'Addresses', tint: '#69cf61', icon: '', imageUrl: '/account-address-icon.png', route: '/account/address' },
+    { title: 'Group', tint: '#1769b0', icon: '', route: '/account/groups', queryParams: { from: 'account' } },
+    { title: 'Chat', tint: '#c90018', icon: '&#128172;', route: '/chat' },
     { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license' },
     { title: 'Sites', tint: '#c96f46', icon: '&#128205;', route: '/account/location', requiresBusinessSubscription: true },
     { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresBusinessSubscription: true },
     { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresBusinessSubscription: true },
     { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresBusinessSubscription: true },
-    { title: 'Chat Menu', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: '/account/groups', queryParams: { from: 'account' } },
     { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPurchasedSubscription: true }
   ];
 
@@ -330,7 +344,8 @@ export class AccountPageComponent implements OnInit {
     if (selectedGroupId > 0) {
       return [
         { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
-        { title: 'Chat Menu', tint: '#0d9488', icon: '', imageUrl: '/account-groups-icon.png', route: `/account/groups/${selectedGroupId}/chat`, queryParams: { from: 'account' } }
+        { title: 'Group', tint: '#1769b0', icon: '', route: '/account/groups', queryParams: { from: 'account' } },
+        { title: 'Chat', tint: '#c90018', icon: '&#128172;', route: '/chat' },
       ] satisfies AccountTile[];
     }
 

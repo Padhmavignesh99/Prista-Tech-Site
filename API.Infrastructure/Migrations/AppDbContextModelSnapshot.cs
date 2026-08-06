@@ -120,6 +120,55 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("AssignLicenses");
                 });
 
+            modelBuilder.Entity("API.Models.AuthQrLoginChallenge", b =>
+                {
+                    b.Property<Guid>("AuthQrLoginChallengeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("ApprovedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequesterIpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("RequesterUserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte[]>("SecretHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.HasKey("AuthQrLoginChallengeId");
+
+                    b.HasIndex("ApprovedByUserId");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.ToTable("AuthQrLoginChallenges");
+                });
+
             modelBuilder.Entity("API.Models.CareerSubmission", b =>
                 {
                     b.Property<int>("CareerSubmissionId")
@@ -567,6 +616,14 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsRevoked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("LastSeenAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("LoginAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -579,6 +636,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("nvarchar(40)")
                         .HasDefaultValue("Password");
 
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("UserAgent")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -589,6 +649,8 @@ namespace API.Infrastructure.Migrations
                     b.HasKey("LoginActivityId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "IsRevoked", "LoginAtUtc");
 
                     b.ToTable("LoginActivities");
                 });
@@ -785,10 +847,8 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<bool>("OnlyAdminsCanPost")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
+                    b.Property<int?>("ParentOrganizationGroupId")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("Photo")
                         .HasColumnType("varbinary(max)");
@@ -812,50 +872,64 @@ namespace API.Infrastructure.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("ParentOrganizationGroupId");
+
                     b.HasIndex("TenantId", "Name")
                         .IsUnique();
 
                     b.ToTable("OrganizationGroups");
                 });
 
-            modelBuilder.Entity("API.Models.OrganizationGroupChatMessage", b =>
+            modelBuilder.Entity("API.Models.OrganizationGroupCall", b =>
                 {
-                    b.Property<long>("OrganizationGroupChatMessageId")
+                    b.Property<long>("OrganizationGroupCallId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("OrganizationGroupChatMessageId"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("OrganizationGroupCallId"));
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime2")
-                        .HasDefaultValueSql("GETUTCDATE()");
-
-                    b.Property<DateTime?>("EditedAtUtc")
+                    b.Property<DateTime?>("AnsweredAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<bool?>("IsActive")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(true);
-
-                    b.Property<string>("Message")
+                    b.Property<string>("CallType")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<long>("CallerUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("OrganizationGroupId")
                         .HasColumnType("int");
 
-                    b.Property<long>("SenderUserId")
+                    b.Property<long>("ReceiverUserId")
                         .HasColumnType("bigint");
 
-                    b.HasKey("OrganizationGroupChatMessageId");
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
 
-                    b.HasIndex("SenderUserId");
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
 
-                    b.HasIndex("OrganizationGroupId", "CreatedAtUtc");
+                    b.HasKey("OrganizationGroupCallId");
 
-                    b.ToTable("OrganizationGroupChatMessages");
+                    b.HasIndex("OrganizationGroupId", "StartedAtUtc");
+
+                    b.HasIndex("CallerUserId", "ReceiverUserId", "Status");
+
+                    b.ToTable("OrganizationGroupCalls");
                 });
 
             modelBuilder.Entity("API.Models.OrganizationGroupMember", b =>
@@ -2463,6 +2537,1023 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("Variables");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatAuditEvent", b =>
+                {
+                    b.Property<long>("WorkspaceChatAuditEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatAuditEventId"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<long>("ActorUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatAuditEventId");
+
+                    b.HasIndex("TenantId", "OrganizationGroupId", "CreatedAtUtc");
+
+                    b.ToTable("WorkspaceChatAuditEvents");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatAutomation", b =>
+                {
+                    b.Property<long>("WorkspaceChatAutomationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatAutomationId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SecretHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("WorkspaceChatAutomationId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("OrganizationGroupId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatAutomations");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatBlock", b =>
+                {
+                    b.Property<long>("WorkspaceChatBlockId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatBlockId"));
+
+                    b.Property<long>("BlockedUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatBlockId");
+
+                    b.HasIndex("UserId", "BlockedUserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatBlocks");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatBusinessProfile", b =>
+                {
+                    b.Property<long>("WorkspaceChatBusinessProfileId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatBusinessProfileId"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("AwayEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("AwayMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<bool>("GreetingEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("GreetingMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UpdatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("WorkspaceChatBusinessProfileId");
+
+                    b.HasIndex("OrganizationGroupId")
+                        .IsUnique();
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("WorkspaceChatBusinessProfiles");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCallParticipant", b =>
+                {
+                    b.Property<long>("WorkspaceChatCallParticipantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatCallParticipantId"));
+
+                    b.Property<string>("AdmissionStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("ConnectionId")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<bool>("IsCoHost")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("JoinedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LeftAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RoomName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)")
+                        .HasDefaultValue("main");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatCallSessionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatCallParticipantId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatCallSessionId", "ConnectionId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatCallParticipants");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCallSession", b =>
+                {
+                    b.Property<long>("WorkspaceChatCallSessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatCallSessionId"));
+
+                    b.Property<string>("BreakoutRoomsJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("CallType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DialInAccessCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("DialInPhoneNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("EndedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("HostUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LiveStreamPlatform")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("LiveStreamPlaybackUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("LiveStreamProviderId")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("LiveStreamStatus")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("MeetingMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("meeting");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("TelephonyConferenceId")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("WaitingRoomEnabled")
+                        .HasColumnType("bit");
+
+                    b.HasKey("WorkspaceChatCallSessionId");
+
+                    b.HasIndex("OrganizationGroupId", "StartedAtUtc");
+
+                    b.ToTable("WorkspaceChatCallSessions");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCloudBackup", b =>
+                {
+                    b.Property<long>("WorkspaceChatCloudBackupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatCloudBackupId"));
+
+                    b.Property<string>("EncryptedPayload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Iv")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Salt")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatCloudBackupId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("OrganizationGroupId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatCloudBackups");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
+                {
+                    b.Property<long>("WorkspaceChatDeviceEncryptionKeyId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatDeviceEncryptionKeyId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("DeviceKeyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("LastUsedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PublicKeyJwk")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatDeviceEncryptionKeyId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "UserId", "DeviceKeyId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatDeviceEncryptionKeys");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptedEnvelope", b =>
+                {
+                    b.Property<long>("WorkspaceChatEncryptedEnvelopeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatEncryptedEnvelopeId"));
+
+                    b.Property<string>("Ciphertext")
+                        .IsRequired()
+                        .HasMaxLength(12000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EphemeralPublicKeyJwk")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Iv")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("RecipientDeviceKeyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("RecipientUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("WrappedKey")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("WorkspaceChatEncryptedEnvelopeId");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "RecipientDeviceKeyId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatEncryptedEnvelopes");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
+                {
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatMessageId"));
+
+                    b.Property<Guid?>("AlbumId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AttachmentName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("CallStatus")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("CallType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FileThreadId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FileVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<bool>("IsEndToEndEncrypted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsPinned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsRead")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsSilent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("PreviousVersionMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReplyPreview")
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<string>("ReplySenderName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<long?>("ReplyToMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ScheduledForUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("SenderUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("WorkspaceChatMessageId");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("DeliveredAtUtc", "ScheduledForUtc");
+
+                    b.HasIndex("OrganizationGroupId", "FileThreadId", "FileVersion");
+
+                    b.HasIndex("TenantId", "OrganizationGroupId", "SentAtUtc");
+
+                    b.HasIndex("TenantId", "SenderUserId", "ClientMessageId")
+                        .IsUnique()
+                        .HasFilter("[ClientMessageId] IS NOT NULL");
+
+                    b.ToTable("WorkspaceChatMessages");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPoll", b =>
+                {
+                    b.Property<long>("WorkspaceChatPollId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatPollId"));
+
+                    b.Property<bool>("AllowsMultiple")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatPollId");
+
+                    b.HasIndex("WorkspaceChatMessageId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatPolls");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPollOption", b =>
+                {
+                    b.Property<long>("WorkspaceChatPollOptionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatPollOptionId"));
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<long>("WorkspaceChatPollId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatPollOptionId");
+
+                    b.HasIndex("WorkspaceChatPollId", "SortOrder")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatPollOptions");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPollVote", b =>
+                {
+                    b.Property<long>("WorkspaceChatPollVoteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatPollVoteId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatPollOptionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatPollVoteId");
+
+                    b.HasIndex("WorkspaceChatPollOptionId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatPollVotes");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPreference", b =>
+                {
+                    b.Property<long>("WorkspaceChatPreferenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatPreferenceId"));
+
+                    b.Property<string>("BusinessLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("ClearBeforeUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DisappearingMessagesHours")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsMuted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NotificationLevel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("all");
+
+                    b.Property<string>("NotificationSound")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("default");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ShowNotificationPreview")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatPreferenceId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("OrganizationGroupId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatPreferences");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatReaction", b =>
+                {
+                    b.Property<long>("WorkspaceChatReactionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatReactionId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatReactionId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "UserId", "Emoji")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatReactions");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatReadReceipt", b =>
+                {
+                    b.Property<long>("WorkspaceChatReadReceiptId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatReadReceiptId"));
+
+                    b.Property<DateTime>("ReadAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatReadReceiptId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatReadReceipts");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatReport", b =>
+                {
+                    b.Property<long>("WorkspaceChatReportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatReportId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("ReportedUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ReporterUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatReportId");
+
+                    b.HasIndex("TenantId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("WorkspaceChatReports");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatStar", b =>
+                {
+                    b.Property<long>("WorkspaceChatStarId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatStarId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatStarId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatStars");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatTask", b =>
+                {
+                    b.Property<long>("WorkspaceChatTaskId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatTaskId"));
+
+                    b.Property<long?>("AssignedUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("DueAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatTaskId");
+
+                    b.HasIndex("WorkspaceChatMessageId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatTasks");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatWikiPage", b =>
+                {
+                    b.Property<long>("WorkspaceChatWikiPageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatWikiPageId"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(50000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("UpdatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("WorkspaceChatWikiPageId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("OrganizationGroupId", "Title")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatWikiPages");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspacePushDevice", b =>
+                {
+                    b.Property<long>("WorkspacePushDeviceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspacePushDeviceId"));
+
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasMaxLength(6000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("RegisteredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("SessionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspacePushDeviceId");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("UserId", "IsActive");
+
+                    b.HasIndex("UserId", "TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("WorkspacePushDevices");
+                });
+
             modelBuilder.Entity("API.Models.AddressState", b =>
                 {
                     b.HasOne("API.Models.AddressCountry", "Country")
@@ -2491,6 +3582,16 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Subscription");
 
                     b.Navigation("TenantUser");
+                });
+
+            modelBuilder.Entity("API.Models.AuthQrLoginChallenge", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "ApprovedByUser")
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("ApprovedByUser");
                 });
 
             modelBuilder.Entity("API.Models.Cart", b =>
@@ -2686,6 +3787,11 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("API.Models.OrganizationGroup", "ParentOrganizationGroup")
+                        .WithMany("ChildGroups")
+                        .HasForeignKey("ParentOrganizationGroupId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("API.Models.Tenant", "Tenant")
                         .WithMany("OrganizationGroups")
                         .HasForeignKey("TenantId")
@@ -2694,26 +3800,9 @@ namespace API.Infrastructure.Migrations
 
                     b.Navigation("CreatedByUser");
 
+                    b.Navigation("ParentOrganizationGroup");
+
                     b.Navigation("Tenant");
-                });
-
-            modelBuilder.Entity("API.Models.OrganizationGroupChatMessage", b =>
-                {
-                    b.HasOne("API.Models.OrganizationGroup", "OrganizationGroup")
-                        .WithMany("ChatMessages")
-                        .HasForeignKey("OrganizationGroupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("API.Models.TenantUser", "SenderUser")
-                        .WithMany("OrganizationGroupChatMessages")
-                        .HasForeignKey("SenderUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("OrganizationGroup");
-
-                    b.Navigation("SenderUser");
                 });
 
             modelBuilder.Entity("API.Models.OrganizationGroupMember", b =>
@@ -3053,6 +4142,312 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Device");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatAutomation", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatBusinessProfile", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("UpdatedByUser");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCallParticipant", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatCallSession", "Session")
+                        .WithMany("Participants")
+                        .HasForeignKey("WorkspaceChatCallSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCloudBackup", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
+                {
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptedEnvelope", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "RecipientUser")
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("EncryptedEnvelopes")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("RecipientUser");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "Sender")
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Sender");
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPoll", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithOne("Poll")
+                        .HasForeignKey("API.Models.WorkspaceChatPoll", "WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPollOption", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatPoll", "Poll")
+                        .WithMany("Options")
+                        .HasForeignKey("WorkspaceChatPollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Poll");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPollVote", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatPollOption", "Option")
+                        .WithMany("Votes")
+                        .HasForeignKey("WorkspaceChatPollOptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Option");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPreference", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Tenant");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatReaction", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("Reactions")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatReadReceipt", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("ReadReceipts")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatStar", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("Stars")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatTask", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithOne("Task")
+                        .HasForeignKey("API.Models.WorkspaceChatTask", "WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatWikiPage", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("UpdatedByUser");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspacePushDevice", b =>
+                {
+                    b.HasOne("API.Models.LoginActivity", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.Cart", b =>
                 {
                     b.Navigation("Items");
@@ -3090,7 +4485,7 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.OrganizationGroup", b =>
                 {
-                    b.Navigation("ChatMessages");
+                    b.Navigation("ChildGroups");
 
                     b.Navigation("Members");
                 });
@@ -3160,8 +4555,6 @@ namespace API.Infrastructure.Migrations
 
                     b.Navigation("Notifications");
 
-                    b.Navigation("OrganizationGroupChatMessages");
-
                     b.Navigation("OrganizationGroupMembers");
 
                     b.Navigation("PasswordResets");
@@ -3189,6 +4582,36 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("EmployeeModifiedByNavigations");
 
                     b.Navigation("Variables");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatCallSession", b =>
+                {
+                    b.Navigation("Participants");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
+                {
+                    b.Navigation("EncryptedEnvelopes");
+
+                    b.Navigation("Poll");
+
+                    b.Navigation("Reactions");
+
+                    b.Navigation("ReadReceipts");
+
+                    b.Navigation("Stars");
+
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPoll", b =>
+                {
+                    b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatPollOption", b =>
+                {
+                    b.Navigation("Votes");
                 });
 #pragma warning restore 612, 618
         }

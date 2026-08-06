@@ -491,7 +491,6 @@ export interface GroupItem {
   color?: string;
   groupPhotoDataUrl?: string;
   requireAdminApproval: boolean;
-  onlyAdminsCanPost: boolean;
   muteByDefault: boolean;
   isActive?: boolean;
   createdByUserId?: number;
@@ -504,6 +503,20 @@ export interface GroupItem {
   canManageMembers: boolean;
   memberUsers?: Array<{ employeeId: number; tenantUserId: number }>;
   lastActivityAtUtc?: string;
+  parentOrganizationGroupId?: number;
+}
+
+export interface QrLoginStart {
+  challengeId: string;
+  secret: string;
+  expiresAtUtc: string;
+  qrCodeDataUrl: string;
+}
+
+export interface QrLoginStatus {
+  status: 'pending' | 'approved';
+  expiresAtUtc?: string;
+  auth?: AuthResponse;
 }
 
 export interface GroupInviteItem {
@@ -514,17 +527,6 @@ export interface GroupInviteItem {
   createdOn: string;
   isAccepted: boolean;
   invitedBy: string;
-}
-
-export interface GroupChatMessageItem {
-  messageId: number;
-  groupId: number;
-  senderUserId: number;
-  senderName: string;
-  message: string;
-  createdAtUtc: string;
-  mine: boolean;
-  edited: boolean;
 }
 
 export interface GroupCallHistoryItem {
@@ -542,4 +544,187 @@ export interface GroupCallHistoryItem {
   durationSeconds: number;
   endReason?: string;
   mine: boolean;
+}
+
+export interface WorkspaceChatMessage {
+  id: number;
+  groupId: number;
+  senderUserId: number;
+  senderName: string;
+  senderInitials?: string;
+  body: string;
+  messageType: 'text' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
+  attachmentUrl?: string;
+  attachmentName?: string;
+  albumId?: string;
+  fileThreadId?: string;
+  fileVersion: number;
+  previousVersionMessageId?: number;
+  callType?: 'audio' | 'video';
+  callStatus?: string;
+  replyToMessageId?: number;
+  replyPreview?: string;
+  replySenderName?: string;
+  isPinned: boolean;
+  reactions: WorkspaceChatReaction[];
+  readCount: number;
+  isStarred: boolean;
+  poll?: WorkspaceChatPoll;
+  task?: WorkspaceChatTask;
+  scheduledForUtc?: string;
+  deliveredAtUtc?: string;
+  isSilent: boolean;
+  sentAtUtc: string;
+  editedAtUtc?: string;
+  isRead: boolean;
+  isMine: boolean;
+  isEndToEndEncrypted?: boolean;
+  encryptedEnvelopes?: WorkspaceChatEncryptedEnvelope[];
+  decryptedBody?: string;
+}
+
+export interface WorkspaceChatEncryptedEnvelope {
+  recipientDeviceKeyId: string;
+  ciphertext: string;
+  iv: string;
+  wrappedKey: string;
+  ephemeralPublicKeyJwk: string;
+}
+
+export interface WorkspaceChatEncryptedEnvelopeRequest extends WorkspaceChatEncryptedEnvelope { recipientUserId: number; }
+
+export interface WorkspaceChatDeviceEncryptionKey {
+  userId: number;
+  userName: string;
+  deviceKeyId: string;
+  publicKeyJwk: string;
+  deviceName: string;
+}
+
+export interface WorkspaceChatCloudBackup {
+  groupId: number;
+  encryptedPayload: string;
+  salt: string;
+  iv: string;
+  updatedAtUtc: string;
+}
+
+export interface AuthSession {
+  id: number;
+  loginAtUtc: string;
+  lastSeenAtUtc?: string;
+  loginMethod: string;
+  ipAddress?: string;
+  userAgent?: string;
+  isCurrent: boolean;
+}
+
+export interface WorkspaceChatReaction {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+
+export interface WorkspaceChatPreference {
+  groupId?: number;
+  isMuted: boolean;
+  isArchived: boolean;
+  isPinned: boolean;
+  clearBeforeUtc?: string;
+  disappearingMessagesHours?: number;
+  notificationLevel?: 'all' | 'priority' | 'none';
+  notificationSound?: 'default' | 'soft' | 'chime' | 'none';
+  showNotificationPreview?: boolean;
+  businessLabel?: string;
+}
+
+export interface WorkspaceChatBusinessProfile {
+  groupId: number;
+  businessName: string;
+  category?: string;
+  description?: string;
+  email?: string;
+  website?: string;
+  address?: string;
+  greetingEnabled: boolean;
+  greetingMessage?: string;
+  awayEnabled: boolean;
+  awayMessage?: string;
+  updatedAtUtc: string;
+}
+
+export interface WorkspaceChatAuditEvent {
+  id: number;
+  groupId?: number;
+  actorUserId: number;
+  messageId?: number;
+  action: string;
+  details?: string;
+  createdAtUtc: string;
+}
+
+export interface WorkspaceChatWikiPage {
+  id: number;
+  groupId: number;
+  title: string;
+  body: string;
+  version: number;
+  updatedByUserId: number;
+  updatedByName: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface WorkspaceChatContactCard {
+  userId: number;
+  displayName: string;
+  initials?: string;
+  deepLink: string;
+  qrCodeDataUrl: string;
+}
+
+export interface WorkspaceChatPoll {
+  id: number;
+  question: string;
+  allowsMultiple: boolean;
+  options: Array<{ id: number; text: string; voteCount: number; votedByMe: boolean }>;
+}
+
+export interface WorkspaceChatTask {
+  id: number;
+  title: string;
+  description?: string;
+  dueAtUtc?: string;
+  assignedUserId?: number;
+  status: 'open' | 'completed';
+  completedAtUtc?: string;
+}
+
+export interface WorkspaceChatCallSession {
+  id: number;
+  groupId: number;
+  hostUserId: number;
+  callType: 'audio' | 'video';
+  status: 'active' | 'ended';
+  startedAtUtc: string;
+  endedAtUtc?: string;
+  participants: Array<{ userId: number; name: string; isCoHost: boolean; joinedAtUtc: string; leftAtUtc?: string; roomName: string }>;
+  breakoutRooms: string[];
+  meetingMode: 'meeting' | 'webinar';
+  dialInPhoneNumber?: string;
+  dialInAccessCode?: string;
+  liveStreamPlatform?: 'youtube' | 'facebook';
+  liveStreamStatus?: 'starting' | 'live' | 'stopped' | 'failed';
+  liveStreamPlaybackUrl?: string;
+}
+
+export interface WorkspaceMeetingIntegration {
+  dialInAvailable: boolean;
+  liveStreamingAvailable: boolean;
+  sessionId?: number;
+  dialInPhoneNumber?: string;
+  dialInAccessCode?: string;
+  liveStreamPlatform?: 'youtube' | 'facebook';
+  liveStreamStatus?: 'starting' | 'live' | 'stopped' | 'failed';
+  liveStreamPlaybackUrl?: string;
 }

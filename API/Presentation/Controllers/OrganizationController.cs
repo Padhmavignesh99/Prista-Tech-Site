@@ -6,11 +6,9 @@ using API.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Security.Cryptography;
-using API.Presentation.Hubs;
 
 namespace API.Controllers;
 
@@ -19,8 +17,7 @@ namespace API.Controllers;
 [Authorize]
 public class OrganizationController(
     AppDbContext db,
-    IUserEmailService userEmailService,
-    IHubContext<GroupChatHub> groupChatHub) : ControllerBase
+    IUserEmailService userEmailService) : ControllerBase
 {
     private const int MaxGroupMembers = 30;
 
@@ -162,19 +159,6 @@ public class OrganizationController(
             IsRead = false,
             CreatedAtUtc = DateTime.UtcNow
         };
-    }
-
-    private static GroupChatMessageDto ToGroupChatMessageDto(OrganizationGroupChatMessage message, long currentUserId)
-    {
-        return new GroupChatMessageDto(
-            message.OrganizationGroupChatMessageId,
-            message.OrganizationGroupId,
-            message.SenderUserId,
-            message.SenderUser.DisplayName,
-            message.Message,
-            message.CreatedAtUtc,
-            message.SenderUserId == currentUserId,
-            message.EditedAtUtc.HasValue);
     }
 
     private long? CurrentUserId()
@@ -730,10 +714,7 @@ public class OrganizationController(
                     m.IsActive != false &&
                     db.TenantUsers.Any(u => u.UserId == m.TenantUserId && u.EmployeeId.HasValue &&
                         db.Employees.Any(e => e.EmpId == u.EmployeeId.Value && e.IsActive != false))),
-                LastActivityAtUtc = db.OrganizationGroupChatMessages
-                    .Where(message => message.OrganizationGroupId == x.OrganizationGroupId && message.IsActive != false)
-                    .Select(message => (DateTime?)message.CreatedAtUtc)
-                    .Max() ?? x.CreatedOn
+                LastActivityAtUtc = x.CreatedOn
             })
             .ToListAsync();
 
@@ -812,7 +793,6 @@ public class OrganizationController(
             x.Group.Color,
             ToProfileImageDataUrl(x.Group.Photo),
             x.Group.RequireAdminApproval,
-            x.Group.OnlyAdminsCanPost,
             x.Group.MuteByDefault,
             x.Group.IsActive,
             x.Group.CreatedByUserId,
@@ -824,7 +804,8 @@ public class OrganizationController(
             pendingByGroup.TryGetValue(x.Group.OrganizationGroupId, out var pending) ? pending : 0,
             canManageMembers,
             memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>(),
-            x.LastActivityAtUtc);
+            x.LastActivityAtUtc,
+            x.Group.ParentOrganizationGroupId);
         }).ToList());
     }
 
@@ -848,7 +829,14 @@ public class OrganizationController(
 
         await using var transaction = await db.Database.BeginTransactionAsync();
         var creatorEmployee = await EnsureCurrentTenantUserEmployeeAsync(currentTenantUser);
-        var privacy = string.Equals(request.Privacy, "open", StringComparison.OrdinalIgnoreCase) ? "open" : "closed";
+        var requestedPrivacy = request.Privacy?.Trim().ToLowerInvariant();
+        var privacy = requestedPrivacy is "open" or "channel" or "broadcast" or "community" ? requestedPrivacy : "closed";
+        int? parentCommunityId = null;
+        if (request.ParentOrganizationGroupId is > 0 && (privacy is "channel" or "broadcast"))
+        {
+            parentCommunityId = await db.OrganizationGroups.Where(x => x.OrganizationGroupId == request.ParentOrganizationGroupId && x.TenantId == currentTenantUser.TenantId && x.Privacy == "community" && x.IsActive != false).Select(x => (int?)x.OrganizationGroupId).FirstOrDefaultAsync();
+            if (parentCommunityId is null) return BadRequest("Choose a valid community for this channel.");
+        }
         if (!TryDecodeImageDataUrl(request.GroupPhotoDataUrl, out var groupPhotoBytes))
         {
             return BadRequest("Group photo must be a valid image.");
@@ -861,13 +849,13 @@ public class OrganizationController(
         var entity = new OrganizationGroup
         {
             TenantId = currentTenantUser.TenantId,
+            ParentOrganizationGroupId = parentCommunityId,
             Name = name,
             About = string.IsNullOrWhiteSpace(request.About) ? null : request.About.Trim(),
             Privacy = privacy,
             Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim(),
             Photo = groupPhotoBytes,
             RequireAdminApproval = request.RequireAdminApproval,
-            OnlyAdminsCanPost = request.OnlyAdminsCanPost,
             MuteByDefault = request.MuteByDefault,
             IsActive = request.IsActive ?? true,
             CreatedByUserId = currentTenantUser.UserId,
@@ -945,7 +933,6 @@ public class OrganizationController(
             entity.Color,
             ToProfileImageDataUrl(entity.Photo),
             entity.RequireAdminApproval,
-            entity.OnlyAdminsCanPost,
             entity.MuteByDefault,
             entity.IsActive,
             entity.CreatedByUserId,
@@ -955,7 +942,25 @@ public class OrganizationController(
             pendingEmployeeIds,
             1,
             pendingEmployeeIds.Count,
-            true));
+            true,
+            ParentOrganizationGroupId: entity.ParentOrganizationGroupId));
+    }
+
+    [HttpPost("groups/{groupId:int}/leave")]
+    public async Task<IActionResult> LeaveGroup(int groupId)
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantId == currentTenantUser.TenantId && x.IsActive != false);
+        if (group is null) return NotFound("Group not found.");
+        if (group.CreatedByUserId == currentTenantUser.UserId) return BadRequest("The group owner must transfer ownership or delete the group instead of leaving.");
+        var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == currentTenantUser.UserId && x.IsActive != false);
+        if (member is null) return NotFound("You are not an active member of this group.");
+        if (member.IsAdmin && !await db.OrganizationGroupMembers.AsNoTracking().AnyAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId != currentTenantUser.UserId && x.IsActive != false && x.IsAdmin))
+            return BadRequest("Assign another group administrator before leaving.");
+        member.IsActive = false; group.ModifiedByUserId = currentTenantUser.UserId; group.ModifiedOn = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 
     [HttpDelete("groups/{groupId:int}")]
@@ -1038,11 +1043,17 @@ public class OrganizationController(
         var nowUtc = DateTime.UtcNow;
         group.Name = name;
         group.About = string.IsNullOrWhiteSpace(request.About) ? null : request.About.Trim();
-        group.Privacy = string.Equals(request.Privacy, "open", StringComparison.OrdinalIgnoreCase) ? "open" : "closed";
+        var requestedPrivacy = request.Privacy?.Trim().ToLowerInvariant();
+        group.Privacy = requestedPrivacy is "open" or "channel" or "broadcast" or "community" ? requestedPrivacy : "closed";
+        group.ParentOrganizationGroupId = null;
+        if (request.ParentOrganizationGroupId is > 0 && (group.Privacy is "channel" or "broadcast"))
+        {
+            group.ParentOrganizationGroupId = await db.OrganizationGroups.Where(x => x.OrganizationGroupId == request.ParentOrganizationGroupId && x.OrganizationGroupId != group.OrganizationGroupId && x.TenantId == currentTenantUser.TenantId && x.Privacy == "community" && x.IsActive != false).Select(x => (int?)x.OrganizationGroupId).FirstOrDefaultAsync();
+            if (group.ParentOrganizationGroupId is null) return BadRequest("Choose a valid community for this channel.");
+        }
         group.Color = string.IsNullOrWhiteSpace(request.Color) ? null : request.Color.Trim();
         group.Photo = groupPhotoBytes;
         group.RequireAdminApproval = request.RequireAdminApproval;
-        group.OnlyAdminsCanPost = request.OnlyAdminsCanPost;
         group.MuteByDefault = request.MuteByDefault;
         group.IsActive = request.IsActive ?? true;
         group.ModifiedByUserId = currentTenantUser.UserId;
@@ -1082,7 +1093,6 @@ public class OrganizationController(
             group.Color,
             ToProfileImageDataUrl(group.Photo),
             group.RequireAdminApproval,
-            group.OnlyAdminsCanPost,
             group.MuteByDefault,
             group.IsActive,
             group.CreatedByUserId,
@@ -1092,7 +1102,8 @@ public class OrganizationController(
             new List<long>(),
             activeMembers.Count,
             pendingInvites,
-            true));
+            true,
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
     }
 
     [HttpPost("groups/{groupId:int}/members")]
@@ -1224,7 +1235,6 @@ public class OrganizationController(
             group.Color,
             ToProfileImageDataUrl(group.Photo),
             group.RequireAdminApproval,
-            group.OnlyAdminsCanPost,
             group.MuteByDefault,
             group.IsActive,
             group.CreatedByUserId,
@@ -1238,7 +1248,8 @@ public class OrganizationController(
             new List<long>(),
             employeeCount,
             pendingInvites,
-            true));
+            true,
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
     }
 
     [HttpDelete("groups/{groupId:int}/members/{empId:long}")]
@@ -1309,7 +1320,6 @@ public class OrganizationController(
             group.Color,
             ToProfileImageDataUrl(group.Photo),
             group.RequireAdminApproval,
-            group.OnlyAdminsCanPost,
             group.MuteByDefault,
             group.IsActive,
             group.CreatedByUserId,
@@ -1319,36 +1329,8 @@ public class OrganizationController(
             new List<long>(),
             activeMembers.Count,
             pendingInvites,
-            true));
-    }
-
-    [HttpGet("groups/{groupId:int}/chat")]
-    public async Task<ActionResult<List<GroupChatMessageDto>>> GetGroupChatMessages(int groupId, [FromQuery] int take = 30)
-    {
-        var currentTenantUser = await GetCurrentTenantUserAsync();
-        if (currentTenantUser is null) return Unauthorized();
-
-        var group = await db.OrganizationGroups.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false);
-        if (group is null)
-        {
-            return NotFound("Group not found.");
-        }
-        if (!await CanAccessGroupAsync(group, currentTenantUser))
-        {
-            return Forbid();
-        }
-
-        var takeCount = Math.Clamp(take, 10, 50);
-        var messages = await db.OrganizationGroupChatMessages.AsNoTracking()
-            .Include(x => x.SenderUser)
-            .Where(x => x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false)
-            .OrderByDescending(x => x.CreatedAtUtc)
-            .Take(takeCount)
-            .OrderBy(x => x.CreatedAtUtc)
-            .ToListAsync();
-
-        return Ok(messages.Select(x => ToGroupChatMessageDto(x, currentTenantUser.UserId)).ToList());
+            true,
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
     }
 
     [HttpGet("groups/{groupId:int}/calls")]
@@ -1387,116 +1369,6 @@ public class OrganizationController(
             .ToListAsync();
 
         return Ok(history);
-    }
-
-    [HttpPost("groups/{groupId:int}/chat")]
-    public async Task<ActionResult<GroupChatMessageDto>> CreateGroupChatMessage(int groupId, CreateGroupChatMessageRequest request)
-    {
-        var currentTenantUser = await GetCurrentTenantUserAsync();
-        if (currentTenantUser is null) return Unauthorized();
-
-        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x =>
-            x.OrganizationGroupId == groupId &&
-            x.IsActive != false);
-        if (group is null)
-        {
-            return NotFound("Group not found.");
-        }
-        if (!await CanAccessGroupAsync(group, currentTenantUser))
-        {
-            return Forbid();
-        }
-        if (group.OnlyAdminsCanPost && !await CanManageGroupMembersAsync(group, currentTenantUser))
-        {
-            return Forbid();
-        }
-
-        var messageText = request.Message?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(messageText))
-        {
-            return BadRequest("Message is required.");
-        }
-        if (messageText.Length > 4_000_000)
-        {
-            return BadRequest("Message must be 4 MB or less.");
-        }
-
-        var message = new OrganizationGroupChatMessage
-        {
-            OrganizationGroupId = group.OrganizationGroupId,
-            SenderUserId = currentTenantUser.UserId,
-            Message = messageText,
-            CreatedAtUtc = DateTime.UtcNow,
-            IsActive = true
-        };
-        db.OrganizationGroupChatMessages.Add(message);
-        await db.SaveChangesAsync();
-
-        message.SenderUser = currentTenantUser;
-        var broadcastMessage = new GroupChatMessageDto(
-            message.OrganizationGroupChatMessageId,
-            message.OrganizationGroupId,
-            message.SenderUserId,
-            currentTenantUser.DisplayName,
-            message.Message,
-            message.CreatedAtUtc,
-            false,
-            false);
-        await groupChatHub.Clients
-            .Group(GroupChatHub.GroupName(group.OrganizationGroupId))
-            .SendAsync("GroupMessageReceived", broadcastMessage);
-
-        return Ok(ToGroupChatMessageDto(message, currentTenantUser.UserId));
-    }
-
-    [HttpPut("groups/{groupId:int}/chat/{messageId:long}")]
-    public async Task<ActionResult<GroupChatMessageDto>> EditGroupChatMessage(
-        int groupId, long messageId, EditGroupChatMessageRequest request)
-    {
-        var currentTenantUser = await GetCurrentTenantUserAsync();
-        if (currentTenantUser is null) return Unauthorized();
-
-        var message = await db.OrganizationGroupChatMessages
-            .Include(x => x.SenderUser)
-            .Include(x => x.OrganizationGroup)
-            .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.OrganizationGroupChatMessageId == messageId && x.IsActive != false);
-        if (message is null) return NotFound("Message not found.");
-        if (message.SenderUserId != currentTenantUser.UserId) return Forbid();
-        if (DateTime.UtcNow - message.CreatedAtUtc > TimeSpan.FromMinutes(15))
-            return BadRequest("Text messages can only be edited within 15 minutes.");
-        if (message.Message.StartsWith("__group_chat_attachment__:", StringComparison.Ordinal))
-            return BadRequest("Attachments cannot be edited.");
-
-        var text = request.Message?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(text)) return BadRequest("Message is required.");
-        if (text.Length > 4_000_000) return BadRequest("Message must be 4 MB or less.");
-
-        message.Message = text;
-        message.EditedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-        var dto = ToGroupChatMessageDto(message, currentTenantUser.UserId);
-        await groupChatHub.Clients.Group(GroupChatHub.GroupName(groupId)).SendAsync("GroupMessageReceived", dto);
-        return Ok(dto);
-    }
-
-    [HttpDelete("groups/{groupId:int}/chat/{messageId:long}")]
-    public async Task<IActionResult> DeleteGroupChatMessage(int groupId, long messageId)
-    {
-        var currentTenantUser = await GetCurrentTenantUserAsync();
-        if (currentTenantUser is null) return Unauthorized();
-
-        var message = await db.OrganizationGroupChatMessages.FirstOrDefaultAsync(x =>
-            x.OrganizationGroupId == groupId && x.OrganizationGroupChatMessageId == messageId && x.IsActive != false);
-        if (message is null) return NotFound("Message not found.");
-        if (message.SenderUserId != currentTenantUser.UserId) return Forbid();
-        if (DateTime.UtcNow - message.CreatedAtUtc > TimeSpan.FromHours(60))
-            return BadRequest("Messages can only be deleted for everyone within 60 hours.");
-
-        message.IsActive = false;
-        await db.SaveChangesAsync();
-        await groupChatHub.Clients.Group(GroupChatHub.GroupName(groupId))
-            .SendAsync("GroupMessageDeleted", groupId, messageId);
-        return NoContent();
     }
 
     [HttpPost("groups/{groupId:int}/invites")]
@@ -2518,88 +2390,6 @@ public class OrganizationController(
         }
     }
 
-    private async Task AddLicenseAssignmentGroupMessageAsync(
-        int? groupId,
-        TenantUser sender,
-        Employee employee,
-        Subscription subscription,
-        string action)
-    {
-        var requestedGroupId = groupId.GetValueOrDefault();
-        if (requestedGroupId <= 0)
-        {
-            return;
-        }
-
-        var group = await db.OrganizationGroups
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x =>
-                x.OrganizationGroupId == requestedGroupId &&
-                x.TenantId == sender.TenantId &&
-                x.IsActive != false);
-        if (group is null)
-        {
-            return;
-        }
-
-        var isGroupMember = await db.OrganizationGroupMembers.AsNoTracking()
-            .AnyAsync(x =>
-                x.OrganizationGroupId == requestedGroupId &&
-                db.TenantUsers.Any(u => u.UserId == x.TenantUserId && u.EmployeeId == employee.EmpId) &&
-                x.IsActive != false);
-        if (!isGroupMember)
-        {
-            return;
-        }
-
-        var employeeName = string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }
-            .Where(x => !string.IsNullOrWhiteSpace(x)));
-        if (string.IsNullOrWhiteSpace(employeeName))
-        {
-            employeeName = employee.PrimaryEmail;
-        }
-
-        var appName = subscription.Product?.Title?.Trim();
-        if (string.IsNullOrWhiteSpace(appName))
-        {
-            appName = $"App #{subscription.ProductId}";
-        }
-
-        var actorName = string.Join(" ", new[] { sender.DisplayName?.Trim(), sender.UserName?.Trim() }
-            .Where(x => !string.IsNullOrWhiteSpace(x)))
-            .Trim();
-        if (string.IsNullOrWhiteSpace(actorName))
-        {
-            actorName = "System";
-        }
-
-        var message = new OrganizationGroupChatMessage
-        {
-            OrganizationGroupId = requestedGroupId,
-            SenderUserId = sender.UserId,
-            Message = action.Equals("removed", StringComparison.OrdinalIgnoreCase)
-                ? $"{actorName} removed {appName} license from {employeeName}."
-                : $"{actorName} assigned {appName} license to {employeeName}.",
-            CreatedAtUtc = DateTime.UtcNow,
-            IsActive = true
-        };
-        db.OrganizationGroupChatMessages.Add(message);
-        await db.SaveChangesAsync();
-
-        var broadcastSenderName = string.IsNullOrWhiteSpace(actorName) ? "System" : actorName;
-        var broadcastMessage = new GroupChatMessageDto(
-            message.OrganizationGroupChatMessageId,
-            message.OrganizationGroupId,
-            message.SenderUserId,
-            broadcastSenderName,
-            message.Message,
-            message.CreatedAtUtc,
-            false);
-        await groupChatHub.Clients
-            .Group(GroupChatHub.GroupName(requestedGroupId))
-            .SendAsync("GroupMessageReceived", broadcastMessage);
-    }
-
     private static AssignLicenseDto ToAssignLicenseDto(
         AssignLicense entity,
         int allowedLicenses,
@@ -2743,10 +2533,6 @@ public class OrganizationController(
         await db.SaveChangesAsync();
         await SyncAssignedLicenseToUserApplicationAsync(entity.TenantUserId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
-        if (employee is not null)
-        {
-            await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
-        }
         var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
         var updatedState = CalculateLicenseState(subscription, updatedAssigned);
         entity.TenantUser = tenantUser;
@@ -2815,12 +2601,6 @@ public class OrganizationController(
         await db.SaveChangesAsync();
         await SyncAssignedLicenseToUserApplicationAsync(entity.TenantUserId, entity.SubscriptionId, entity.IsActive ?? true);
         await db.SaveChangesAsync();
-        if (movingToDifferentSubscription && previousSubscription is not null)
-        {
-            await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, previousSubscription, "removed");
-        }
-        await AddLicenseAssignmentGroupMessageAsync(request.GroupId, currentTenantUser, employee, subscription, "assigned");
-
         var updatedAssigned = await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false);
         var updatedState = CalculateLicenseState(subscription, updatedAssigned);
         entity.TenantUser = tenantUser;
@@ -2864,10 +2644,6 @@ public class OrganizationController(
         }
         db.AssignLicenses.Remove(entity);
         await db.SaveChangesAsync();
-        if (entity.TenantUser?.Employee is not null && entity.Subscription is not null)
-        {
-            await AddLicenseAssignmentGroupMessageAsync(groupId, currentTenantUser, entity.TenantUser.Employee, entity.Subscription, "removed");
-        }
         return NoContent();
     }
 

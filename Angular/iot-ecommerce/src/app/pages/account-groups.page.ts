@@ -17,7 +17,7 @@ type GroupsMenu = 'groups' | 'invites';
   standalone: true,
   imports: [FormsModule, RouterLink],
   template: `
-    <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.header-entry]="!showAccountWorkspace">
+    <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.header-entry]="!showAccountWorkspace" [class.invite-view]="activeMenu === 'invites'">
       <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb">
         <button type="button" class="breadcrumb-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleWorkspaceSidebar()">
           <span aria-hidden="true">{{ sidebarCollapsed ? '☰' : '‹' }}</span>
@@ -43,7 +43,6 @@ type GroupsMenu = 'groups' | 'invites';
             <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span aria-hidden="true">&#10010;</span>Create New Group</button>
           } @else {
             <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span>All Groups</button>
-            <button type="button" aria-label="Chat" title="Chat" (click)="openAllGroupsChat()"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15a4 4 0 0 1-4 4H8l-5 3 1.6-4.8A7 7 0 0 1 2 12c0-3.9 3.8-7 9-7s9 3.1 9 7v3Z"/></svg></span>Chat</button>
           }
           <button type="button" [class.active]="activeMenu === 'invites'" aria-label="Group Invited" title="Group Invited" (click)="showMenu('invites')">
             <span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg></span>
@@ -53,7 +52,7 @@ type GroupsMenu = 'groups' | 'invites';
         </nav>
 
         <nav class="side-nav">
-          <button type="button" class="active" (click)="openAllGroupsChat()"><span aria-hidden="true">👥</span>All Groups</button>
+          <button type="button" class="active" (click)="showMenu('groups')"><span aria-hidden="true">👥</span>All Groups</button>
           <button type="button"><span aria-hidden="true">▦</span>Departments</button>
           <button type="button"><span aria-hidden="true">↺</span>Recent Activity</button>
           <button type="button"><span aria-hidden="true">▤</span>Directory</button>
@@ -95,16 +94,6 @@ type GroupsMenu = 'groups' | 'invites';
             <small>Total Groups</small>
             <strong>{{ groups.length }}</strong>
           </article>
-          <label class="filter-box">
-            <span aria-hidden="true">&#9776;</span>
-            <span>Filter</span>
-            <select name="groupStatusFilter" [(ngModel)]="groupStatusFilter" aria-label="Filter groups by status">
-              <option value="all">All groups</option>
-              <option value="active">Active now</option>
-              <option value="idle">Idle</option>
-              <option value="away">Away</option>
-            </select>
-          </label>
         </section>
 
         @if (activeMenu === 'groups') {
@@ -156,7 +145,19 @@ type GroupsMenu = 'groups' | 'invites';
         }
 
         @if (activeMenu === 'groups') {
-          <h2 class="groups-section-title">All Groups</h2>
+          <div class="groups-section-heading">
+            <h2 class="groups-section-title">All Groups</h2>
+            <label class="filter-box">
+              <span aria-hidden="true">&#9776;</span>
+              <span>Filter</span>
+              <select name="groupStatusFilter" [(ngModel)]="groupStatusFilter" aria-label="Filter groups by status">
+                <option value="all">All groups</option>
+                <option value="active">Active now</option>
+                <option value="idle">Idle</option>
+                <option value="away">Away</option>
+              </select>
+            </label>
+          </div>
         }
 
         <header class="sync-topbar">
@@ -178,6 +179,10 @@ type GroupsMenu = 'groups' | 'invites';
         <section class="overview-head">
           <div>
             <p class="breadcrumb"><a routerLink="/account">Account</a><span>/</span><span>Groups</span></p>
+            <nav class="mobile-group-tabs" aria-label="Group pages">
+              <button type="button" [class.active]="activeMenu === 'groups'" (click)="showMenu('groups')">Groups</button>
+              <button type="button" [class.active]="activeMenu === 'invites'" (click)="showMenu('invites')">Group Invites</button>
+            </nav>
             <h2>{{ userGroupTitle() }}</h2>
             <p>Manage and synchronize teams across your organization.</p>
           </div>
@@ -312,7 +317,6 @@ type GroupsMenu = 'groups' | 'invites';
 
               <div class="settings-list">
                 <label><input type="checkbox" name="requireAdminApproval" [(ngModel)]="requireAdminApproval" /> Admin approval</label>
-                <label><input type="checkbox" name="onlyAdminsCanPost" [(ngModel)]="onlyAdminsCanPost" /> Only admins can post</label>
                 <label><input type="checkbox" name="muteByDefault" [(ngModel)]="muteByDefault" /> Mute by default</label>
               </div>
 
@@ -343,7 +347,7 @@ type GroupsMenu = 'groups' | 'invites';
             <div class="manage-head">
               <div>
                 <h3>Manage {{ managedGroup.name }}</h3>
-                <p>Update group image, name, members, chat access, and visibility.</p>
+                <p>Update group image, name, members, and visibility.</p>
               </div>
               <button type="button" class="panel-close-btn" aria-label="Close group manager" (click)="closeManageGroup()">&#10005;</button>
             </div>
@@ -374,11 +378,6 @@ type GroupsMenu = 'groups' | 'invites';
               </div>
 
               <div class="manage-card">
-                <h4>Chat & Visibility</h4>
-                <div class="segmented-control" aria-label="Who can chat">
-                  <button type="button" [class.active]="manageOnlyAdminsCanPost" (click)="manageOnlyAdminsCanPost = true">Admin Only Chat</button>
-                  <button type="button" [class.active]="!manageOnlyAdminsCanPost" (click)="manageOnlyAdminsCanPost = false">Allow All to Chat</button>
-                </div>
                 <div class="segmented-control" aria-label="Group visibility">
                   <button type="button" [class.active]="managePrivacy === 'open'" (click)="managePrivacy = 'open'">Public</button>
                   <button type="button" [class.active]="managePrivacy === 'closed'" (click)="managePrivacy = 'closed'">Private</button>
@@ -465,7 +464,7 @@ type GroupsMenu = 'groups' | 'invites';
           @for (group of filteredGroups; track group.groupId) {
             <article
               class="group-card group-card-link"
-              [routerLink]="['/account/groups', group.groupId, 'chat']"
+              [routerLink]="['/account/groups']"
               tabindex="0">
               <div class="card-top">
                 @if (group.groupPhotoDataUrl) {
@@ -561,9 +560,55 @@ type GroupsMenu = 'groups' | 'invites';
           }
         </section>
 
+        @if (activeMenu === 'invites') {
+          <section class="invite-reference-page" aria-labelledby="group-invited-title">
+            <p class="invite-reference-breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">›</span><strong>Group Invites</strong></p>
+            <nav class="mobile-group-tabs invite-tabs" aria-label="Group pages">
+              <button type="button" (click)="showMenu('groups')">Groups</button>
+              <button type="button" [class.active]="activeMenu === 'invites'" (click)="showMenu('invites')">Group Invites</button>
+            </nav>
+            <header class="invite-reference-heading">
+              <h2 id="group-invited-title">Group Invited</h2>
+              <p>Review and respond to your group invitations.</p>
+            </header>
+
+            <div class="invite-reference-section-head">
+              <h3>Group Invite Requests</h3>
+              <span>{{ pendingGroupInvites.length }} PENDING</span>
+            </div>
+
+            @if (pendingGroupInvites.length > 0) {
+              <div class="invite-reference-list">
+                @for (invite of pendingGroupInvites; track invite.userInviteId) {
+                  <article class="invite-reference-request">
+                    <span class="invite-reference-avatar" [style.background]="groupFallbackColor(invite.groupId)">{{ initialsFromName(invite.groupName) }}</span>
+                    <div><strong>{{ invite.groupName }}</strong><p>{{ invite.invitedBy || 'Business admin' }} invited you to join this group.</p></div>
+                    <div class="invite-reference-actions">
+                      <button type="button" (click)="deleteInvite(invite)" [disabled]="deletingInviteId === invite.userInviteId">Decline</button>
+                      <button type="button" (click)="acceptInvite(invite)" [disabled]="acceptingInviteId === invite.userInviteId">{{ acceptingInviteId === invite.userInviteId ? 'Joining...' : 'Approve' }}</button>
+                    </div>
+                  </article>
+                }
+              </div>
+            } @else {
+              <div class="invite-reference-empty">
+                <div class="invite-reference-envelope" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"></rect><path d="m4 7 8 6 8-6"></path></svg></div>
+                <h3>No group invite requests</h3>
+                <p>Requests from group admins will<br class="invite-mobile-break" /> appear here.</p>
+                <button type="button" class="discover-groups-button" (click)="showMenu('groups')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"></circle><path d="m15 15 5 5"></path></svg>Discover Groups</button>
+              </div>
+            }
+
+            <aside class="invite-reference-help">
+              <div class="help-title"><span aria-hidden="true">i</span><h3>Need Help?</h3></div>
+              <p>If you were expecting a request that isn't appearing, please contact your departmental administrator or verify your invite link.</p>
+              <a routerLink="/contact">Contact Support <span aria-hidden="true">→</span></a>
+            </aside>
+          </section>
+        }
+
         <nav class="mobile-group-nav" aria-label="Group navigation">
           <button type="button" class="active" (click)="showMenu('groups')"><span aria-hidden="true">♧</span>GROUPS</button>
-          <button type="button" (click)="openAllGroupsChat()"><span aria-hidden="true">▱</span>CHAT</button>
           <button type="button" (click)="showMenu('invites')"><span aria-hidden="true">✉</span><i>{{ pendingGroupInviteCount }}</i>INVITED</button>
         </nav>
 
@@ -731,8 +776,11 @@ type GroupsMenu = 'groups' | 'invites';
     .switch-group-section{grid-row:3!important;margin-bottom:30px!important}
     .groups-section-title{grid-row:4!important;display:flex!important;align-items:center!important;gap:12px!important;margin:0 45px 18px!important;color:var(--office-text)!important;font-size:22px!important;font-weight:800!important}
     .groups-section-title:after{content:""!important;flex:1!important;height:1px!important;background:var(--office-line)!important}
+    .groups-section-heading{grid-row:4!important;display:flex!important;align-items:center!important;gap:16px!important;margin:0 45px 18px!important}
+    .groups-section-heading .groups-section-title{flex:1!important;margin:0!important}
+    .groups-section-heading .filter-box{grid-column:auto!important;justify-self:auto!important;flex:0 0 auto!important;margin:0!important}
     .groups-grid{grid-row:5!important;align-items:stretch!important}.group-card-link{height:100%!important;box-sizing:border-box!important}
-    @media(max-width:700px){.sync-main{grid-template-rows:auto auto auto auto auto!important}.groups-section-title{margin:0 18px 16px!important}}
+    @media(max-width:700px){.sync-main{grid-template-rows:auto auto auto auto auto!important}.groups-section-heading{order:5!important;grid-row:auto!important;margin:28px 18px 18px!important;gap:8px!important}.groups-section-heading .groups-section-title{margin:0!important;font-size:19px!important}.groups-section-heading .filter-box{margin-left:auto!important}}
     /* Supplied mobile Group Overview reference. */
     .mobile-group-nav,.mobile-card-actions{display:none!important}
     @media(max-width:700px){
@@ -811,6 +859,22 @@ type GroupsMenu = 'groups' | 'invites';
       .sync-shell.header-entry .group-summary-grid{margin:24px 18px 0!important}
       .sync-shell.header-entry .clean-actions{margin:18px 18px 0!important}
     }
+    /* Mobile Group Invites reference layout. */
+    .invite-reference-page{display:none}.mobile-group-tabs{display:none}
+    @media(max-width:700px){
+      .sync-shell .mobile-group-nav{display:none!important}
+      .sync-shell.invite-view .group-invite-phone{display:none!important}
+      .sync-shell.invite-view .sync-main{padding-bottom:28px!important;background:#f7f8ff!important}
+      .sync-shell.invite-view .invite-reference-page{display:block!important;order:1!important;padding:25px 23px 28px!important;color:#07152f!important}
+      .sync-shell.invite-view .overview-head,.sync-shell.invite-view .clean-actions,.sync-shell.invite-view .group-summary-grid,.sync-shell.invite-view .switch-group-section,.sync-shell.invite-view .groups-section-heading,.sync-shell.invite-view .groups-grid,.sync-shell.invite-view .activity-section,.sync-shell.invite-view .invites-panel,.sync-shell.invite-view .status{display:none!important}
+      .invite-reference-breadcrumb{display:flex!important;align-items:center!important;gap:14px!important;margin:0 0 39px!important;font-size:16px!important;letter-spacing:.02em!important;color:#121b2d!important}
+      .invite-reference-breadcrumb a{color:inherit!important;text-decoration:none!important}.invite-reference-breadcrumb span{color:#697386!important;font-size:23px!important;font-weight:300!important}.invite-reference-breadcrumb strong{font-weight:700!important}
+      .mobile-group-tabs{display:flex!important;align-items:center!important;gap:0!important;margin:0 0 24px!important;border-bottom:1px solid #c8d2e1!important}.mobile-group-tabs button{flex:1!important;min-height:40px!important;border:0!important;border-bottom:3px solid transparent!important;background:transparent!important;color:#59677e!important;font-size:14px!important;font-weight:600!important;cursor:pointer!important}.mobile-group-tabs button.active{border-bottom-color:#c90013!important;color:#c90013!important}.overview-head .mobile-group-tabs{margin-top:20px!important}.invite-reference-breadcrumb + .mobile-group-tabs{margin-top:-18px!important;margin-bottom:30px!important}
+      .invite-reference-heading h2{margin:0!important;font-size:31px!important;line-height:1.1!important;font-weight:700!important;letter-spacing:-.03em!important}.invite-reference-heading p{margin:13px 0 0!important;color:#3e4655!important;font-size:20px!important;line-height:1.35!important}
+      .invite-reference-section-head{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;margin:38px 0 22px!important}.invite-reference-section-head h3{margin:0!important;font-size:25px!important;line-height:1.15!important;font-weight:700!important;letter-spacing:-.025em!important}.invite-reference-section-head span{flex:0 0 auto!important;border-radius:999px!important;padding:9px 17px!important;background:#dbe8ff!important;color:#7890ba!important;font-size:14px!important;font-weight:700!important;letter-spacing:.03em!important}
+      .invite-reference-empty{min-height:405px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:25px 18px!important;border:1px solid #bac3d0!important;border-radius:11px!important;background:#fff!important;box-shadow:0 2px 4px rgba(33,49,79,.08)!important;text-align:center!important}.invite-reference-envelope{width:93px!important;height:93px!important;display:grid!important;place-items:center!important;border-radius:18px!important;background:#edf3ff!important;color:#071c4d!important}.invite-reference-envelope svg{width:42px!important;height:42px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linejoin:round!important;stroke-linecap:round!important}.invite-reference-empty h3{margin:39px 0 10px!important;font-size:26px!important;line-height:1.15!important;font-weight:700!important;letter-spacing:-.02em!important}.invite-reference-empty p{margin:0!important;color:#303743!important;font-size:20px!important;line-height:1.4!important}.discover-groups-button{display:flex!important;align-items:center!important;justify-content:center!important;gap:13px!important;width:252px!important;height:57px!important;margin-top:25px!important;border:1px solid #020f2d!important;border-radius:16px!important;background:#031c4b!important;color:#fff!important;font-size:17px!important;font-weight:600!important;letter-spacing:.02em!important;cursor:pointer!important}.discover-groups-button svg{width:21px!important;height:21px!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important}
+      .invite-reference-help{margin-top:34px!important;padding:33px 35px 34px!important;border-radius:11px!important;background:#193662!important;color:#fff!important}.help-title{display:flex!important;align-items:center!important;gap:18px!important}.help-title span{width:28px!important;height:28px!important;display:grid!important;place-items:center!important;border:3px solid #f00012!important;border-radius:50%!important;color:#f00012!important;font-size:19px!important;font-weight:700!important}.help-title h3{margin:0!important;font-size:27px!important;font-weight:700!important}.invite-reference-help p{margin:21px 0 19px!important;color:#91a9d2!important;font-size:20px!important;line-height:1.7!important}.invite-reference-help a{color:#f00012!important;font-size:19px!important;font-weight:600!important;text-decoration:none!important}.invite-reference-help a span{font-size:24px!important;margin-left:5px!important}.invite-reference-list{display:grid!important;gap:12px!important}.invite-reference-request{display:grid!important;grid-template-columns:54px minmax(0,1fr)!important;gap:14px!important;padding:18px!important;border:1px solid #bac3d0!important;border-radius:11px!important;background:#fff!important}.invite-reference-avatar{width:54px!important;height:54px!important;display:grid!important;place-items:center!important;border-radius:14px!important;color:#fff!important;font-weight:700!important}.invite-reference-request strong{font-size:18px!important}.invite-reference-request p{margin:5px 0 0!important;color:#4c5668!important}.invite-reference-actions{grid-column:1/-1!important;display:flex!important;justify-content:flex-end!important;gap:9px!important}.invite-reference-actions button{border:1px solid #031c4b!important;border-radius:8px!important;padding:9px 14px!important;background:#fff!important;color:#031c4b!important;font-weight:600!important}.invite-reference-actions button:last-child{background:#031c4b!important;color:#fff!important}
+    }
   `]
 })
 export class AccountGroupsPageComponent implements OnInit {
@@ -850,7 +914,6 @@ export class AccountGroupsPageComponent implements OnInit {
   newGroupAbout = '';
   privacy: GroupPrivacy = 'closed';
   requireAdminApproval = true;
-  onlyAdminsCanPost = false;
   muteByDefault = false;
   selectedMemberIds = new Set<number>();
   selectedAdminIds = new Set<number>();
@@ -867,7 +930,6 @@ export class AccountGroupsPageComponent implements OnInit {
   manageGroupAbout = '';
   managePrivacy: GroupPrivacy = 'closed';
   manageRequireAdminApproval = true;
-  manageOnlyAdminsCanPost = false;
   manageMuteByDefault = false;
   manageGroupPhotoDataUrl = '';
   manageMemberSearch = '';
@@ -1066,13 +1128,6 @@ export class AccountGroupsPageComponent implements OnInit {
     });
   }
 
-  openAllGroupsChat(): void {
-    this.closeSidebar();
-    this.router.navigate(['/account/groups/chat'], {
-      queryParams: this.showAccountWorkspace ? { from: 'account' } : undefined
-    });
-  }
-
   load(forceRefresh = false): void {
     this.loading = true;
     this.error = '';
@@ -1160,7 +1215,6 @@ export class AccountGroupsPageComponent implements OnInit {
       memberEmployeeIds,
       adminEmployeeIds,
       requireAdminApproval: this.requireAdminApproval,
-      onlyAdminsCanPost: this.onlyAdminsCanPost,
       muteByDefault: this.muteByDefault,
       privacy: this.privacy,
       color: this.groupColor,
@@ -1254,7 +1308,6 @@ export class AccountGroupsPageComponent implements OnInit {
     this.manageGroupAbout = group.about || '';
     this.managePrivacy = group.privacy === 'open' ? 'open' : 'closed';
     this.manageRequireAdminApproval = group.requireAdminApproval;
-    this.manageOnlyAdminsCanPost = group.onlyAdminsCanPost;
     this.manageMuteByDefault = group.muteByDefault;
     this.manageGroupPhotoDataUrl = group.groupPhotoDataUrl || '';
     this.manageMemberSearch = '';
@@ -1311,11 +1364,11 @@ export class AccountGroupsPageComponent implements OnInit {
       isActive: true,
       adminEmployeeIds: [...this.manageAdminIds],
       requireAdminApproval: this.manageRequireAdminApproval,
-      onlyAdminsCanPost: this.manageOnlyAdminsCanPost,
       muteByDefault: this.manageMuteByDefault,
       privacy: this.managePrivacy,
       color: group.color,
-      groupPhotoDataUrl: this.manageGroupPhotoDataUrl || null
+      groupPhotoDataUrl: this.manageGroupPhotoDataUrl || null,
+      parentOrganizationGroupId: group.parentOrganizationGroupId
     }).subscribe({
       next: (updated) => {
         this.upsertGroup(updated);
@@ -1558,7 +1611,6 @@ export class AccountGroupsPageComponent implements OnInit {
     this.memberSearch = '';
     this.privacy = 'closed';
     this.requireAdminApproval = true;
-    this.onlyAdminsCanPost = false;
     this.muteByDefault = false;
     this.selectedMemberIds = new Set<number>();
     this.selectedAdminIds = new Set<number>();

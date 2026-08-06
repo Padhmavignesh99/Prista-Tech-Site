@@ -37,7 +37,6 @@ import {
   TenantTypeItem,
   TenantUserItem,
   AssignLicenseItem,
-  GroupChatMessageItem,
   GroupInviteItem,
   GroupItem,
   GroupLicenseAssignResult,
@@ -942,7 +941,6 @@ export function mapGroups(raw: unknown): GroupItem[] {
       color: toStringValue(pick(obj, 'color', 'Color')) || undefined,
       groupPhotoDataUrl: toStringValue(pick(obj, 'groupPhotoDataUrl', 'GroupPhotoDataUrl')) || undefined,
       requireAdminApproval: toBooleanValue(pick(obj, 'requireAdminApproval', 'RequireAdminApproval'), true),
-      onlyAdminsCanPost: toBooleanValue(pick(obj, 'onlyAdminsCanPost', 'OnlyAdminsCanPost'), false),
       muteByDefault: toBooleanValue(pick(obj, 'muteByDefault', 'MuteByDefault'), false),
       isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
       createdByUserId: toNumberValue(pick(obj, 'createdByUserId', 'CreatedByUserId')) || undefined,
@@ -954,6 +952,7 @@ export function mapGroups(raw: unknown): GroupItem[] {
       pendingInvites: toNumberValue(pick(obj, 'pendingInvites', 'PendingInvites')),
       canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false),
       lastActivityAtUtc: toStringValue(pick(obj, 'lastActivityAtUtc', 'LastActivityAtUtc')) || undefined,
+      parentOrganizationGroupId: toNumberValue(pick(obj, 'parentOrganizationGroupId', 'ParentOrganizationGroupId')) || undefined,
       memberUsers: (Array.isArray(pick(obj, 'memberUsers', 'MemberUsers'))
         ? pick(obj, 'memberUsers', 'MemberUsers') as unknown[]
         : []).map((item) => {
@@ -985,27 +984,6 @@ export function mapGroupInvites(raw: unknown): GroupInviteItem[] {
 
 export function mapGroupInvite(raw: unknown): GroupInviteItem {
   return mapGroupInvites([raw])[0];
-}
-
-export function mapGroupChatMessages(raw: unknown): GroupChatMessageItem[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const obj = asObject(item);
-    return {
-      messageId: toNumberValue(pick(obj, 'messageId', 'MessageId')),
-      groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
-      senderUserId: toNumberValue(pick(obj, 'senderUserId', 'SenderUserId')),
-      senderName: toStringValue(pick(obj, 'senderName', 'SenderName'), 'Member'),
-      message: toStringValue(pick(obj, 'message', 'Message')),
-      createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
-      mine: toBooleanValue(pick(obj, 'mine', 'Mine'), false),
-      edited: toBooleanValue(pick(obj, 'edited', 'Edited'), false)
-    };
-  });
-}
-
-export function mapGroupChatMessage(raw: unknown): GroupChatMessageItem {
-  return mapGroupChatMessages([raw])[0];
 }
 
 export function mapEmailSendResult(raw: unknown): { sent: boolean; reason: string; error?: string } {

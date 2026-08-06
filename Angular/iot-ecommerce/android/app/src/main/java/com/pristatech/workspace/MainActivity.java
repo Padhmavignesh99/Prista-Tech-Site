@@ -1,0 +1,5 @@
+package com.pristatech.workspace;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}

@@ -11,7 +11,7 @@ export interface AppNotification {
   message: string;
   time: string;
   createdAtUtc?: string;
-  category: 'Order' | 'License' | 'Offer' | 'Support' | 'Security' | 'Group';
+  category: 'Order' | 'License' | 'Offer' | 'Support' | 'Security' | 'Group' | 'Chat';
   unread: boolean;
   avatarText: string;
   actionLabel?: string;
@@ -209,6 +209,7 @@ export class NotificationsService {
     if (normalized === 'support') return 'Support';
     if (normalized === 'security') return 'Security';
     if (normalized === 'group') return 'Group';
+    if (normalized === 'chat') return 'Chat';
     return 'License';
   }
 

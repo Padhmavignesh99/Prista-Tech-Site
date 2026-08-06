@@ -54,10 +54,12 @@ export const routes: Routes = [
   { path: 'shipping-address', component: ShippingAddressPageComponent },
   { path: 'shipping-address/:id', component: ShippingAddressPageComponent },
   { path: 'login', component: LoginPageComponent },
+  { path: 'qr-login', loadComponent: () => import('./pages/qr-login-approval.page').then((m) => m.QrLoginApprovalPageComponent) },
   { path: 'reset-password', component: ResetPasswordPageComponent },
   { path: 'register', component: RegisterPageComponent },
   { path: 'profile', component: ProfilePageComponent },
   { path: 'notifications', component: NotificationsPageComponent },
+  { path: 'chat', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
   { path: 'account', component: AccountPageComponent },
   { path: 'account/security', component: AccountSecurityPageComponent },
   {
@@ -119,14 +121,6 @@ export const routes: Routes = [
   {
     path: 'account/groups/assign-license',
     loadComponent: () => import('./pages/account-assign-group-license.page').then((m) => m.AccountAssignGroupLicensePageComponent)
-  },
-  {
-    path: 'account/groups/chat',
-    loadComponent: () => import('./pages/account-group-chat.page').then((m) => m.AccountGroupChatPageComponent)
-  },
-  {
-    path: 'account/groups/:groupId/chat',
-    loadComponent: () => import('./pages/account-group-chat.page').then((m) => m.AccountGroupChatPageComponent)
   },
   {
     path: 'account/groups/:groupId/add-member',

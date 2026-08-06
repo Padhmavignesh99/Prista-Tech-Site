@@ -13,6 +13,8 @@ using System.Text.Json;
 
 namespace API.Controllers;
 
+public sealed record AuthSessionDto(long Id, DateTime LoginAtUtc, DateTime? LastSeenAtUtc, string LoginMethod, string? IpAddress, string? UserAgent, bool IsCurrent);
+
 [ApiController]
 [Route("api/[controller]")]
 public class AuthController(
@@ -29,6 +31,7 @@ public class AuthController(
     private const string AccountBlockedContactMessage = "Please contact the PristaTech admin.";
     private const string InactiveBlockReason = "Account automatically blocked because it was not used for more than 3 months.";
     private const string AccountDeletionExpiredMessage = "Account deletion period expired. Please register again.";
+    private static readonly TimeSpan QrLoginLifetime = TimeSpan.FromMinutes(2);
 
     [AllowAnonymous]
     [HttpPost("register")]
@@ -93,8 +96,8 @@ public class AuthController(
 
             userEmailService.QueueWelcomeEmail(normalizedEmail, existingUser.DisplayName);
             var restoredRoles = new[] { "User" };
-            await StampSuccessfulLoginAsync(existingUser, "Register");
-            var restoredToken = tokenService.CreateToken(existingUser, restoredRoles);
+            var restoredSessionId = await StampSuccessfulLoginAsync(existingUser, "Register");
+            var restoredToken = tokenService.CreateToken(existingUser, restoredRoles, restoredSessionId);
             return Ok(new AuthResponse(restoredToken, normalizedEmail, existingUser.DisplayName, restoredRoles, ToImageDataUrl(existingUser.Photo), false, null, null));
         }
 
@@ -121,8 +124,8 @@ public class AuthController(
 
         userEmailService.QueueWelcomeEmail(normalizedEmail, tenantUser.DisplayName);
         var roles = new[] { "User" };
-        await StampSuccessfulLoginAsync(tenantUser, "Register");
-        var token = tokenService.CreateToken(tenantUser, roles);
+        var sessionId = await StampSuccessfulLoginAsync(tenantUser, "Register");
+        var token = tokenService.CreateToken(tenantUser, roles, sessionId);
         return Ok(new AuthResponse(token, normalizedEmail, tenantUser.DisplayName, roles, ToImageDataUrl(tenantUser.Photo), false, null, null));
     }
 
@@ -213,9 +216,108 @@ public class AuthController(
             return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
         }
 
-        await StampSuccessfulLoginAsync(user, "Password");
-        var token = tokenService.CreateToken(user, roles);
+        var sessionId = await StampSuccessfulLoginAsync(user, "Password");
+        var token = tokenService.CreateToken(user, roles, sessionId);
         return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
+    }
+
+    [AllowAnonymous]
+    [HttpPost("qr/start")]
+    public async Task<IActionResult> StartQrLogin(StartQrLoginRequest request)
+    {
+        if (!TryResolveQrApprovalBaseUrl(request.ApprovalBaseUrl, out var approvalBaseUrl))
+        {
+            return BadRequest(new { message = "QR approval URL must match this application origin and use HTTPS (localhost is allowed for development)." });
+        }
+
+        var now = DateTime.UtcNow;
+        var expired = await dbContext.AuthQrLoginChallenges
+            .Where(x => x.ExpiresAtUtc < now.AddMinutes(-10) || x.ClaimedAtUtc != null)
+            .Take(100)
+            .ToListAsync();
+        dbContext.AuthQrLoginChallenges.RemoveRange(expired);
+
+        var challengeId = Guid.NewGuid();
+        var secret = ToBase64Url(RandomNumberGenerator.GetBytes(32));
+        dbContext.AuthQrLoginChallenges.Add(new AuthQrLoginChallenge
+        {
+            AuthQrLoginChallengeId = challengeId,
+            SecretHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret)),
+            CreatedAtUtc = now,
+            ExpiresAtUtc = now.Add(QrLoginLifetime),
+            RequesterIpAddress = ResolveClientIpAddress(),
+            RequesterUserAgent = Request.Headers.UserAgent.ToString()
+        });
+        await dbContext.SaveChangesAsync();
+
+        var approvalUrl = $"{approvalBaseUrl.TrimEnd('/')}/qr-login#challenge={challengeId:D}&secret={Uri.EscapeDataString(secret)}";
+        return Ok(new
+        {
+            challengeId,
+            secret,
+            expiresAtUtc = now.Add(QrLoginLifetime),
+            qrCodeDataUrl = TotpUtility.BuildQrCodeDataUrl(approvalUrl, 8)
+        });
+    }
+
+    [Authorize]
+    [HttpPost("qr/approve")]
+    public async Task<IActionResult> ApproveQrLogin(QrLoginProofRequest request)
+    {
+        var challenge = await FindValidQrChallengeAsync(request);
+        if (challenge is null) return BadRequest(new { message = "This QR code is invalid or has expired." });
+        if (challenge.ClaimedAtUtc is not null) return Conflict(new { message = "This QR sign-in was already used." });
+        if (challenge.ApprovedAtUtc is not null) return Conflict(new { message = "This QR sign-in was already approved." });
+
+        var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
+        if (!long.TryParse(rawUserId, out var userId) || userId <= 0) return Unauthorized();
+
+        challenge.ApprovedByUserId = userId;
+        challenge.ApprovedAtUtc = DateTime.UtcNow;
+        try
+        {
+            await dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This QR sign-in was already changed. Scan a new code." });
+        }
+        return Ok(new { message = "Sign-in approved. You can return to the other device." });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("qr/status")]
+    public async Task<IActionResult> QrLoginStatus(QrLoginProofRequest request)
+    {
+        var challenge = await FindValidQrChallengeAsync(request);
+        if (challenge is null) return BadRequest(new { message = "This QR code is invalid or has expired." });
+        if (challenge.ClaimedAtUtc is not null) return Conflict(new { message = "This QR sign-in was already used." });
+        if (!challenge.ApprovedByUserId.HasValue) return Ok(new { status = "pending", expiresAtUtc = challenge.ExpiresAtUtc });
+
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(x => x.UserId == challenge.ApprovedByUserId.Value && x.DeletedAtUtc == null);
+        if (user is null || user.IsActive != true || user.IsBlocked) return Unauthorized("The approving account is not available.");
+        var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
+        if (await FindBlockedLoginIdentityAsync(normalizedEmail) is not null) return Unauthorized("The approving account is blocked.");
+
+        challenge.ClaimedAtUtc = DateTime.UtcNow;
+        try
+        {
+            await dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "This QR sign-in was already used." });
+        }
+
+        var roles = ResolveRoles(user, normalizedEmail);
+        var sessionId = await StampSuccessfulLoginAsync(user, "QrCode");
+        var token = tokenService.CreateToken(user, roles, sessionId);
+        return Ok(new
+        {
+            status = "approved",
+            auth = new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null)
+        });
     }
 
     [AllowAnonymous]
@@ -316,6 +418,32 @@ public class AuthController(
         });
     }
 
+    [Authorize]
+    [HttpGet("sessions")]
+    public async Task<ActionResult<IEnumerable<AuthSessionDto>>> Sessions()
+    {
+        var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
+        if (!long.TryParse(rawUserId, out var userId)) return Unauthorized();
+        _ = long.TryParse(User.FindFirstValue("sessionId"), out var currentSessionId);
+        var sessions = await dbContext.LoginActivities.AsNoTracking().Where(x => x.UserId == userId && !x.IsRevoked)
+            .OrderByDescending(x => x.LoginAtUtc).Take(50).ToListAsync();
+        return Ok(sessions.Select(x => new AuthSessionDto(x.LoginActivityId, x.LoginAtUtc, x.LastSeenAtUtc, x.LoginMethod, x.IpAddress, x.UserAgent, x.LoginActivityId == currentSessionId)));
+    }
+
+    [Authorize]
+    [HttpDelete("sessions/{sessionId:long}")]
+    public async Task<IActionResult> RevokeSession(long sessionId)
+    {
+        var rawUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
+        if (!long.TryParse(rawUserId, out var userId)) return Unauthorized();
+        var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId && x.UserId == userId);
+        if (session is null) return NotFound();
+        session.IsRevoked = true; session.RevokedAtUtc = DateTime.UtcNow; await dbContext.SaveChangesAsync();
+        await dbContext.WorkspacePushDevices.Where(x => x.UserId == userId && x.SessionId == sessionId && x.IsActive)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsActive, false));
+        return NoContent();
+    }
+
     [AllowAnonymous]
     [HttpPost("google")]
     public async Task<IActionResult> GoogleLogin(GoogleAuthRequest request)
@@ -406,8 +534,8 @@ public class AuthController(
             return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
         }
 
-        await StampSuccessfulLoginAsync(user, "Google");
-        var token = tokenService.CreateToken(user, roles);
+        var sessionId = await StampSuccessfulLoginAsync(user, "Google");
+        var token = tokenService.CreateToken(user, roles, sessionId);
         return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, false, null, null));
     }
 
@@ -469,8 +597,8 @@ public class AuthController(
 
         var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
         var roles = ResolveRoles(user, normalizedEmail);
-        await StampSuccessfulLoginAsync(user, "TwoFactor");
-        var accessToken = tokenService.CreateToken(user, roles);
+        var sessionId = await StampSuccessfulLoginAsync(user, "TwoFactor");
+        var accessToken = tokenService.CreateToken(user, roles, sessionId);
         return Ok(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
 
@@ -756,6 +884,45 @@ public class AuthController(
             .FirstOrDefaultAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null && u.IsBlocked);
     }
 
+    private async Task<AuthQrLoginChallenge?> FindValidQrChallengeAsync(QrLoginProofRequest request)
+    {
+        if (request.ChallengeId == Guid.Empty || string.IsNullOrWhiteSpace(request.Secret)) return null;
+        var challenge = await dbContext.AuthQrLoginChallenges
+            .FirstOrDefaultAsync(x => x.AuthQrLoginChallengeId == request.ChallengeId && x.ExpiresAtUtc > DateTime.UtcNow);
+        if (challenge is null) return null;
+        var suppliedHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(request.Secret.Trim()));
+        return challenge.SecretHash.Length == suppliedHash.Length && CryptographicOperations.FixedTimeEquals(challenge.SecretHash, suppliedHash)
+            ? challenge
+            : null;
+    }
+
+    private bool TryResolveQrApprovalBaseUrl(string value, out string baseUrl)
+    {
+        baseUrl = string.Empty;
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var requested)) return false;
+        var isLocal = requested.IsLoopback || string.Equals(requested.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+        if (!string.Equals(requested.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !isLocal) return false;
+
+        var originHeader = Request.Headers.Origin.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(originHeader) && Uri.TryCreate(originHeader, UriKind.Absolute, out var origin))
+        {
+            if (!string.Equals(requested.Scheme, origin.Scheme, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(requested.Host, origin.Host, StringComparison.OrdinalIgnoreCase)
+                || requested.Port != origin.Port)
+            {
+                return false;
+            }
+        }
+
+        baseUrl = requested.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
+
+    private static string ToBase64Url(byte[] bytes) => Convert.ToBase64String(bytes)
+        .Replace('+', '-')
+        .Replace('/', '_')
+        .TrimEnd('=');
+
     private async Task<bool> EnsureUserCanLoginAsync(TenantUser user)
     {
         if (user.IsBlocked)
@@ -869,19 +1036,22 @@ public class AuthController(
         return true;
     }
 
-    private async Task StampSuccessfulLoginAsync(TenantUser user, string loginMethod)
+    private async Task<long> StampSuccessfulLoginAsync(TenantUser user, string loginMethod)
     {
         var now = DateTime.UtcNow;
         user.LastLoginAtUtc = now;
-        dbContext.LoginActivities.Add(new LoginActivity
+        var session = new LoginActivity
         {
             UserId = user.UserId,
             LoginAtUtc = now,
             LoginMethod = loginMethod,
             IpAddress = ResolveClientIpAddress(),
-            UserAgent = Request.Headers.UserAgent.ToString()
-        });
+            UserAgent = Request.Headers.UserAgent.ToString(),
+            LastSeenAtUtc = now
+        };
+        dbContext.LoginActivities.Add(session);
         await dbContext.SaveChangesAsync();
+        return session.LoginActivityId;
     }
 
     private string? ResolveClientIpAddress()

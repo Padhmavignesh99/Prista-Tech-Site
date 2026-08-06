@@ -4,14 +4,20 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.DataProtection;
+using API.Models;
+using API.Services;
 
 namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public class NotificationsController(AppDbContext db) : ControllerBase
+public class NotificationsController(AppDbContext db, IDataProtectionProvider dataProtectionProvider, IWorkspacePushGateway pushGateway) : ControllerBase
 {
+    private readonly IDataProtector _pushTokenProtector = dataProtectionProvider.CreateProtector("PristaTech.WorkspacePushToken.v1");
     private static int ParseGroupIdFromInviteCode(string? inviteCode)
     {
         var value = inviteCode?.Trim() ?? string.Empty;
@@ -140,6 +146,62 @@ public class NotificationsController(AppDbContext db) : ControllerBase
             item.IsRead = true;
         }
 
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpGet("push/status")]
+    public IActionResult PushStatus() => Ok(new { enabled = pushGateway.IsEnabled });
+
+    [HttpGet("push/devices")]
+    public async Task<ActionResult<IEnumerable<PushDeviceDto>>> PushDevices()
+    {
+        var userId = CurrentUserId(); if (!userId.HasValue) return Unauthorized();
+        _ = long.TryParse(User.FindFirstValue("sessionId"), out var currentSessionId);
+        var devices = await db.WorkspacePushDevices.AsNoTracking()
+            .Where(x => x.UserId == userId.Value && x.IsActive)
+            .OrderByDescending(x => x.LastSeenAtUtc)
+            .Select(x => new PushDeviceDto(x.WorkspacePushDeviceId, x.Platform, x.DeviceName, x.RegisteredAtUtc, x.LastSeenAtUtc, x.SessionId == currentSessionId))
+            .ToListAsync();
+        return Ok(devices);
+    }
+
+    [HttpPost("push/devices")]
+    public async Task<ActionResult<PushDeviceDto>> RegisterPushDevice(RegisterPushDeviceRequest request)
+    {
+        var userId = CurrentUserId(); if (!userId.HasValue) return Unauthorized();
+        var token = request.Token?.Trim() ?? string.Empty;
+        var platform = request.Platform?.Trim().ToLowerInvariant() ?? string.Empty;
+        var deviceName = request.DeviceName?.Trim();
+        if (token.Length is < 20 or > 4000) return BadRequest(new { message = "The push token is invalid." });
+        if (platform is not ("android" or "ios")) return BadRequest(new { message = "Push platform must be Android or iOS." });
+        if (deviceName?.Length > 160) return BadRequest(new { message = "Device name is too long." });
+        _ = long.TryParse(User.FindFirstValue("sessionId"), out var sessionId);
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        var now = DateTime.UtcNow;
+        var device = await db.WorkspacePushDevices.FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TokenHash == tokenHash);
+        if (device is null)
+        {
+            device = new WorkspacePushDevice { UserId = userId.Value, TokenHash = tokenHash, RegisteredAtUtc = now };
+            db.WorkspacePushDevices.Add(device);
+        }
+        device.SessionId = sessionId > 0 ? sessionId : null;
+        device.Platform = platform;
+        device.ProtectedToken = _pushTokenProtector.Protect(token);
+        device.DeviceName = string.IsNullOrWhiteSpace(deviceName) ? null : deviceName;
+        device.IsActive = true;
+        device.LastSeenAtUtc = now;
+        await db.SaveChangesAsync();
+        return Ok(new PushDeviceDto(device.WorkspacePushDeviceId, device.Platform, device.DeviceName, device.RegisteredAtUtc, device.LastSeenAtUtc, true));
+    }
+
+    [HttpDelete("push/devices/{deviceId:long}")]
+    public async Task<IActionResult> RemovePushDevice(long deviceId)
+    {
+        var userId = CurrentUserId(); if (!userId.HasValue) return Unauthorized();
+        var device = await db.WorkspacePushDevices.FirstOrDefaultAsync(x => x.WorkspacePushDeviceId == deviceId && x.UserId == userId.Value);
+        if (device is null) return NotFound();
+        device.IsActive = false;
         await db.SaveChangesAsync();
         return NoContent();
     }
