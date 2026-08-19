@@ -35,10 +35,10 @@ type AccountTile = {
       <div class="tiles-grid">
         @for (tile of tiles(); track tile.title) {
           @if (tile.route) {
-            <a class="tile" [class.group-menu-tile]="tile.title === 'Group'" [routerLink]="tile.route" [queryParams]="tile.queryParams">
+            <a class="tile" [routerLink]="tile.route" [queryParams]="tile.queryParams">
               <div class="tile-media">
                 @if (tile.title === 'Group') {
-                  <span class="tile-icon material-groups-icon" [style.color]="tile.tint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.93 1.97 3.45V19h5v-2.5C21 14.17 18.33 13 16 13Z"></path></svg></span>
+                  <span class="tile-icon material-symbols-outlined material-groups-icon" [style.color]="tile.tint" aria-hidden="true">groups</span>
                 } @else if (tile.imageUrl) {
                   <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
                 } @else {
@@ -53,7 +53,7 @@ type AccountTile = {
             <div class="tile tile-disabled">
               <div class="tile-media">
                 @if (tile.title === 'Group') {
-                  <span class="tile-icon material-groups-icon" [style.color]="tile.tint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.93 1.97 3.45V19h5v-2.5c0-2.33-3.67-3.5-6-3.5Z"></path></svg></span>
+                  <span class="tile-icon material-symbols-outlined material-groups-icon" [style.color]="tile.tint" aria-hidden="true">groups</span>
                 } @else if (tile.imageUrl) {
                   <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
                 } @else {
@@ -257,10 +257,7 @@ type AccountTile = {
       font-weight: 500;
       color: #242424;
     }
-    .group-menu-tile { border-color: #b9cde5; background: #f6faff; }
-    .group-menu-tile .tile-media { background: #e5f0ff; }
-    .group-menu-tile .tile-copy { display: grid; gap: .28rem; }
-    .material-groups-icon svg { width: 100%; height: 100%; fill: currentColor; }
+    .material-groups-icon { font-size: 5.5rem; }
     .tile-subtitle { color: #64748b; font-size: .78rem; line-height: 1.25; }
     .group-menu-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .15rem; }
     .group-menu-links a { border: 1px solid #b7cbe3; border-radius: 999px; background: #fff; color: #175a97; padding: .3rem .58rem; font-size: .72rem; font-weight: 700; line-height: 1; text-decoration: none; }

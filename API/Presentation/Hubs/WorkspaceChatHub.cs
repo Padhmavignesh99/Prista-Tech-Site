@@ -29,6 +29,16 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
 
     public static string GroupName(int groupId) => $"workspace-chat:{groupId}";
 
+    public static void ClearCallState(int groupId)
+    {
+        CallConnectionsByGroup.TryRemove(groupId, out _);
+        CallSessionByGroup.TryRemove(groupId, out _);
+        WaitingConnectionsByGroup.TryRemove(groupId, out _);
+        CallAccessCodeByGroup.TryRemove(groupId, out _);
+        foreach (var key in CallRoomByParticipant.Keys.Where(key => key.StartsWith($"{groupId}:", StringComparison.Ordinal)))
+            CallRoomByParticipant.TryRemove(key, out _);
+    }
+
     public async Task JoinGroup(int groupId)
     {
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
@@ -67,14 +77,31 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         await Clients.OthersInGroup(GroupName(groupId)).SendAsync("UserTyping", new { groupId, userId, name, isTyping });
     }
 
-    public async Task<WorkspaceCallJoinResult> JoinCall(int groupId, string callType = "audio", string? accessCode = null, bool enableWaitingRoom = true, string meetingMode = "meeting")
+    public async Task<WorkspaceCallJoinResult> JoinCall(int groupId, string callType = "audio", string? accessCode = null, bool enableWaitingRoom = true, string meetingMode = "meeting", long? scheduledCallMessageId = null)
     {
         if (!ConnectionsByGroup.TryGetValue(groupId, out var chatConnections) || !chatConnections.ContainsKey(Context.ConnectionId))
             await JoinGroup(groupId);
-        var callConnections = CallConnectionsByGroup.GetOrAdd(groupId, _ => new ConcurrentDictionary<string, byte>());
-        var existingConnectionIds = callConnections.Keys.ToArray();
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
         if (!long.TryParse(userIdValue, out var userId)) throw new HubException("Invalid user session.");
+        DateTime? scheduledEndAtUtc = null;
+        if (scheduledCallMessageId.HasValue)
+        {
+            var invitation = await db.WorkspaceChatMessages.AsNoTracking().FirstOrDefaultAsync(message =>
+                message.WorkspaceChatMessageId == scheduledCallMessageId.Value &&
+                message.OrganizationGroupId == groupId &&
+                message.MessageType == "call" &&
+                message.ScheduledForUtc != null &&
+                message.CallStatus != null && message.CallStatus.Contains("|scheduled"));
+            if (invitation is null) return RejectedCall("This scheduled meeting is unavailable.");
+            var durationMinutes = ParseScheduledDuration(invitation.CallStatus);
+            var startAtUtc = invitation.ScheduledForUtc!.Value;
+            scheduledEndAtUtc = startAtUtc.AddMinutes(durationMinutes);
+            if (DateTime.UtcNow < startAtUtc) return RejectedCall("This meeting has not started yet.");
+            if (DateTime.UtcNow >= scheduledEndAtUtc) return RejectedCall("Meeting expired.");
+        }
+
+        var callConnections = CallConnectionsByGroup.GetOrAdd(groupId, _ => new ConcurrentDictionary<string, byte>());
+        var existingConnectionIds = callConnections.Keys.ToArray();
         var hasSession = CallSessionByGroup.TryGetValue(groupId, out var sessionId);
         var isHost = existingConnectionIds.Length == 0 || !hasSession;
         WorkspaceChatCallSession session;
@@ -86,14 +113,24 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
             var user = await db.TenantUsers.AsNoTracking().FirstAsync(x => x.UserId == userId);
             generatedCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
             var normalizedMode = meetingMode == "webinar" ? "webinar" : "meeting";
-            session = new WorkspaceChatCallSession { TenantId = user.TenantId, OrganizationGroupId = groupId, HostUserId = userId, CallType = callType == "video" ? "video" : "audio", MeetingMode = normalizedMode, Status = "active", WaitingRoomEnabled = enableWaitingRoom, PasswordHash = HashAccessCode(generatedCode), BreakoutRoomsJson = "[]", StartedAtUtc = DateTime.UtcNow };
+            session = new WorkspaceChatCallSession { TenantId = user.TenantId, OrganizationGroupId = groupId, HostUserId = userId, CallType = callType == "video" ? "video" : "audio", MeetingMode = normalizedMode, Status = "active", WaitingRoomEnabled = scheduledCallMessageId.HasValue ? false : enableWaitingRoom, PasswordHash = HashAccessCode(generatedCode), BreakoutRoomsJson = "[]", StartedAtUtc = DateTime.UtcNow, ScheduledCallMessageId = scheduledCallMessageId, ScheduledEndAtUtc = scheduledEndAtUtc };
             db.WorkspaceChatCallSessions.Add(session); await db.SaveChangesAsync(); sessionId = session.WorkspaceChatCallSessionId; CallSessionByGroup[groupId] = sessionId;
             CallAccessCodeByGroup[groupId] = generatedCode;
         }
         else
         {
             session = await db.WorkspaceChatCallSessions.FirstAsync(x => x.WorkspaceChatCallSessionId == sessionId);
-            if (!string.Equals(session.PasswordHash, HashAccessCode(accessCode ?? string.Empty), StringComparison.Ordinal))
+            if (session.Status != "active" || (session.ScheduledEndAtUtc.HasValue && session.ScheduledEndAtUtc <= DateTime.UtcNow))
+            {
+                session.Status = "ended"; session.EndedAtUtc ??= DateTime.UtcNow;
+                await db.SaveChangesAsync();
+                ClearCallState(groupId);
+                await Clients.Group(GroupName(groupId)).SendAsync("ScheduledCallExpired", new { groupId });
+                return RejectedCall("Meeting expired.");
+            }
+            if (scheduledCallMessageId.HasValue && session.ScheduledCallMessageId != scheduledCallMessageId)
+                return RejectedCall("This scheduled meeting is unavailable.");
+            if (session.ScheduledCallMessageId != scheduledCallMessageId && !string.Equals(session.PasswordHash, HashAccessCode(accessCode ?? string.Empty), StringComparison.Ordinal))
                 return new WorkspaceCallJoinResult(false, false, false, null, "Invalid meeting access code.", [], session.MeetingMode);
         }
 
@@ -114,15 +151,35 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         callConnections[Context.ConnectionId] = 0;
         CallRoomByParticipant[CallParticipantKey(groupId, Context.ConnectionId)] = "main";
         await Groups.AddToGroupAsync(Context.ConnectionId, CallRoomName(groupId, "main"));
+        await Groups.AddToGroupAsync(Context.ConnectionId, CallChatGroupName(groupId));
         await Clients.OthersInGroup(CallRoomName(groupId, "main")).SendAsync("CallParticipantJoined", new { groupId, connectionId = Context.ConnectionId, userId, name = userName, isCoHost = isHost, roomName = "main" });
         return new WorkspaceCallJoinResult(true, false, isHost, generatedCode, null, existingParticipants, session.MeetingMode);
     }
 
+    private static int ParseScheduledDuration(string? callStatus) => Math.Max(1, int.TryParse(callStatus?.Split('|')[0], out var value) ? value : 30);
+    private static WorkspaceCallJoinResult RejectedCall(string error) => new(false, false, false, null, error, [], "meeting");
+
     public async Task LeaveCall(int groupId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, CallRoomName(groupId, CurrentCallRoom(groupId)));
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, CallChatGroupName(groupId));
         if (WaitingConnectionsByGroup.TryGetValue(groupId, out var waiting) && waiting.ContainsKey(Context.ConnectionId)) await RemoveWaitingPresence(groupId, "left");
         else await RemoveCallPresence(groupId);
+    }
+
+    public async Task SendInCallMessage(int groupId, string body)
+    {
+        if (!CallSessionByGroup.TryGetValue(groupId, out var sessionId)) throw new HubException("The call is unavailable.");
+        var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
+        if (!long.TryParse(userIdValue, out var userId)) throw new HubException("Invalid user session.");
+        var participant = await db.WorkspaceChatCallParticipants.AsNoTracking().FirstOrDefaultAsync(x =>
+            x.WorkspaceChatCallSessionId == sessionId && x.ConnectionId == Context.ConnectionId && x.UserId == userId &&
+            x.LeftAtUtc == null && x.AdmissionStatus == "admitted");
+        if (participant is null) throw new HubException("Join the call before sending an in-call message.");
+        var text = body?.Trim() ?? string.Empty;
+        if (text.Length is < 1 or > 1000) throw new HubException("In-call messages must be between 1 and 1,000 characters.");
+        var senderName = await db.TenantUsers.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.DisplayName).FirstAsync();
+        await Clients.Group(CallChatGroupName(groupId)).SendAsync("InCallMessage", new { groupId, senderUserId = userId, senderName, body = text, sentAtUtc = DateTime.UtcNow });
     }
 
     public async Task AdmitWaitingParticipant(int groupId, string targetConnectionId)
@@ -141,6 +198,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         callConnections[targetConnectionId] = 0;
         CallRoomByParticipant[CallParticipantKey(groupId, targetConnectionId)] = "main";
         await Groups.AddToGroupAsync(targetConnectionId, CallRoomName(groupId, "main"));
+        await Groups.AddToGroupAsync(targetConnectionId, CallChatGroupName(groupId));
         await Clients.Client(targetConnectionId).SendAsync("CallAdmissionChanged", new { groupId, admitted = true, isModerator = participant.IsCoHost, existingParticipants });
         await Clients.GroupExcept(CallRoomName(groupId, "main"), [targetConnectionId]).SendAsync("CallParticipantJoined", new { groupId, connectionId = targetConnectionId, userId = participant.UserId, name = participant.User.DisplayName, isCoHost = participant.IsCoHost, roomName = "main" });
     }
@@ -259,6 +317,8 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
                 var oldRoom = CallRoomByParticipant.GetValueOrDefault(CallParticipantKey(secondaryGroupId, participant.ConnectionId), participant.RoomName);
                 await Groups.RemoveFromGroupAsync(participant.ConnectionId, CallRoomName(secondaryGroupId, oldRoom));
                 await Groups.AddToGroupAsync(participant.ConnectionId, CallRoomName(primaryGroupId, "main"));
+                await Groups.RemoveFromGroupAsync(participant.ConnectionId, CallChatGroupName(secondaryGroupId));
+                await Groups.AddToGroupAsync(participant.ConnectionId, CallChatGroupName(primaryGroupId));
                 CallRoomByParticipant.TryRemove(CallParticipantKey(secondaryGroupId, participant.ConnectionId), out _);
                 CallRoomByParticipant[CallParticipantKey(primaryGroupId, participant.ConnectionId)] = "main";
                 primaryConnections[participant.ConnectionId] = 0; participant.LeftAtUtc = DateTime.UtcNow;
@@ -305,6 +365,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
     }
 
     private static string CallRoomName(int groupId, string roomName) => $"workspace-call:{groupId}:{roomName.ToLowerInvariant()}";
+    private static string CallChatGroupName(int groupId) => $"workspace-call-chat:{groupId}";
     private static string CallParticipantKey(int groupId, string connectionId) => $"{groupId}:{connectionId}";
     private string CurrentCallRoom(int groupId) => CallRoomByParticipant.GetValueOrDefault(CallParticipantKey(groupId, Context.ConnectionId), "main");
 
@@ -351,6 +412,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
 
     private async Task RemoveCallPresence(int groupId)
     {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, CallChatGroupName(groupId));
         if (!CallConnectionsByGroup.TryGetValue(groupId, out var connections) || !connections.TryRemove(Context.ConnectionId, out _)) return;
         var participantKey = CallParticipantKey(groupId, Context.ConnectionId);
         var roomName = CallRoomByParticipant.GetValueOrDefault(participantKey, "main");

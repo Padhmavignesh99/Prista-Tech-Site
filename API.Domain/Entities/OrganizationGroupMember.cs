@@ -10,6 +10,7 @@ public partial class OrganizationGroupMember
     public bool? IsActive { get; set; }
     public long AddedByUserId { get; set; }
     public DateTime AddedOn { get; set; }
+    public DateTime? ChatHistoryVisibleFromUtc { get; set; }
 
     public virtual OrganizationGroup OrganizationGroup { get; set; } = null!;
     public virtual TenantUser TenantUser { get; set; } = null!;

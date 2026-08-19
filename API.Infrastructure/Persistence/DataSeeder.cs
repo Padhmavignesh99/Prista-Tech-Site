@@ -168,7 +168,10 @@ public static class DataSeeder
         using var scope = serviceProvider.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        if (await dbContext.Products.AnyAsync())
+        // Apps can be seeded before hardware. Only skip the initial hardware catalog
+        // when hardware products already exist; otherwise an app-only database would
+        // permanently leave the Products page empty.
+        if (await dbContext.Products.AnyAsync(p => p.IsApp != true))
         {
             return;
         }
@@ -232,10 +235,10 @@ public static class DataSeeder
         };
 
         await dbContext.Products.AddRangeAsync(products);
-        // Pricing now lives in ProductPlans (duration=0 for products).
+        // Pricing now lives in ProductIndividualPlans (duration=0 for products).
         for (var i = 0; i < products.Length; i++)
         {
-            dbContext.ProductPlans.Add(new ProductPlan
+            dbContext.ProductIndividualPlans.Add(new ProductIndividualPlan
             {
                 Product = products[i],
                 DurationInMonths = 0,
@@ -410,19 +413,77 @@ public static class DataSeeder
         await db.SaveChangesAsync();
     }
 
+    public static async Task SeedCatalogMediaAsync(IServiceProvider serviceProvider)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var environment = scope.ServiceProvider.GetRequiredService<IHostEnvironment>();
+        // Do not materialize every catalog image at startup. Preview images are
+        // large blobs and the detail endpoint must remain available immediately.
+        var products = await db.Products
+            .Where(product =>
+                product.LogoFileName == null ||
+                !product.ProductImages.Any(image => image.IsActive != false))
+            .Include(product => product.ProductImages)
+            .ToListAsync();
+
+        if (products.Count == 0)
+        {
+            return;
+        }
+
+        var defaultMedia = await db.CatalogDefaultMedia.AsNoTracking()
+            .ToDictionaryAsync(media => media.MediaKey, media => media.ImageData);
+        var catalogDirectory = Path.Combine(environment.ContentRootPath, "SeedData", "catalog");
+        var sensorPreview = defaultMedia.GetValueOrDefault("hardware-preview") ?? ReadSeedAsset(catalogDirectory, "industrial-iot-sensor-preview.png");
+        var softwarePreview = defaultMedia.GetValueOrDefault("software-preview") ?? ReadSeedAsset(catalogDirectory, "prista-nexus-dashboard-preview.png");
+        var appLogo = defaultMedia.GetValueOrDefault("catalog-logo") ?? ReadSeedAsset(catalogDirectory, "prista-nexus-logo.png");
+
+        if (sensorPreview.Length == 0 || softwarePreview.Length == 0 || appLogo.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var product in products)
+        {
+            // Every seeded catalog record has a card logo and a preview image. The
+            // images live in the database so API responses remain self-contained.
+            product.LogoFileName ??= appLogo;
+
+            if (product.ProductImages.All(image => image.IsActive == false))
+            {
+                product.ProductImages.Add(new ProductImage
+                {
+                    ImageData = product.IsApp == true ? softwarePreview : sensorPreview,
+                    SortOrder = 0,
+                    IsActive = true
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static byte[] ReadSeedAsset(string directory, string fileName)
+    {
+        var filePath = Path.Combine(directory, fileName);
+        return File.Exists(filePath) ? File.ReadAllBytes(filePath) : [];
+    }
+
     public static async Task SeedProductPlansAsync(IServiceProvider serviceProvider)
     {
         using var scope = serviceProvider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         // Seed plans idempotently per product/duration for BOTH products and software/apps.
-        var existing = await db.ProductPlans
+        var existing = await db.ProductIndividualPlans
             .AsNoTracking()
-            .Select(p => new { p.ProductId, p.DurationInMonths })
+            .Select(p => new { p.ProductId, PlanType = "Individual", p.DurationInMonths })
             .ToListAsync();
+        existing.AddRange((await db.ProductGroupPlans.AsNoTracking().Select(p => new { p.ProductId, PlanType = "Group", p.DurationInMonths }).ToListAsync()));
 
         var existingSet = existing
-            .Select(x => (x.ProductId, x.DurationInMonths))
+            .Select(x => (x.ProductId, x.PlanType, x.DurationInMonths))
             .ToHashSet();
 
         // 1) Products (hardware): duration=0 plan is the selling price.
@@ -432,13 +493,13 @@ public static class DataSeeder
             .Select(p => p.ProductId)
             .ToListAsync();
 
-        var productDurationZeroPlans = await db.ProductPlans
+        var productDurationZeroPlans = await db.ProductIndividualPlans
             .Where(p => productIds.Contains(p.ProductId) && p.DurationInMonths == 0)
             .ToListAsync();
 
         var productPlanByProductId = productDurationZeroPlans
             .GroupBy(p => p.ProductId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.ProductPlanId).First());
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.ProductIndividualPlanId).First());
 
         foreach (var productId in productIds)
         {
@@ -460,10 +521,10 @@ public static class DataSeeder
                 continue;
             }
 
-            var key = (productId, 0);
+            var key = (ProductId: productId, PlanType: "Individual", DurationInMonths: 0);
             if (!existingSet.Contains(key))
             {
-                db.ProductPlans.Add(new ProductPlan
+                db.ProductIndividualPlans.Add(new ProductIndividualPlan
                 {
                     ProductId = productId,
                     DurationInMonths = 0,
@@ -494,9 +555,15 @@ public static class DataSeeder
 
         foreach (var appId in appIds)
         {
-            await UpsertSoftwarePlanAsync(db, appId, 3, 1200m, 0m, requiredGroupPlanAppIds.Contains(appId) ? 3 : null, requiredGroupPlanAppIds.Contains(appId) ? 3000m : null, requiredGroupPlanAppIds.Contains(appId) ? 10 : null);
-            await UpsertSoftwarePlanAsync(db, appId, 6, 2400m, 0m, requiredGroupPlanAppIds.Contains(appId) ? 6 : null, requiredGroupPlanAppIds.Contains(appId) ? 6000m : null, requiredGroupPlanAppIds.Contains(appId) ? 20 : null);
-            await UpsertSoftwarePlanAsync(db, appId, 9, 3600m, 25m, requiredGroupPlanAppIds.Contains(appId) ? 9 : null, requiredGroupPlanAppIds.Contains(appId) ? 9000m : null, requiredGroupPlanAppIds.Contains(appId) ? 30 : null);
+            await UpsertSoftwarePlanAsync(db, appId, "Individual", 3, 1200m, 0m, 1);
+            await UpsertSoftwarePlanAsync(db, appId, "Individual", 6, 2400m, 0m, 1);
+            await UpsertSoftwarePlanAsync(db, appId, "Individual", 9, 3600m, 25m, 1);
+            if (requiredGroupPlanAppIds.Contains(appId))
+            {
+                await UpsertSoftwarePlanAsync(db, appId, "Group", 3, 3000m, 0m, 10);
+                await UpsertSoftwarePlanAsync(db, appId, "Group", 6, 6000m, 0m, 20);
+                await UpsertSoftwarePlanAsync(db, appId, "Group", 9, 9000m, 0m, 30);
+            }
         }
 
         await db.SaveChangesAsync();
@@ -505,39 +572,48 @@ public static class DataSeeder
     private static async Task UpsertSoftwarePlanAsync(
         AppDbContext db,
         int productId,
+        string planType,
         int durationInMonths,
         decimal price,
         decimal discount,
-        int? groupPlanMonth,
-        decimal? groupPlanPrice,
-        int? groupNoOfLicenses)
+        int licenses)
     {
-        var plan = await db.ProductPlans
+        if (planType == "Group")
+        {
+            var group = await db.ProductGroupPlans.FirstOrDefaultAsync(p => p.ProductId == productId && p.DurationInMonths == durationInMonths);
+            if (group is null)
+            {
+                db.ProductGroupPlans.Add(new ProductGroupPlan { ProductId = productId, DurationInMonths = durationInMonths, NoOfLicenses = licenses, Price = price, Discount = discount, IsActive = true });
+                return;
+            }
+            if (group.Price == 0) { group.NoOfLicenses = licenses; group.Price = price; group.Discount = discount; }
+            group.IsActive = true;
+            return;
+        }
+
+        var plan = await db.ProductIndividualPlans
             .FirstOrDefaultAsync(p => p.ProductId == productId && p.DurationInMonths == durationInMonths);
 
         if (plan is null)
         {
-            db.ProductPlans.Add(new ProductPlan
+            db.ProductIndividualPlans.Add(new ProductIndividualPlan
             {
                 ProductId = productId,
                 DurationInMonths = durationInMonths,
                 NoOfLicensesAssigned = 1,
                 Price = price,
                 Discount = discount,
-                GroupPlanMonth = groupPlanMonth,
-                GroupPlanPrice = groupPlanPrice,
-                GroupNoOfLicenses = groupNoOfLicenses,
                 IsActive = true
             });
             return;
         }
 
-        plan.NoOfLicensesAssigned = 1;
-        plan.Price = price;
-        plan.Discount = discount;
-        plan.GroupPlanMonth = groupPlanMonth;
-        plan.GroupPlanPrice = groupPlanPrice;
-        plan.GroupNoOfLicenses = groupNoOfLicenses;
+        if (plan.Price == 0)
+        {
+            plan.NoOfLicensesAssigned = licenses;
+            plan.Price = price;
+            plan.Discount = discount;
+        }
         plan.IsActive = true;
     }
 

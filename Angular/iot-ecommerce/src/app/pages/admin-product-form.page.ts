@@ -7,6 +7,22 @@ import { ApiService } from '../core/api.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import { ToastService } from '../core/toast.service';
 
+type AdminPlanRow = {
+  _key: string;
+  productPlanId?: number;
+  planType: 'Individual' | 'Group';
+  price: number;
+  discount: number;
+  durationInMonths: number;
+  noOfLicensesAssigned: number;
+  groupPlanMonth: number;
+  groupPlanPrice: number;
+  groupNoOfLicenses: number;
+  freePlan: boolean;
+  freeMonth: number;
+  planPoints: string[];
+};
+
 @Component({
   selector: 'app-admin-product-form-page',
   standalone: true,
@@ -47,55 +63,99 @@ import { ToastService } from '../core/toast.service';
           <input type="number" [(ngModel)]="subcategoryId" placeholder="Enter subcategory id (optional)" />
         </label>
 
-        <div class="section-title full">Product Plans</div>
+        <div class="section-title full">{{ isApp() ? 'Software Plans' : 'Product Price' }}</div>
         <div class="field full">
-          <div class="plans">
-            <button type="button" class="secondary add-plan" (click)="addPlan()" [disabled]="isApp() && productPlans.length >= 3">+ Add Product Plan</button>
-
-            @if (productPlans.length > 0) {
+          <div class="plans" [class.software-plan-sections]="isApp()">
+            <section class="plan-table-section individual-plan-section">
+              <div class="plan-section-header">
+                <div>
+                  <h4>{{ isApp() ? 'Individual Plans' : 'Price' }}</h4>
+                  @if (isApp()) { <small>One license is fixed for every individual plan.</small> }
+                </div>
+                @if (isApp()) {
+                  <button type="button" class="secondary add-plan" (click)="addPlan('Individual')" [disabled]="individualPlans().length >= 3">+ Add Individual Plan</button>
+                }
+              </div>
               <div class="plans-list">
-                @for (plan of productPlans; track plan._key; let i = $index) {
+                @for (plan of individualPlans(); track plan._key) {
                   <div class="plan-row">
                     <label class="mini">
                       <span>Plan Price <span class="req">*</span></span>
                       <input type="number" min="0" step="0.01" [(ngModel)]="plan.price" />
                     </label>
-                    <label class="mini">
-                      <span>Duration (Months) <span class="req">*</span></span>
-                      <input type="number" [min]="isApp() ? 1 : 0" step="1" [(ngModel)]="plan.durationInMonths" />
-                    </label>
-                    <label class="mini">
-                      <span>No. of Licenses Assigned <span class="req">*</span></span>
-                      <input type="number" min="1" step="1" [(ngModel)]="plan.noOfLicensesAssigned" />
-                    </label>
-                    <label class="mini">
-                      <span>Discount <span class="req">*</span></span>
-                      <input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" />
-                    </label>
-                    <label class="mini">
-                      <span>Group Plan Month</span>
-                      <input type="number" min="0" step="1" [(ngModel)]="plan.groupPlanMonth" />
-                    </label>
-                    <label class="mini">
-                      <span>Group Plan Price</span>
-                      <input type="number" min="0" step="0.01" [(ngModel)]="plan.groupPlanPrice" />
-                    </label>
-                    <label class="mini">
-                      <span>Group No. of Licenses</span>
-                      <input type="number" min="0" step="1" [(ngModel)]="plan.groupNoOfLicenses" />
-                    </label>
-                    <button type="button" class="remove-btn" (click)="removePlan(i)" [disabled]="productPlans.length <= 1">Remove Plan</button>
+                    @if (isApp()) {
+                      <label class="mini">
+                        <span>Plan Duration (Months) <span class="req">*</span></span>
+                        <input type="number" min="1" step="1" [(ngModel)]="plan.durationInMonths" />
+                      </label>
+                      <label class="mini">
+                        <span>No. of Licenses <span class="req">*</span></span>
+                        <input type="number" min="1" step="1" [(ngModel)]="plan.noOfLicensesAssigned" readonly />
+                      </label>
+                      <label class="mini">
+                        <span>Discount</span>
+                        <input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" />
+                      </label>
+                    }
+                    @if (isApp()) {
+                      <label class="mini plan-free-check">
+                        <span>Free Plan</span>
+                        <input type="checkbox" [(ngModel)]="plan.freePlan" />
+                      </label>
+                      <label class="mini">
+                        <span>Free Month</span>
+                        <input type="number" min="1" step="1" [(ngModel)]="plan.freeMonth" [disabled]="!plan.freePlan" />
+                      </label>
+                    }
+                    @if (isApp()) {
+                      <label class="mini plan-points">
+                        <span>Plan Points</span>
+                        @for (point of plan.planPoints; track $index; let pointIndex = $index) {
+                          <input [(ngModel)]="plan.planPoints[pointIndex]" placeholder="Enter plan point" />
+                        }
+                        <button type="button" class="secondary" (click)="addPlanPoint(plan)">+ Add point</button>
+                      </label>
+                    }
+                    <button type="button" class="remove-btn" (click)="removePlan(plan)" [disabled]="individualPlans().length <= 1 && !isApp()">Remove Plan</button>
                   </div>
                 }
               </div>
+            </section>
+
+            @if (isApp()) {
+              <section class="plan-table-section group-plan-section">
+                <div class="plan-section-header">
+                  <div>
+                    <h4>Group Plans</h4>
+                    <small>Set the duration, price, licenses, free plan, and points for each group plan.</small>
+                  </div>
+                  <button type="button" class="secondary add-plan" (click)="addPlan('Group')" [disabled]="groupPlans().length >= 3">+ Add Group Plan</button>
+                </div>
+                <div class="plans-list">
+                  @for (plan of groupPlans(); track plan._key) {
+                    <div class="plan-row">
+                      <label class="mini"><span>Plan Price <span class="req">*</span></span><input type="number" min="0" step="0.01" [(ngModel)]="plan.price" /></label>
+                      <label class="mini"><span>Plan Duration (Months) <span class="req">*</span></span><input type="number" min="1" step="1" [(ngModel)]="plan.durationInMonths" /></label>
+                      <label class="mini"><span>No. of Licenses <span class="req">*</span></span><input type="number" min="1" step="1" [(ngModel)]="plan.noOfLicensesAssigned" /></label>
+                      <label class="mini"><span>Discount</span><input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" /></label>
+                      <label class="mini plan-free-check"><span>Free Plan</span><input type="checkbox" [(ngModel)]="plan.freePlan" /></label>
+                      <label class="mini"><span>Free Month</span><input type="number" min="1" step="1" [(ngModel)]="plan.freeMonth" [disabled]="!plan.freePlan" /></label>
+                      <label class="mini plan-points">
+                        <span>Plan Points</span>
+                        @for (point of plan.planPoints; track $index; let pointIndex = $index) { <input [(ngModel)]="plan.planPoints[pointIndex]" placeholder="Enter plan point" /> }
+                        <button type="button" class="secondary" (click)="addPlanPoint(plan)">+ Add point</button>
+                      </label>
+                      <button type="button" class="remove-btn" (click)="removePlan(plan)">Remove Plan</button>
+                    </div>
+                  }
+                </div>
+              </section>
             }
 
             <small class="hint">
-              Minimum 1 plan.
+              {{ isApp() ? 'Individual plans are for one user only. Group plans define their own duration, price, licenses, and points.' : 'Products have one price only.' }}
               @if (isApp()) {
-                Software supports up to 3 plans only.
-              } @else {
-                Duration can be 0 (one-time) or &gt; 0 (subscription-style).
+                Maximum 3 individual plans and 3 group plans.
               }
             </small>
           </div>
@@ -502,7 +562,15 @@ import { ToastService } from '../core/toast.service';
       font-weight: 700;
       box-shadow: 0 5px 10px rgba(25, 32, 44, .08);
     }
-    .plans { display: grid; gap: .6rem; padding: .6rem; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
+    .plans { display: grid; gap: .8rem; padding: .6rem; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
+    /* Keep the two plan types one after another so their fields never visually mingle. */
+    .software-plan-sections { grid-template-columns: minmax(0, 1fr); align-items: start; }
+    .plan-table-section { display: grid; gap: .65rem; min-width: 0; padding: .75rem; border: 1px solid #dce2ea; border-radius: .35rem; background: #fbfcfe; }
+    .individual-plan-section { border-top: 3px solid #2879b8; }
+    .group-plan-section { border-top: 3px solid #6c4bb5; }
+    .plan-section-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
+    .plan-section-header h4 { margin: 0; color: #243a52; font-size: 1rem; }
+    .plan-section-header small { display: block; margin-top: .18rem; color: #687383; font-weight: 500; }
     .plans-list { display: grid; gap: .6rem; }
     .plan-row { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: .45rem; align-items: end; }
     .mini { display: grid; gap: .25rem; font-weight: 700; color: #3b4048; }
@@ -545,6 +613,7 @@ import { ToastService } from '../core/toast.service';
       .actions { justify-content: stretch; }
       .actions button { width: 100%; }
       .plan-row { grid-template-columns: 1fr; }
+      .software-plan-sections { grid-template-columns: 1fr; }
       .form-shell { padding: 1rem .75rem 1.4rem; }
       .form-card { padding: .9rem .8rem; }
       .breadcrumb { font-size: 1.05rem; }
@@ -610,17 +679,15 @@ export class AdminProductFormPageComponent implements OnInit {
   productPdfBase64 = '';
   productId: number | null = null;
 
-  productPlans: Array<{
-    _key: string;
-    productPlanId?: number;
-    price: number;
-    discount: number;
-    durationInMonths: number;
-    noOfLicensesAssigned: number;
-    groupPlanMonth: number;
-    groupPlanPrice: number;
-    groupNoOfLicenses: number;
-  }> = [];
+  productPlans: AdminPlanRow[] = [];
+
+  individualPlans(): AdminPlanRow[] {
+    return this.productPlans.filter((plan) => plan.planType === 'Individual');
+  }
+
+  groupPlans(): AdminPlanRow[] {
+    return this.productPlans.filter((plan) => plan.planType === 'Group');
+  }
 
   isHomeBanner = false;
   isSmallBanner = false;
@@ -681,31 +748,35 @@ export class AdminProductFormPageComponent implements OnInit {
       this.productPlans = [
         {
           _key: crypto.randomUUID(),
+          planType: 'Individual',
           price: 0,
           discount: 0,
           durationInMonths: this.isApp() ? 1 : 0,
           noOfLicensesAssigned: 1,
           groupPlanMonth: 0,
           groupPlanPrice: 0,
-          groupNoOfLicenses: 0
+          groupNoOfLicenses: 0,
+          freePlan: false,
+          freeMonth: 1,
+          planPoints: this.defaultPlanPoints()
         }
       ];
     }
 
     let normalized = this.productPlans.map((p) => ({
       ...p,
+      planType: p.planType === 'Group' && this.isApp() ? 'Group' as const : 'Individual' as const,
       price: Number(p.price) || 0,
       discount: Number(p.discount) || 0,
       durationInMonths: this.isApp() ? Math.max(1, Number(p.durationInMonths) || 0) : Math.max(0, Number(p.durationInMonths) || 0),
-      noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 0),
-      groupPlanMonth: Number(p.groupPlanMonth) > 0 ? Math.max(1, Number(p.groupPlanMonth)) : 0,
-      groupPlanPrice: Number(p.groupPlanPrice) > 0 ? Number(p.groupPlanPrice) : 0,
-      groupNoOfLicenses: Number(p.groupNoOfLicenses) > 0 ? Math.max(1, Number(p.groupNoOfLicenses)) : 0
+      groupPlanMonth: 0,
+      groupPlanPrice: 0,
+      groupNoOfLicenses: 0,
+      noOfLicensesAssigned: p.planType === 'Individual' ? 1 : Math.max(1, Number(p.noOfLicensesAssigned) || 1),
+      freePlan: this.isApp() && p.freePlan === true,
+      freeMonth: this.isApp() && p.freePlan ? Math.max(1, Number(p.freeMonth) || 1) : 0,
+      planPoints: Array.isArray(p.planPoints) ? p.planPoints : []
     }));
-
-    if (this.isApp() && normalized.length > 3) {
-      normalized = normalized.slice(0, 3);
-    }
 
     this.productPlans = normalized;
   }
@@ -784,37 +855,35 @@ export class AdminProductFormPageComponent implements OnInit {
       this.toast.show('Please upload at least 3 product preview images.');
       return;
     }
-    if (this.productPlans.length < 1) {
+    const individualPlans = this.productPlans.filter((plan) => plan.planType === 'Individual');
+    const groupPlans = this.productPlans.filter((plan) => plan.planType === 'Group');
+    if (individualPlans.length < 1) {
       this.toast.show('Please add at least 1 product plan.');
       return;
     }
-    if (this.isApp() && this.productPlans.length > 3) {
-      this.toast.show('Software products allow maximum 3 plans.');
+    if (!this.isApp() && (individualPlans.length !== 1 || individualPlans[0].durationInMonths !== 0)) {
+      this.toast.show('Products must have exactly one price plan.');
+      return;
+    }
+    if (this.isApp() && (individualPlans.length > 3 || groupPlans.length > 3)) {
+      this.toast.show('Software products allow maximum 3 individual and 3 group plans.');
       return;
     }
 
     const normalizedPlans = this.productPlans.map((p) => ({
       productPlanId: p.productPlanId,
+      planType: p.planType,
       price: Number(p.price),
       discount: Number(p.discount),
       durationInMonths: Number(p.durationInMonths),
-      noOfLicensesAssigned: Number(p.noOfLicensesAssigned),
-      groupPlanMonth: Number(p.groupPlanMonth) > 0 ? Number(p.groupPlanMonth) : undefined,
-      groupPlanPrice: Number(p.groupPlanPrice) > 0 ? Number(p.groupPlanPrice) : undefined,
-      groupNoOfLicenses: Number(p.groupNoOfLicenses) > 0 ? Number(p.groupNoOfLicenses) : undefined
+      noOfLicensesAssigned: p.planType === 'Individual' ? 1 : Number(p.noOfLicensesAssigned),
+      freePlan: this.isApp() && p.freePlan === true,
+      freeMonth: this.isApp() && p.freePlan ? Math.max(1, Number(p.freeMonth) || 1) : undefined,
+      planPoints: this.isApp() ? p.planPoints.map((point) => point.trim()).filter(Boolean) : []
     }));
 
     if (normalizedPlans.some((p) => !Number.isFinite(p.price) || p.price < 0 || !Number.isFinite(p.durationInMonths) || p.durationInMonths < 0 || !Number.isFinite(p.discount) || p.discount < 0 || !Number.isFinite(p.noOfLicensesAssigned) || p.noOfLicensesAssigned < 1)) {
       this.toast.show('Please enter valid price, duration, license count, and discount for all product plans.');
-      return;
-    }
-
-    if (normalizedPlans.some((p) => {
-      const hasGroupValue = Number(p.groupPlanMonth) > 0 || Number(p.groupPlanPrice) > 0 || Number(p.groupNoOfLicenses) > 0;
-      const hasAllGroupValues = Number(p.groupPlanMonth) > 0 && Number(p.groupPlanPrice) > 0 && Number(p.groupNoOfLicenses) > 0;
-      return hasGroupValue && !hasAllGroupValues;
-    })) {
-      this.toast.show('Enter group plan month, price, and license count together.');
       return;
     }
 
@@ -876,13 +945,14 @@ export class AdminProductFormPageComponent implements OnInit {
 
         const plansPayload = normalizedPlans.map((p) => ({
           productPlanId: p.productPlanId,
+          planType: p.planType,
           price: p.price,
           discount: p.discount || 0,
           durationInMonths: p.durationInMonths,
           noOfLicensesAssigned: p.noOfLicensesAssigned,
-          groupPlanMonth: p.groupPlanMonth,
-          groupPlanPrice: p.groupPlanPrice,
-          groupNoOfLicenses: p.groupNoOfLicenses,
+          freePlan: p.freePlan,
+          freeMonth: p.freeMonth,
+          planPoints: p.planPoints,
           isActive: true
         }));
 
@@ -1107,25 +1177,33 @@ export class AdminProductFormPageComponent implements OnInit {
               this.productPlans = plans.map((p) => ({
                 _key: crypto.randomUUID(),
                 productPlanId: p.productPlanId,
+                planType: p.planType,
                 price: p.price,
                 discount: p.discount ?? 0,
                 durationInMonths: p.durationInMonths,
                 noOfLicensesAssigned: p.noOfLicensesAssigned,
-                groupPlanMonth: p.groupPlanMonth ?? 0,
-                groupPlanPrice: p.groupPlanPrice ?? 0,
-                groupNoOfLicenses: p.groupNoOfLicenses ?? 0
+                groupPlanMonth: 0,
+                groupPlanPrice: 0,
+                groupNoOfLicenses: 0,
+          freePlan: p.freePlan,
+          freeMonth: p.freeMonth ?? 0,
+          planPoints: [...p.planPoints]
               }));
             } else {
               this.productPlans = [
                 {
                   _key: crypto.randomUUID(),
+                  planType: 'Individual',
                   price: Number(product.price) || 0,
                   discount: Number(product.discountPrice) || 0,
                   durationInMonths: product.isApp ? 1 : 0,
                   noOfLicensesAssigned: 1,
                   groupPlanMonth: 0,
                   groupPlanPrice: 0,
-                  groupNoOfLicenses: 0
+                  groupNoOfLicenses: 0,
+                  freePlan: false,
+                  freeMonth: 0,
+                  planPoints: []
                 }
               ];
             }
@@ -1147,36 +1225,56 @@ export class AdminProductFormPageComponent implements OnInit {
     });
   }
 
-  addPlan(): void {
-    if (this.isApp() && this.productPlans.length >= 3) {
-      this.toast.show('Software products allow maximum 3 plans.');
+  addPlan(planType: 'Individual' | 'Group' = 'Individual'): void {
+    const existing = this.productPlans.filter((plan) => plan.planType === planType);
+    if (this.isApp() && existing.length >= 3) {
+      this.toast.show(`Software products allow maximum 3 ${planType.toLowerCase()} plans.`);
       return;
     }
+
+    const previous = existing.at(-1);
 
     this.productPlans = [
       ...this.productPlans,
       {
         _key: crypto.randomUUID(),
-        price: this.productPlans.at(-1)?.price ?? 0,
+        planType,
+        price: previous?.price ?? 0,
         discount: 0,
-        durationInMonths: this.isApp() ? Math.max(1, Number(this.productPlans.at(-1)?.durationInMonths) || 0) : 0,
-        noOfLicensesAssigned: Math.max(1, Number(this.productPlans.at(-1)?.noOfLicensesAssigned) || 1),
-        groupPlanMonth: this.productPlans.at(-1)?.groupPlanMonth ?? 0,
-        groupPlanPrice: this.productPlans.at(-1)?.groupPlanPrice ?? 0,
-        groupNoOfLicenses: this.productPlans.at(-1)?.groupNoOfLicenses ?? 0
+        durationInMonths: this.isApp() ? Math.max(1, Number(previous?.durationInMonths) || 1) : 0,
+        noOfLicensesAssigned: planType === 'Individual' ? 1 : Math.max(1, Number(previous?.noOfLicensesAssigned) || 1),
+        groupPlanMonth: 0,
+        groupPlanPrice: 0,
+        groupNoOfLicenses: 0,
+        freePlan: previous?.freePlan ?? false,
+        freeMonth: previous?.freeMonth ?? 0,
+        planPoints: [...(previous?.planPoints ?? [])]
       }
     ];
 
     this.ensurePlansForMode();
   }
 
-  removePlan(index: number): void {
-    if (index < 0 || index >= this.productPlans.length) return;
-    if (this.productPlans.length <= 1) {
+  addPlanPoint(plan: { planPoints: string[] }): void {
+    plan.planPoints = [...plan.planPoints, ''];
+  }
+
+  private defaultPlanPoints(): string[] {
+    return [
+      'Full software dashboard',
+      'Standard updates included',
+      'Email support',
+      'Secure cloud backup'
+    ];
+  }
+
+  removePlan(plan: { _key: string; planType: 'Individual' | 'Group' }): void {
+    const sameType = this.productPlans.filter((item) => item.planType === plan.planType);
+    if (sameType.length <= 1 && plan.planType === 'Individual' && !this.isApp()) {
       this.toast.show('At least one product plan is required.');
       return;
     }
-    this.productPlans = this.productPlans.filter((_, i) => i !== index);
+    this.productPlans = this.productPlans.filter((item) => item._key !== plan._key);
     this.ensurePlansForMode();
   }
 

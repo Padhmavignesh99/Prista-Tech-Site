@@ -67,7 +67,8 @@ public record GroupDto(
     bool CanManageMembers,
     List<GroupMemberUserDto>? MemberUsers = null,
     DateTime? LastActivityAtUtc = null,
-    int? ParentOrganizationGroupId = null);
+    int? ParentOrganizationGroupId = null,
+    DateTime? MemberJoinedAtUtc = null);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,

@@ -178,6 +178,16 @@ try
     await DataSeeder.SeedSoftwareProductCategoriesAsync(app.Services);
     await DataSeeder.SeedProductsAsync(app.Services);
     await DataSeeder.SeedSoftwareAppsAsync(app.Services);
+    try
+    {
+        await DataSeeder.SeedCatalogMediaAsync(app.Services);
+    }
+    catch (Exception ex)
+    {
+        // Catalog media defaults are a non-critical convenience. A timeout here
+        // must not prevent product/software detail APIs from starting.
+        app.Logger.LogWarning(ex, "Default catalog media seeding was skipped; existing product images will be used.");
+    }
     await DataSeeder.SeedProductPlansAsync(app.Services);
 }
 catch (Exception ex)

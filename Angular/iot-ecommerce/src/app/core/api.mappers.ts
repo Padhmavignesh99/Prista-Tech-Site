@@ -651,9 +651,14 @@ function normalizeProductPlan(raw: unknown): ProductPlan {
   const groupPlanMonth = toOptionalNumberValue(pick(obj, 'groupPlanMonth', 'GroupPlanMonth'));
   const groupPlanPrice = toOptionalNumberValue(pick(obj, 'groupPlanPrice', 'GroupPlanPrice'));
   const groupNoOfLicenses = toOptionalNumberValue(pick(obj, 'groupNoOfLicenses', 'GroupNoOfLicenses'));
+  const planPointsRaw = pick(obj, 'planPoints', 'PlanPoints');
+  const planPoints = Array.isArray(planPointsRaw)
+    ? planPointsRaw.map((point) => toStringValue(point).trim()).filter(Boolean)
+    : [];
   return {
     productPlanId: toNumberValue(pick(obj, 'productPlanId', 'ProductPlanId')),
     productId: toNumberValue(pick(obj, 'productId', 'ProductId')),
+    planType: String(pick(obj, 'planType', 'PlanType') ?? 'Individual').toLowerCase() === 'group' ? 'Group' : 'Individual',
     durationInMonths: toNumberValue(pick(obj, 'durationInMonths', 'DurationInMonths')),
     noOfLicensesAssigned: Math.max(1, toNumberValue(pick(obj, 'noOfLicensesAssigned', 'NoOfLicensesAssigned'), 1)),
     price: toNumberValue(pick(obj, 'price', 'Price')),
@@ -661,6 +666,9 @@ function normalizeProductPlan(raw: unknown): ProductPlan {
     groupPlanMonth,
     groupPlanPrice,
     groupNoOfLicenses,
+    freePlan: toBooleanValue(pick(obj, 'freePlan', 'FreePlan'), false),
+    freeMonth: toOptionalNumberValue(pick(obj, 'freeMonth', 'FreeMonth')),
+    planPoints,
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true)
   };
 }
@@ -691,7 +699,9 @@ function normalizeSubscription(raw: unknown): Subscription {
     isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
     paymentId: toNumberValue(pick(obj, 'paymentId', 'PaymentId')) || undefined,
     razorPayPaymentId: toStringValue(pick(obj, 'razorPayPaymentId', 'RazorPayPaymentId')) || undefined,
-    createdBy: toNumberValue(pick(obj, 'createdBy', 'CreatedBy')) || undefined
+    createdBy: toNumberValue(pick(obj, 'createdBy', 'CreatedBy')) || undefined,
+    cancelAtPeriodEnd: toBooleanValue(pick(obj, 'cancelAtPeriodEnd', 'CancelAtPeriodEnd'), false),
+    cancelledOn: toStringValue(pick(obj, 'cancelledOn', 'CancelledOn')) || undefined
   };
 }
 
@@ -953,6 +963,7 @@ export function mapGroups(raw: unknown): GroupItem[] {
       canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false),
       lastActivityAtUtc: toStringValue(pick(obj, 'lastActivityAtUtc', 'LastActivityAtUtc')) || undefined,
       parentOrganizationGroupId: toNumberValue(pick(obj, 'parentOrganizationGroupId', 'ParentOrganizationGroupId')) || undefined,
+      memberJoinedAtUtc: toStringValue(pick(obj, 'memberJoinedAtUtc', 'MemberJoinedAtUtc')) || undefined,
       memberUsers: (Array.isArray(pick(obj, 'memberUsers', 'MemberUsers'))
         ? pick(obj, 'memberUsers', 'MemberUsers') as unknown[]
         : []).map((item) => {

@@ -146,31 +146,24 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
             {
                 var selectedPlan = plans.FirstOrDefault(p =>
                     p.ProductPlanId == selectedProductPlanId.Value &&
-                    p.DurationInMonths > 0);
+                    p.DurationInMonths > 0 &&
+                    (isGroupPlan ? p.PlanType == "Group" : p.PlanType == "Individual"));
                 if (selectedPlan is null)
                 {
                     return -1;
-                }
-                if (isGroupPlan)
-                {
-                    var hasGroupPlan =
-                        selectedPlan.GroupPlanMonth.GetValueOrDefault() > 0 &&
-                        selectedPlan.GroupPlanPrice.HasValue &&
-                        selectedPlan.GroupNoOfLicenses.GetValueOrDefault() > 0;
-                    return hasGroupPlan ? selectedPlan.GroupPlanPrice!.Value : -1;
                 }
                 return selectedPlan.Price;
             }
 
             return plans
-                .Where(p => p.DurationInMonths > 0)
+                .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
                 .Select(p => p.Price)
                 .FirstOrDefault();
         }
 
         var duration0 = plans
-            .Where(p => p.DurationInMonths == 0)
+            .Where(p => p.PlanType == "Individual" && p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)
             .Select(p => p.Price)
             .FirstOrDefault();
@@ -181,7 +174,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         }
 
         return plans
-            .Where(p => p.DurationInMonths > 0)
+            .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
             .OrderBy(p => p.DurationInMonths)
             .Select(p => p.Price)
             .FirstOrDefault();

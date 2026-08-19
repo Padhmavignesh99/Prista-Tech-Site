@@ -15,6 +15,10 @@ public class Subscription
     public DateTime StartOn { get; set; }
     public DateTime ExpiredOn { get; set; }
     public bool IsExpired { get; set; }
+    // Cancellation stops future renewal only. The paid subscription remains
+    // usable until ExpiredOn, matching the common subscription experience.
+    public bool CancelAtPeriodEnd { get; set; }
+    public DateTime? CancelledOn { get; set; }
     public long CreatedBy { get; set; }
     public bool? IsActive { get; set; } = true;
 

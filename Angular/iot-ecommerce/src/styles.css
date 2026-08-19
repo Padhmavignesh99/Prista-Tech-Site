@@ -19,7 +19,22 @@
   --btn-primary-hover-border: #fff9;
   --color-red: #ff0000;
   --color-white: #ffffff;
+  --app-mobile-font-scale: 1;
 }
+
+app-workspace-chat-page .unread-divider {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+app-workspace-chat-page .unread-divider::before,
+app-workspace-chat-page .unread-divider::after { content: ''; height: 1px; flex: 1; background: #93c5fd; }
 
 *,
 *::before,
@@ -279,7 +294,14 @@ button:active,
   -webkit-font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'liga';
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+  vertical-align: middle;
+  user-select: none;
 }
+
+/* Workspace chat dialogs and action-state affordances. */
+app-workspace-chat-page .call-card.ended{border-color:#d9e0e8!important;background:#f8fafc!important}app-workspace-chat-page .call-card.ended .call-icon{background:#eef2f7!important;color:#718096!important}app-workspace-chat-page .call-ended-label{display:inline-flex!important;align-items:center!important;gap:5px!important;color:#718096!important;font-size:13px!important;font-weight:700!important;white-space:nowrap!important}app-workspace-chat-page .call-ended-label .material-symbols-outlined{font-size:18px!important}app-workspace-chat-page .composer-card .input-wrap{overflow:hidden!important}@media(min-width:901px){app-workspace-chat-page .composer-card .input-wrap textarea{height:calc(100% - 52px)!important;padding-bottom:8px!important}app-workspace-chat-page .composer-card .input-tools{bottom:8px!important;min-height:36px!important;padding-top:5px!important;border-top:1px solid #dbe3ed!important}app-workspace-chat-page .composer-card .input-tools button{width:36px!important;height:32px!important;flex:0 0 36px!important}}
+app-workspace-chat-page .chat-settings-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:24px;background:rgba(15,35,57,.42);backdrop-filter:blur(3px)}app-workspace-chat-page .chat-settings-dialog{width:min(480px,calc(100vw - 32px));overflow:hidden;border:1px solid #d8e1ed;border-radius:16px;background:#fff;box-shadow:0 24px 72px rgba(15,35,57,.28)}app-workspace-chat-page .chat-settings-dialog header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px 16px;border-bottom:1px solid #e5ebf2}app-workspace-chat-page .chat-settings-dialog header>div{display:flex;align-items:center;gap:11px;color:#123b67}app-workspace-chat-page .chat-settings-dialog h2{margin:0;font-size:19px;color:#102a43}app-workspace-chat-page .chat-settings-dialog header button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:#f4f7fa;color:#4a6178}app-workspace-chat-page .dialog-form{display:grid;gap:16px;padding:22px;color:#4a6178;line-height:1.5}app-workspace-chat-page .dialog-form p{margin:0}app-workspace-chat-page .dialog-form label{display:grid;gap:7px;color:#243d56;font-size:14px;font-weight:700}app-workspace-chat-page .dialog-form select{width:100%;min-height:42px;padding:0 11px;border:1px solid #cbd8e6;border-radius:8px;background:#fff;color:#1e3852;font:inherit;font-weight:400}app-workspace-chat-page .dialog-form .dialog-check{display:flex;align-items:center;gap:9px;font-weight:500}app-workspace-chat-page .dialog-check input{width:18px;height:18px;accent-color:#1769b0}app-workspace-chat-page .dialog-info{display:flex;gap:10px;align-items:flex-start;padding:13px;border-radius:9px;background:#eef5ff;color:#28547e}app-workspace-chat-page .chat-settings-dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:15px 22px;border-top:1px solid #e5ebf2;background:#f8fafc}app-workspace-chat-page .chat-settings-dialog footer button{min-height:38px;padding:0 15px;border:1px solid #1769b0;border-radius:8px;background:#1769b0;color:#fff;font-weight:700}app-workspace-chat-page .chat-settings-dialog footer button.secondary{border-color:#cbd8e6;background:#fff;color:#36516c}app-workspace-chat-page .chat-settings-dialog footer button.danger{border-color:#c83b45;background:#c83b45}
 
 body app-account-groups-page,
 body app-account-group-create-page,
@@ -1335,3 +1357,86 @@ app-workspace-chat-page .thread-list article>strong{display:block;font-size:12px
 app-workspace-chat-page .thread-panel>form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:14px;border-top:1px solid #dce5ed}app-workspace-chat-page .thread-panel textarea{resize:none;padding:10px;border:1px solid #b9cbe0;border-radius:10px;font:inherit}app-workspace-chat-page .thread-panel form button{padding:0 18px;border:0;border-radius:9px;background:#176fba;color:#fff}app-workspace-chat-page .thread-panel form button:disabled{opacity:.5}app-workspace-chat-page .thread-read-only{margin:0;padding:16px;color:#60778e;text-align:center}
 @media(max-width:600px){app-workspace-chat-page .thread-panel{width:100%;height:100dvh}app-workspace-chat-page .thread-panel>header{padding-top:max(18px,env(safe-area-inset-top))}app-workspace-chat-page .thread-panel>form{padding-bottom:max(14px,env(safe-area-inset-bottom))}}
 app-workspace-chat-page .call-waiting-bar{display:flex;align-items:center;gap:8px;padding:7px 12px;overflow-x:auto;background:#173e5b;color:#fff}app-workspace-chat-page .call-waiting-bar>span,app-workspace-chat-page .call-waiting-bar>button{flex:0 0 auto;padding:7px 10px;border:1px solid #4e7795;border-radius:9px;background:#0f2d44;color:#fff}app-workspace-chat-page .call-waiting-bar>button{display:grid;text-align:left;cursor:pointer}app-workspace-chat-page .call-waiting-bar span button{margin-left:8px;border:0;border-radius:6px;background:#d9e9f5;color:#173e5b;cursor:pointer}app-workspace-chat-page .call-waiting-bar small{color:#b8d3e7}app-workspace-chat-page .call-stage footer .hang-up.secondary{background:#6c2530}
+
+/* Shared mobile text scale. The value is written by the app shell from the
+   mobile accessibility setting and applies across customer and admin pages. */
+@media (max-width: 767px) {
+  :root {
+    --app-mobile-body-font-size: calc(16px * var(--app-mobile-font-scale, 1));
+    --app-mobile-small-font-size: calc(13px * var(--app-mobile-font-scale, 1));
+    --app-mobile-label-font-size: calc(14px * var(--app-mobile-font-scale, 1));
+    --app-mobile-title-font-size: calc(22px * var(--app-mobile-font-scale, 1));
+    --app-mobile-heading-font-size: calc(19px * var(--app-mobile-font-scale, 1));
+    --app-mobile-hero-font-size: clamp(1.65rem, calc(28px * var(--app-mobile-font-scale, 1)), 2.45rem);
+  }
+
+  html,
+  body {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body,
+  .app-shell,
+  .page-container,
+  .content-shell {
+    font-size: var(--app-mobile-body-font-size) !important;
+  }
+
+  .page-container :is(p, li, label, input, textarea, select, button, a, td, th),
+  .mobile-drawer :is(a, button, span, strong, small),
+  .mobile-home-nav a,
+  .mobile-notification-popover :is(button, span, strong, small),
+  app-admin-dashboard-page :is(p, li, label, input, textarea, select, button, a, td, th),
+  app-admin-login-page :is(p, label, input, button, a),
+  app-admin-product-form-page :is(p, li, label, input, textarea, select, button, a, td, th),
+  app-admin-product-category-form-page :is(p, li, label, input, textarea, select, button, a),
+  app-admin-product-subcategory-form-page :is(p, li, label, input, textarea, select, button, a),
+  app-admin-user-form-page :is(p, li, label, input, textarea, select, button, a, td, th),
+  app-admin-user-view-page :is(p, li, label, input, textarea, select, button, a, td, th),
+  app-admin-user-addresses-page :is(p, li, label, input, textarea, select, button, a, td, th),
+  app-admin-user-address-form-page :is(p, li, label, input, textarea, select, button, a),
+  app-admin-small-banner-page :is(p, li, label, input, textarea, select, button, a, td, th) {
+    font-size: var(--app-mobile-body-font-size) !important;
+  }
+
+  .page-container :is(small, .meta, .eyebrow, .hint, .caption, .status-pill, time),
+  app-admin-dashboard-page :is(small, .status-pill, .crud-btn, .mobile-action-btn, time),
+  app-admin-user-view-page :is(small, .status-pill, time),
+  app-admin-user-addresses-page :is(small, .status-pill, time) {
+    font-size: var(--app-mobile-small-font-size) !important;
+  }
+
+  .page-container :is(h2, h3, h4, legend, .section-title, .card-title),
+  app-admin-dashboard-page :is(h2, h3, h4, .top-title, .table-panel h3),
+  app-admin-product-form-page :is(h2, h3, h4, legend),
+  app-admin-user-form-page :is(h2, h3, h4, legend),
+  app-admin-user-view-page :is(h2, h3, h4),
+  app-admin-user-addresses-page :is(h2, h3, h4),
+  app-admin-small-banner-page :is(h2, h3, h4) {
+    font-size: var(--app-mobile-heading-font-size) !important;
+    line-height: 1.22 !important;
+  }
+
+  .page-container :is(h1, .page-title, .hero-title),
+  app-admin-dashboard-page :is(h1, .dashboard-title),
+  app-admin-product-form-page h1,
+  app-admin-user-form-page h1,
+  app-admin-login-page h1 {
+    font-size: var(--app-mobile-title-font-size) !important;
+    line-height: 1.18 !important;
+  }
+
+  .home-route .page-container :is(h1, .hero-title) {
+    font-size: var(--app-mobile-hero-font-size) !important;
+  }
+}
+app-workspace-chat-page .conversation-pane{position:relative}app-workspace-chat-page .direct-chat-panel{position:absolute;z-index:100;top:68px;right:12px;left:12px;overflow:hidden;border-radius:12px;background:#fff;box-shadow:0 10px 30px rgba(11,20,26,.25)}app-workspace-chat-page .direct-chat-panel header{display:flex;align-items:center;justify-content:space-between;padding:15px 16px 9px;border:0;color:#111b21}app-workspace-chat-page .direct-chat-panel header button{border:0;background:transparent;color:#667781;font-size:24px}app-workspace-chat-page .direct-chat-panel>label{display:flex;align-items:center;gap:8px;margin:0 14px 10px;padding:0 10px;border-radius:9px;background:#f0f2f5;color:#667781}app-workspace-chat-page .direct-chat-panel>label input{width:100%;height:42px;border:0;outline:0;background:transparent;font:14px Arial,sans-serif}app-workspace-chat-page .direct-chat-results{max-height:380px;overflow:auto;padding:0 6px 8px}app-workspace-chat-page .direct-chat-results article{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:9px;align-items:center;padding:9px}app-workspace-chat-page .direct-chat-results article>span{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#d9fdd3;color:#008069;font-size:12px;font-weight:700}app-workspace-chat-page .direct-chat-results strong,app-workspace-chat-page .direct-chat-results small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}app-workspace-chat-page .direct-chat-results small{margin-top:2px;color:#667781;font-size:12px}app-workspace-chat-page .direct-chat-results article button{min-height:32px;padding:0 10px;border:0;border-radius:16px;background:#e7f8f2;color:#008069;font-size:12px;font-weight:700}app-workspace-chat-page .direct-chat-results article button.accept{background:#00a884;color:#fff}app-workspace-chat-page .direct-chat-results article button:disabled{opacity:.7}app-workspace-chat-page .direct-chat-results p{margin:20px 12px;color:#667781;font-size:13px;text-align:center}
+app-workspace-chat-page .schedule-call-backdrop{position:fixed;z-index:1400;inset:0;display:grid;place-items:center;padding:20px;background:rgba(11,20,26,.42)}app-workspace-chat-page .schedule-call-dialog{width:min(430px,100%);padding:0;border-radius:14px;background:#fff;box-shadow:0 18px 45px rgba(11,20,26,.3)}app-workspace-chat-page .schedule-call-dialog header,app-workspace-chat-page .schedule-call-dialog footer{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #e9edef;color:#111b21}app-workspace-chat-page .schedule-call-dialog header button,app-workspace-chat-dialog footer button{border:0;background:transparent}.schedule-call-dialog>label{display:grid;gap:6px;padding:10px 20px 0;color:#3b4a54;font-size:13px;font-weight:600}.schedule-call-dialog input,.schedule-call-dialog select{height:40px;padding:0 10px;border:1px solid #d9e1e5;border-radius:8px;font:inherit}.schedule-call-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 20px}.schedule-call-options label:last-child{grid-column:1/3;display:grid;gap:6px;color:#3b4a54;font-size:13px;font-weight:600}.schedule-call-dialog footer{gap:10px;justify-content:flex-end;border-top:1px solid #e9edef;border-bottom:0}.schedule-call-dialog footer button{min-height:36px;padding:0 13px;border:0;border-radius:18px;background:#edf2f3;color:#34454e}.schedule-call-dialog footer .primary{background:#00a884;color:#fff}
+/* Solid modal cards: never inherit transparency from the dimmed chat backdrop. */
+app-workspace-chat-page .chat-settings-backdrop,app-workspace-chat-page .schedule-call-backdrop{background:rgba(15,23,42,.52)!important;backdrop-filter:blur(2px)!important}
+app-workspace-chat-page .chat-settings-backdrop>.chat-settings-dialog,app-workspace-chat-page .schedule-call-backdrop>.schedule-call-dialog{display:block!important;isolation:isolate!important;opacity:1!important;background:#fff!important;background-color:#fff!important;box-shadow:0 20px 52px rgba(15,23,42,.34)!important}
+app-workspace-chat-page .chat-settings-dialog{width:min(500px,calc(100vw - 32px))!important;border:1px solid #dbe2ea!important;border-radius:14px!important;overflow:hidden!important;color:#1f2937!important}
+app-workspace-chat-page .chat-settings-dialog header,app-workspace-chat-page .chat-settings-dialog .dialog-form,app-workspace-chat-page .chat-settings-dialog footer,app-workspace-chat-page .schedule-call-dialog header,app-workspace-chat-page .schedule-call-dialog>label,app-workspace-chat-page .schedule-call-dialog .schedule-call-options,app-workspace-chat-page .schedule-call-dialog footer{background:#fff!important;opacity:1!important}
+app-workspace-chat-page .chat-settings-dialog header{padding:20px 22px 16px!important;border-bottom:1px solid #e5e7eb!important}app-workspace-chat-page .chat-settings-dialog .dialog-form{padding:20px 28px 24px!important}app-workspace-chat-page .chat-settings-dialog footer{padding:14px 22px!important;border-top:1px solid #e5e7eb!important}app-workspace-chat-page .chat-settings-dialog footer button{box-shadow:none!important}
+app-workspace-chat-page .schedule-call-dialog{width:min(460px,calc(100vw - 32px))!important;border:1px solid #dbe2ea!important;border-radius:14px!important;overflow:hidden!important;color:#1f2937!important}app-workspace-chat-page .schedule-call-dialog header button{display:grid!important;place-items:center!important;width:34px!important;height:34px!important;border-radius:8px!important;background:#f3f4f6!important;color:#475569!important;font-size:24px!important}

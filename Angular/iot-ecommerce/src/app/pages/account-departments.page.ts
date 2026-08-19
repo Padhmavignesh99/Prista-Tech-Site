@@ -16,7 +16,7 @@ import { DepartmentItem } from '../core/models';
         <div class="departments-head">
           <h2>Departments</h2>
           <div class="departments-actions">
-            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn">&#128269;</button></div>
+            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search departments"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
             <button type="button" class="add-btn" (click)="addDepartment()">Add</button>
           </div>
         </div>
@@ -25,8 +25,8 @@ import { DepartmentItem } from '../core/models';
             <article class="department-item">
               <p>{{ item.name }}</p>
               <div class="department-item-actions">
-                <button type="button" class="icon-btn edit-btn" (click)="editDepartment(item)">&#9998;</button>
-                <button type="button" class="icon-btn delete-btn" (click)="deleteDepartment(item)">&#128465;</button>
+                <button type="button" class="icon-btn edit-btn" (click)="editDepartment(item)" aria-label="Edit department"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+                <button type="button" class="icon-btn delete-btn" (click)="deleteDepartment(item)" aria-label="Delete department"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
               </div>
             </article>
           }

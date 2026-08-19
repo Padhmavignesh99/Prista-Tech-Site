@@ -28,24 +28,10 @@ public class OrganizationController(
         return plans
             .SelectMany(plan =>
             {
-                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                return new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
                 {
-                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                    (plan, plan.PlanType == "Group", plan.Price, GetEffectiveDurationMonths(plan), Math.Max(1, plan.NoOfLicensesAssigned))
                 };
-
-                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
-                    plan.GroupPlanPrice.HasValue &&
-                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
-                {
-                    choices.Add((
-                        plan,
-                        true,
-                        plan.GroupPlanPrice.Value,
-                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
-                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
-                }
-
-                return choices;
             })
             .OrderBy(x => Math.Abs(x.Price - unitPrice))
             .ThenByDescending(x => x.IsGroupPlan)
@@ -53,6 +39,10 @@ public class OrganizationController(
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
             .FirstOrDefault();
     }
+
+    private static int GetEffectiveDurationMonths(ProductPlan plan) =>
+        Math.Max(1, plan.DurationInMonths) +
+        (plan.FreePlan ? Math.Max(0, plan.FreeMonth ?? 0) : 0);
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex, string indexName)
     {
@@ -68,18 +58,13 @@ public class OrganizationController(
             return true;
         }
 
-        return Math.Max(
-            subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
-            subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
+        return string.Equals(subscription.ProductPlan?.PlanType, "Group", StringComparison.OrdinalIgnoreCase)
+            || (subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
     }
 
     private static (int Total, int Assigned, int Remaining) CalculateLicenseState(Subscription subscription, int assigned)
     {
-        var planLimit = Math.Max(
-            1,
-            Math.Max(
-                subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
-                subscription.ProductPlan?.NoOfLicensesAssigned ?? 0));
+        var planLimit = Math.Max(1, subscription.ProductPlan?.NoOfLicensesAssigned ?? 0);
         var storedRemaining = Math.Max(0, subscription.NoOfLicenses);
         var looksLikeUndecrementedTotal = assigned > 0 && planLimit > 0 && storedRemaining > 0 && storedRemaining % planLimit == 0;
         var total = looksLikeUndecrementedTotal
@@ -730,8 +715,10 @@ public class OrganizationController(
         var groupIds = groups.Select(x => x.Group.OrganizationGroupId).ToList();
         var groupMemberRows = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => groupIds.Contains(x.OrganizationGroupId) && x.IsActive != false)
-            .Select(x => new { x.OrganizationGroupId, x.TenantUserId, x.IsAdmin })
+            .Select(x => new { x.OrganizationGroupId, x.TenantUserId, x.IsAdmin, x.AddedOn, x.ChatHistoryVisibleFromUtc })
             .ToListAsync();
+        var memberJoinedAtByGroup = groupMemberRows.Where(x => x.TenantUserId == currentTenantUser.UserId)
+            .GroupBy(x => x.OrganizationGroupId).ToDictionary(x => x.Key, x => x.Min(item => item.ChatHistoryVisibleFromUtc ?? item.AddedOn));
         var memberTenantUserIds = groupMemberRows.Select(x => x.TenantUserId).Distinct().ToList();
         var memberEmployeeByTenantUserId = await db.TenantUsers.AsNoTracking()
             .Where(x => memberTenantUserIds.Contains(x.UserId) && x.EmployeeId.HasValue)
@@ -805,7 +792,8 @@ public class OrganizationController(
             canManageMembers,
             memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>(),
             x.LastActivityAtUtc,
-            x.Group.ParentOrganizationGroupId);
+            x.Group.ParentOrganizationGroupId,
+            memberJoinedAtByGroup.GetValueOrDefault(x.Group.OrganizationGroupId, x.Group.CreatedOn));
         }).ToList());
     }
 
@@ -895,7 +883,8 @@ public class OrganizationController(
                     IsMuted = request.MuteByDefault,
                     IsActive = true,
                     AddedByUserId = currentTenantUser.UserId,
-                    AddedOn = DateTime.UtcNow
+                    AddedOn = DateTime.UtcNow,
+                    ChatHistoryVisibleFromUtc = DateTime.UtcNow
                 });
                 continue;
             }
@@ -1195,7 +1184,8 @@ public class OrganizationController(
                 IsMuted = request.IsMuted ?? group.MuteByDefault,
                 IsActive = true,
                 AddedByUserId = currentTenantUser.UserId,
-                AddedOn = nowUtc
+                AddedOn = nowUtc,
+                ChatHistoryVisibleFromUtc = nowUtc
             });
         }
 
@@ -1613,7 +1603,8 @@ public class OrganizationController(
                 IsMuted = group.MuteByDefault,
                 IsActive = true,
                 AddedByUserId = invite.UserId,
-                AddedOn = DateTime.UtcNow
+                AddedOn = DateTime.UtcNow,
+                ChatHistoryVisibleFromUtc = DateTime.UtcNow
             });
         }
         else
@@ -1623,6 +1614,7 @@ public class OrganizationController(
             existingMember.IsMuted = group.MuteByDefault;
             existingMember.AddedByUserId = invite.UserId;
             existingMember.AddedOn = DateTime.UtcNow;
+            existingMember.ChatHistoryVisibleFromUtc = existingMember.AddedOn;
         }
         invite.IsAccepted = true;
         db.UserNotifications.Add(CreateNotification(
@@ -2240,8 +2232,8 @@ public class OrganizationController(
                         var quantity = Math.Max(1, row.Item.Quantity);
                         var licensesPerPlan = Math.Max(1, matchedPlan.LicenseCount);
                         totalLicenses += licensesPerPlan * quantity;
-                        totalMonths += Math.Max(1, matchedPlan.DurationInMonths);
-                        cursor = cursor.AddMonths(Math.Max(1, matchedPlan.DurationInMonths));
+                        totalMonths += matchedPlan.DurationInMonths;
+                        cursor = cursor.AddMonths(matchedPlan.DurationInMonths);
                     }
 
                     var durationMonths = Math.Max(1, totalMonths);
@@ -2401,9 +2393,7 @@ public class OrganizationController(
             ? null
             : string.Join(" ", new[] { employee.FirstName?.Trim(), employee.LastName?.Trim() }
                 .Where(x => !string.IsNullOrWhiteSpace(x)));
-        var planTotal = Math.Max(
-            entity.Subscription?.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
-            entity.Subscription?.ProductPlan?.NoOfLicensesAssigned ?? 0);
+        var planTotal = entity.Subscription?.ProductPlan?.NoOfLicensesAssigned ?? 0;
         var licenseCount = Math.Max(1, Math.Max(allowedLicenses, planTotal));
 
         return new AssignLicenseDto(

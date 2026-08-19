@@ -187,7 +187,7 @@
                   <p class="menu-email">{{ activeAccountSubtitle() }}</p>
                 </div>
                 <div class="menu-divider" aria-hidden="true"></div>
-                <a class="menu-item" routerLink="/profile" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#128100;</span>Profile</a>
+                <a class="menu-item" routerLink="/profile" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="closeMenu()"><span class="menu-item-icon material-symbols-outlined" aria-hidden="true">person</span>Profile</a>
                 <button
                   type="button"
                   class="menu-item menu-flyout-trigger"
@@ -197,19 +197,19 @@
                   (focus)="openProfileFlyout('groups')"
                   aria-haspopup="menu"
                   [attr.aria-expanded]="profileFlyoutOpen === 'groups'">
-                  <span class="menu-item-icon" aria-hidden="true">&#8644;</span>
+                  <span class="menu-item-icon material-symbols-outlined" aria-hidden="true">groups</span>
                   <span class="menu-item-text">Groups</span>
-                  <span class="menu-item-chevron" aria-hidden="true">&#8250;</span>
+                  <span class="menu-item-chevron material-symbols-outlined" aria-hidden="true">chevron_right</span>
                 </button>
                 <div class="menu-group-row"></div>
-                <a class="menu-item" routerLink="/account" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="closeMenu()"><span class="menu-item-icon" aria-hidden="true">&#9881;</span>Account</a>
+                <a class="menu-item" routerLink="/account" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="closeMenu()"><span class="menu-item-icon material-symbols-outlined" aria-hidden="true">settings</span>Account</a>
                 @if (profileFlyoutOpen) {
                   <div
                     class="menu-side-panel"
                     [class.groups-panel]="profileFlyoutOpen === 'groups'"
                     role="menu">
                     <div class="menu-side-head">
-                      <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back">&#8249;</button>
+                      <button type="button" class="menu-side-back" (click)="closeProfileFlyout()" aria-label="Back"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
                       <span>Groups</span>
                     </div>
                     @if (profileFlyoutOpen === 'groups') {
@@ -255,14 +255,14 @@
                           <div class="menu-group-empty">No groups yet</div>
                         }
                         <a class="menu-side-link menu-side-action menu-side-footer-link" routerLink="/account/groups/create" (click)="closeMenu()">
-                          <span aria-hidden="true">+</span>
+                          <span class="material-symbols-outlined" aria-hidden="true">add</span>
                           <span>Add Group</span>
                         </a>
                       </div>
                     }
                   </div>
                 }
-                <a class="menu-item" href="#" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon" aria-hidden="true">&#10162;</span>Logout</a>
+                <a class="menu-item" href="#" (mouseenter)="closeProfileFlyout()" (focus)="closeProfileFlyout()" (click)="$event.preventDefault(); logout()"><span class="menu-item-icon material-symbols-outlined" aria-hidden="true">logout</span>Logout</a>
               </div>
             }
           </div>
@@ -456,7 +456,7 @@
           <span class="banner-eyebrow">Featured Solution</span>
           <h3>Smart Campus Security</h3>
           <p>Unified monitoring, access control, and alerts for safer learning environments.</p>
-          <button type="button" class="banner-cta" routerLink="/solutions">View All →</button>
+          <button type="button" class="banner-cta" routerLink="/solutions">View All <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -504,7 +504,7 @@
           <span class="banner-eyebrow">Support Hub</span>
           <h3>How To Video</h3>
           <p>Watch tutorials to master setup, maintenance, and best practices.</p>
-          <button type="button" class="banner-cta" routerLink="/support">View All →</button>
+          <button type="button" class="banner-cta" routerLink="/support">View All <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -542,7 +542,7 @@
           <span class="banner-eyebrow">Technology Spotlight</span>
           <h3>AI at the Edge</h3>
           <p>Faster decisions, lower latency, and smarter devices.</p>
-          <button type="button" class="banner-cta" routerLink="/technologies">View All →</button>
+          <button type="button" class="banner-cta" routerLink="/technologies">View All <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -571,7 +571,7 @@
           }
         </span>
       </div>
-      <button type="button" class="mobile-drawer-close" (click)="closeMobileMenu()" aria-label="Close menu">&#10005;</button>
+      <button type="button" class="mobile-drawer-close" (click)="closeMobileMenu()" aria-label="Close menu"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
     </div>
 
     <nav class="mobile-drawer-nav" aria-label="Pages">

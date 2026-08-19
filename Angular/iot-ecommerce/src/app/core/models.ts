@@ -152,6 +152,7 @@ export interface ProductReview {
 export interface ProductPlan {
   productPlanId: number;
   productId: number;
+  planType: 'Individual' | 'Group';
   durationInMonths: number;
   noOfLicensesAssigned: number;
   price: number;
@@ -159,6 +160,9 @@ export interface ProductPlan {
   groupPlanMonth?: number;
   groupPlanPrice?: number;
   groupNoOfLicenses?: number;
+  freePlan: boolean;
+  freeMonth?: number;
+  planPoints: string[];
   isActive?: boolean;
 }
 
@@ -180,6 +184,8 @@ export interface Subscription {
   paymentId?: number;
   razorPayPaymentId?: string;
   createdBy?: number;
+  cancelAtPeriodEnd?: boolean;
+  cancelledOn?: string;
 }
 
 export interface SoftwareApp {
@@ -504,6 +510,7 @@ export interface GroupItem {
   memberUsers?: Array<{ employeeId: number; tenantUserId: number }>;
   lastActivityAtUtc?: string;
   parentOrganizationGroupId?: number;
+  memberJoinedAtUtc?: string;
 }
 
 export interface QrLoginStart {
@@ -544,6 +551,27 @@ export interface GroupCallHistoryItem {
   durationSeconds: number;
   endReason?: string;
   mine: boolean;
+}
+
+export interface WorkspaceChatContactRequest {
+  id: number;
+  requesterUserId: number;
+  requesterName: string;
+  requesterEmail: string;
+  recipientUserId: number;
+  recipientName: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAtUtc: string;
+  respondedAtUtc?: string;
+  directGroupId?: number;
+}
+
+export interface WorkspaceChatContact {
+  userId: number;
+  displayName: string;
+  email: string;
+  acceptedAtUtc: string;
+  directGroupId: number;
 }
 
 export interface WorkspaceChatMessage {

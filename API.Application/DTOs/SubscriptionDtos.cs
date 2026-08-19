@@ -5,6 +5,7 @@ namespace API.DTOs;
 public record ProductPlanResponseDto(
     int ProductPlanId,
     int ProductId,
+    string PlanType,
     int DurationInMonths,
     int NoOfLicensesAssigned,
     decimal Price,
@@ -12,6 +13,9 @@ public record ProductPlanResponseDto(
     int? GroupPlanMonth,
     decimal? GroupPlanPrice,
     int? GroupNoOfLicenses,
+    bool FreePlan,
+    int? FreeMonth,
+    IReadOnlyList<string> PlanPoints,
     bool? IsActive
 );
 
@@ -32,7 +36,9 @@ public record SubscriptionResponseDto(
     bool? IsActive,
     long PaymentId,
     string RazorPayPaymentId,
-    long CreatedBy
+    long CreatedBy,
+    bool CancelAtPeriodEnd = false,
+    DateTime? CancelledOn = null
 );
 
 public class CreateSubscriptionRequest

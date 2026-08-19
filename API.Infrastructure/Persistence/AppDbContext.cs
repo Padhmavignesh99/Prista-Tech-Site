@@ -39,11 +39,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<CatalogDefaultMedia> CatalogDefaultMedia => Set<CatalogDefaultMedia>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<CareerSubmission> CareerSubmissions => Set<CareerSubmission>();
     public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
     public DbSet<ProductPlan> ProductPlans => Set<ProductPlan>();
+    public DbSet<ProductIndividualPlan> ProductIndividualPlans => Set<ProductIndividualPlan>();
+    public DbSet<ProductGroupPlan> ProductGroupPlans => Set<ProductGroupPlan>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<TenantType> TenantTypes => Set<TenantType>();
@@ -88,9 +91,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WorkspaceChatEncryptedEnvelope> WorkspaceChatEncryptedEnvelopes => Set<WorkspaceChatEncryptedEnvelope>();
     public DbSet<WorkspaceChatCloudBackup> WorkspaceChatCloudBackups => Set<WorkspaceChatCloudBackup>();
     public DbSet<WorkspaceChatBusinessProfile> WorkspaceChatBusinessProfiles => Set<WorkspaceChatBusinessProfile>();
+    public DbSet<WorkspaceChatContactRequest> WorkspaceChatContactRequests => Set<WorkspaceChatContactRequest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<CatalogDefaultMedia>(entity =>
+        {
+            entity.HasKey(x => x.MediaKey);
+            entity.Property(x => x.MediaKey).HasMaxLength(100);
+            entity.Property(x => x.ImageData).IsRequired();
+        });
+
         builder.Entity<OrganizationGroup>().HasOne(x => x.ParentOrganizationGroup).WithMany(x => x.ChildGroups)
             .HasForeignKey(x => x.ParentOrganizationGroupId).OnDelete(DeleteBehavior.NoAction);
         builder.Entity<WorkspaceChatMessage>(entity =>
@@ -117,6 +128,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Sender).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.OrganizationGroupId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<WorkspaceChatContactRequest>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatContactRequestId);
+            entity.Property(x => x.Status).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(x => new { x.TenantId, x.RequesterUserId, x.RecipientUserId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.RecipientUserId, x.Status, x.CreatedAtUtc });
+            entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.RequesterUser).WithMany().HasForeignKey(x => x.RequesterUserId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne(x => x.RecipientUser).WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.NoAction);
         });
 
         builder.Entity<WorkspaceChatDeviceEncryptionKey>(entity =>
@@ -272,6 +295,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.LiveStreamStatus).HasMaxLength(24);
             entity.Property(x => x.LiveStreamPlaybackUrl).HasMaxLength(1000);
             entity.Property(x => x.LiveStreamProviderId).HasMaxLength(160);
+            entity.HasIndex(x => new { x.Status, x.ScheduledEndAtUtc });
             entity.HasIndex(x => new { x.OrganizationGroupId, x.StartedAtUtc });
         });
         builder.Entity<WorkspaceChatCallParticipant>(entity =>
@@ -433,15 +457,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<ProductPlan>(entity =>
         {
             entity.HasKey(x => x.ProductPlanId);
+            entity.ToView("ProductPlans");
+            entity.Property(x => x.PlanType).HasMaxLength(20).IsRequired();
             entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
             entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
             entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
             entity.Property(x => x.GroupPlanPrice).HasColumnType("decimal(18,2)");
-            entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
+            entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer);
+            entity.Property(x => x.PlanPoints).HasColumnType("nvarchar(max)");
             entity.HasOne(x => x.Product)
                 .WithMany(p => p.ProductPlans)
                 .HasForeignKey(x => x.ProductId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProductIndividualPlan>(entity =>
+        {
+            entity.HasKey(x => x.ProductIndividualPlanId);
+            entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
+            entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer).HasColumnType("nvarchar(max)");
+            entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
+            entity.HasOne(x => x.Product).WithMany(p => p.ProductIndividualPlans).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProductGroupPlan>(entity =>
+        {
+            entity.HasKey(x => x.ProductGroupPlanId);
+            entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer).HasColumnType("nvarchar(max)");
+            entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
+            entity.HasOne(x => x.Product).WithMany(p => p.ProductGroupPlans).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Subscription>(entity =>
@@ -450,6 +498,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.PlanType).HasMaxLength(30);
             entity.Property(x => x.LicenseBundleName).HasMaxLength(160);
             entity.Property(x => x.RazorPayPaymentId).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.CancelAtPeriodEnd).HasDefaultValue(false);
             entity.HasIndex(x => x.TenantId);
             entity.HasIndex(x => x.ProductId);
             entity.HasIndex(x => x.CreatedBy);
@@ -643,6 +692,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Ignore("EmployeeEmpId");
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.AddedOn).HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(x => x.ChatHistoryVisibleFromUtc);
             entity.HasIndex(x => new { x.OrganizationGroupId, x.TenantUserId }).IsUnique();
             entity.HasOne(x => x.OrganizationGroup)
                 .WithMany(g => g.Members)

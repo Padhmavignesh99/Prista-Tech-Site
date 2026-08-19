@@ -29,18 +29,13 @@ public class SubscriptionsController(
             return false;
         }
 
-        return Math.Max(
-            subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
-            subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
+        return string.Equals(subscription.ProductPlan?.PlanType, "Group", StringComparison.OrdinalIgnoreCase)
+            || (subscription.ProductPlan?.NoOfLicensesAssigned ?? 0) > 1;
     }
 
     private static (int Total, int Assigned, int Remaining) CalculateLicenseState(Subscription subscription, int assigned)
     {
-        var planLimit = Math.Max(
-            1,
-            Math.Max(
-                subscription.ProductPlan?.GroupNoOfLicenses.GetValueOrDefault() ?? 0,
-                subscription.ProductPlan?.NoOfLicensesAssigned ?? 0));
+        var planLimit = Math.Max(1, subscription.ProductPlan?.NoOfLicensesAssigned ?? 0);
         var storedRemaining = Math.Max(0, subscription.NoOfLicenses);
         var looksLikeUndecrementedTotal = assigned > 0 && planLimit > 0 && storedRemaining > 0 && storedRemaining % planLimit == 0;
         var total = looksLikeUndecrementedTotal
@@ -72,7 +67,9 @@ public class SubscriptionsController(
             subscription.IsActive,
             subscription.PaymentId,
             subscription.RazorPayPaymentId,
-            subscription.CreatedBy
+            subscription.CreatedBy,
+            subscription.CancelAtPeriodEnd,
+            subscription.CancelledOn
         );
     }
 
@@ -298,7 +295,8 @@ public class SubscriptionsController(
         }
 
         var now = DateTime.UtcNow;
-        var expires = now.AddMonths(plan.DurationInMonths);
+        var durationMonths = GetEffectiveDurationMonths(plan);
+        var expires = now.AddMonths(durationMonths);
         var isUserTenant = await IsUserTenantAsync(context.TenantId);
         var planLicenseLimit = isUserTenant ? 1 : Math.Max(1, plan.NoOfLicensesAssigned);
         var tenantUser = await db.TenantUsers
@@ -317,7 +315,7 @@ public class SubscriptionsController(
             NoOfLicenses = isUserTenant ? 1 : Math.Min(Math.Max(1, request.NoOfLicenses), planLicenseLimit),
             PlanType = isUserTenant || request.NoOfLicenses <= 1 ? "Individual Plan" : "Group Plan",
             LicenseBundleName = BuildLicenseBundleName(displayName, isGroupPlan),
-            DurationInMonths = plan.DurationInMonths,
+            DurationInMonths = durationMonths,
             StartOn = now,
             ExpiredOn = expires,
             IsExpired = false,
@@ -398,30 +396,16 @@ public class SubscriptionsController(
             return BadRequest("Subscription is already inactive or expired.");
         }
 
-        var cancellationWindowEndsOn = subscription.StartOn.AddDays(7);
-        if (DateTime.UtcNow > cancellationWindowEndsOn)
+        if (subscription.CancelAtPeriodEnd)
         {
-            return BadRequest("Cancellation is allowed only within 7 days from subscription start date.");
+            return BadRequest("Cancellation is already scheduled at the end of the current billing period.");
         }
 
-        subscription.IsActive = false;
-        subscription.IsExpired = true;
-        subscription.ExpiredOn = DateTime.UtcNow;
-
-        var userApp = await db.UserApplications
-            .FirstOrDefaultAsync(x =>
-                x.TenantId == context.TenantId &&
-                x.UserId == context.IdentityUserId &&
-                x.ProductId == subscription.ProductId &&
-                x.SubscriptionId == subscription.SubscriptionId);
-
-        if (userApp is not null)
-        {
-            userApp.IsActive = false;
-        }
+        subscription.CancelAtPeriodEnd = true;
+        subscription.CancelledOn = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
-        return Ok(new { message = "Subscription cancelled successfully." });
+        return Ok(new { message = $"Subscription cancellation is scheduled. You can continue using {subscription.Product?.Title ?? "this app"} until {subscription.ExpiredOn:dd MMM yyyy}." });
     }
 
     private async Task<CurrentTenantUserContext?> ResolveCurrentTenantUserContext()
@@ -481,24 +465,10 @@ public class SubscriptionsController(
         return plans
             .SelectMany(plan =>
             {
-                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                return new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
                 {
-                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                    (plan, plan.PlanType == "Group", plan.Price, GetEffectiveDurationMonths(plan), Math.Max(1, plan.NoOfLicensesAssigned))
                 };
-
-                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
-                    plan.GroupPlanPrice.HasValue &&
-                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
-                {
-                    choices.Add((
-                        plan,
-                        true,
-                        plan.GroupPlanPrice.Value,
-                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
-                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
-                }
-
-                return choices;
             })
             .OrderBy(x => Math.Abs(x.Price - unitPrice))
             .ThenByDescending(x => x.IsGroupPlan)
@@ -506,6 +476,12 @@ public class SubscriptionsController(
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
             .FirstOrDefault();
     }
+
+    // The subscription keeps the full entitlement duration so every account
+    // view reads the same expiry date (paid months plus promotional months).
+    private static int GetEffectiveDurationMonths(ProductPlan plan) =>
+        Math.Max(1, plan.DurationInMonths) +
+        (plan.FreePlan ? Math.Max(0, plan.FreeMonth ?? 0) : 0);
 
     private async Task<bool> IsUserTenantAsync(int tenantId)
     {

@@ -23,9 +23,10 @@ public sealed record TranslateWorkspaceCaptionRequest(int GroupId, string Text, 
 public sealed record GenerateWorkspaceImageRequest(int GroupId, string Prompt, string? Size);
 
 [ApiController, Authorize, Route("api/workspace-chat")]
-public sealed class WorkspaceChatController(AppDbContext db, IHubContext<WorkspaceChatHub> hub, IWebHostEnvironment environment, IWorkspaceMeetingGateway meetingGateway, IWorkspaceTranslationGateway translationGateway, IWorkspaceImageGenerationGateway imageGenerationGateway, IWorkspacePushGateway pushGateway, IDataProtectionProvider dataProtectionProvider) : ControllerBase
+public sealed class WorkspaceChatController(AppDbContext db, IHubContext<WorkspaceChatHub> hub, IWebHostEnvironment environment, IWorkspaceMeetingGateway meetingGateway, IWorkspaceTranslationGateway translationGateway, IWorkspaceImageGenerationGateway imageGenerationGateway, IWorkspacePushGateway pushGateway, IDataProtectionProvider dataProtectionProvider, ILogger<WorkspaceChatController> logger) : ControllerBase
 {
     private const long MaxUploadBytes = 250 * 1024 * 1024;
+    private const int MaxStandardMessageLength = 4_096;
     private readonly IDataProtector _pushTokenProtector = dataProtectionProvider.CreateProtector("PristaTech.WorkspacePushToken.v1");
 
     [HttpGet("translation/status")]
@@ -123,17 +124,83 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (request.UserId <= 0 || request.UserId == user.UserId) return BadRequest("Choose another user.");
         var target = await db.TenantUsers.FirstOrDefaultAsync(x => x.UserId == request.UserId && x.TenantId == user.TenantId && x.IsActive != false, cancellationToken);
         if (target is null) return NotFound("The selected user is unavailable.");
-        var existing = await db.OrganizationGroups.AsNoTracking().Where(x => x.TenantId == user.TenantId && x.Privacy == "direct" && x.IsActive != false &&
-            db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == user.UserId && member.IsActive != false) &&
-            db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == target.UserId && member.IsActive != false))
-            .Select(x => new { groupId = x.OrganizationGroupId, x.Name }).FirstOrDefaultAsync(cancellationToken);
-        if (existing is not null) return Ok(existing);
-        var now = DateTime.UtcNow;
-        var group = new OrganizationGroup { TenantId = user.TenantId, Name = $"{user.DisplayName} & {target.DisplayName}", About = "Private conversation", Privacy = "direct", RequireAdminApproval = true, IsActive = true, CreatedByUserId = user.UserId, CreatedOn = now };
-        group.Members.Add(new OrganizationGroupMember { TenantUserId = user.UserId, IsAdmin = true, IsActive = true, AddedByUserId = user.UserId, AddedOn = now });
-        group.Members.Add(new OrganizationGroupMember { TenantUserId = target.UserId, IsAdmin = false, IsActive = true, AddedByUserId = user.UserId, AddedOn = now });
-        db.OrganizationGroups.Add(group); await db.SaveChangesAsync(cancellationToken);
-        return Ok(new { groupId = group.OrganizationGroupId, group.Name });
+        if (!await AreAcceptedContacts(user.TenantId, user.UserId, target.UserId, cancellationToken)) return StatusCode(StatusCodes.Status403Forbidden, "Accept a connection request before starting a private chat.");
+        return Ok(await EnsureDirectChat(user, target, cancellationToken));
+    }
+
+    [HttpGet("contacts/requests")]
+    public async Task<ActionResult<IEnumerable<WorkspaceChatContactRequestDto>>> GetContactRequests(CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var requests = await db.WorkspaceChatContactRequests.AsNoTracking().Include(x => x.RequesterUser).Include(x => x.RecipientUser)
+            .Where(x => x.TenantId == user.TenantId && x.RecipientUserId == user.UserId && x.Status == "pending")
+            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync(cancellationToken);
+        return Ok(requests.Select(item => ToContactRequestDto(item)));
+    }
+
+    [HttpGet("contacts")]
+    public async Task<ActionResult<IEnumerable<WorkspaceChatContactDto>>> GetContacts(CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var accepted = await db.WorkspaceChatContactRequests.AsNoTracking()
+            .Include(x => x.RequesterUser).Include(x => x.RecipientUser)
+            .Where(x => x.TenantId == user.TenantId && x.Status == "accepted" &&
+                (x.RequesterUserId == user.UserId || x.RecipientUserId == user.UserId))
+            .OrderByDescending(x => x.RespondedAtUtc).ToListAsync(cancellationToken);
+        var friends = new List<WorkspaceChatContactDto>();
+        foreach (var request in accepted)
+        {
+            var friend = request.RequesterUserId == user.UserId ? request.RecipientUser : request.RequesterUser;
+            var directGroupId = await db.OrganizationGroups.AsNoTracking().Where(x => x.TenantId == user.TenantId && x.Privacy == "direct" && x.IsActive != false &&
+                    db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == user.UserId && member.IsActive != false) &&
+                    db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == friend.UserId && member.IsActive != false))
+                .Select(x => (int?)x.OrganizationGroupId).FirstOrDefaultAsync(cancellationToken);
+            if (directGroupId.HasValue) friends.Add(new WorkspaceChatContactDto(friend.UserId, friend.DisplayName, friend.UserName, request.RespondedAtUtc ?? request.CreatedAtUtc, directGroupId.Value));
+        }
+        return Ok(friends.OrderBy(x => x.DisplayName));
+    }
+
+    [HttpPost("contacts/requests")]
+    public async Task<ActionResult<WorkspaceChatContactRequestDto>> CreateContactRequest(CreateWorkspaceChatContactRequest request, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (email.Length is < 3 or > 256 || !email.Contains('@')) return BadRequest("Enter a valid PristaTech account email.");
+        var recipient = await db.TenantUsers.FirstOrDefaultAsync(x => x.TenantId == user.TenantId && x.IsActive != false &&
+            (x.UserName.ToLower() == email || (x.AlternateEmailId != null && x.AlternateEmailId.ToLower() == email)), cancellationToken);
+        if (recipient is null) return NotFound("No active PristaTech account uses that email.");
+        if (recipient.UserId == user.UserId) return BadRequest("You cannot connect with your own account.");
+        if (await AreAcceptedContacts(user.TenantId, user.UserId, recipient.UserId, cancellationToken)) return Conflict("You are already connected.");
+        var reverse = await db.WorkspaceChatContactRequests.FirstOrDefaultAsync(x => x.TenantId == user.TenantId && x.RequesterUserId == recipient.UserId && x.RecipientUserId == user.UserId && x.Status == "pending", cancellationToken);
+        if (reverse is not null) return Conflict("This person has already sent you a connection request. Accept it from Group Invites.");
+        var item = await db.WorkspaceChatContactRequests.Include(x => x.RequesterUser).Include(x => x.RecipientUser).FirstOrDefaultAsync(x => x.TenantId == user.TenantId && x.RequesterUserId == user.UserId && x.RecipientUserId == recipient.UserId, cancellationToken);
+        if (item is null)
+        {
+            item = new WorkspaceChatContactRequest { TenantId = user.TenantId, RequesterUserId = user.UserId, RecipientUserId = recipient.UserId, Status = "pending", CreatedAtUtc = DateTime.UtcNow };
+            db.WorkspaceChatContactRequests.Add(item);
+        }
+        else { item.Status = "pending"; item.CreatedAtUtc = DateTime.UtcNow; item.RespondedAtUtc = null; }
+        await db.SaveChangesAsync(cancellationToken); await db.Entry(item).Reference(x => x.RequesterUser).LoadAsync(cancellationToken); await db.Entry(item).Reference(x => x.RecipientUser).LoadAsync(cancellationToken);
+        return Ok(ToContactRequestDto(item));
+    }
+
+    [HttpPost("contacts/requests/{requestId:long}/accept")]
+    public async Task<ActionResult<WorkspaceChatContactRequestDto>> AcceptContactRequest(long requestId, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var item = await db.WorkspaceChatContactRequests.Include(x => x.RequesterUser).Include(x => x.RecipientUser).FirstOrDefaultAsync(x => x.WorkspaceChatContactRequestId == requestId && x.TenantId == user.TenantId && x.RecipientUserId == user.UserId && x.Status == "pending", cancellationToken);
+        if (item is null) return NotFound("The connection request is unavailable.");
+        item.Status = "accepted"; item.RespondedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(cancellationToken);
+        var direct = await EnsureDirectChat(item.RequesterUser, item.RecipientUser, cancellationToken);
+        return Ok(ToContactRequestDto(item, direct.groupId));
+    }
+
+    [HttpDelete("contacts/requests/{requestId:long}")]
+    public async Task<IActionResult> DeclineContactRequest(long requestId, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var item = await db.WorkspaceChatContactRequests.FirstOrDefaultAsync(x => x.WorkspaceChatContactRequestId == requestId && x.TenantId == user.TenantId && x.RecipientUserId == user.UserId && x.Status == "pending", cancellationToken);
+        if (item is null) return NotFound(); item.Status = "declined"; item.RespondedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(cancellationToken); return NoContent();
     }
 
     [HttpPost("assistant")]
@@ -282,6 +349,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             .FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.UserId == user.UserId, cancellationToken);
         var blockedUserIds = await db.WorkspaceChatBlocks.AsNoTracking().Where(x => x.UserId == user.UserId)
             .Select(x => x.BlockedUserId).ToListAsync(cancellationToken);
+        var joinedAtUtc = await MessageVisibilityStart(user, groupId, cancellationToken);
 
         var query = db.WorkspaceChatMessages.AsNoTracking()
             .Include(x => x.Sender)
@@ -292,7 +360,9 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             .Include(x => x.Task)
             .Include(x => x.EncryptedEnvelopes)
             .Where(x => x.TenantId == user.TenantId && x.OrganizationGroupId == groupId && !blockedUserIds.Contains(x.SenderUserId) &&
-                (x.DeliveredAtUtc != null || x.SenderUserId == user.UserId));
+                (x.DeliveredAtUtc != null || x.SenderUserId == user.UserId ||
+                 (x.MessageType == "call" && x.CallStatus != null && x.CallStatus.Contains("|scheduled"))));
+        if (joinedAtUtc.HasValue) query = query.Where(x => x.SentAtUtc >= joinedAtUtc.Value);
         if (preference?.ClearBeforeUtc is not null) query = query.Where(x => x.SentAtUtc > preference.ClearBeforeUtc);
         if (preference?.DisappearingMessagesHours is > 0)
         {
@@ -320,6 +390,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var message = await MessageWithDetails().AsNoTracking().FirstOrDefaultAsync(x => x.WorkspaceChatMessageId == messageId && x.TenantId == user.TenantId, cancellationToken);
         if (message is null) return NotFound();
         if (!await CanAccessGroup(user, message.OrganizationGroupId, cancellationToken)) return Forbid();
+        var joinedAtUtc = await MessageVisibilityStart(user, message.OrganizationGroupId, cancellationToken);
+        if (joinedAtUtc.HasValue && message.SentAtUtc < joinedAtUtc.Value) return NotFound();
         if (message.DeliveredAtUtc is null && message.SenderUserId != user.UserId) return NotFound();
         if (await db.WorkspaceChatBlocks.AnyAsync(x => x.UserId == user.UserId && x.BlockedUserId == message.SenderUserId, cancellationToken)) return NotFound();
         return Ok(ToDto(message, user.UserId));
@@ -335,7 +407,9 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (!await CanAccessGroup(user, root.OrganizationGroupId, cancellationToken)) return Forbid();
         var preference = await db.WorkspaceChatPreferences.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == root.OrganizationGroupId && x.UserId == user.UserId, cancellationToken);
         var blockedUserIds = await db.WorkspaceChatBlocks.AsNoTracking().Where(x => x.UserId == user.UserId).Select(x => x.BlockedUserId).ToListAsync(cancellationToken);
+        var joinedAtUtc = await MessageVisibilityStart(user, root.OrganizationGroupId, cancellationToken);
         var visible = db.WorkspaceChatMessages.AsNoTracking().Where(x => x.TenantId == user.TenantId && x.OrganizationGroupId == root.OrganizationGroupId && !blockedUserIds.Contains(x.SenderUserId) && (x.DeliveredAtUtc != null || x.SenderUserId == user.UserId));
+        if (joinedAtUtc.HasValue) visible = visible.Where(x => x.SentAtUtc >= joinedAtUtc.Value);
         if (preference?.ClearBeforeUtc is not null) visible = visible.Where(x => x.SentAtUtc > preference.ClearBeforeUtc);
         if (preference?.DisappearingMessagesHours is > 0) { var after = DateTime.UtcNow.AddHours(-preference.DisappearingMessagesHours.Value); visible = visible.Where(x => x.SentAtUtc > after); }
         var links = await visible.Select(x => new { x.WorkspaceChatMessageId, x.ReplyToMessageId }).ToListAsync(cancellationToken);
@@ -379,7 +453,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (message.MessageType is not ("text" or "location")) return BadRequest("Only text and live-location messages can be edited.");
         var body = request.Body?.Trim() ?? string.Empty;
         if (body.Length == 0) return BadRequest("Message cannot be empty.");
-        if (body.Length > 4000) return BadRequest("Message is too long.");
+        if (body.Length > MaxStandardMessageLength) return BadRequest($"Standard messages cannot exceed {MaxStandardMessageLength:N0} characters.");
         message.Body = body;
         if (message.MessageType == "location" && !string.IsNullOrWhiteSpace(request.AttachmentUrl))
         {
@@ -635,9 +709,11 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (!await CanAccessGroup(user, groupId, cancellationToken)) return Forbid();
         var preference = await db.WorkspaceChatPreferences.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.UserId == user.UserId, cancellationToken);
         var blockedUserIds = await db.WorkspaceChatBlocks.AsNoTracking().Where(x => x.UserId == user.UserId).Select(x => x.BlockedUserId).ToListAsync(cancellationToken);
+        var joinedAtUtc = await MessageVisibilityStart(user, groupId, cancellationToken);
         var query = db.WorkspaceChatMessages.AsNoTracking().Include(x => x.Sender)
             .Where(x => x.TenantId == user.TenantId && x.OrganizationGroupId == groupId && !blockedUserIds.Contains(x.SenderUserId) &&
                 (x.DeliveredAtUtc != null || x.SenderUserId == user.UserId));
+        if (joinedAtUtc.HasValue) query = query.Where(x => x.SentAtUtc >= joinedAtUtc.Value);
         if (preference?.ClearBeforeUtc is not null) query = query.Where(x => x.SentAtUtc > preference.ClearBeforeUtc);
         if (preference?.DisappearingMessagesHours is > 0)
         {
@@ -880,7 +956,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             body = "🔒 End-to-end encrypted message";
         }
         if (body.Length == 0) return BadRequest("Message cannot be empty.");
-        if (body.Length > 4000) return BadRequest("Message is too long.");
+        if (body.Length > MaxStandardMessageLength) return BadRequest($"Standard messages cannot exceed {MaxStandardMessageLength:N0} characters.");
         var messageType = string.IsNullOrWhiteSpace(request.MessageType) ? "text" : request.MessageType.Trim().ToLowerInvariant();
         if (messageType is not ("text" or "image" or "gif" or "sticker" or "emoji" or "file" or "audio" or "video" or "location" or "contact" or "cloud" or "app" or "product" or "order" or "payment" or "business" or "call")) return BadRequest("Unsupported message type.");
         var spamReason = await DetectSpam(user, request.GroupId, body, messageType, cancellationToken);
@@ -893,6 +969,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var scheduledForUtc = request.ScheduledForUtc?.ToUniversalTime();
         if (scheduledForUtc.HasValue && scheduledForUtc <= DateTime.UtcNow.AddSeconds(5)) scheduledForUtc = null;
         if (scheduledForUtc > DateTime.UtcNow.AddYears(1)) return BadRequest("Messages cannot be scheduled more than one year ahead.");
+        var isScheduledCallInvitation = messageType == "call" && !string.IsNullOrWhiteSpace(request.CallStatus) && request.CallStatus.Contains("|scheduled", StringComparison.OrdinalIgnoreCase);
+        if (isScheduledCallInvitation && !scheduledForUtc.HasValue) return BadRequest("Scheduled calls must start at a future date and time.");
 
         WorkspaceChatMessage? replyTo = null;
         if (request.ReplyToMessageId is not null)
@@ -928,7 +1006,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             CallStatus = request.CallStatus?.Trim(), ReplyToMessageId = replyTo?.WorkspaceChatMessageId,
             ReplyPreview = replyTo is null ? null : replyTo.Body[..Math.Min(replyTo.Body.Length, 240)],
             ReplySenderName = replyTo?.Sender.DisplayName, ScheduledForUtc = scheduledForUtc,
-            DeliveredAtUtc = scheduledForUtc.HasValue ? null : DateTime.UtcNow, IsSilent = request.IsSilent,
+            DeliveredAtUtc = scheduledForUtc.HasValue && !isScheduledCallInvitation ? null : DateTime.UtcNow, IsSilent = request.IsSilent,
             SentAtUtc = DateTime.UtcNow, IsRead = false, IsEndToEndEncrypted = encryptedEnvelopes.Length > 0,
             EncryptedEnvelopes = encryptedEnvelopes.Select(envelope => new WorkspaceChatEncryptedEnvelope { RecipientUserId = envelope.RecipientUserId, RecipientDeviceKeyId = envelope.RecipientDeviceKeyId, Ciphertext = envelope.Ciphertext, Iv = envelope.Iv, WrappedKey = envelope.WrappedKey, EphemeralPublicKeyJwk = envelope.EphemeralPublicKeyJwk }).ToList()
         };
@@ -941,11 +1019,30 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             if (existing is not null) return Ok(ToDto(existing, user.UserId));
             throw;
         }
-        await RecordAudit(user, request.GroupId, scheduledForUtc.HasValue ? "message.scheduled" : "message.sent", message.WorkspaceChatMessageId, messageType, cancellationToken);
-        if (!scheduledForUtc.HasValue && !message.IsSilent) await CreateChatNotifications(message, user, cancellationToken);
+        // The message is durable at this point. Delivery extras must not turn a successfully
+        // saved message into an HTTP failure (which makes the client incorrectly show Send failed).
+        try
+        {
+            await RecordAudit(user, request.GroupId, isScheduledCallInvitation ? "call.scheduled" : scheduledForUtc.HasValue ? "message.scheduled" : "message.sent", message.WorkspaceChatMessageId, messageType, cancellationToken);
+            if ((!scheduledForUtc.HasValue || isScheduledCallInvitation) && !message.IsSilent) await CreateChatNotifications(message, user, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Workspace chat message {MessageId} was saved but its delivery extras failed.", message.WorkspaceChatMessageId);
+        }
         var dto = ToDto(message, user.UserId, user.DisplayName, user.FirstName, user.LastName);
-        if (!scheduledForUtc.HasValue) await hub.Clients.Group(WorkspaceChatHub.GroupName(message.OrganizationGroupId)).SendAsync("MessageCreated", dto, cancellationToken);
-        if (!scheduledForUtc.HasValue && messageType != "business") await CreateBusinessAutoReply(message, user, cancellationToken);
+        if (!scheduledForUtc.HasValue || isScheduledCallInvitation)
+        {
+            try
+            {
+                await hub.Clients.Group(WorkspaceChatHub.GroupName(message.OrganizationGroupId)).SendAsync("MessageCreated", dto, cancellationToken);
+                if (messageType != "business" && !isScheduledCallInvitation) await CreateBusinessAutoReply(message, user, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(exception, "Workspace chat message {MessageId} was saved but real-time delivery failed.", message.WorkspaceChatMessageId);
+            }
+        }
         return Ok(dto);
     }
 
@@ -1008,8 +1105,12 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var source = await db.WorkspaceChatMessages.AsNoTracking().FirstOrDefaultAsync(x => x.WorkspaceChatMessageId == messageId && x.TenantId == user.TenantId && x.AttachmentUrl != null, cancellationToken);
         if (source is null) return NotFound();
         if (!await CanAccessGroup(user, source.OrganizationGroupId, cancellationToken)) return Forbid();
+        var visibleFromUtc = await MessageVisibilityStart(user, source.OrganizationGroupId, cancellationToken);
+        if (visibleFromUtc.HasValue && source.SentAtUtc < visibleFromUtc.Value) return NotFound();
         if (source.FileThreadId is null) return Ok(new[] { ToDto(await MessageWithDetails().AsNoTracking().FirstAsync(x => x.WorkspaceChatMessageId == messageId, cancellationToken), user.UserId) });
-        var versions = await MessageWithDetails().AsNoTracking().Where(x => x.OrganizationGroupId == source.OrganizationGroupId && x.FileThreadId == source.FileThreadId)
+        var versionsQuery = MessageWithDetails().AsNoTracking().Where(x => x.OrganizationGroupId == source.OrganizationGroupId && x.FileThreadId == source.FileThreadId);
+        if (visibleFromUtc.HasValue) versionsQuery = versionsQuery.Where(x => x.SentAtUtc >= visibleFromUtc.Value);
+        var versions = await versionsQuery
             .OrderByDescending(x => x.FileVersion).ToListAsync(cancellationToken);
         return Ok(versions.Select(x => ToDto(x, user.UserId)));
     }
@@ -1020,8 +1121,10 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         if (!await CanAccessGroup(user, groupId, cancellationToken)) return Forbid();
         var mediaType = type.Trim().ToLowerInvariant(); if (mediaType is not ("gif" or "sticker" or "emoji")) return BadRequest("Choose GIF, sticker, or emoji media.");
+        var visibleFromUtc = await MessageVisibilityStart(user, groupId, cancellationToken);
         var term = search?.Trim();
         var query = MessageWithDetails().AsNoTracking().Where(x => x.OrganizationGroupId == groupId && x.TenantId == user.TenantId && x.MessageType == mediaType && x.AttachmentUrl != null);
+        if (visibleFromUtc.HasValue) query = query.Where(x => x.SentAtUtc >= visibleFromUtc.Value);
         if (!string.IsNullOrWhiteSpace(term)) query = query.Where(x => x.Body.Contains(term) || (x.AttachmentName != null && x.AttachmentName.Contains(term)));
         var items = await query.OrderByDescending(x => x.SentAtUtc).Take(50).ToListAsync(cancellationToken);
         return Ok(items.Select(x => ToDto(x, user.UserId)));
@@ -1041,15 +1144,43 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             x.ReadReceipts.Count, x.Stars.Any(star => star.UserId == currentUserId),
             x.Poll is null ? null : new WorkspaceChatPollDto(x.Poll.WorkspaceChatPollId, x.Poll.Question, x.Poll.AllowsMultiple,
                 x.Poll.Options.OrderBy(option => option.SortOrder).Select(option => new WorkspaceChatPollOptionDto(option.WorkspaceChatPollOptionId, option.Text, option.Votes.Count, option.Votes.Any(vote => vote.UserId == currentUserId))).ToArray()),
-            x.Task is null ? null : new WorkspaceChatTaskDto(x.Task.WorkspaceChatTaskId, x.Task.Title, x.Task.Description, x.Task.DueAtUtc, x.Task.AssignedUserId, x.Task.Status, x.Task.CompletedAtUtc),
-            x.ScheduledForUtc, x.DeliveredAtUtc, x.IsSilent,
-            x.SentAtUtc, x.EditedAtUtc, x.IsRead, x.SenderUserId == currentUserId,
+            x.Task is null ? null : new WorkspaceChatTaskDto(x.Task.WorkspaceChatTaskId, x.Task.Title, x.Task.Description, Utc(x.Task.DueAtUtc), x.Task.AssignedUserId, x.Task.Status, Utc(x.Task.CompletedAtUtc)),
+            Utc(x.ScheduledForUtc), Utc(x.DeliveredAtUtc), x.IsSilent,
+            Utc(x.SentAtUtc), Utc(x.EditedAtUtc), x.IsRead, x.SenderUserId == currentUserId,
             x.AlbumId, x.FileThreadId, Math.Max(1, x.FileVersion), x.PreviousVersionMessageId,
             x.IsEndToEndEncrypted, x.EncryptedEnvelopes.Where(envelope => envelope.RecipientUserId == currentUserId)
                 .Select(envelope => new WorkspaceChatEncryptedEnvelopeDto(envelope.RecipientDeviceKeyId, envelope.Ciphertext, envelope.Iv, envelope.WrappedKey, envelope.EphemeralPublicKeyJwk)).ToArray());
     }
 
+    // SQL Server does not retain DateTime.Kind. Chat timestamps are stored as UTC, so restore
+    // that kind before JSON serialization; the browser can then convert them to its system time.
+    private static DateTime Utc(DateTime value) => value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime();
+    private static DateTime? Utc(DateTime? value) => value.HasValue ? Utc(value.Value) : null;
+
     private static WorkspaceChatWikiPageDto ToWikiDto(WorkspaceChatWikiPage page) => new(page.WorkspaceChatWikiPageId, page.OrganizationGroupId, page.Title, page.Body, page.Version, page.UpdatedByUserId, page.UpdatedByUser.DisplayName, page.CreatedAtUtc, page.UpdatedAtUtc);
+
+    private static WorkspaceChatContactRequestDto ToContactRequestDto(WorkspaceChatContactRequest request, int? directGroupId = null) => new(
+        request.WorkspaceChatContactRequestId, request.RequesterUserId, request.RequesterUser.DisplayName, request.RequesterUser.UserName,
+        request.RecipientUserId, request.RecipientUser.DisplayName, request.Status, request.CreatedAtUtc, request.RespondedAtUtc, directGroupId);
+
+    private Task<bool> AreAcceptedContacts(int tenantId, long firstUserId, long secondUserId, CancellationToken cancellationToken) =>
+        db.WorkspaceChatContactRequests.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Status == "accepted" &&
+            ((x.RequesterUserId == firstUserId && x.RecipientUserId == secondUserId) || (x.RequesterUserId == secondUserId && x.RecipientUserId == firstUserId)), cancellationToken);
+
+    private async Task<(int groupId, string name)> EnsureDirectChat(TenantUser first, TenantUser second, CancellationToken cancellationToken)
+    {
+        var existing = await db.OrganizationGroups.AsNoTracking().Where(x => x.TenantId == first.TenantId && x.Privacy == "direct" && x.IsActive != false &&
+            db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == first.UserId && member.IsActive != false) &&
+            db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == second.UserId && member.IsActive != false))
+            .Select(x => new { groupId = x.OrganizationGroupId, x.Name }).FirstOrDefaultAsync(cancellationToken);
+        if (existing is not null) return (existing.groupId, existing.Name);
+        var now = DateTime.UtcNow;
+        var group = new OrganizationGroup { TenantId = first.TenantId, Name = $"{first.DisplayName} & {second.DisplayName}", About = "Private conversation", Privacy = "direct", RequireAdminApproval = true, IsActive = true, CreatedByUserId = first.UserId, CreatedOn = now };
+        group.Members.Add(new OrganizationGroupMember { TenantUserId = first.UserId, IsAdmin = true, IsActive = true, AddedByUserId = first.UserId, AddedOn = now, ChatHistoryVisibleFromUtc = now });
+        group.Members.Add(new OrganizationGroupMember { TenantUserId = second.UserId, IsAdmin = false, IsActive = true, AddedByUserId = first.UserId, AddedOn = now, ChatHistoryVisibleFromUtc = now });
+        db.OrganizationGroups.Add(group); await db.SaveChangesAsync(cancellationToken);
+        return (group.OrganizationGroupId, group.Name);
+    }
 
     private IQueryable<WorkspaceChatMessage> MessageWithDetails() => db.WorkspaceChatMessages
         .Include(x => x.Sender).Include(x => x.Reactions).Include(x => x.ReadReceipts).Include(x => x.Stars)
@@ -1081,6 +1212,10 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         db.OrganizationGroups.AnyAsync(group => group.OrganizationGroupId == groupId && group.TenantId == user.TenantId && group.IsActive != false &&
             (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)), cancellationToken);
 
+    private Task<DateTime?> MessageVisibilityStart(TenantUser user, int groupId, CancellationToken cancellationToken) =>
+        db.OrganizationGroupMembers.AsNoTracking().Where(member => member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)
+            .Select(member => member.ChatHistoryVisibleFromUtc ?? member.AddedOn).Cast<DateTime?>().FirstOrDefaultAsync(cancellationToken);
+
     private static string NormalizeLanguage(string? value, string fallback)
     {
         var normalized = (value ?? fallback).Trim();
@@ -1094,7 +1229,10 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     private async Task<bool> CanPostToGroup(TenantUser user, int groupId, CancellationToken cancellationToken)
     {
         var privacy = await db.OrganizationGroups.AsNoTracking().Where(x => x.OrganizationGroupId == groupId && x.TenantId == user.TenantId).Select(x => x.Privacy).FirstOrDefaultAsync(cancellationToken);
-        return privacy is not ("channel" or "broadcast") || await CanManageGroup(user, groupId, cancellationToken);
+        if (privacy is "channel" or "broadcast") return await CanManageGroup(user, groupId, cancellationToken);
+        if (privacy != "direct") return true;
+        var otherUserId = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == groupId && x.TenantUserId != user.UserId && x.IsActive != false).Select(x => (long?)x.TenantUserId).FirstOrDefaultAsync(cancellationToken);
+        return otherUserId.HasValue && await AreAcceptedContacts(user.TenantId, user.UserId, otherUserId.Value, cancellationToken);
     }
 
     private Task<bool> IsGroupMember(int groupId, long userId, CancellationToken cancellationToken) =>

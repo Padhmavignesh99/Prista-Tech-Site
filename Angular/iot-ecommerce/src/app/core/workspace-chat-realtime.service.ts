@@ -32,10 +32,19 @@ export interface WorkspaceCallMergeResult {
   participants: WorkspaceCallParticipantInfo[];
 }
 
+export interface WorkspaceInCallMessage {
+  groupId: number;
+  senderUserId: number;
+  senderName: string;
+  body: string;
+  sentAtUtc: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WorkspaceChatRealtimeService {
   private readonly auth = inject(AuthService);
   private connection?: HubConnection;
+  private readonly joinedGroupIds = new Set<number>();
 
   readonly messageCreated = new Subject<WorkspaceChatMessage>();
   readonly messageUpdated = new Subject<WorkspaceChatMessage>();
@@ -61,6 +70,9 @@ export class WorkspaceChatRealtimeService {
   readonly whiteboardCleared = new Subject<number>();
   readonly liveCaption = new Subject<{ groupId: number; userId: number; name: string; text: string; language: string }>();
   readonly callMerged = new Subject<WorkspaceCallMergeResult>();
+  readonly inCallMessage = new Subject<WorkspaceInCallMessage>();
+  readonly scheduledCallExpired = new Subject<{ groupId: number }>();
+  readonly groupReconnected = new Subject<number>();
 
   async connect(): Promise<void> {
     if (this.connection?.state === HubConnectionState.Connected || this.connection?.state === HubConnectionState.Connecting) return;
@@ -95,15 +107,29 @@ export class WorkspaceChatRealtimeService {
     this.connection.on('WhiteboardCleared', raw => this.whiteboardCleared.next(Number(raw?.groupId ?? 0)));
     this.connection.on('LiveCaption', raw => this.liveCaption.next({ groupId: Number(raw?.groupId), userId: Number(raw?.userId), name: String(raw?.name || 'Participant'), text: String(raw?.text || ''), language: String(raw?.language || 'auto') }));
     this.connection.on('CallMerged', raw => this.callMerged.next({ primaryGroupId: Number(raw?.primaryGroupId), secondaryGroupId: Number(raw?.secondaryGroupId), primaryGroupName: String(raw?.primaryGroupName || 'Merged call'), callType: raw?.callType === 'video' ? 'video' : 'audio', meetingMode: raw?.meetingMode === 'webinar' ? 'webinar' : 'meeting', participants: Array.isArray(raw?.participants) ? raw.participants : [] }));
+    this.connection.on('InCallMessage', raw => this.inCallMessage.next({ groupId: Number(raw?.groupId), senderUserId: Number(raw?.senderUserId), senderName: String(raw?.senderName || 'Participant'), body: String(raw?.body || ''), sentAtUtc: String(raw?.sentAtUtc || new Date().toISOString()) }));
+    this.connection.on('ScheduledCallExpired', raw => this.scheduledCallExpired.next({ groupId: Number(raw?.groupId ?? 0) }));
+    this.connection.onreconnected(async () => {
+      for (const groupId of this.joinedGroupIds) {
+        try {
+          await this.connection?.invoke('JoinGroup', groupId);
+          this.groupReconnected.next(groupId);
+        } catch {
+          // The HTTP history request remains the fallback if a group can no longer be joined.
+        }
+      }
+    });
     await this.connection.start();
   }
 
   async joinGroup(groupId: number): Promise<void> {
+    this.joinedGroupIds.add(groupId);
     await this.connect();
     if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('JoinGroup', groupId);
   }
 
   async leaveGroup(groupId: number): Promise<void> {
+    this.joinedGroupIds.delete(groupId);
     if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('LeaveGroup', groupId);
   }
 
@@ -111,10 +137,10 @@ export class WorkspaceChatRealtimeService {
     if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('SendTyping', groupId, isTyping);
   }
 
-  async joinCall(groupId: number, callType: 'audio' | 'video', accessCode?: string, enableWaitingRoom = true, meetingMode: 'meeting' | 'webinar' = 'meeting'): Promise<WorkspaceCallJoinResult> {
+  async joinCall(groupId: number, callType: 'audio' | 'video', accessCode?: string, enableWaitingRoom = true, meetingMode: 'meeting' | 'webinar' = 'meeting', scheduledCallMessageId?: number): Promise<WorkspaceCallJoinResult> {
     await this.connect();
     return this.connection?.state === HubConnectionState.Connected
-      ? await this.connection.invoke<WorkspaceCallJoinResult>('JoinCall', groupId, callType, accessCode || null, enableWaitingRoom, meetingMode)
+      ? await this.connection.invoke<WorkspaceCallJoinResult>('JoinCall', groupId, callType, accessCode || null, enableWaitingRoom, meetingMode, scheduledCallMessageId || null)
       : { admitted: false, waiting: false, isModerator: false, error: 'Realtime connection is unavailable.', existingParticipants: [], meetingMode };
   }
 
@@ -158,6 +184,10 @@ export class WorkspaceChatRealtimeService {
 
   async sendCallControl(groupId: number, action: string, enabled: boolean): Promise<void> {
     await this.connection?.invoke('SendCallControl', groupId, action, enabled);
+  }
+
+  async sendInCallMessage(groupId: number, body: string): Promise<void> {
+    await this.connection?.invoke('SendInCallMessage', groupId, body);
   }
 
   async sendWhiteboardStroke(groupId: number, fromX: number, fromY: number, toX: number, toY: number, color: string): Promise<void> {

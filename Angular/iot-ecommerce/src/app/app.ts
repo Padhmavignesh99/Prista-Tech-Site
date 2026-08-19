@@ -60,6 +60,7 @@ export class App implements OnDestroy {
   private lastScrollY = 0;
   private accountScrollResetTimer: ReturnType<typeof window.setInterval> | null = null;
   private accountScrollResetStopTimer: ReturnType<typeof window.setTimeout> | null = null;
+  private mobileFontScaleTimer: ReturnType<typeof window.setTimeout> | null = null;
   private readonly routerEventsSub: Subscription;
   private footerProductsSub: Subscription | null = null;
   private productCategoriesSub: Subscription | null = null;
@@ -107,6 +108,7 @@ export class App implements OnDestroy {
       if (!(event instanceof NavigationStart)) {
         if (event instanceof NavigationEnd) {
           this.updateBodyClasses();
+          this.scheduleMobileFontScaleRefresh();
           this.startAccountMenuScrollReset(event.urlAfterRedirects || event.url);
         }
         return;
@@ -142,6 +144,7 @@ export class App implements OnDestroy {
     });
 
     this.updateBodyClasses();
+    this.applyMobileFontScale();
     if (this.auth.isAuthenticated()) {
       this.auth.validateSession().subscribe({ error: () => {} });
     }
@@ -628,6 +631,10 @@ export class App implements OnDestroy {
     this.nativeUrlListener = null;
     void this.nativeNotificationListener?.remove();
     this.nativeNotificationListener = null;
+    if (this.mobileFontScaleTimer) {
+      window.clearTimeout(this.mobileFontScaleTimer);
+      this.mobileFontScaleTimer = null;
+    }
   }
 
   private async initializeNativeDeepLinks(): Promise<void> {
@@ -774,6 +781,13 @@ export class App implements OnDestroy {
     }
   }
 
+  @HostListener('window:storage', ['$event'])
+  onStorageChange(event: StorageEvent): void {
+    if (event.key === 'app-mobile-font-scale' || event.key === 'workspace-chat-font-scale') {
+      this.applyMobileFontScale();
+    }
+  }
+
   @HostListener('window:scroll')
   onWindowScroll(): void {
     if (this.hideChromeLayout || this.isGroupOverviewRoute || this.isGroupCreateRoute) {
@@ -795,6 +809,128 @@ export class App implements OnDestroy {
     } else if (delta < -6) {
       this.headerHidden = false;
     }
+  }
+
+  private applyMobileFontScale(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const stored = window.localStorage.getItem('app-mobile-font-scale')
+      || window.localStorage.getItem('workspace-chat-font-scale')
+      || '1';
+    const scale = Number(stored);
+    const safeScale = Number.isFinite(scale) ? Math.min(Math.max(scale, 1), 1.5) : 1;
+    const root = this.document.documentElement;
+    root.style.setProperty('--app-mobile-font-scale', String(safeScale));
+    this.ensureMobileFontScaleStyle();
+  }
+
+  private scheduleMobileFontScaleRefresh(): void {
+    this.applyMobileFontScale();
+    if (this.mobileFontScaleTimer) {
+      window.clearTimeout(this.mobileFontScaleTimer);
+    }
+    this.mobileFontScaleTimer = window.setTimeout(() => {
+      this.mobileFontScaleTimer = null;
+      this.applyMobileFontScale();
+    }, 0);
+  }
+
+  private ensureMobileFontScaleStyle(): void {
+    const styleId = 'app-mobile-text-scale-overrides';
+    let style = this.document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!style) {
+      style = this.document.createElement('style');
+      style.id = styleId;
+      style.textContent = `
+@media (max-width: 767px) {
+  :root {
+    --app-mobile-body-font-size: calc(16px * var(--app-mobile-font-scale, 1));
+    --app-mobile-small-font-size: calc(13px * var(--app-mobile-font-scale, 1));
+    --app-mobile-title-font-size: calc(22px * var(--app-mobile-font-scale, 1));
+    --app-mobile-heading-font-size: calc(19px * var(--app-mobile-font-scale, 1));
+    --app-mobile-hero-font-size: clamp(1.65rem, calc(28px * var(--app-mobile-font-scale, 1)), 2.45rem);
+  }
+
+  html body .app-shell,
+  html body .app-shell .content-shell,
+  html body .app-shell .page-container {
+    font-size: var(--app-mobile-body-font-size) !important;
+  }
+
+  html body .app-shell :is(.content-shell, .page-container, .mobile-drawer, .mobile-home-nav, .mobile-notification-popover):not(:has(app-admin-dashboard-page))
+    :is(p, li, label, input, textarea, select, button, a, td, th, span, strong, b, em, time):not(.material-symbols-outlined):not(.mobile-menu-icon):not(.nav-icon):not(.cart-icon):not(.icon),
+  html body .app-shell :is(
+    app-admin-product-form-page,
+    app-admin-product-category-form-page,
+    app-admin-product-subcategory-form-page,
+    app-admin-user-form-page,
+    app-admin-user-view-page,
+    app-admin-user-addresses-page,
+    app-admin-user-address-form-page,
+    app-admin-small-banner-page,
+    app-admin-login-page
+  ) :is(p, li, label, input, textarea, select, button, a, td, th, span, strong, b, em, time):not(.material-symbols-outlined):not(.mobile-menu-icon):not(.nav-icon):not(.cart-icon):not(.icon) {
+    font-size: var(--app-mobile-body-font-size) !important;
+  }
+
+  html body .app-shell :is(.content-shell, .page-container, .mobile-drawer, .mobile-home-nav, .mobile-notification-popover):not(:has(app-admin-dashboard-page))
+    :is(small, .meta, .eyebrow, .hint, .caption, .status-pill, time),
+  html body .app-shell :is(
+    app-admin-product-form-page,
+    app-admin-product-category-form-page,
+    app-admin-product-subcategory-form-page,
+    app-admin-user-form-page,
+    app-admin-user-view-page,
+    app-admin-user-addresses-page,
+    app-admin-user-address-form-page,
+    app-admin-small-banner-page,
+    app-admin-login-page
+  ) :is(small, .status-pill, .crud-btn, .mobile-action-btn, time) {
+    font-size: var(--app-mobile-small-font-size) !important;
+  }
+
+  html body .app-shell :is(.content-shell, .page-container):not(:has(app-admin-dashboard-page))
+    :is(h2, h3, h4, legend, .section-title, .card-title, .top-title, .table-panel h3),
+  html body .app-shell :is(
+    app-admin-product-form-page,
+    app-admin-product-category-form-page,
+    app-admin-product-subcategory-form-page,
+    app-admin-user-form-page,
+    app-admin-user-view-page,
+    app-admin-user-addresses-page,
+    app-admin-user-address-form-page,
+    app-admin-small-banner-page,
+    app-admin-login-page
+  ) :is(h2, h3, h4, legend, .top-title, .table-panel h3) {
+    font-size: var(--app-mobile-heading-font-size) !important;
+    line-height: 1.22 !important;
+  }
+
+  html body .app-shell :is(.content-shell, .page-container):not(:has(app-admin-dashboard-page)) :is(h1, .page-title, .hero-title, .dashboard-title),
+  html body .app-shell :is(
+    app-admin-product-form-page,
+    app-admin-product-category-form-page,
+    app-admin-product-subcategory-form-page,
+    app-admin-user-form-page,
+    app-admin-user-view-page,
+    app-admin-user-addresses-page,
+    app-admin-user-address-form-page,
+    app-admin-small-banner-page,
+    app-admin-login-page
+  ) :is(h1, .page-title, .dashboard-title) {
+    font-size: var(--app-mobile-title-font-size) !important;
+    line-height: 1.18 !important;
+  }
+
+  html body.home-route .app-shell .page-container :is(h1, .hero-title) {
+    font-size: var(--app-mobile-hero-font-size) !important;
+  }
+}
+`;
+    }
+    this.document.head.appendChild(style);
   }
 }
 

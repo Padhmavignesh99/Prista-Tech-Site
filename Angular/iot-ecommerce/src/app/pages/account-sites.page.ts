@@ -23,7 +23,7 @@ import { SiteItem } from '../core/models';
           <div class="sites-actions">
             <div class="search-wrap">
               <input type="text" placeholder="Search" aria-label="Search sites" [(ngModel)]="search" />
-              <button type="button" class="search-btn" aria-label="Search"><span aria-hidden="true">&#128269;</span></button>
+              <button type="button" class="search-btn" aria-label="Search"><span class="material-symbols-outlined" aria-hidden="true">search</span></button>
             </div>
             <button type="button" class="add-btn" (click)="addSite()">Add</button>
           </div>
@@ -41,8 +41,8 @@ import { SiteItem } from '../core/models';
               <article class="site-item">
                 <p>{{ site.name }}<span class="meta">{{ site.addressLine1 }}{{ site.city ? ' | ' + site.city : '' }}</span></p>
                 <div class="site-item-actions">
-                  <button type="button" class="icon-btn edit-btn" aria-label="Edit site" (click)="editSite(site)"><span aria-hidden="true">&#9998;</span></button>
-                  <button type="button" class="icon-btn delete-btn" aria-label="Delete site" (click)="deleteSite(site)"><span aria-hidden="true">&#128465;</span></button>
+                  <button type="button" class="icon-btn edit-btn" aria-label="Edit site" (click)="editSite(site)"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+                  <button type="button" class="icon-btn delete-btn" aria-label="Delete site" (click)="deleteSite(site)"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                 </div>
               </article>
             }

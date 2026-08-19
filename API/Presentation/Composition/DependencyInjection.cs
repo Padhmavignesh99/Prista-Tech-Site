@@ -71,6 +71,7 @@ public static class DependencyInjection
         });
         services.AddSignalR();
         services.AddHostedService<WorkspaceChatDeliveryService>();
+        services.AddHostedService<WorkspaceScheduledCallExpiryService>();
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>

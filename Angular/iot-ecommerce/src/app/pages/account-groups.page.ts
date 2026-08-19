@@ -6,7 +6,7 @@ import { ApiService } from '../core/api.service';
 import { AccountContextService } from '../core/account-context.service';
 import { AuthService } from '../core/auth.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
-import { ApiUser, EmployeeItem, GroupInviteItem, GroupItem, Subscription } from '../core/models';
+import { ApiUser, EmployeeItem, GroupInviteItem, GroupItem, Subscription, WorkspaceChatContactRequest } from '../core/models';
 import { NotificationsService } from '../core/notifications.service';
 
 type GroupPrivacy = 'closed' | 'open';
@@ -31,16 +31,16 @@ type GroupsMenu = 'groups' | 'invites';
       }
 
       <aside class="sync-sidebar" [class.open]="sidebarOpen" [class.collapsed]="sidebarCollapsed" aria-label="Group navigation">
-        <button type="button" class="sidebar-close" aria-label="Hide group menu" (click)="hideSidebar()">&#10005;</button>
+        <button type="button" class="sidebar-close" aria-label="Hide group menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
 
         <div class="hub-brand">
           <strong>{{ userGroupTitle() }}</strong>
-          <button type="button" class="sidebar-collapse-button" aria-label="Hide group menu" title="Hide menu" (click)="hideSidebar()">&#8249;</button>
+          <button type="button" class="sidebar-collapse-button" aria-label="Hide group menu" title="Hide menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
         </div>
 
         <nav class="clean-side-nav">
           @if (groups.length === 0) {
-            <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span aria-hidden="true">&#10010;</span>Create New Group</button>
+            <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span class="material-symbols-outlined" aria-hidden="true">add</span>Create New Group</button>
           } @else {
             <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span>All Groups</button>
           }
@@ -349,7 +349,7 @@ type GroupsMenu = 'groups' | 'invites';
                 <h3>Manage {{ managedGroup.name }}</h3>
                 <p>Update group image, name, members, and visibility.</p>
               </div>
-              <button type="button" class="panel-close-btn" aria-label="Close group manager" (click)="closeManageGroup()">&#10005;</button>
+              <button type="button" class="panel-close-btn" aria-label="Close group manager" (click)="closeManageGroup()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
             </div>
 
             <div class="manage-grid">
@@ -506,11 +506,22 @@ type GroupsMenu = 'groups' | 'invites';
         <section class="group-invite-phone" [class.hidden-view]="activeMenu !== 'invites'" aria-label="Group invites list">
           <div class="invite-section-head">
             <div>
-              <h2>Group Invite Requests</h2>
-              <p>Review invitations and choose which groups you want to join.</p>
+              <h2>Invitations & Connections</h2>
+              <p>Review group invitations and connection requests.</p>
             </div>
-            <span>{{ pendingGroupInvites.length }} pending</span>
+            <span>{{ pendingGroupInvites.length + pendingConnectionRequests.length }} pending</span>
           </div>
+
+          @if (pendingConnectionRequests.length > 0) {
+            <div class="phone-request-list">
+              @for (request of pendingConnectionRequests; track request.id) {
+                <article class="phone-request-card">
+                  <span class="phone-request-avatar" aria-hidden="true">{{ initialsFromName(request.requesterName) }}<i></i></span>
+                  <div class="phone-request-main"><div class="phone-request-copy"><h3>{{ request.requesterName }}</h3><small>{{ request.requesterEmail }}</small><p>Wants to connect with you and start a private PristaTech chat.</p></div><div class="phone-request-actions"><button type="button" class="delete-request" (click)="declineConnectionRequest(request)" [disabled]="respondingConnectionRequestId === request.id">Decline</button><button type="button" class="confirm-request" (click)="acceptConnectionRequest(request)" [disabled]="respondingConnectionRequestId === request.id">{{ respondingConnectionRequestId === request.id ? 'Approving...' : 'Approve' }}</button></div></div>
+                </article>
+              }
+            </div>
+          }
 
           <div class="phone-request-list">
             @for (invite of visiblePendingGroupInvites; track invite.userInviteId) {
@@ -615,7 +626,7 @@ type GroupsMenu = 'groups' | 'invites';
         <section class="activity-section">
           <div class="activity-head">
             <h3>Recent Global Activity</h3>
-            <button type="button">View All Activity →</button>
+            <button type="button">View All Activity <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
           </div>
           <div class="activity-grid">
             <article class="activity-card">
@@ -901,6 +912,8 @@ export class AccountGroupsPageComponent implements OnInit {
   groups: GroupItem[] = [];
   employees: EmployeeItem[] = [];
   invites: GroupInviteItem[] = [];
+  connectionRequests: WorkspaceChatContactRequest[] = [];
+  respondingConnectionRequestId = 0;
   hasGroupLicensePlans = false;
   private adminEmails = new Set<string>();
   groupSearch = '';
@@ -1148,6 +1161,7 @@ export class AccountGroupsPageComponent implements OnInit {
         this.invites = invites;
       }
     });
+    this.api.getWorkspaceChatContactRequests().pipe(catchError(() => of([] as WorkspaceChatContactRequest[]))).subscribe({ next: requests => this.connectionRequests = requests });
 
     this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[]))).subscribe({
       next: (subscriptions) => {
@@ -1260,6 +1274,7 @@ export class AccountGroupsPageComponent implements OnInit {
         this.message = `Joined ${updated.groupName}.`;
         this.notifications.refresh();
         this.load();
+        void this.router.navigate(['/chat'], { queryParams: { groupId: updated.groupId } });
       },
       error: (err) => {
         this.acceptingInviteId = 0;
@@ -1630,6 +1645,20 @@ export class AccountGroupsPageComponent implements OnInit {
 
   userProfileImage(): string {
     return this.auth.currentUserImage().trim();
+  }
+
+  get pendingConnectionRequests(): WorkspaceChatContactRequest[] { return this.connectionRequests.filter(item => item.status === 'pending'); }
+
+  acceptConnectionRequest(request: WorkspaceChatContactRequest): void {
+    if (this.respondingConnectionRequestId) return;
+    this.respondingConnectionRequestId = request.id;
+    this.api.acceptWorkspaceChatContactRequest(request.id).subscribe({ next: () => { this.connectionRequests = this.connectionRequests.filter(item => item.id !== request.id); this.respondingConnectionRequestId = 0; this.message = `You are now connected with ${request.requesterName}.`; this.load(true); }, error: err => { this.respondingConnectionRequestId = 0; this.error = this.formatApiError(err?.error) || 'Unable to approve this connection request.'; } });
+  }
+
+  declineConnectionRequest(request: WorkspaceChatContactRequest): void {
+    if (this.respondingConnectionRequestId) return;
+    this.respondingConnectionRequestId = request.id;
+    this.api.declineWorkspaceChatContactRequest(request.id).subscribe({ next: () => { this.connectionRequests = this.connectionRequests.filter(item => item.id !== request.id); this.respondingConnectionRequestId = 0; }, error: err => { this.respondingConnectionRequestId = 0; this.error = this.formatApiError(err?.error) || 'Unable to decline this connection request.'; } });
   }
 
   userAccountName(): string {

@@ -16,7 +16,7 @@ import { DesignationItem } from '../core/models';
         <div class="designations-head">
           <h2>Designations</h2>
           <div class="head-actions">
-            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn">&#128269;</button></div>
+            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search designations"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
             <button type="button" class="add-btn" (click)="addDesignation()">Add</button>
           </div>
         </div>
@@ -25,8 +25,8 @@ import { DesignationItem } from '../core/models';
             <article class="item-card">
               <p>{{ item.name }}</p>
               <div class="item-actions">
-                <button type="button" class="icon-btn edit-btn" (click)="editDesignation(item)">&#9998;</button>
-                <button type="button" class="icon-btn delete-btn" (click)="deleteDesignation(item)">&#128465;</button>
+                <button type="button" class="icon-btn edit-btn" (click)="editDesignation(item)" aria-label="Edit designation"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+                <button type="button" class="icon-btn delete-btn" (click)="deleteDesignation(item)" aria-label="Delete designation"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
               </div>
             </article>
           }

@@ -23,8 +23,8 @@ import { ApiService } from '../core/api.service';
         <div class="release-head">
           <h2>New Release</h2>
           <div class="release-controls" aria-label="Carousel controls">
-            <button type="button" class="circle" (click)="scrollRelease(-1)" aria-label="Scroll left">&#x2190;</button>
-            <button type="button" class="circle" (click)="scrollRelease(1)" aria-label="Scroll right">&#x2192;</button>
+            <button type="button" class="circle" (click)="scrollRelease(-1)" aria-label="Scroll left"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+            <button type="button" class="circle" (click)="scrollRelease(1)" aria-label="Scroll right"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
           </div>
         </div>
 
@@ -65,7 +65,7 @@ import { ApiService } from '../core/api.service';
               }
             </select>
             @if (selectedCategory() !== 'All' || searchText().trim()) {
-              <button type="button" class="clear" (click)="reset()" aria-label="Clear filters">&#x2715;</button>
+              <button type="button" class="clear" (click)="reset()" aria-label="Clear filters"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
             }
           </div>
         </div>
@@ -92,8 +92,8 @@ import { ApiService } from '../core/api.service';
             <div class="product-row-head">
               <h2>Active Products</h2>
               <div class="row-controls" aria-label="Active product row controls">
-                <button type="button" class="row-arrow" (click)="moveProductRow('active', -1)" [disabled]="!canMoveProductRow('active', -1)" aria-label="Previous active products">&#x2190;</button>
-                <button type="button" class="row-arrow" (click)="moveProductRow('active', 1)" [disabled]="!canMoveProductRow('active', 1)" aria-label="Next active products">&#x2192;</button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('active', -1)" [disabled]="!canMoveProductRow('active', -1)" aria-label="Previous active products"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('active', 1)" [disabled]="!canMoveProductRow('active', 1)" aria-label="Next active products"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
               </div>
             </div>
             <section class="apps-grid row-grid" aria-label="Active products row">
@@ -125,8 +125,8 @@ import { ApiService } from '../core/api.service';
             <div class="product-row-head">
               <h2>Upcoming Products</h2>
               <div class="row-controls" aria-label="Upcoming product row controls">
-                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', -1)" [disabled]="!canMoveProductRow('upcoming', -1)" aria-label="Previous upcoming products">&#x2190;</button>
-                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', 1)" [disabled]="!canMoveProductRow('upcoming', 1)" aria-label="Next upcoming products">&#x2192;</button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', -1)" [disabled]="!canMoveProductRow('upcoming', -1)" aria-label="Previous upcoming products"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+                <button type="button" class="row-arrow" (click)="moveProductRow('upcoming', 1)" [disabled]="!canMoveProductRow('upcoming', 1)" aria-label="Next upcoming products"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
               </div>
             </div>
             <section class="apps-grid row-grid" aria-label="Upcoming products row">

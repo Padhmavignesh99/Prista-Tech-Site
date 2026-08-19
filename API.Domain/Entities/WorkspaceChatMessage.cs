@@ -225,7 +225,23 @@ public class WorkspaceChatCallSession
     public string? LiveStreamProviderId { get; set; }
     public DateTime StartedAtUtc { get; set; }
     public DateTime? EndedAtUtc { get; set; }
+    public long? ScheduledCallMessageId { get; set; }
+    public DateTime? ScheduledEndAtUtc { get; set; }
     public virtual ICollection<WorkspaceChatCallParticipant> Participants { get; set; } = new List<WorkspaceChatCallParticipant>();
+}
+
+public class WorkspaceChatContactRequest
+{
+    public long WorkspaceChatContactRequestId { get; set; }
+    public int TenantId { get; set; }
+    public long RequesterUserId { get; set; }
+    public long RecipientUserId { get; set; }
+    public string Status { get; set; } = "pending";
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? RespondedAtUtc { get; set; }
+    public virtual Tenant Tenant { get; set; } = null!;
+    public virtual TenantUser RequesterUser { get; set; } = null!;
+    public virtual TenantUser RecipientUser { get; set; } = null!;
 }
 
 public class WorkspaceChatCallParticipant

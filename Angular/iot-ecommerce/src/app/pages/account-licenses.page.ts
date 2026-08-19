@@ -62,7 +62,9 @@ type LicenseRow = Subscription & {
                   <td>{{ formatDate(row.startOn) }}</td>
                   <td>{{ formatDate(row.expiredOn) }}</td>
                   <td>
-                    @if (!isExpired(row)) {
+                    @if (!isExpired(row) && row.cancelAtPeriodEnd) {
+                      <span class="status expired">Ends {{ formatDate(row.expiredOn) }}</span>
+                    } @else if (!isExpired(row)) {
                       <span class="status active">Subscribed</span>
                     } @else {
                       <span class="status expired">Expired</span>
@@ -71,6 +73,8 @@ type LicenseRow = Subscription & {
                   <td>
                     @if (isExpired(row)) {
                       <a class="buy-btn" [routerLink]="['/products', row.productId]">Buy Plan</a>
+                    } @else if (!row.synthetic && row.cancelAtPeriodEnd) {
+                      <span class="na">Cancellation scheduled</span>
                     } @else if (!row.synthetic && canCancel(row)) {
                       <button type="button" class="cancel-btn" [disabled]="cancellingSubscriptionId() === row.subscriptionId" (click)="cancel(row)">
                         {{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Cancel Subscription' }}
@@ -102,7 +106,9 @@ type LicenseRow = Subscription & {
                     <span class="mobile-label">USER</span>
                     <strong>{{ currentUserLabel() }}</strong>
                   </div>
-                  @if (!isExpired(row)) {
+                  @if (!isExpired(row) && row.cancelAtPeriodEnd) {
+                    <span class="status expired">Ends {{ formatDate(row.expiredOn) }}</span>
+                  } @else if (!isExpired(row)) {
                     <span class="status active"><i aria-hidden="true"></i>Subscribed</span>
                   } @else {
                     <span class="status expired">Expired</span>
@@ -122,7 +128,7 @@ type LicenseRow = Subscription & {
 
                 <div class="mobile-license-id mobile-card-divider">
                   <span class="mobile-label">LICENSE ID</span>
-                  <span><span class="document-icon" aria-hidden="true">▤</span>{{ licenseBundleLabel(row) }}</span>
+                  <span><span class="document-icon material-symbols-outlined" aria-hidden="true">description</span>{{ licenseBundleLabel(row) }}</span>
                 </div>
 
                 <div class="mobile-card-grid mobile-card-divider">
@@ -140,6 +146,8 @@ type LicenseRow = Subscription & {
                   <span class="mobile-label">ACTION</span>
                   @if (isExpired(row)) {
                     <a class="buy-btn" [routerLink]="['/products', row.productId]">Buy Plan</a>
+                  } @else if (!row.synthetic && row.cancelAtPeriodEnd) {
+                    <em>Cancellation scheduled</em>
                   } @else if (!row.synthetic && canCancel(row)) {
                     <button type="button" class="cancel-btn" [disabled]="cancellingSubscriptionId() === row.subscriptionId" (click)="cancel(row)">
                       {{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Cancel Subscription' }}
@@ -677,13 +685,7 @@ export class AccountLicensesPageComponent implements OnInit {
       return false;
     }
 
-    const start = Date.parse(item.startOn);
-    if (!Number.isFinite(start)) {
-      return false;
-    }
-
-    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-    return Date.now() <= (start + sevenDaysMs);
+    return item.cancelAtPeriodEnd !== true;
   }
 
   async cancel(item: LicenseRow): Promise<void> {
@@ -693,8 +695,8 @@ export class AccountLicensesPageComponent implements OnInit {
 
     const confirmed = await this.confirm.confirm({
       title: 'Cancel Subscription',
-      message: 'Are you sure you want to cancel this subscription?',
-      confirmText: 'Yes',
+      message: `This stops future renewals. You will keep access until ${this.formatDate(item.expiredOn)}. Cancellation does not issue a refund.`,
+      confirmText: 'Cancel subscription',
       cancelText: 'No',
       destructive: true
     });

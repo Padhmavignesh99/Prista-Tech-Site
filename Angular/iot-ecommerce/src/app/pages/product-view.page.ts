@@ -1,8 +1,8 @@
-import { CurrencyPipe } from '@angular/common';
+import { CurrencyPipe, Location } from '@angular/common';
 import { Component, ElementRef, OnDestroy, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { CartService } from '../core/cart.service';
@@ -15,6 +15,7 @@ import { toImageDataUrl } from '../core/image-data-url';
 
 type SoftwarePlanCard = {
   productPlanId?: number;
+  planType: 'Individual' | 'Group';
   price: number;
   durationInMonths: number;
   noOfLicensesAssigned: number;
@@ -22,12 +23,15 @@ type SoftwarePlanCard = {
   groupPlanMonth?: number;
   groupPlanPrice?: number;
   groupNoOfLicenses?: number;
+  freePlan: boolean;
+  freeMonth?: number;
+  planPoints: string[];
 };
 
 @Component({
   selector: 'app-product-view-page',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, FormsModule],
+  imports: [CurrencyPipe, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="view-shell">
@@ -37,7 +41,7 @@ type SoftwarePlanCard = {
         <p class="state-message error">{{ message() }}</p>
       } @else if (product()) {
         <div class="detail-back-row">
-          <button type="button" class="back-link btn-view" [routerLink]="returnLink()" [queryParams]="returnQueryParams()">
+          <button type="button" class="back-link btn-view" (click)="goBack()">
             <span aria-hidden="true">‹</span> {{ returnLinkLabel() }}
           </button>
         </div>
@@ -54,6 +58,17 @@ type SoftwarePlanCard = {
                 </span>
               </h2>
             </div>
+            @if (isSoftwareProduct(product()!) && !isFromAdmin()) {
+              <button
+                type="button"
+                class="software-wishlist-button"
+                [class.active]="isInWishlist(product()!.productId)"
+                (click)="onWishlistToggle(product()!)"
+                [attr.aria-label]="isInWishlist(product()!.productId) ? 'Remove ' + product()!.title + ' from wishlist' : 'Add ' + product()!.title + ' to wishlist'">
+                <span aria-hidden="true">&#10084;</span>
+                <span>{{ isInWishlist(product()!.productId) ? 'Saved' : 'Add to wishlist' }}</span>
+              </button>
+            }
           </div>
 
           <div class="product-head">
@@ -78,8 +93,8 @@ type SoftwarePlanCard = {
                   (pointercancel)="onSlidePointerCancel($event)"
                   (pointerleave)="onSlidePointerLeave($event)">
                   @if (previewImages(product()!).length > 1) {
-                    <button type="button" class="slide-nav prev" (click)="moveToPreviousImage()" aria-label="Previous image">&#10094;</button>
-                    <button type="button" class="slide-nav next" (click)="moveToNextImage()" aria-label="Next image">&#10095;</button>
+                    <button type="button" class="slide-nav prev" (click)="moveToPreviousImage()" aria-label="Previous image"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+                    <button type="button" class="slide-nav next" (click)="moveToNextImage()" aria-label="Next image"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
                   }
                   <div class="slide-window">
                     <img class="hero-image" [src]="previewImageSrc(product()!)" [alt]="product()!.title + ' preview image'" />
@@ -98,8 +113,9 @@ type SoftwarePlanCard = {
                   <span class="badge">Upcoming</span>
                 </div>
               }
-              <div class="price-row">
-                <p class="price"><strong>Price:</strong> {{ product()!.price | currency: 'INR' }}</p>
+              @if (!isSoftwareProduct(product()!)) {
+                <div class="price-row">
+                  <p class="price"><strong>Price:</strong> {{ product()!.price | currency: 'INR' }}</p>
                 <div class="action-row">
                   @if (isFromAdmin()) {
                     <button type="button" class="primary" (click)="goToUpdateProduct(product()!.productId)">Update Product</button>
@@ -118,7 +134,8 @@ type SoftwarePlanCard = {
                     </button>
                   }
                 </div>
-              </div>
+                </div>
+              }
             </div>
           </div>
 
@@ -135,14 +152,18 @@ type SoftwarePlanCard = {
                       }
                       <span class="plan-price">{{ displayPlanPrice(finalPlanPrice(plan)) }}</span>
                     </div>
-                    <div class="plan-duration">{{ plan.durationInMonths }} months</div>
+                    <div class="plan-duration">{{ planDurationLabel(plan) }}</div>
                     <div class="plan-features">
                       <div class="feature-row">✓ {{ plan.durationInMonths }} month access</div>
+                      @if (plan.freePlan) {
+                        <div class="feature-row">✓ Free plan: {{ plan.freeMonth || 1 }} month{{ (plan.freeMonth || 1) === 1 ? '' : 's' }}</div>
+                      } @else {
+                        <div class="feature-row">✓ No free plan</div>
+                      }
                       <div class="feature-row">✓ {{ plan.noOfLicensesAssigned }} license{{ plan.noOfLicensesAssigned > 1 ? 's' : '' }} included</div>
-                      <div class="feature-row">✓ Full software dashboard</div>
-                      <div class="feature-row">✓ Standard updates included</div>
-                      <div class="feature-row">✓ Email support</div>
-                      <div class="feature-row">✓ Secure cloud backup</div>
+                      @for (point of plan.planPoints; track $index) {
+                        <div class="feature-row">✓ {{ point }}</div>
+                      }
                     </div>
                     <button type="button" class="plan-cta" (click)="addSoftwarePlanToCart(product()!, plan, i)">BUY</button>
                   </div>
@@ -161,14 +182,18 @@ type SoftwarePlanCard = {
                     <div class="plan-price-wrap">
                       <span class="plan-price">{{ displayPlanPrice(plan.price) }}</span>
                     </div>
-                    <div class="plan-duration">{{ plan.durationInMonths }} months</div>
+                    <div class="plan-duration">{{ planDurationLabel(plan) }}</div>
                     <div class="plan-features">
                       <div class="feature-row">✓ {{ plan.durationInMonths }} month group access</div>
+                      @if (plan.freePlan) {
+                        <div class="feature-row">✓ Free plan: {{ plan.freeMonth || 1 }} month{{ (plan.freeMonth || 1) === 1 ? '' : 's' }}</div>
+                      } @else {
+                        <div class="feature-row">✓ No free plan</div>
+                      }
                       <div class="feature-row">✓ {{ plan.noOfLicensesAssigned }} licenses included</div>
-                      <div class="feature-row">✓ Team software dashboard</div>
-                      <div class="feature-row">✓ Role-based access</div>
-                      <div class="feature-row">✓ Standard updates included</div>
-                      <div class="feature-row">✓ Email support</div>
+                      @for (point of plan.planPoints; track $index) {
+                        <div class="feature-row">✓ {{ point }}</div>
+                      }
                     </div>
                     <button type="button" class="plan-cta" (click)="addGroupSoftwarePlanToCart(product()!, plan, i)">BUY</button>
                   </div>
@@ -305,7 +330,7 @@ type SoftwarePlanCard = {
                     alt="YouTube video thumbnail"
                     loading="lazy"
                     decoding="async" />
-                  <span class="video-play-indicator" aria-hidden="true">&#9658;</span>
+                  <span class="video-play-indicator material-symbols-outlined" aria-hidden="true">play_circle</span>
                 </button>
               } @else {
                 <a
@@ -486,6 +511,21 @@ type SoftwarePlanCard = {
       display: grid;
       gap: .25rem;
     }
+    .software-wishlist-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .45rem;
+      min-height: 42px;
+      padding: .6rem .9rem;
+      border: 1px solid #c9ddea;
+      border-radius: .55rem;
+      color: #214d67;
+      background: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .software-wishlist-button:hover, .software-wishlist-button.active { border-color: #d24141; color: #b91c1c; background: #fff5f5; }
     .title-row h2 {
       margin: 0;
       color: #173e4a;
@@ -1194,6 +1234,7 @@ export class ProductViewPageComponent implements OnDestroy {
     private readonly auth: AuthService,
     private readonly softwareApps: SoftwareAppsService,
     private readonly router: Router,
+    private readonly location: Location,
     private readonly toast: ToastService,
     private readonly sanitizer: DomSanitizer
   ) {
@@ -1212,6 +1253,17 @@ export class ProductViewPageComponent implements OnDestroy {
     this.stopAutoSlide();
     this.activeVideoUrl.set(null);
     window.removeEventListener('resize', this.resizeHandler);
+  }
+
+  goBack(): void {
+    // Preserve filters, category selections, and the exact page that opened this
+    // detail view. The route-based fallback remains for detail URLs opened directly.
+    if (window.history.length > 1) {
+      this.location.back();
+      return;
+    }
+
+    void this.router.navigate([this.returnLink()], { queryParams: this.returnQueryParams() });
   }
 
   private applyRouteContext(): void {
@@ -1540,17 +1592,18 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   softwarePlanCards(): SoftwarePlanCard[] {
-    const loaded = this.softwarePlans();
+    const loaded = this.softwarePlans().filter((p) => p.planType === 'Individual');
     if (loaded.length > 0) {
       return loaded.map((p) => ({
         productPlanId: p.productPlanId,
+        planType: 'Individual',
         price: Number(p.price) || 0,
         durationInMonths: Number(p.durationInMonths) || 1,
         noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 1),
         discount: Number(p.discount ?? 0) || 0,
-        groupPlanMonth: p.groupPlanMonth,
-        groupPlanPrice: p.groupPlanPrice,
-        groupNoOfLicenses: p.groupNoOfLicenses
+        freePlan: p.freePlan,
+        freeMonth: p.freeMonth,
+        planPoints: p.planPoints
       }));
     }
 
@@ -1561,21 +1614,30 @@ export class ProductViewPageComponent implements OnDestroy {
 
     const base = Math.max(99, Number(product.price) || 99);
     return [
-      { price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, discount: 0 },
-      { price: base, durationInMonths: 6, noOfLicensesAssigned: 1, discount: 10 },
-      { price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, discount: 20 }
+      { planType: 'Individual', price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, discount: 0, freePlan: true, freeMonth: 1, planPoints: [] },
+      { planType: 'Individual', price: base, durationInMonths: 6, noOfLicensesAssigned: 1, discount: 10, freePlan: false, planPoints: [] },
+      { planType: 'Individual', price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, discount: 20, freePlan: false, planPoints: [] }
     ];
   }
 
+  planDurationLabel(plan: SoftwarePlanCard): string {
+    const duration = `${plan.durationInMonths} month${plan.durationInMonths === 1 ? '' : 's'}`;
+    return plan.freePlan ? `${duration} + ${plan.freeMonth || 1} month free*` : `${duration}`;
+  }
+
   groupPlanCards(): SoftwarePlanCard[] {
-    return this.softwarePlanCards()
-      .filter((plan) => this.hasGroupPlan(plan))
+    return this.softwarePlans()
+      .filter((plan) => plan.planType === 'Group' && plan.isActive !== false)
       .map((plan) => ({
         productPlanId: plan.productPlanId,
-        price: Number(plan.groupPlanPrice) || 0,
-        durationInMonths: Number(plan.groupPlanMonth) || 1,
-        noOfLicensesAssigned: Math.max(1, Number(plan.groupNoOfLicenses) || 1),
-        discount: 0
+        planType: 'Group' as const,
+        price: Number(plan.price) || 0,
+        durationInMonths: Number(plan.durationInMonths) || 1,
+        noOfLicensesAssigned: Math.max(1, Number(plan.noOfLicensesAssigned) || 1),
+        discount: 0,
+        freePlan: plan.freePlan,
+        freeMonth: plan.freeMonth,
+        planPoints: plan.planPoints ?? []
       }));
   }
 
@@ -1827,12 +1889,14 @@ export class ProductViewPageComponent implements OnDestroy {
 
     this.api.getProducts(false).subscribe({
       next: (items) => {
-        const softwareView = this.isSoftwareDetailsView() || this.isSoftwareProduct(product);
+        // Similar items must always be the same catalog type as the opened
+        // detail page. A hardware page must never offer an app (and vice versa).
+        const currentIsSoftware = this.isSoftwareProduct(product);
         const filtered = (items ?? [])
           .filter((p) =>
             p.productId !== product.productId &&
             (p.isActive ?? true) &&
-            (!softwareView || this.isSoftwareProduct(p))
+            this.isSoftwareProduct(p) === currentIsSoftware
           )
           .slice(0, 5);
         if (filtered.length === 0) {

@@ -37,6 +37,8 @@ public partial class Product
     public virtual ProductSubcategory? Subcategory { get; set; }
     public virtual ICollection<ProductReview> ProductReviews { get; } = new List<ProductReview>();
     public virtual ICollection<ProductPlan> ProductPlans { get; } = new List<ProductPlan>();
+    public virtual ICollection<ProductIndividualPlan> ProductIndividualPlans { get; } = new List<ProductIndividualPlan>();
+    public virtual ICollection<ProductGroupPlan> ProductGroupPlans { get; } = new List<ProductGroupPlan>();
     public virtual ICollection<ProductImage> ProductImages { get; } = new List<ProductImage>();
     public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();
     public virtual ICollection<UserApplication> UserApplications { get; } = new List<UserApplication>();

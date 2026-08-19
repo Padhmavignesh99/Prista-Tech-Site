@@ -19,14 +19,14 @@ type InviteCandidate = EmployeeItem & {
   template: `
     <section class="add-shell" [class.sidebar-collapsed]="sidebarCollapsed">
       <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb">
-        <button type="button" class="workspace-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleSidebar()"><span aria-hidden="true">{{ sidebarCollapsed ? '☰' : '‹' }}</span></button>
+        <button type="button" class="workspace-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleSidebar()"><span class="material-symbols-outlined" aria-hidden="true">{{ sidebarCollapsed ? 'menu' : 'chevron_left' }}</span></button>
         <a routerLink="/account">Account</a>
         <span aria-hidden="true">/</span>
         <strong>Group Invite</strong>
       </nav>
-      <aside class="suite-sidebar"><strong>Office Suite</strong><small>Enterprise Edition</small><button type="button">＋ New Message</button><nav><a routerLink="/account">♧ Activity</a><a routerLink="/account/groups">▤ Chat</a><a class="active" routerLink="/account/groups">♣ Teams</a><a routerLink="/account">▣ Calendar</a></nav></aside>
+      <aside class="suite-sidebar"><strong>Office Suite</strong><small>Enterprise Edition</small><button type="button"><span class="material-symbols-outlined" aria-hidden="true">add</span> New Message</button><nav><a routerLink="/account"><span class="material-symbols-outlined" aria-hidden="true">timeline</span> Activity</a><a routerLink="/account/groups"><span class="material-symbols-outlined" aria-hidden="true">chat</span> Chat</a><a class="active" routerLink="/account/groups"><span class="material-symbols-outlined" aria-hidden="true">groups</span> Teams</a><a routerLink="/account"><span class="material-symbols-outlined" aria-hidden="true">calendar_month</span> Calendar</a></nav></aside>
       <header class="add-topbar">
-        <button type="button" class="close-btn" routerLink="/account/groups" aria-label="Close">X</button>
+        <button type="button" class="close-btn" routerLink="/account/groups" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
         <h1>Add Employee to Group</h1>
         <div class="top-tools" aria-hidden="true">
           <span>?</span>
@@ -101,7 +101,7 @@ type InviteCandidate = EmployeeItem & {
           </div>
 
           <footer class="invite-dialog-actions">
-            <button type="button" class="copy-link" (click)="copyInvitationLink()">&#128279; Copy invitation link</button>
+            <button type="button" class="copy-link" (click)="copyInvitationLink()"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span> Copy invitation link</button>
             <button type="button" class="dialog-cancel" routerLink="/account/groups">Cancel</button>
             <button type="button" class="send-invitations" [disabled]="saving || selectedCandidates.length === 0" (click)="sendSelectedInvites()">
               {{ saving ? 'Sending...' : 'Send Invitations' }} <span aria-hidden="true">&#10148;</span>

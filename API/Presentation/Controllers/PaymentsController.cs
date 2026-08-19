@@ -366,24 +366,10 @@ public class PaymentsController(
         return plans
             .SelectMany(plan =>
             {
-                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                return new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
                 {
-                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                    (plan, plan.PlanType == "Group", plan.Price, GetEffectiveDurationMonths(plan), Math.Max(1, plan.NoOfLicensesAssigned))
                 };
-
-                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
-                    plan.GroupPlanPrice.HasValue &&
-                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
-                {
-                    choices.Add((
-                        plan,
-                        true,
-                        plan.GroupPlanPrice.Value,
-                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
-                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
-                }
-
-                return choices;
             })
             .OrderBy(x => Math.Abs(x.Price - unitPrice))
             .ThenByDescending(x => x.IsGroupPlan)
@@ -391,6 +377,12 @@ public class PaymentsController(
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
             .FirstOrDefault();
     }
+
+    // A free-month offer extends the purchased subscription; it is not a
+    // separate plan or a second purchase.
+    private static int GetEffectiveDurationMonths(ProductPlan plan) =>
+        Math.Max(1, plan.DurationInMonths) +
+        (plan.FreePlan ? Math.Max(0, plan.FreeMonth ?? 0) : 0);
 
     private async Task<CurrentTenantUserContext?> ResolveCurrentTenantUserContext(long identityUserId)
     {

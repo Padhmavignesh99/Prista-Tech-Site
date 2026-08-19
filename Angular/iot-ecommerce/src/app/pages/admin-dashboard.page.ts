@@ -37,17 +37,20 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
         <div class="sidebar-brand">
           <span class="brand-dot"></span><span class="brand-line"></span><span class="brand-line"></span>
         </div>
-        <button class="menu-btn" [class.active]="tab() === 'dashboard'" (click)="setTab('dashboard')"><span class="menu-ic">▦</span><span class="menu-label">Dashboard</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'users'" (click)="setTab('users')"><span class="menu-ic">👤</span><span class="menu-label">User</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'products'" (click)="setTab('products')"><span class="menu-ic">📦</span><span class="menu-label">Products</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'product-categories'" (click)="setTab('product-categories')"><span class="menu-ic">⚙️</span><span class="menu-label">Product Categories</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'product-subcategories'" (click)="setTab('product-subcategories')"><span class="menu-ic">☰</span><span class="menu-label">Product SubCategory</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'orders'" (click)="setTab('orders')"><span class="menu-ic">🛒</span><span class="menu-label">Orders</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'user-subscriptions'" (click)="setTab('user-subscriptions')"><span class="menu-ic">✦</span><span class="menu-label">User Subscription</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic">🪪</span><span class="menu-label">Assign Licenses</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic">📄</span><span class="menu-label">Career Submission</span></button>
-        <button class="menu-btn" [class.active]="tab() === 'business-requests'" (click)="setTab('business-requests')"><span class="menu-ic">B</span><span class="menu-label">Business Requests</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'dashboard'" (click)="setTab('dashboard')"><span class="menu-ic material-symbols-outlined">dashboard</span><span class="menu-label">Dashboard</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'users'" (click)="setTab('users')"><span class="menu-ic material-symbols-outlined">group</span><span class="menu-label">User</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'products'" (click)="setTab('products')"><span class="menu-ic material-symbols-outlined">inventory_2</span><span class="menu-label">Products</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'product-categories'" (click)="setTab('product-categories')"><span class="menu-ic material-symbols-outlined">category</span><span class="menu-label">Product Categories</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'product-subcategories'" (click)="setTab('product-subcategories')"><span class="menu-ic material-symbols-outlined">list_alt</span><span class="menu-label">Product SubCategory</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'orders'" (click)="setTab('orders')"><span class="menu-ic material-symbols-outlined">shopping_cart</span><span class="menu-label">Orders</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'user-subscriptions'" (click)="setTab('user-subscriptions')"><span class="menu-ic material-symbols-outlined">workspace_premium</span><span class="menu-label">User Subscription</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic material-symbols-outlined">badge</span><span class="menu-label">Assign Licenses</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic material-symbols-outlined">description</span><span class="menu-label">Career Submission</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'business-requests'" (click)="setTab('business-requests')"><span class="menu-ic material-symbols-outlined">business_center</span><span class="menu-label">Business Requests</span></button>
       </aside>
+      @if (menuOpen()) {
+        <button type="button" class="mobile-sidebar-backdrop" aria-label="Close left menu" (click)="toggleMenu()"></button>
+      }
 
       <main class="dashboard-main">
         <header class="top-strip">
@@ -56,14 +59,33 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
               <span></span><span></span><span></span>
             </button>
           </div>
-          <div class="top-title">Prista Tech</div>
+          <div class="top-title">PristaTech</div>
           <div class="top-icons"><span></span><span></span><span></span></div>
         </header>
 
         <section class="title-band"></section>
 
         @if (tab() === 'dashboard') {
-          <section class="dashboard-grid">
+          <nav class="mobile-admin-tabbar" aria-label="Admin dashboard sections">
+            <button type="button" [class.active]="mobileDashboardView() === 'overview'" (click)="mobileDashboardView.set('overview')" aria-label="Dashboard overview">
+              <span class="tab-icon home"></span>
+            </button>
+            <button type="button" [class.active]="mobileDashboardView() === 'status'" (click)="mobileDashboardView.set('status')" aria-label="Order status">
+              <span class="tab-icon chart"></span>
+            </button>
+            <button type="button" [class.active]="mobileDashboardView() === 'reports'" (click)="mobileDashboardView.set('reports')" aria-label="Product sales report">
+              <span class="tab-icon list"></span>
+            </button>
+            <button type="button" [class.active]="mobileDashboardView() === 'profile'" (click)="mobileDashboardView.set('profile')" aria-label="Admin profile">
+              <span class="tab-icon user"></span>
+            </button>
+          </nav>
+          <section class="mobile-admin-brand">
+            <span class="mobile-brand-menu"><span></span><span></span><span></span></span>
+            <strong>Prista Tech</strong>
+            <span class="mobile-brand-dots"><i></i><i></i><i></i></span>
+          </section>
+          <section class="dashboard-grid" [class.mobile-active]="mobileDashboardView() === 'overview'">
             <article class="stat-card red">
               <span class="stat-label">Users</span>
               <strong>{{ users().length }}</strong>
@@ -86,7 +108,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
             </article>
           </section>
           <section class="analytics-grid">
-            <article class="panel">
+            <article class="panel stats-panel" [class.mobile-active]="mobileDashboardView() === 'overview'">
               <h5>Statistics</h5>
               <div class="stats-filters">
                 <label>
@@ -151,7 +173,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                 </div>
               </div>
             </article>
-            <article class="panel">
+            <article class="panel order-status-panel" [class.mobile-active]="mobileDashboardView() === 'status'">
               <h5>Order Status</h5>
               <div class="order-status-filters">
                 <label>
@@ -242,7 +264,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
                 </ul>
               </div>
             </article>
-            <article class="panel sales-report-panel">
+            <article class="panel sales-report-panel" [class.mobile-active]="mobileDashboardView() === 'reports'">
               <h5>Product Sales Report</h5>
               <div class="sales-filters">
                 <label>
@@ -385,7 +407,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
             <button type="button" class="crud-btn add" (click)="addCurrent()">Add</button>
             <button type="button" class="crud-btn refresh" (click)="refreshCurrent()">Refresh</button>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" [class.users-table-wrap]="tab() === 'users'">
             @if (tab() === 'users') {
               <table>
                 <thead>
@@ -598,6 +620,40 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
               </table>
             }
           </div>
+          @if (tab() === 'users') {
+            <div class="mobile-user-list">
+              @for (user of pagedUsers(); track user.id) {
+                <article class="mobile-user-card" [class.expanded]="expandedMobileUserId() === user.id">
+                  <div class="mobile-user-avatar">
+                    @if (user.profileImageDataUrl) {
+                      <img [src]="user.profileImageDataUrl" [alt]="user.fullName" />
+                    } @else {
+                      <span aria-hidden="true"></span>
+                    }
+                  </div>
+                  <div class="mobile-user-copy">
+                    <strong>{{ user.fullName }}</strong>
+                    <span class="status-pill" [class.blocked]="user.isBlocked" [class.inactive]="!user.isActive && !user.isBlocked">
+                      {{ user.isBlocked ? 'Blocked' : (user.isActive ? 'Active' : 'Inactive') }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="mobile-user-expand"
+                    [class.open]="expandedMobileUserId() === user.id"
+                    aria-label="Open user actions"
+                    (click)="toggleMobileUserActions(user)"
+                  ></button>
+                  @if (expandedMobileUserId() === user.id) {
+                    <div class="mobile-user-actions">
+                      <button type="button" class="mobile-action-btn view" (click)="viewUser(user)">View</button>
+                      <button type="button" class="mobile-action-btn delete" (click)="deleteUser(user)">Delete</button>
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+          }
           <div class="pagination-bar">
             <button type="button" class="crud-btn" (click)="prevPage()" [disabled]="currentPage() <= 1">Previous</button>
             <span>Page {{ currentPage() }} / {{ totalPages() }}</span>
@@ -828,6 +884,9 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
       transform:translateX(-50%);
     }
     .avatar-img { width:32px; height:32px; border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:8px; border:1px solid #8a4f80; }
+    .mobile-admin-brand,
+    .mobile-user-list,
+    .mobile-sidebar-backdrop { display:none; }
     @media (max-width: 1200px) {
       .admin-shell { grid-template-columns: 1fr; padding:0; }
       .left-sidebar { display:none; }
@@ -843,12 +902,1142 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
       .title-band { font-size:20px; }
       .menu-btn, .welcome { font-size:14px; }
     }
+    @media (max-width: 700px) {
+      :host { background:#f4f6f9; min-height:100vh; }
+      .admin-shell {
+        min-height:100vh;
+        display:block;
+        background:#f4f6f9;
+        padding:0;
+      }
+      .left-sidebar,
+      .left-sidebar.closed {
+        position:fixed;
+        top:80px;
+        left:0;
+        bottom:0;
+        z-index:60;
+        width:282px;
+        display:flex;
+        align-items:stretch;
+        padding:14px 12px;
+        border-right:1px solid #efb3ad;
+        background:#fff;
+        box-shadow:10px 0 24px rgba(15,23,42,.18);
+        transform:translateX(0);
+        transition:transform .22s ease;
+      }
+      .left-sidebar.closed {
+        transform:translateX(-104%);
+        pointer-events:none;
+      }
+      .left-sidebar.closed .menu-label {
+        display:inline;
+      }
+      .left-sidebar.closed .menu-btn,
+      .left-sidebar .menu-btn {
+        justify-content:flex-start;
+        padding:14px 13px;
+      }
+      .left-sidebar .sidebar-brand {
+        height:50px;
+        margin-bottom:8px;
+        justify-content:flex-start;
+        padding-left:8px;
+      }
+      .left-sidebar .brand-dot {
+        width:18px;
+        height:18px;
+        border-radius:5px;
+        background:#ef2424;
+      }
+      .left-sidebar .brand-line {
+        width:42px;
+        height:10px;
+        background:#111827;
+      }
+      .left-sidebar .brand-line:last-child {
+        width:20px;
+        background:#ef2424;
+      }
+      .left-sidebar .menu-btn {
+        min-height:50px;
+        border:0;
+        border-radius:9px;
+        color:#60342f;
+        background:#fff;
+        font-size:15px;
+        font-weight:700;
+      }
+      .left-sidebar .menu-btn.active {
+        background:#ef2424;
+        color:#fff;
+        border-color:#ef2424;
+        box-shadow:0 5px 12px rgba(239,36,36,.24);
+      }
+      .left-sidebar .menu-btn.active .menu-ic,
+      .left-sidebar .menu-btn.active .menu-label {
+        color:#fff;
+      }
+      .left-sidebar .menu-ic {
+        color:#60342f;
+      }
+      .mobile-sidebar-backdrop {
+        position:fixed;
+        inset:80px 0 0;
+        z-index:55;
+        display:block;
+        border:0;
+        background:rgba(15,23,42,.24);
+        padding:0;
+      }
+      .dashboard-main {
+        display:block;
+        min-height:100vh;
+        background:#f4f6f9;
+        padding-bottom:0;
+      }
+      .top-strip {
+        position:sticky;
+        top:0;
+        z-index:30;
+        height:80px;
+        padding:0 20px;
+        background:#f8f9fb;
+        color:#c90008;
+        border-bottom:1px solid #efb3ad;
+        box-shadow:none;
+      }
+      .menu-toggle {
+        width:42px;
+        height:42px;
+        border:0;
+        border-radius:0;
+        background:transparent;
+        gap:5px;
+      }
+      .menu-toggle span {
+        width:23px;
+        height:2px;
+        background:#c90008;
+      }
+      .top-title {
+        color:#c90008;
+        font-size:24px;
+        line-height:1;
+        font-weight:800;
+        letter-spacing:0;
+      }
+      .top-icons {
+        width:42px;
+        height:42px;
+        display:grid;
+        place-items:center;
+        gap:0;
+      }
+      .top-icons span {
+        position:relative;
+        width:18px;
+        height:21px;
+        border:3px solid #c90008;
+        border-bottom:0;
+        border-radius:12px 12px 4px 4px;
+        background:transparent;
+      }
+      .top-icons span:nth-child(n+2) { display:none; }
+      .top-icons span::before {
+        content:'';
+        position:absolute;
+        left:50%;
+        top:-8px;
+        width:6px;
+        height:6px;
+        border-radius:50%;
+        background:#c90008;
+        transform:translateX(-50%);
+      }
+      .top-icons span::after {
+        content:'';
+        position:absolute;
+        left:50%;
+        bottom:-6px;
+        width:26px;
+        height:3px;
+        border-radius:999px;
+        background:#c90008;
+        transform:translateX(-50%);
+        box-shadow:0 6px 0 -2px #c90008;
+      }
+      .title-band { display:none; }
+      .mobile-admin-brand {
+        margin:20px 20px 20px;
+        height:72px;
+        border-radius:7px;
+        background:linear-gradient(78deg,#5a55c7 0 61%,#6b65d0 61% 100%);
+        box-shadow:0 5px 10px rgba(38,43,126,.24);
+        display:grid;
+        grid-template-columns:auto 1fr auto;
+        align-items:center;
+        gap:14px;
+        padding:0 14px;
+        color:#fff;
+        overflow:hidden;
+      }
+      .mobile-brand-menu {
+        width:36px;
+        height:42px;
+        border-radius:7px;
+        background:#fff;
+        display:grid;
+        place-content:center;
+        gap:4px;
+      }
+      .mobile-brand-menu span {
+        width:19px;
+        height:2px;
+        border-radius:999px;
+        background:#5a55c7;
+      }
+      .mobile-admin-brand strong {
+        font-size:20px;
+        font-weight:800;
+      }
+      .mobile-brand-dots { display:flex; gap:8px; }
+      .mobile-brand-dots i {
+        width:15px;
+        height:15px;
+        border-radius:50%;
+        background:rgba(255,255,255,.48);
+      }
+      .dashboard-grid {
+        display:grid;
+        grid-template-columns:1fr;
+        gap:15px;
+        padding:0 20px 19px;
+        background:#f4f6f9;
+      }
+      .stat-card {
+        min-height:137px;
+        border-radius:8px;
+        padding:18px 16px;
+        border:1px solid rgba(120,80,80,.22);
+        box-shadow:none;
+        gap:9px;
+      }
+      .stat-card::before,
+      .stat-card::after { display:none; }
+      .stat-label {
+        text-transform:uppercase;
+        color:#55545d;
+        font-size:15px;
+        font-weight:500;
+        letter-spacing:0;
+      }
+      .stat-card strong {
+        color:#111827;
+        font-size:30px;
+        font-weight:800;
+      }
+      .stat-card small {
+        color:#454650;
+        font-size:17px;
+      }
+      .dashboard-grid > .stat-card.red { background:#f8b1b6 !important; }
+      .dashboard-grid > .stat-card.violet { background:#a8b6ff !important; }
+      .dashboard-grid > .stat-card.teal { background:#a5e9a5 !important; }
+      .dashboard-grid > .stat-card.indigo { background:#9fdfea !important; }
+      .analytics-grid {
+        padding:0 20px 22px;
+        gap:20px;
+        background:#f4f6f9;
+      }
+      .panel {
+        border-color:#efb3ad;
+        border-radius:8px;
+        padding:22px 21px;
+        background:#fff;
+        box-shadow:none;
+      }
+      .panel h5 {
+        margin:0 0 24px;
+        color:#21242a;
+        font-size:19px;
+        font-weight:800;
+      }
+      .stats-filters,
+      .order-status-filters,
+      .sales-filters {
+        display:grid;
+        grid-template-columns:1fr;
+        gap:21px;
+        margin-bottom:20px;
+      }
+      .stats-filters label,
+      .order-status-filters label,
+      .sales-filters label {
+        color:#5f3c38;
+        font-size:14px;
+        gap:10px;
+        letter-spacing:0;
+      }
+      .stats-filters select,
+      .order-status-filters select,
+      .sales-filters select,
+      .year-calendar-trigger,
+      .user-search-trigger {
+        min-height:46px;
+        border:1px solid #efb3ad;
+        border-radius:5px;
+        background:#fff;
+        color:#333943;
+        font-size:16px;
+        padding:0 10px;
+      }
+      .stats-chart-wrap {
+        border:1px solid #efb3ad;
+        border-radius:8px;
+        background:#fff;
+        padding:22px 20px;
+        margin:0 0 20px;
+      }
+      .stats-chart-wrap h6 {
+        margin:0 0 24px;
+        color:#22252b;
+        font-size:20px;
+        line-height:1.45;
+        font-weight:800;
+      }
+      .sales-bars-chart {
+        height:250px;
+        border:0;
+        border-radius:0;
+        background:
+          linear-gradient(#eadedd 1px, transparent 1px) 0 32px / 100% 80px no-repeat,
+          linear-gradient(#eadedd 1px, transparent 1px) 0 112px / 100% 80px no-repeat,
+          linear-gradient(#eadedd 1px, transparent 1px) 0 192px / 100% 80px no-repeat;
+        padding:8px 0 0;
+      }
+      .sales-bar { background:#ef1d1d; }
+      .sales-bar-col small {
+        color:#6a4b48;
+        font-size:12px;
+      }
+      .table-panel {
+        padding:25px 30px 18px;
+        background:#f4f6f9;
+      }
+      .table-panel h3 {
+        margin:0 0 36px;
+        color:#050b14;
+        font-size:32px;
+        line-height:1;
+        font-weight:800;
+      }
+      .table-actions {
+        position:absolute;
+        top:126px;
+        right:30px;
+        display:flex;
+        justify-content:flex-end;
+        gap:10px;
+        margin:0;
+      }
+      .crud-btn {
+        min-height:42px;
+        border-radius:14px;
+        border-color:#e00008;
+        color:#c90008;
+        background:#fff;
+        padding:0 14px;
+        font-size:13px;
+        font-weight:600;
+        letter-spacing:0;
+        margin:0;
+      }
+      .crud-btn.refresh { order:1; min-width:100px; background:#fff; color:#c90008; border-color:#e00008; }
+      .crud-btn.add { order:2; min-width:76px; background:#ef2424; color:#fff; border-color:#ef2424; box-shadow:0 3px 0 #c91515; }
+      .crud-btn.refresh::before {
+        content:'C';
+        display:inline-block;
+        margin-right:8px;
+        color:#c90008;
+        font-size:20px;
+        font-weight:500;
+        transform:rotate(-28deg);
+      }
+      .crud-btn.add::before {
+        content:'+';
+        display:inline-block;
+        margin-right:7px;
+        color:#fff;
+        font-size:26px;
+        line-height:0;
+        font-weight:300;
+        vertical-align:-2px;
+      }
+      .users-table-wrap { display:none; }
+      .mobile-user-list {
+        display:grid;
+        gap:22px;
+      }
+      .mobile-user-card {
+        min-height:128px;
+        display:grid;
+        grid-template-columns:60px minmax(0,1fr) 28px;
+        align-items:center;
+        gap:15px;
+        padding:28px 24px 20px 28px;
+        border:1px solid #d9dde1;
+        border-top:5px solid #9c159d;
+        border-radius:9px;
+        background:#fff;
+        box-shadow:0 2px 5px rgba(15,23,42,.14);
+      }
+      .mobile-user-card.expanded {
+        align-items:start;
+      }
+      .mobile-user-avatar {
+        width:58px;
+        height:58px;
+        border-radius:14px;
+        background:#e1e4e7;
+        display:grid;
+        place-items:center;
+        overflow:hidden;
+      }
+      .mobile-user-avatar img {
+        width:100%;
+        height:100%;
+        object-fit:cover;
+      }
+      .mobile-user-avatar span {
+        position:relative;
+        width:22px;
+        height:25px;
+        display:block;
+      }
+      .mobile-user-avatar span::before {
+        content:'';
+        position:absolute;
+        left:50%;
+        top:0;
+        width:7px;
+        height:7px;
+        border:2px solid #60342f;
+        border-radius:50%;
+        transform:translateX(-50%);
+      }
+      .mobile-user-avatar span::after {
+        content:'';
+        position:absolute;
+        left:50%;
+        bottom:0;
+        width:19px;
+        height:9px;
+        border:2px solid #60342f;
+        border-top-left-radius:12px;
+        border-top-right-radius:12px;
+        transform:translateX(-50%);
+      }
+      .mobile-user-copy {
+        min-width:0;
+        display:grid;
+        justify-items:start;
+        gap:10px;
+      }
+      .mobile-user-copy strong {
+        max-width:100%;
+        color:#050b14;
+        font-size:20px;
+        line-height:1.05;
+        font-weight:800;
+        overflow-wrap:anywhere;
+      }
+      .mobile-user-copy .status-pill {
+        border:0;
+        border-radius:999px;
+        padding:7px 12px;
+        background:#d9fce4;
+        color:#047235;
+        font-size:14px;
+        line-height:1;
+        font-weight:800;
+      }
+      .mobile-user-expand {
+        width:28px;
+        height:28px;
+        border:0;
+        border-radius:6px;
+        background:transparent;
+        position:relative;
+        cursor:pointer;
+        align-self:center;
+      }
+      .mobile-user-expand::before {
+        content:'';
+        position:absolute;
+        inset:7px 5px 9px;
+        border-right:4px solid #60342f;
+        border-bottom:4px solid #60342f;
+        transform:rotate(45deg);
+      }
+      .mobile-user-expand.open {
+        background:#fff;
+        box-shadow:0 4px 9px rgba(15,23,42,.16);
+      }
+      .mobile-user-expand.open::before {
+        transform:rotate(225deg);
+        top:12px;
+        bottom:6px;
+      }
+      .mobile-user-actions {
+        grid-column:2 / 4;
+        display:flex;
+        gap:12px;
+        align-items:center;
+        margin-top:1px;
+      }
+      .mobile-action-btn {
+        min-width:70px;
+        min-height:34px;
+        border:1px solid #e00008;
+        border-radius:11px;
+        background:#fff;
+        color:#c90008;
+        font-size:13px;
+        font-weight:800;
+        cursor:pointer;
+      }
+      .mobile-action-btn.view {
+        background:#ef2424;
+        color:#fff;
+        border-color:#ef2424;
+        box-shadow:0 3px 0 #c91515;
+      }
+      .mobile-action-btn.delete {
+        background:#fff;
+        color:#c90008;
+      }
+      .pagination-bar {
+        display:none;
+      }
+    }
+    @media (max-width: 700px) {
+      :host {
+        background:#f5f6fa !important;
+        color:#0b0f17 !important;
+      }
+      .admin-shell,
+      .dashboard-main {
+        background:#f5f6fa !important;
+      }
+      .dashboard-main {
+        padding-bottom:24px !important;
+      }
+      .top-strip {
+        position:sticky !important;
+        top:0 !important;
+        z-index:70 !important;
+        height:64px !important;
+        display:grid !important;
+        grid-template-columns:56px minmax(0,1fr) 56px !important;
+        align-items:center !important;
+        padding:0 16px !important;
+        background:#2f3fa3 !important;
+        border:0 !important;
+        box-shadow:0 2px 8px rgba(15,23,42,.2) !important;
+        color:#fff !important;
+      }
+      .menu-toggle {
+        width:36px !important;
+        height:36px !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+        gap:4px !important;
+      }
+      .menu-toggle span {
+        width:18px !important;
+        height:2px !important;
+        background:#fff !important;
+        border-radius:999px !important;
+      }
+      .top-title {
+        color:#fff !important;
+        font-size:20px !important;
+        font-weight:800 !important;
+        letter-spacing:0 !important;
+      }
+      .top-icons {
+        justify-self:end !important;
+        width:36px !important;
+        height:36px !important;
+        display:grid !important;
+        place-items:center !important;
+        border-radius:14px !important;
+        background:#eef2ff !important;
+        box-shadow:none !important;
+      }
+      .top-icons::before {
+        content:'';
+        width:14px;
+        height:14px;
+        border:1.8px solid #0f172a;
+        border-bottom:0;
+        border-radius:50% 50% 5px 5px;
+        display:block;
+      }
+      .top-icons::after {
+        content:'';
+        position:absolute;
+        width:5px;
+        height:5px;
+        margin-top:-8px;
+        border-radius:50%;
+        border:1.8px solid #0f172a;
+        background:transparent;
+      }
+      .top-icons span { display:none !important; }
+      .title-band,
+      .mobile-admin-brand {
+        display:none !important;
+      }
+      .left-sidebar,
+      .left-sidebar.closed {
+        top:64px !important;
+        border:0 !important;
+      }
+      .mobile-sidebar-backdrop {
+        inset:64px 0 0 !important;
+      }
+      .dashboard-grid,
+      .stats-panel,
+      .order-status-panel,
+      .sales-report-panel {
+        display:none !important;
+      }
+      .dashboard-grid.mobile-active {
+        display:grid !important;
+      }
+      .analytics-grid {
+        display:block !important;
+        padding:0 16px 22px !important;
+        background:#f5f6fa !important;
+      }
+      .panel.mobile-active {
+        display:block !important;
+      }
+      .dashboard-grid {
+        grid-template-columns:1fr !important;
+        gap:20px !important;
+        padding:16px 16px 24px !important;
+        background:#f5f6fa !important;
+      }
+      .stat-card {
+        min-height:135px !important;
+        border:0 !important;
+        border-radius:7px !important;
+        box-shadow:none !important;
+        padding:22px 12px !important;
+        gap:8px !important;
+      }
+      .stat-card::before,
+      .stat-card::after {
+        display:none !important;
+      }
+      .stat-label {
+        color:#0b1220 !important;
+        font-size:15px !important;
+        font-weight:400 !important;
+        line-height:1.25 !important;
+        text-transform:none !important;
+      }
+      .stat-card strong {
+        color:#000 !important;
+        font-size:28px !important;
+        font-weight:800 !important;
+        line-height:1.1 !important;
+      }
+      .stat-card small {
+        color:#243044 !important;
+        font-size:12px !important;
+        line-height:1.25 !important;
+      }
+      .dashboard-grid > .stat-card.red { background:#ff9fa7 !important; }
+      .dashboard-grid > .stat-card.violet { background:#8fc4fa !important; }
+      .dashboard-grid > .stat-card.teal { background:#82e8a5 !important; }
+      .dashboard-grid > .stat-card.indigo { background:#5ed6e6 !important; }
+      .stats-panel {
+        margin:0 16px 24px !important;
+        border:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+        padding:0 !important;
+        min-height:0 !important;
+      }
+      .stats-panel h5 {
+        margin:4px 0 16px !important;
+        color:#0b0f17 !important;
+        font-size:16px !important;
+        font-weight:800 !important;
+      }
+      .stats-panel .stats-filters,
+      .stats-panel .stats-chart-wrap {
+        margin-left:0 !important;
+        margin-right:0 !important;
+      }
+      .stats-panel .stats-filters {
+        border:1px solid #c6cbd8 !important;
+        border-bottom:0 !important;
+        border-radius:7px 7px 0 0 !important;
+        background:#fff !important;
+        padding:24px 24px 0 !important;
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:16px !important;
+        margin-bottom:0 !important;
+      }
+      .stats-panel .stats-chart-wrap {
+        border-left:1px solid #c6cbd8 !important;
+        border-right:1px solid #c6cbd8 !important;
+        border-top:0 !important;
+        border-bottom:0 !important;
+        border-radius:0 !important;
+        background:#fff !important;
+        padding:22px 24px 12px !important;
+        margin:0 !important;
+      }
+      .stats-panel .stats-chart-wrap:last-child {
+        border-bottom:1px solid #c6cbd8 !important;
+        border-radius:0 0 7px 7px !important;
+        padding-bottom:24px !important;
+      }
+      .stats-panel h6 {
+        margin:0 0 14px !important;
+        color:#0b0f17 !important;
+        font-size:15px !important;
+        font-weight:500 !important;
+        line-height:1.35 !important;
+      }
+      .stats-filters label,
+      .order-status-filters label,
+      .sales-filters label {
+        color:#1f2937 !important;
+        font-size:13px !important;
+        font-weight:400 !important;
+        gap:8px !important;
+      }
+      .stats-filters select,
+      .order-status-filters select,
+      .sales-filters select,
+      .year-calendar-trigger,
+      .user-search-trigger {
+        width:100% !important;
+        min-height:39px !important;
+        border:1px solid #c4c9d8 !important;
+        border-radius:4px !important;
+        background:#fff !important;
+        color:#1f2937 !important;
+        box-shadow:none !important;
+        font-size:14px !important;
+        font-weight:400 !important;
+        padding:0 13px !important;
+      }
+      .sales-bars-chart {
+        height:185px !important;
+        border:0 !important;
+        border-bottom:1px solid #c4c9d8 !important;
+        border-radius:0 !important;
+        background:#fff !important;
+        padding:0 !important;
+        gap:4px !important;
+      }
+      .sales-bars-chart .sales-bar {
+        display:none !important;
+      }
+      .sales-bar-col small {
+        color:#4b5563 !important;
+        font-size:10px !important;
+      }
+      .order-status-panel {
+        padding:18px 16px 24px !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+        min-height:0 !important;
+      }
+      .order-status-panel h5 {
+        margin:0 0 22px !important;
+        color:#102c9a !important;
+        font-size:24px !important;
+        font-weight:800 !important;
+      }
+      .order-status-filters {
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:18px !important;
+        margin:0 0 34px !important;
+        padding:0 !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+      }
+      .order-status-filters :is(select, .year-calendar-trigger, .user-search-trigger) {
+        width:100% !important;
+        min-width:0 !important;
+        max-width:100% !important;
+        min-height:38px !important;
+        border:1px solid #c4c9d8 !important;
+        border-radius:4px !important;
+        color:#1f2937 !important;
+        font-size:14px !important;
+        font-weight:400 !important;
+        padding:0 13px !important;
+        background:#fff !important;
+        box-shadow:none !important;
+        overflow:hidden !important;
+        text-overflow:ellipsis !important;
+        white-space:nowrap !important;
+      }
+      .order-status-filters label {
+        color:#111827 !important;
+        font-size:12px !important;
+        font-weight:400 !important;
+        gap:8px !important;
+      }
+      .order-status-filters .user-search-trigger span:first-child {
+        min-width:0 !important;
+        overflow:hidden !important;
+        text-overflow:ellipsis !important;
+        white-space:nowrap !important;
+        text-align:left !important;
+      }
+      .order-status-view {
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:30px !important;
+        width:min(100%, 252px) !important;
+        margin:0 auto !important;
+        padding:34px 34px 32px !important;
+        border:1px solid #e1e5ec !important;
+        border-radius:7px !important;
+        background:#fff !important;
+        box-shadow:0 4px 16px rgba(15,23,42,.08) !important;
+      }
+      .donut {
+        width:174px !important;
+        height:174px !important;
+        margin:0 auto 4px !important;
+        background:conic-gradient(#18bdae 0 100%) !important;
+      }
+      .donut::after {
+        inset:31px !important;
+      }
+      .order-status-legend {
+        gap:20px !important;
+      }
+      .order-status-legend li {
+        grid-template-columns:18px minmax(0,1fr) auto !important;
+        gap:12px !important;
+        color:#2f3545 !important;
+        font-size:22px !important;
+      }
+      .order-status-legend .dot {
+        width:18px !important;
+        height:18px !important;
+      }
+      .order-status-legend b {
+        color:#000 !important;
+        font-size:20px !important;
+        font-weight:800 !important;
+      }
+      .sales-report-panel {
+        padding:18px 16px 24px !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+      }
+      .sales-report-panel h5 {
+        margin:0 0 22px !important;
+        color:#0a0a0a !important;
+        font-size:24px !important;
+        font-weight:800 !important;
+      }
+      .sales-filters {
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:18px !important;
+        margin:0 0 34px !important;
+      }
+      .sales-filters select,
+      .sales-filters .year-calendar-trigger {
+        min-height:38px !important;
+        font-size:14px !important;
+      }
+      .sales-summary-grid {
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:18px !important;
+        margin:0 0 34px !important;
+      }
+      .sales-summary-card,
+      .sales-breakdown-card {
+        border:0 !important;
+        border-radius:7px !important;
+        background:#fff !important;
+        box-shadow:0 4px 16px rgba(15,23,42,.08) !important;
+      }
+      .sales-summary-card {
+        min-height:111px !important;
+        padding:26px 25px !important;
+      }
+      .sales-summary-card small {
+        color:#111827 !important;
+        font-size:13px !important;
+      }
+      .sales-summary-card strong {
+        margin-top:12px !important;
+        display:block !important;
+        color:#000 !important;
+        font-size:29px !important;
+        font-weight:800 !important;
+      }
+      .sales-breakdown-grid {
+        display:grid !important;
+        grid-template-columns:1fr !important;
+        gap:18px !important;
+        margin:0 0 36px !important;
+      }
+      .sales-breakdown-card {
+        padding:25px !important;
+      }
+      .sales-breakdown-card h6 {
+        margin:0 0 20px !important;
+        color:#0a0a0a !important;
+        font-size:20px !important;
+        font-weight:800 !important;
+      }
+      .sales-breakdown-card .sales-bars {
+        height:198px !important;
+        border:1px solid #d8dce5 !important;
+        border-radius:4px !important;
+        background:#f8f9fb !important;
+        padding:18px 34px 12px !important;
+        gap:42px !important;
+      }
+      .sales-breakdown-card .sales-bar {
+        width:33px !important;
+        max-width:33px !important;
+        border-radius:0 !important;
+        background:linear-gradient(180deg,#037a78,#4051c9) !important;
+      }
+      .sales-breakdown-card li {
+        min-height:30px !important;
+        border-bottom:1px solid #e3e6ed !important;
+        font-size:16px !important;
+      }
+      .sales-table-wrap {
+        border:0 !important;
+        border-radius:5px !important;
+        box-shadow:0 4px 16px rgba(15,23,42,.08) !important;
+      }
+      .sales-table {
+        font-size:14px !important;
+      }
+      .sales-table th {
+        height:46px !important;
+        background:#2f456d !important;
+        color:#fff !important;
+        text-align:left !important;
+        font-size:14px !important;
+      }
+      .sales-table td {
+        height:46px !important;
+        background:#fff !important;
+        color:#111827 !important;
+      }
+      .mobile-admin-tabbar {
+        position:relative !important;
+        z-index:20 !important;
+        height:58px !important;
+        width:calc(100% - 84px) !important;
+        display:grid !important;
+        grid-template-columns:repeat(4,1fr) !important;
+        align-items:center !important;
+        margin:6px auto 16px !important;
+        padding:5px 32px !important;
+        border:1px solid #bfc5cf !important;
+        border-radius:4px 4px 0 0 !important;
+        background:#e0e5eb !important;
+        box-shadow:0 2px 6px rgba(15,23,42,.1) !important;
+      }
+      .mobile-admin-tabbar button {
+        width:48px !important;
+        height:48px !important;
+        justify-self:center !important;
+        display:grid !important;
+        place-items:center !important;
+        border:0 !important;
+        border-radius:16px !important;
+        background:transparent !important;
+        color:#1f2937 !important;
+        box-shadow:none !important;
+        padding:0 !important;
+      }
+      .mobile-admin-tabbar button.active {
+        background:#4557c8 !important;
+        color:#fff !important;
+      }
+      .tab-icon {
+        position:relative;
+        display:block;
+        width:22px;
+        height:22px;
+      }
+      .tab-icon.home::before {
+        content:'';
+        position:absolute;
+        inset:6px 4px 2px;
+        border:2px solid currentColor;
+        border-top:0;
+      }
+      .tab-icon.home::after {
+        content:'';
+        position:absolute;
+        left:4px;
+        top:3px;
+        width:14px;
+        height:14px;
+        border-left:2px solid currentColor;
+        border-top:2px solid currentColor;
+        transform:rotate(45deg);
+      }
+      .tab-icon.chart::before {
+        content:'';
+        position:absolute;
+        left:1px;
+        top:11px;
+        width:4px;
+        height:4px;
+        border-radius:50%;
+        background:currentColor;
+        box-shadow:7px -5px 0 currentColor, 15px -9px 0 currentColor;
+      }
+      .tab-icon.chart::after {
+        content:'';
+        position:absolute;
+        left:4px;
+        top:9px;
+        width:17px;
+        height:9px;
+        border-top:2px solid currentColor;
+        border-right:2px solid currentColor;
+        transform:skewY(-28deg);
+      }
+      .tab-icon.list::before {
+        content:'';
+        position:absolute;
+        inset:2px 3px;
+        border:2px solid currentColor;
+        border-radius:2px;
+      }
+      .tab-icon.list::after {
+        content:'';
+        position:absolute;
+        left:8px;
+        top:7px;
+        width:8px;
+        height:2px;
+        background:currentColor;
+        box-shadow:0 5px 0 currentColor,0 10px 0 currentColor,-4px 0 0 currentColor,-4px 5px 0 currentColor,-4px 10px 0 currentColor;
+      }
+      .tab-icon.user::before {
+        content:'';
+        position:absolute;
+        left:8px;
+        top:3px;
+        width:6px;
+        height:6px;
+        border:2px solid currentColor;
+        border-radius:50%;
+      }
+      .tab-icon.user::after {
+        content:'';
+        position:absolute;
+        left:5px;
+        bottom:3px;
+        width:12px;
+        height:7px;
+        border:2px solid currentColor;
+        border-top-left-radius:10px;
+        border-top-right-radius:10px;
+      }
+    }
+
+    @media (max-width: 430px) {
+      .top-title { font-size:22px; }
+      .table-panel { padding-left:20px; padding-right:20px; }
+      .table-panel h3 { font-size:30px; margin-bottom:36px; }
+      .table-actions { top:127px; right:20px; gap:9px; }
+      .crud-btn { min-height:40px; padding:0 12px; font-size:12px; border-radius:14px; }
+      .crud-btn.refresh { min-width:97px; }
+      .crud-btn.add { min-width:75px; }
+      .crud-btn.refresh::before { margin-right:7px; font-size:19px; }
+      .crud-btn.add::before { margin-right:6px; font-size:24px; }
+      .mobile-user-list { gap:22px; }
+      .mobile-user-card {
+        min-height:124px;
+        grid-template-columns:56px minmax(0,1fr) 26px;
+        gap:14px;
+        padding:27px 22px 20px 20px;
+      }
+      .mobile-user-avatar {
+        width:56px;
+        height:56px;
+        border-radius:14px;
+      }
+      .mobile-user-avatar span {
+        width:24px;
+        height:27px;
+      }
+      .mobile-user-avatar span::before {
+        width:8px;
+        height:8px;
+        border-width:3px;
+      }
+      .mobile-user-avatar span::after {
+        width:21px;
+        height:10px;
+        border-width:3px;
+      }
+      .mobile-user-copy { gap:12px; }
+      .mobile-user-copy strong { font-size:20px; line-height:1.05; }
+      .mobile-user-copy .status-pill { font-size:14px; padding:7px 12px; }
+      .mobile-user-expand {
+        width:29px;
+        height:29px;
+      }
+      .mobile-user-expand::before {
+        inset:7px 5px 9px;
+        border-right-width:4px;
+        border-bottom-width:4px;
+      }
+      .mobile-user-actions { grid-column:2 / 4; }
+      .mobile-action-btn { min-width:72px; min-height:35px; font-size:14px; border-radius:12px; }
+      .left-sidebar,
+      .left-sidebar.closed { width:264px; }
+    }
   `
 })
 export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly pageSize = 10;
   readonly tab = signal<AdminTab>('dashboard');
   readonly menuOpen = signal(true);
+  readonly mobileDashboardView = signal<'overview' | 'status' | 'reports' | 'profile'>('overview');
   readonly dashboardDate = signal(new Date());
   private dashboardClockHandle: ReturnType<typeof setInterval> | null = null;
   readonly pageByTab = signal<Record<PaginatedTab, number>>({
@@ -864,6 +2053,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   });
 
   readonly users = signal<ApiUser[]>([]);
+  readonly expandedMobileUserId = signal<string | null>(null);
   readonly products = signal<Product[]>([]);
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly productSubcategories = signal<ProductSubcategory[]>([]);
@@ -1302,6 +2492,9 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.dashboardClockHandle = setInterval(() => this.dashboardDate.set(new Date()), 60_000);
+    if (this.isMobileAdminView()) {
+      this.menuOpen.set(false);
+    }
 
     const tabFromQuery = this.route.snapshot.queryParamMap.get('tab') as AdminTab | null;
     if (tabFromQuery && ['dashboard', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
@@ -1329,10 +2522,17 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     if (next !== 'dashboard') {
       this.ensureValidPage(next);
     }
+    if (this.isMobileAdminView()) {
+      this.menuOpen.set(false);
+    }
   }
 
   toggleMenu(): void {
     this.menuOpen.update((v) => !v);
+  }
+
+  private isMobileAdminView(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
   }
 
   refreshCurrent(): void {
@@ -1433,14 +2633,16 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   groupPlanMonths(item: Product): string {
     const values = item.productPlans
-      .map((plan) => plan.groupPlanMonth)
+      .filter((plan) => plan.planType === 'Group')
+      .map((plan) => plan.durationInMonths)
       .filter((value): value is number => Number(value) > 0);
     return values.length ? values.join(', ') : '-';
   }
 
   groupPlanPrices(item: Product): string {
     const values = item.productPlans
-      .map((plan) => plan.groupPlanPrice)
+      .filter((plan) => plan.planType === 'Group')
+      .map((plan) => plan.price)
       .filter((value): value is number => Number(value) > 0)
       .map((value) => this.formatCurrency(value));
     return values.length ? values.join(', ') : '-';
@@ -1448,7 +2650,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   groupPlanLicenses(item: Product): string {
     const values = item.productPlans
-      .map((plan) => plan.groupNoOfLicenses)
+      .filter((plan) => plan.planType === 'Group')
+      .map((plan) => plan.noOfLicensesAssigned)
       .filter((value): value is number => Number(value) > 0);
     return values.length ? values.join(', ') : '-';
   }
@@ -1459,6 +2662,14 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   editUser(user: ApiUser): void {
     void this.router.navigate(['/admin/users', user.id]);
+  }
+
+  viewUser(user: ApiUser): void {
+    void this.router.navigate(['/admin/users', user.id, 'view']);
+  }
+
+  toggleMobileUserActions(user: ApiUser): void {
+    this.expandedMobileUserId.update((id) => id === user.id ? null : user.id);
   }
 
   deleteUser(user: ApiUser): void {

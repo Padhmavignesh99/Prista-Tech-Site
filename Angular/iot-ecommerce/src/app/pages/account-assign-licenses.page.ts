@@ -28,7 +28,7 @@ import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, Softwar
               <option [ngValue]="0">All Licenses</option>
               @for (sub of subscribedAppWiseSubscriptions(); track sub.subscriptionId) { <option [ngValue]="sub.subscriptionId">{{ getSubscriptionAppName(sub) }}</option> }
             </select>
-            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn">&#128269;</button></div>
+            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search assignments"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
           </div>
         </div>
         @if (!loading) {
@@ -46,7 +46,7 @@ import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, Softwar
                   <article class="user-item">
                     <div class="avatar" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="18" stroke="#222" stroke-width="1.5"/><circle cx="20" cy="15" r="7" stroke="#222" stroke-width="1.5"/><path d="M7 33c2.5-6.5 8-10 13-10s10.5 3.5 13 10" stroke="#222" stroke-width="1.5" stroke-linecap="round"/></svg></div>
                     <div class="user-text"><h4>{{ getEmployeeLabel(item) }}</h4><p>Group: {{ getGroupLabel(item) }}</p><p class="bundle-line">{{ getLicenseBundleName(item) }}</p></div>
-                    <div class="user-actions"><button type="button" (click)="editAssign(item)" aria-label="Edit assignment">&#9998;</button><button type="button" (click)="deleteAssign(item)" aria-label="Delete assignment">&#128465;</button></div>
+                    <div class="user-actions"><button type="button" (click)="editAssign(item)" aria-label="Edit assignment"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button><button type="button" (click)="deleteAssign(item)" aria-label="Delete assignment"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button></div>
                   </article>
                 }
               </div>
@@ -441,18 +441,11 @@ export class AccountAssignLicensesPageComponent implements OnInit {
     const choices = (plans ?? []).flatMap((plan) => {
       const rows = [{
         price: Number(plan.price || 0),
-        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1)),
+        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1))
+          + (plan.freePlan ? Math.max(0, Number(plan.freeMonth || 0)) : 0),
         licenseCount: Math.max(1, Number(plan.noOfLicensesAssigned || 1)),
-        isGroup: false
+        isGroup: plan.planType === 'Group'
       }];
-      if (Number(plan.groupPlanMonth || 0) > 0 && Number(plan.groupPlanPrice || 0) >= 0 && Number(plan.groupNoOfLicenses || 0) > 0) {
-        rows.push({
-          price: Number(plan.groupPlanPrice || 0),
-          durationInMonths: Math.max(1, Number(plan.groupPlanMonth || 1)),
-          licenseCount: Math.max(1, Number(plan.groupNoOfLicenses || 1)),
-          isGroup: true
-        });
-      }
       return rows;
     });
 

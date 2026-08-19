@@ -124,14 +124,14 @@ public class CartController(AppDbContext dbContext) : ControllerBase
         {
             // For software in cart, use the shortest-duration plan.
             return plans
-                .Where(p => p.DurationInMonths > 0)
+                .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
                 .Select(p => p.Price)
                 .FirstOrDefault();
         }
 
         var duration0 = plans
-            .Where(p => p.DurationInMonths == 0)
+            .Where(p => p.PlanType == "Individual" && p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)
             .Select(p => p.Price)
             .FirstOrDefault();
@@ -143,7 +143,7 @@ public class CartController(AppDbContext dbContext) : ControllerBase
 
         // If a product doesn't have a 0-month plan, fall back to the shortest positive-duration plan.
         return plans
-            .Where(p => p.DurationInMonths > 0)
+            .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
             .OrderBy(p => p.DurationInMonths)
             .Select(p => p.Price)
             .FirstOrDefault();

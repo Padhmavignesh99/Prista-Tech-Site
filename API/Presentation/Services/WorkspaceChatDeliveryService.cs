@@ -38,7 +38,8 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
         var pushTokenProtector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("PristaTech.WorkspacePushToken.v1");
         var now = DateTime.UtcNow;
         var due = await db.WorkspaceChatMessages.Include(x => x.Sender)
-            .Where(x => x.DeliveredAtUtc == null && x.ScheduledForUtc != null && x.ScheduledForUtc <= now)
+            .Where(x => x.DeliveredAtUtc == null && x.ScheduledForUtc != null && x.ScheduledForUtc <= now &&
+                !(x.MessageType == "call" && x.CallStatus != null && x.CallStatus.Contains("|scheduled")))
             .OrderBy(x => x.ScheduledForUtc).Take(100).ToListAsync(cancellationToken);
         if (due.Count == 0) return;
         foreach (var message in due) { message.DeliveredAtUtc = now; message.SentAtUtc = message.ScheduledForUtc!.Value; }

@@ -296,6 +296,21 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("CartItems");
                 });
 
+            modelBuilder.Entity("API.Models.CatalogDefaultMedia", b =>
+                {
+                    b.Property<string>("MediaKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("ImageData")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("MediaKey");
+
+                    b.ToTable("CatalogDefaultMedia");
+                });
+
             modelBuilder.Entity("API.Models.Department", b =>
                 {
                     b.Property<int>("DepartmentId")
@@ -948,6 +963,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<DateTime?>("ChatHistoryVisibleFromUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1489,6 +1507,50 @@ namespace API.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API.Models.ProductGroupPlan", b =>
+                {
+                    b.Property<int>("ProductGroupPlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductGroupPlanId"));
+
+                    b.Property<decimal?>("Discount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("DurationInMonths")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FreeMonth")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("FreePlan")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("NoOfLicenses")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PlanPoints")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductGroupPlanId");
+
+                    b.HasIndex("ProductId", "DurationInMonths")
+                        .IsUnique();
+
+                    b.ToTable("ProductGroupPlans");
+                });
+
             modelBuilder.Entity("API.Models.ProductImage", b =>
                 {
                     b.Property<int>("ProductImageId")
@@ -1521,19 +1583,68 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("ProductImages");
                 });
 
-            modelBuilder.Entity("API.Models.ProductPlan", b =>
+            modelBuilder.Entity("API.Models.ProductIndividualPlan", b =>
                 {
-                    b.Property<int>("ProductPlanId")
+                    b.Property<int>("ProductIndividualPlanId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductPlanId"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductIndividualPlanId"));
 
                     b.Property<decimal?>("Discount")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DurationInMonths")
                         .HasColumnType("int");
+
+                    b.Property<int?>("FreeMonth")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("FreePlan")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("NoOfLicensesAssigned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("PlanPoints")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductIndividualPlanId");
+
+                    b.HasIndex("ProductId", "DurationInMonths")
+                        .IsUnique();
+
+                    b.ToTable("ProductIndividualPlans");
+                });
+
+            modelBuilder.Entity("API.Models.ProductPlan", b =>
+                {
+                    b.Property<int>("ProductPlanId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Discount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("DurationInMonths")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FreeMonth")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("FreePlan")
+                        .HasColumnType("bit");
 
                     b.Property<int?>("GroupNoOfLicenses")
                         .HasColumnType("int");
@@ -1548,9 +1659,17 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bit");
 
                     b.Property<int>("NoOfLicensesAssigned")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<string>("PlanPoints")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PlanType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
@@ -1560,10 +1679,11 @@ namespace API.Infrastructure.Migrations
 
                     b.HasKey("ProductPlanId");
 
-                    b.HasIndex("ProductId", "DurationInMonths")
-                        .IsUnique();
+                    b.HasIndex("ProductId");
 
-                    b.ToTable("ProductPlans");
+                    b.ToTable((string)null);
+
+                    b.ToView("ProductPlans", (string)null);
                 });
 
             modelBuilder.Entity("API.Models.ProductReview", b =>
@@ -1636,6 +1756,14 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SubscriptionId"));
+
+                    b.Property<bool>("CancelAtPeriodEnd")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("CancelledOn")
+                        .HasColumnType("datetime2");
 
                     b.Property<long>("CreatedBy")
                         .HasColumnType("bigint");
@@ -2835,6 +2963,12 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<long?>("ScheduledCallMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ScheduledEndAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("StartedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -2856,6 +2990,8 @@ namespace API.Infrastructure.Migrations
                     b.HasKey("WorkspaceChatCallSessionId");
 
                     b.HasIndex("OrganizationGroupId", "StartedAtUtc");
+
+                    b.HasIndex("Status", "ScheduledEndAtUtc");
 
                     b.ToTable("WorkspaceChatCallSessions");
                 });
@@ -2904,6 +3040,50 @@ namespace API.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("WorkspaceChatCloudBackups");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatContactRequest", b =>
+                {
+                    b.Property<long>("WorkspaceChatContactRequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatContactRequestId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<long>("RecipientUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RequesterUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("RespondedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("WorkspaceChatContactRequestId");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("RequesterUserId");
+
+                    b.HasIndex("TenantId", "RequesterUserId", "RecipientUserId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "RecipientUserId", "Status", "CreatedAtUtc");
+
+                    b.ToTable("WorkspaceChatContactRequests");
                 });
 
             modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
@@ -3872,10 +4052,32 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Subcategory");
                 });
 
+            modelBuilder.Entity("API.Models.ProductGroupPlan", b =>
+                {
+                    b.HasOne("API.Models.Product", "Product")
+                        .WithMany("ProductGroupPlans")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("API.Models.ProductImage", b =>
                 {
                     b.HasOne("API.Models.Product", "Product")
                         .WithMany("ProductImages")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("API.Models.ProductIndividualPlan", b =>
+                {
+                    b.HasOne("API.Models.Product", "Product")
+                        .WithMany("ProductIndividualPlans")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -4218,6 +4420,33 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatContactRequest", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "RecipientUser")
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "RequesterUser")
+                        .WithMany()
+                        .HasForeignKey("RequesterUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RecipientUser");
+
+                    b.Navigation("RequesterUser");
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
                 {
                     b.HasOne("API.Models.Tenant", "Tenant")
@@ -4492,7 +4721,11 @@ namespace API.Infrastructure.Migrations
 
             modelBuilder.Entity("API.Models.Product", b =>
                 {
+                    b.Navigation("ProductGroupPlans");
+
                     b.Navigation("ProductImages");
+
+                    b.Navigation("ProductIndividualPlans");
 
                     b.Navigation("ProductPlans");
 

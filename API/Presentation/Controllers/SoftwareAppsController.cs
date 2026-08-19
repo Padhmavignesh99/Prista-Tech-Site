@@ -71,7 +71,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 p.ProductDescription ?? p.Whatisit,
                 p.ProductCategory.Title,
                 db.ProductPlans
-                    .Where(pl => pl.ProductId == p.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                    .Where(pl => pl.ProductId == p.ProductId && pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths > 0)
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Price)
                     .FirstOrDefault(),
@@ -447,7 +447,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 var licenseCount = 1;
                 foreach (var item in ordered)
                 {
-                    endOn = endOn.AddMonths(Math.Max(1, item.MatchedPlan.DurationInMonths));
+                    endOn = endOn.AddMonths(item.MatchedPlan.DurationInMonths);
                     licenseCount = Math.Max(licenseCount, item.MatchedPlan.LicenseCount);
                 }
 
@@ -641,24 +641,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
         return plans
             .SelectMany(plan =>
             {
-                var choices = new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
+                return new List<(ProductPlan Plan, bool IsGroupPlan, decimal Price, int DurationInMonths, int LicenseCount)>
                 {
-                    (plan, false, plan.Price, Math.Max(1, plan.DurationInMonths), Math.Max(1, plan.NoOfLicensesAssigned))
+                    (plan, plan.PlanType == "Group", plan.Price, GetEffectiveDurationMonths(plan), Math.Max(1, plan.NoOfLicensesAssigned))
                 };
-
-                if (plan.GroupPlanMonth.GetValueOrDefault() > 0 &&
-                    plan.GroupPlanPrice.HasValue &&
-                    plan.GroupNoOfLicenses.GetValueOrDefault() > 0)
-                {
-                    choices.Add((
-                        plan,
-                        true,
-                        plan.GroupPlanPrice.Value,
-                        Math.Max(1, plan.GroupPlanMonth.GetValueOrDefault()),
-                        Math.Max(1, plan.GroupNoOfLicenses.GetValueOrDefault())));
-                }
-
-                return choices;
             })
             .OrderBy(x => Math.Abs(x.Price - unitPrice))
             .ThenByDescending(x => wantsGroupPlan && x.IsGroupPlan)
@@ -668,6 +654,10 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
             .FirstOrDefault();
     }
+
+    private static int GetEffectiveDurationMonths(ProductPlan plan) =>
+        Math.Max(1, plan.DurationInMonths) +
+        (plan.FreePlan ? Math.Max(0, plan.FreeMonth ?? 0) : 0);
 
     [Authorize]
     [HttpPost("{softwareAppId:int}/launch")]

@@ -17,7 +17,7 @@ import { DepartmentItem, DesignationItem, EmployeeItem, SiteItem } from '../core
         <div class="employees-head">
           <h2>Employees</h2>
           <div class="head-actions">
-            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn">&#128269;</button></div>
+            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search employees"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
             <button type="button" class="add-btn" (click)="addEmployee()">Add</button>
           </div>
         </div>

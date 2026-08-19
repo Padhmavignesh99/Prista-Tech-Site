@@ -103,32 +103,32 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.IsUpcoming,
                 p.IsActive,
                 AppDisplayPrice = p.ProductPlans
-                    .Where(pl => pl.IsActive != false && pl.DurationInMonths > 0)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths > 0)
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Price)
                     .FirstOrDefault(),
                 AppDisplayDiscount = p.ProductPlans
-                    .Where(pl => pl.IsActive != false && pl.DurationInMonths > 0)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths > 0)
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Discount ?? 0m)
                     .FirstOrDefault(),
                 ProductDurationZeroPrice = p.ProductPlans
-                    .Where(pl => pl.IsActive != false && pl.DurationInMonths == 0)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths == 0)
                     .OrderBy(pl => pl.ProductPlanId)
                     .Select(pl => pl.Price)
                     .FirstOrDefault(),
                 ProductDurationZeroDiscount = p.ProductPlans
-                    .Where(pl => pl.IsActive != false && pl.DurationInMonths == 0)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths == 0)
                     .OrderBy(pl => pl.ProductPlanId)
                     .Select(pl => pl.Discount ?? 0m)
                     .FirstOrDefault(),
                 ProductFallbackPrice = p.ProductPlans
-                    .Where(pl => pl.IsActive != false)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual")
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Price)
                     .FirstOrDefault(),
                 ProductFallbackDiscount = p.ProductPlans
-                    .Where(pl => pl.IsActive != false)
+                    .Where(pl => pl.IsActive != false && pl.PlanType == "Individual")
                     .OrderBy(pl => pl.DurationInMonths)
                     .Select(pl => pl.Discount ?? 0m)
                     .FirstOrDefault(),
@@ -139,13 +139,17 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                     .Select(pl => new ProductPlanResponseDto(
                         pl.ProductPlanId,
                         pl.ProductId,
+                        pl.PlanType,
                         pl.DurationInMonths,
-                        p.IsApp == true ? 1 : pl.NoOfLicensesAssigned,
+                        p.IsApp == true && pl.PlanType == "Individual" ? 1 : pl.NoOfLicensesAssigned,
                         pl.Price,
                         pl.Discount,
                         pl.GroupPlanMonth,
                         pl.GroupPlanPrice,
                         pl.GroupNoOfLicenses,
+                        pl.FreePlan,
+                        pl.FreeMonth,
+                        pl.PlanPoints,
                         pl.IsActive
                     ))
                     .ToList()

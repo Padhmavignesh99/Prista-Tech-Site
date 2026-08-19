@@ -182,13 +182,17 @@ public static class ApiMappingExtensions
                 .Select(p => new ProductPlanResponseDto(
                     p.ProductPlanId,
                     p.ProductId,
+                    p.PlanType,
                     p.DurationInMonths,
-                    product.IsApp == true ? 1 : p.NoOfLicensesAssigned,
+                    product.IsApp == true && p.PlanType == "Individual" ? 1 : p.NoOfLicensesAssigned,
                     p.Price,
                     p.Discount,
                     p.GroupPlanMonth,
                     p.GroupPlanPrice,
                     p.GroupNoOfLicenses,
+                    p.FreePlan,
+                    p.FreeMonth,
+                    p.PlanPoints,
                     p.IsActive
                 ))
                 .ToList()
@@ -197,7 +201,7 @@ public static class ApiMappingExtensions
     private static decimal ResolveDisplayPrice(Product product)
     {
         var plans = product.ProductPlans
-            .Where(p => p.IsActive != false)
+            .Where(p => p.IsActive != false && p.PlanType == "Individual")
             .ToList();
 
         if (plans.Count == 0)
@@ -232,7 +236,7 @@ public static class ApiMappingExtensions
     private static decimal ResolveDisplayDiscountPercent(Product product)
     {
         var plans = product.ProductPlans
-            .Where(p => p.IsActive != false)
+            .Where(p => p.IsActive != false && p.PlanType == "Individual")
             .ToList();
 
         if (plans.Count == 0)

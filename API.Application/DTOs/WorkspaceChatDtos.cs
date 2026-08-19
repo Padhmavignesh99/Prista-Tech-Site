@@ -70,6 +70,9 @@ public sealed record CreateWorkspaceChatPollRequest(int GroupId, string Question
 public sealed record WorkspaceChatPollDto(long Id, string Question, bool AllowsMultiple, IReadOnlyCollection<WorkspaceChatPollOptionDto> Options);
 public sealed record WorkspaceChatPollOptionDto(long Id, string Text, int VoteCount, bool VotedByMe);
 public sealed record CreateWorkspaceChatTaskRequest(int GroupId, string Title, string? Description, DateTime? DueAtUtc, long? AssignedUserId);
+public sealed record CreateWorkspaceChatContactRequest(string Email);
+public sealed record WorkspaceChatContactRequestDto(long Id, long RequesterUserId, string RequesterName, string RequesterEmail, long RecipientUserId, string RecipientName, string Status, DateTime CreatedAtUtc, DateTime? RespondedAtUtc, int? DirectGroupId = null);
+public sealed record WorkspaceChatContactDto(long UserId, string DisplayName, string Email, DateTime AcceptedAtUtc, int DirectGroupId);
 public sealed record WorkspaceChatTaskDto(long Id, string Title, string? Description, DateTime? DueAtUtc, long? AssignedUserId, string Status, DateTime? CompletedAtUtc);
 public sealed record WorkspaceChatCallSessionDto(long Id, int GroupId, long HostUserId, string CallType, string Status, DateTime StartedAtUtc, DateTime? EndedAtUtc, IReadOnlyCollection<WorkspaceChatCallParticipantDto> Participants, IReadOnlyCollection<string> BreakoutRooms, string MeetingMode, string? DialInPhoneNumber, string? DialInAccessCode, string? LiveStreamPlatform, string? LiveStreamStatus, string? LiveStreamPlaybackUrl);
 public sealed record WorkspaceChatCallParticipantDto(long UserId, string Name, bool IsCoHost, DateTime JoinedAtUtc, DateTime? LeftAtUtc, string RoomName);

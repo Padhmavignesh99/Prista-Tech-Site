@@ -791,18 +791,11 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     const choices = (plans ?? []).flatMap((plan) => {
       const rows = [{
         price: Number(plan.price || 0),
-        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1)),
+        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1))
+          + (plan.freePlan ? Math.max(0, Number(plan.freeMonth || 0)) : 0),
         licenseCount: Math.max(1, Number(plan.noOfLicensesAssigned || 1)),
-        isGroup: false
+        isGroup: plan.planType === 'Group'
       }];
-      if (Number(plan.groupPlanMonth || 0) > 0 && Number(plan.groupPlanPrice || 0) >= 0 && Number(plan.groupNoOfLicenses || 0) > 0) {
-        rows.push({
-          price: Number(plan.groupPlanPrice || 0),
-          durationInMonths: Math.max(1, Number(plan.groupPlanMonth || 1)),
-          licenseCount: Math.max(1, Number(plan.groupNoOfLicenses || 1)),
-          isGroup: true
-        });
-      }
       return rows;
     });
 

@@ -365,7 +365,7 @@ type ProductSectionId =
                       </div>
                       <div class="chip-list">
                         @for (chip of selectedFilterChips(); track chip.key) {
-                          <button type="button" class="chip" (click)="removeFilterChip(chip)">{{ chip.label }} ×</button>
+                          <button type="button" class="chip" (click)="removeFilterChip(chip)" [attr.aria-label]="'Remove ' + chip.label + ' filter'"><span>{{ chip.label }}</span><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
                         }
                       </div>
                     </div>
@@ -540,7 +540,7 @@ type ProductSectionId =
                         </div>
                         <div class="chip-list">
                           @for (chip of selectedFilterChips(); track chip.key) {
-                            <button type="button" class="chip" (click)="removeFilterChip(chip)">{{ chip.label }} ×</button>
+                            <button type="button" class="chip" (click)="removeFilterChip(chip)" [attr.aria-label]="'Remove ' + chip.label + ' filter'"><span>{{ chip.label }}</span><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
                           }
                         </div>
                       </div>

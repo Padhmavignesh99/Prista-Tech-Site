@@ -30,7 +30,7 @@ import { ToastService } from '../core/toast.service';
             <p class="status-text">Loading addresses...</p>
           } @else if (addresses().length === 0) {
             <div class="empty-state">
-              <div class="empty-icon" aria-hidden="true">&#128465;</div>
+              <div class="empty-icon material-symbols-outlined" aria-hidden="true">location_on</div>
               <p>No addresses found. Click <button type="button" (click)="goToAddAddress()">Add</button><br />to create one.</p>
               <div class="empty-illustration" aria-hidden="true"></div>
             </div>
@@ -51,8 +51,8 @@ import { ToastService } from '../core/toast.service';
                   <span>{{ address.countryName }} - {{ address.pincode }}</span>
                 </p>
                 <div class="address-actions">
-                  <button type="button" aria-label="Edit address" (click)="goToEditAddress(address.id)">&#9998;</button>
-                  <button type="button" aria-label="Delete address" (click)="deleteAddress(address)">&#128465;</button>
+                  <button type="button" aria-label="Edit address" (click)="goToEditAddress(address.id)"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
+                  <button type="button" aria-label="Delete address" (click)="deleteAddress(address)"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
                 </div>
               </article>
             }
@@ -65,7 +65,7 @@ import { ToastService } from '../core/toast.service';
 
       <div class="support-cards" aria-label="Account support">
         <article><span class="support-icon">?</span><div><strong>Help Center</strong><small>Need help with delivery?</small></div></article>
-        <article><span class="support-icon shield">◇</span><div><strong>Security</strong><small>Manage your data</small></div></article>
+        <article><span class="support-icon shield material-symbols-outlined" aria-hidden="true">shield</span><div><strong>Security</strong><small>Manage your data</small></div></article>
       </div>
     </section>
   `,

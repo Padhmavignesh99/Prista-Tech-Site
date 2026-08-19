@@ -166,8 +166,8 @@ import { toImageDataUrl } from '../core/image-data-url';
                 </article>
               }
             </div>
-            <button type="button" class="ad-nav prev" (click)="prevAd()" aria-label="Previous banner">&#10094;</button>
-            <button type="button" class="ad-nav next" (click)="nextAd()" aria-label="Next banner">&#10095;</button>
+            <button type="button" class="ad-nav prev" (click)="prevAd()" aria-label="Previous banner"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+            <button type="button" class="ad-nav next" (click)="nextAd()" aria-label="Next banner"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
           </div>
           <div class="ad-dots">
             @for (item of adProducts(); track item.productId; let i = $index) {

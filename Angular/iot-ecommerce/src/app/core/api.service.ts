@@ -441,7 +441,7 @@ export class ApiService {
       .pipe(map((res) => mapProductPlans(res)));
   }
 
-  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; groupPlanMonth?: number; groupPlanPrice?: number; groupNoOfLicenses?: number; isActive?: boolean }>): Observable<ProductPlan[]> {
+  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; planType: 'Individual' | 'Group'; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; freePlan?: boolean; freeMonth?: number; planPoints?: string[]; isActive?: boolean }>): Observable<ProductPlan[]> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/productplans/${Number(productId)}`, plans)
       .pipe(map((res) => mapProductPlans(res)));
@@ -771,6 +771,26 @@ export class ApiService {
   createWorkspaceDirectChat(userId: number): Observable<{ groupId: number; name: string }> {
     return this.http.post<{ groupId: number; name: string }>(`${appConfigValues.apiBaseUrl}/workspace-chat/direct`, { userId })
       .pipe(tap(() => this.clearOrgCaches()));
+  }
+
+  getWorkspaceChatContactRequests(): Observable<import('./models').WorkspaceChatContactRequest[]> {
+    return this.http.get<import('./models').WorkspaceChatContactRequest[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`);
+  }
+
+  getWorkspaceChatContacts(): Observable<import('./models').WorkspaceChatContact[]> {
+    return this.http.get<import('./models').WorkspaceChatContact[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts`);
+  }
+
+  sendWorkspaceChatContactRequest(email: string): Observable<import('./models').WorkspaceChatContactRequest> {
+    return this.http.post<import('./models').WorkspaceChatContactRequest>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`, { email });
+  }
+
+  acceptWorkspaceChatContactRequest(id: number): Observable<import('./models').WorkspaceChatContactRequest> {
+    return this.http.post<import('./models').WorkspaceChatContactRequest>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests/${Number(id)}/accept`, {});
+  }
+
+  declineWorkspaceChatContactRequest(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests/${Number(id)}`);
   }
 
   createWorkspaceChatAutomation(groupId: number, name: string): Observable<{ id: number; groupId: number; name: string; isActive: boolean; createdAtUtc: string; webhookUrl: string }> {

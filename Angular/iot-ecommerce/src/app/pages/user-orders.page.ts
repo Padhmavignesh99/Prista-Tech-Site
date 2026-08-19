@@ -20,7 +20,7 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
           <h1>My Account</h1>
           <p>Manage your orders and settings</p>
           <nav>
-            <a class="active" routerLink="/my-orders"><span class="side-icon">◇</span>Orders</a>
+            <a class="active" routerLink="/my-orders"><span class="side-icon material-symbols-outlined" aria-hidden="true">receipt_long</span>Orders</a>
             <a routerLink="/profile"><span class="side-icon">♙</span>Profile</a>
             <a routerLink="/account/addresses"><span class="side-icon">⌖</span>Addresses</a>
             <a routerLink="/account/payments"><span class="side-icon">▣</span>Payments</a>
