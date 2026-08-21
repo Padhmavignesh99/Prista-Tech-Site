@@ -952,6 +952,7 @@ export function mapGroups(raw: unknown): GroupItem[] {
       groupPhotoDataUrl: toStringValue(pick(obj, 'groupPhotoDataUrl', 'GroupPhotoDataUrl')) || undefined,
       requireAdminApproval: toBooleanValue(pick(obj, 'requireAdminApproval', 'RequireAdminApproval'), true),
       muteByDefault: toBooleanValue(pick(obj, 'muteByDefault', 'MuteByDefault'), false),
+      messagePermission: toStringValue(pick(obj, 'messagePermission', 'MessagePermission'), 'all-members') === 'admins-only' ? 'admins-only' : 'all-members',
       isActive: toBooleanValue(pick(obj, 'isActive', 'IsActive'), true),
       createdByUserId: toNumberValue(pick(obj, 'createdByUserId', 'CreatedByUserId')) || undefined,
       adminEmployeeIds: toNumberArray(pick(obj, 'adminEmployeeIds', 'AdminEmployeeIds')),
@@ -962,6 +963,7 @@ export function mapGroups(raw: unknown): GroupItem[] {
       pendingInvites: toNumberValue(pick(obj, 'pendingInvites', 'PendingInvites')),
       canManageMembers: toBooleanValue(pick(obj, 'canManageMembers', 'CanManageMembers'), false),
       lastActivityAtUtc: toStringValue(pick(obj, 'lastActivityAtUtc', 'LastActivityAtUtc')) || undefined,
+      lastMessagePreview: toStringValue(pick(obj, 'lastMessagePreview', 'LastMessagePreview')) || undefined,
       parentOrganizationGroupId: toNumberValue(pick(obj, 'parentOrganizationGroupId', 'ParentOrganizationGroupId')) || undefined,
       memberJoinedAtUtc: toStringValue(pick(obj, 'memberJoinedAtUtc', 'MemberJoinedAtUtc')) || undefined,
       memberUsers: (Array.isArray(pick(obj, 'memberUsers', 'MemberUsers'))

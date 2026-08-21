@@ -650,13 +650,28 @@ public class OrganizationController(
     }
 
     [HttpGet("group-invite-candidates")]
-    public async Task<IActionResult> GetGroupInviteCandidates()
+    public async Task<IActionResult> GetGroupInviteCandidates([FromQuery] int? groupId = null)
     {
         var currentTenantUser = await GetCurrentTenantUserAsync();
         if (currentTenantUser is null) return Unauthorized();
 
+        var requestedGroupId = groupId.GetValueOrDefault();
+        if (requestedGroupId > 0)
+        {
+            var group = await db.OrganizationGroups.AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.OrganizationGroupId == requestedGroupId &&
+                    x.TenantId == currentTenantUser.TenantId &&
+                    x.IsActive != false);
+            if (group is null) return NotFound("Group not found.");
+            if (!await CanManageGroupMembersAsync(group, currentTenantUser)) return Forbid();
+        }
+
         var users = await db.TenantUsers.AsNoTracking()
-            .Where(x => x.IsActive != false)
+            .Where(x =>
+                x.TenantId == currentTenantUser.TenantId &&
+                x.IsActive != false &&
+                (!groupId.HasValue || !x.IsAdmin))
             .OrderBy(x => x.DisplayName)
             .ToListAsync();
 
@@ -679,8 +694,6 @@ public class OrganizationController(
     {
         var currentTenantUser = await GetCurrentTenantUserAsync();
         if (currentTenantUser is null) return Unauthorized();
-
-        var currentEmployeeId = await ResolveCurrentEmployeeIdAsync(currentTenantUser);
 
         var groups = await db.OrganizationGroups.AsNoTracking()
             .Where(x =>
@@ -713,6 +726,42 @@ public class OrganizationController(
             .GroupBy(x => x)
             .ToDictionary(x => x.Key, x => x.Count());
         var groupIds = groups.Select(x => x.Group.OrganizationGroupId).ToList();
+        var latestMessages = await db.WorkspaceChatMessages.AsNoTracking()
+            .Where(x => groupIds.Contains(x.OrganizationGroupId) &&
+                (x.DeliveredAtUtc != null || x.SenderUserId == currentTenantUser.UserId))
+            .GroupBy(x => x.OrganizationGroupId)
+            .Select(group => group
+                .OrderByDescending(message => message.SentAtUtc)
+                .ThenByDescending(message => message.WorkspaceChatMessageId)
+                .Select(message => new
+                {
+                    message.OrganizationGroupId,
+                    message.Body,
+                    message.MessageType,
+                    message.AttachmentName,
+                    message.IsEndToEndEncrypted,
+                    message.SentAtUtc
+                })
+                .First())
+            .ToListAsync();
+        var latestMessageByGroup = latestMessages.ToDictionary(x => x.OrganizationGroupId);
+        var lastMessagePreviewByGroup = latestMessages.ToDictionary(
+            x => x.OrganizationGroupId,
+            x => x.IsEndToEndEncrypted ? "🔒 Encrypted message" : x.MessageType.ToLowerInvariant() switch
+            {
+                "image" => "📷 Photo",
+                "video" => "🎥 Video",
+                "audio" => "🎤 Voice message",
+                "file" => $"📎 {x.AttachmentName ?? "File"}",
+                "location" => "📍 Location",
+                "contact" => "👤 Contact",
+                "poll" => "📊 Poll",
+                "task" => "✅ Task",
+                "call" => "📞 Call",
+                "gif" => "GIF",
+                "sticker" => "Sticker",
+                _ => string.IsNullOrWhiteSpace(x.Body) ? "Message" : x.Body.Trim()
+            });
         var groupMemberRows = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => groupIds.Contains(x.OrganizationGroupId) && x.IsActive != false)
             .Select(x => new { x.OrganizationGroupId, x.TenantUserId, x.IsAdmin, x.AddedOn, x.ChatHistoryVisibleFromUtc })
@@ -728,6 +777,10 @@ public class OrganizationController(
             .GroupBy(x => x.OrganizationGroupId)
             .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => memberEmployeeByTenantUserId.GetValueOrDefault(m.TenantUserId)).Where(id => id > 0).ToList() })
             .ToDictionary(x => x.GroupId, x => x.EmployeeIds);
+        var adminTenantUserIdsByGroup = groupMemberRows
+            .Where(x => x.IsAdmin)
+            .GroupBy(x => x.OrganizationGroupId)
+            .ToDictionary(x => x.Key, x => x.Select(member => member.TenantUserId).ToHashSet());
         var memberEmployeeIdsByGroup = groupMemberRows
             .GroupBy(x => x.OrganizationGroupId)
             .Select(x => new { GroupId = x.Key, EmployeeIds = x.Select(m => memberEmployeeByTenantUserId.GetValueOrDefault(m.TenantUserId)).Where(id => id > 0).ToList() })
@@ -770,8 +823,9 @@ public class OrganizationController(
         return Ok(groups.Select(x =>
         {
             var adminEmployeeIds = adminEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>();
+            latestMessageByGroup.TryGetValue(x.Group.OrganizationGroupId, out var latestMessage);
             var canManageMembers = x.Group.CreatedByUserId == currentTenantUser.UserId ||
-                (currentEmployeeId > 0 && adminEmployeeIds.Contains(currentEmployeeId));
+                (adminTenantUserIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId)?.Contains(currentTenantUser.UserId) ?? false);
             return new GroupDto(
             x.Group.OrganizationGroupId,
             x.Group.Name,
@@ -782,7 +836,7 @@ public class OrganizationController(
             x.Group.RequireAdminApproval,
             x.Group.MuteByDefault,
             x.Group.IsActive,
-            x.Group.CreatedByUserId,
+            canManageMembers ? x.Group.CreatedByUserId : 0,
             adminEmployeeIds,
             memberEmployeeIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
             memberTenantUserIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<long>(),
@@ -791,9 +845,11 @@ public class OrganizationController(
             pendingByGroup.TryGetValue(x.Group.OrganizationGroupId, out var pending) ? pending : 0,
             canManageMembers,
             memberUsersByGroup.GetValueOrDefault(x.Group.OrganizationGroupId) ?? new List<GroupMemberUserDto>(),
-            x.LastActivityAtUtc,
+            latestMessage?.SentAtUtc ?? x.LastActivityAtUtc,
             x.Group.ParentOrganizationGroupId,
-            memberJoinedAtByGroup.GetValueOrDefault(x.Group.OrganizationGroupId, x.Group.CreatedOn));
+            memberJoinedAtByGroup.GetValueOrDefault(x.Group.OrganizationGroupId, x.Group.CreatedOn),
+            x.Group.MessagePermission,
+            lastMessagePreviewByGroup.GetValueOrDefault(x.Group.OrganizationGroupId));
         }).ToList());
     }
 
@@ -845,6 +901,7 @@ public class OrganizationController(
             Photo = groupPhotoBytes,
             RequireAdminApproval = request.RequireAdminApproval,
             MuteByDefault = request.MuteByDefault,
+            MessagePermission = request.MessagePermission?.Trim().ToLowerInvariant() == "admins-only" ? "admins-only" : "all-members",
             IsActive = request.IsActive ?? true,
             CreatedByUserId = currentTenantUser.UserId,
             CreatedOn = DateTime.UtcNow
@@ -932,7 +989,8 @@ public class OrganizationController(
             1,
             pendingEmployeeIds.Count,
             true,
-            ParentOrganizationGroupId: entity.ParentOrganizationGroupId));
+            ParentOrganizationGroupId: entity.ParentOrganizationGroupId,
+            MessagePermission: entity.MessagePermission));
     }
 
     [HttpPost("groups/{groupId:int}/leave")]
@@ -1044,6 +1102,8 @@ public class OrganizationController(
         group.Photo = groupPhotoBytes;
         group.RequireAdminApproval = request.RequireAdminApproval;
         group.MuteByDefault = request.MuteByDefault;
+        if (!string.IsNullOrWhiteSpace(request.MessagePermission))
+            group.MessagePermission = request.MessagePermission.Trim().ToLowerInvariant() == "admins-only" ? "admins-only" : "all-members";
         group.IsActive = request.IsActive ?? true;
         group.ModifiedByUserId = currentTenantUser.UserId;
         group.ModifiedOn = nowUtc;
@@ -1092,7 +1152,8 @@ public class OrganizationController(
             activeMembers.Count,
             pendingInvites,
             true,
-            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId,
+            MessagePermission: group.MessagePermission));
     }
 
     [HttpPost("groups/{groupId:int}/members")]
@@ -1239,7 +1300,8 @@ public class OrganizationController(
             employeeCount,
             pendingInvites,
             true,
-            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId,
+            MessagePermission: group.MessagePermission));
     }
 
     [HttpDelete("groups/{groupId:int}/members/{empId:long}")]
@@ -1320,7 +1382,8 @@ public class OrganizationController(
             activeMembers.Count,
             pendingInvites,
             true,
-            ParentOrganizationGroupId: group.ParentOrganizationGroupId));
+            ParentOrganizationGroupId: group.ParentOrganizationGroupId,
+            MessagePermission: group.MessagePermission));
     }
 
     [HttpGet("groups/{groupId:int}/calls")]

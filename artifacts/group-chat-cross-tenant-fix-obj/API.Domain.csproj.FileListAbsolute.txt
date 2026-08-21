@@ -1,0 +1,12 @@
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix\API.Domain.deps.json
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix\API.Domain.dll
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix\API.Domain.pdb
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.GeneratedMSBuildEditorConfig.editorconfig
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.AssemblyInfoInputs.cache
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.AssemblyInfo.cs
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.csproj.CoreCompileInputs.cache
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.sourcelink.json
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.dll
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\refint\API.Domain.dll
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\API.Domain.pdb
+D:\AI\CodeX\E-Commerence\Prista-Tech-Site\artifacts\group-chat-cross-tenant-fix-obj\ref\API.Domain.dll

@@ -1,9 +1,14 @@
+using API.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace API.Infrastructure.Migrations;
 
+[DbContext(typeof(AppDbContext))]
+[Migration("20260819170000_AddGroupChatHistoryVisibility")]
 public partial class AddGroupChatHistoryVisibility : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

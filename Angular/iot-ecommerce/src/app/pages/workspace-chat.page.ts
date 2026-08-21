@@ -51,7 +51,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
         <div class="conversation-tabs" aria-label="Conversation filters"><button class="active" type="button">All</button><button type="button">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
         <div class="conversation-list">
           @for (group of filteredGroups(); track group.groupId) {
-            <button type="button" class="conversation" [class.selected]="selectedGroup()?.groupId === group.groupId" [class.community-child]="!!group.parentOrganizationGroupId" (click)="openGroup(group)">
+            <button type="button" class="conversation" [class.selected]="selectedGroup()?.groupId === group.groupId" [class.community-child]="!!group.parentOrganizationGroupId" [attr.aria-current]="selectedGroup()?.groupId === group.groupId ? 'true' : null" (click)="toggleGroupFromList(group)">
               <span class="conversation-avatar" [style.background]="group.groupPhotoDataUrl ? '#fff' : (group.color || '#d9e7f5')">
                 @if (group.groupPhotoDataUrl) { <img [src]="group.groupPhotoDataUrl" [alt]="group.name" /> } @else { {{ initials(group.name) }} }
               </span>
@@ -95,20 +95,20 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
           }
           @if (settingsDialog(); as dialog) {
             <div class="chat-settings-backdrop" (click)="closeSettingsDialog()"><section class="chat-settings-dialog" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-              <header><div><span class="material-symbols-outlined" aria-hidden="true">{{ dialog === 'notifications' ? 'notifications' : dialog === 'retention' ? 'schedule' : dialog === 'privacy' ? 'shield' : dialog === 'clear' ? 'delete_sweep' : dialog === 'delete' ? 'delete_forever' : 'logout' }}</span><h2>{{ settingsDialogTitle(dialog) }}</h2></div><button type="button" (click)="closeSettingsDialog()" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
+              <header><div><span class="material-symbols-outlined" aria-hidden="true">{{ dialog === 'conversation' ? 'settings' : dialog === 'notifications' ? 'notifications' : dialog === 'retention' ? 'schedule' : dialog === 'privacy' ? 'shield' : dialog === 'clear' ? 'delete_sweep' : dialog === 'delete' ? 'delete_forever' : 'logout' }}</span><h2>{{ settingsDialogTitle(dialog) }}</h2></div><button type="button" (click)="closeSettingsDialog()" aria-label="Close"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>
+              @if (dialog === 'conversation') { <div class="dialog-form conversation-settings"><p>Manage this {{ isDirectChat() ? 'private chat' : 'group conversation' }}.</p><button type="button" (click)="openSettingsDialog('notifications')"><span class="material-symbols-outlined" aria-hidden="true">notifications</span>Notification settings</button><button type="button" (click)="openSettingsDialog('retention')"><span class="material-symbols-outlined" aria-hidden="true">timer</span>Disappearing messages</button><button type="button" (click)="openSettingsDialog('privacy')"><span class="material-symbols-outlined" aria-hidden="true">shield</span>Advanced chat privacy</button></div> }
               @if (dialog === 'notifications') { <div class="dialog-form"><label>Notify me about<select [(ngModel)]="notificationLevelDraft"><option value="all">All messages</option><option value="priority">Priority messages only</option><option value="none">No notifications</option></select></label><label>Notification sound<select [(ngModel)]="notificationSoundDraft"><option value="default">Default</option><option value="soft">Soft</option><option value="chime">Chime</option><option value="none">Silent</option></select></label><label class="dialog-check"><input type="checkbox" [(ngModel)]="notificationPreviewDraft" /> Show message text in notification previews</label></div> }
               @if (dialog === 'retention') { <div class="dialog-form"><p>Choose how long messages stay visible in this conversation.</p><label>Message retention<select [(ngModel)]="retentionHoursDraft"><option [ngValue]="0">Off</option><option [ngValue]="24">24 hours</option><option [ngValue]="168">7 days</option><option [ngValue]="2160">90 days</option></select></label></div> }
               @if (dialog === 'privacy') { <div class="dialog-form"><p>{{ isDirectChat() ? 'Manage this private conversation without exposing either person’s history.' : 'Members and permissions are managed from Group info. Export and media-sharing policies follow your organization’s controls.' }}</p><div class="dialog-info"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><span>{{ isDirectChat() ? 'You can block the contact or report an unsafe message from the message menu.' : (selectedGroup()?.canManageMembers ? 'You can manage this group’s members and permissions.' : 'Only a group administrator can change privacy controls.') }}</span></div></div> }
               @if (dialog === 'clear') { <div class="dialog-form"><p>This removes the conversation from your account. Other members will keep their messages.</p></div> }
               @if (dialog === 'exit') { <div class="dialog-form"><p>Leave <strong>{{ selectedGroup()?.name }}</strong>? You can rejoin only if an administrator invites you again.</p></div> }
               @if (dialog === 'delete') { <div class="dialog-form"><p>Delete <strong>{{ selectedGroup()?.name }}</strong> for every member? This cannot be undone.</p></div> }
-              <footer><button type="button" class="secondary" (click)="closeSettingsDialog()">Cancel</button>@if (dialog === 'notifications') { <button type="button" (click)="saveNotificationPreferences()">Save preferences</button> } @else if (dialog === 'retention') { <button type="button" (click)="saveRetentionPreference()">Save retention</button> } @else if (dialog === 'privacy') { <button type="button" (click)="openPrivacyDetails()">Open {{ isDirectChat() ? 'contact info' : 'group info' }}</button> } @else if (dialog === 'clear') { <button type="button" class="danger" (click)="confirmClearChat()">Clear chat</button> } @else if (dialog === 'delete') { <button type="button" class="danger" (click)="confirmDeleteGroup()">Delete group</button> } @else { <button type="button" class="danger" (click)="confirmLeaveGroup()">Leave group</button> }</footer>
+              <footer><button type="button" class="secondary" (click)="closeSettingsDialog()">{{ dialog === 'conversation' ? 'Close' : 'Cancel' }}</button>@if (dialog === 'notifications') { <button type="button" (click)="saveNotificationPreferences()">Save preferences</button> } @else if (dialog === 'retention') { <button type="button" (click)="saveRetentionPreference()">Save retention</button> } @else if (dialog === 'privacy') { <button type="button" (click)="openPrivacyDetails()">Open {{ isDirectChat() ? 'contact info' : 'group info' }}</button> } @else if (dialog === 'clear') { <button type="button" class="danger" (click)="confirmClearChat()">Clear chat</button> } @else if (dialog === 'delete') { <button type="button" class="danger" (click)="confirmDeleteGroup()">Delete group</button> } @else if (dialog === 'exit') { <button type="button" class="danger" (click)="confirmLeaveGroup()">Leave group</button> }</footer>
             </section></div>
           }
           @if (scheduledCallOpen()) { <div class="schedule-call-backdrop" (click)="scheduledCallOpen.set(false)"><section class="schedule-call-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-call-title" (click)="$event.stopPropagation()"><header><strong id="schedule-call-title">Schedule a call</strong><button type="button" (click)="scheduledCallOpen.set(false)" aria-label="Close">×</button></header><label>Call title<input [(ngModel)]="scheduledCallTitle" name="scheduled-call-title" maxlength="120" placeholder="Team check-in" /></label><label>Date and time<input [(ngModel)]="scheduledCallDateTime" name="scheduled-call-datetime" type="datetime-local" /></label><div class="schedule-call-options"><label><input [(ngModel)]="scheduledCallType" name="scheduled-call-type" type="radio" value="audio" /> Audio</label><label><input [(ngModel)]="scheduledCallType" name="scheduled-call-type" type="radio" value="video" /> Video</label><label>Duration<select [(ngModel)]="scheduledCallDuration" name="scheduled-call-duration"><option [ngValue]="15">15 min</option><option [ngValue]="30">30 min</option><option [ngValue]="60">1 hour</option></select></label></div><footer><button type="button" (click)="scheduledCallOpen.set(false)">Cancel</button><button type="button" class="primary" (click)="createScheduledCall()">Schedule call</button></footer></section></div> }
           <div class="message-scroll" role="log" aria-live="polite" aria-relevant="additions text" (click)="handleMessageLogClick($event)" (contextmenu)="openChatContextMenu($event)">
             <span class="today-pill">TODAY</span>
-            @if (group.privacy !== 'direct' && group.memberJoinedAtUtc && group.createdByUserId !== currentChatUserId()) { <div class="joined-group-divider"><span class="material-symbols-outlined" aria-hidden="true">group_add</span>You joined this group. Messages sent before you joined are not shown.</div> }
             @if (pendingMeetingInvite(); as invite) { <div class="meeting-invite-banner" role="status"><span><strong>{{ invite.meetingMode === 'webinar' ? 'Webinar' : 'Meeting' }} invitation</strong>Join this {{ invite.callType }} {{ invite.meetingMode }} using code {{ invite.code }}.</span><button type="button" (click)="joinPendingMeeting()">Join</button><button type="button" class="dismiss" (click)="pendingMeetingInvite.set(null)" aria-label="Dismiss invitation"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div> }
             @if (chatView() !== 'all') { <div class="chat-view-banner"><span>Showing {{ chatView() }} messages</span><button type="button" (click)="chatView.set('all')">Show all</button></div> }
             @if (chatView() === 'media') { <nav class="media-filter-tabs" aria-label="Media filter"><button type="button" [class.active]="mediaFilter() === 'all'" (click)="mediaFilter.set('all')">All</button><button type="button" [class.active]="mediaFilter() === 'image'" (click)="mediaFilter.set('image')">Photos</button><button type="button" [class.active]="mediaFilter() === 'video'" (click)="mediaFilter.set('video')">Videos</button><button type="button" [class.active]="mediaFilter() === 'audio'" (click)="mediaFilter.set('audio')">Audio</button><button type="button" [class.active]="mediaFilter() === 'file'" (click)="mediaFilter.set('file')">Files</button><button type="button" [class.active]="mediaFilter() === 'fun'" (click)="mediaFilter.set('fun')">GIFs & stickers</button></nav> }
@@ -128,8 +128,8 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                     <div class="call-card" [class.ended]="scheduledCallState(message) === 'expired' || (!isScheduledCall(message) && !canJoinCall(message))"><span class="call-icon"><span class="material-symbols-outlined" aria-hidden="true">{{ message.callType === 'video' ? 'videocam' : 'call' }}</span></span><span><b>{{ message.body }}</b><small>@if (isScheduledCall(message)) { {{ scheduledCallStatusLabel(message) }} } @else { {{ canJoinCall(message) ? 'Started by ' + message.senderName : 'Call ended' }} }</small></span>@if (isScheduledCall(message) && scheduledCallState(message) === 'active') { <button type="button" (click)="joinScheduledCall(message)">Join</button> } @else if (isScheduledCall(message) && scheduledCallState(message) === 'upcoming') { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> Scheduled</span> } @else if (!isScheduledCall(message) && canJoinCall(message)) { <button type="button" (click)="joinCall(message.callType || 'audio', message.callStatus)">Join</button> } @else { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">{{ isScheduledCall(message) ? 'event_busy' : 'call_end' }}</span>{{ isScheduledCall(message) ? 'Meeting expired' : 'Ended' }}</span> }</div>
                   } @else if ((message.messageType === 'audio' || message.messageType === 'video') && message.attachmentUrl) {
                     @if (mediaUrls()[message.id]; as mediaUrl) {
-                      @if (message.messageType === 'audio') { <audio class="message-media" [src]="mediaUrl" controls autoplay></audio> }
-                      @else { <video class="message-media" [src]="mediaUrl" controls autoplay playsinline></video> }
+                      @if (message.messageType === 'audio') { <audio class="message-media" [src]="mediaUrl" controls preload="none"></audio> }
+                      @else { <video class="message-media" [src]="mediaUrl" controls preload="none" playsinline></video> }
                     } @else { <button type="button" class="attachment-card" (click)="prepareMedia(message)"><span>{{ message.messageType === 'audio' ? 'AUDIO' : 'VIDEO' }}</span><strong>{{ message.attachmentName || message.body }}</strong><small>Tap to load securely</small></button> }
                   } @else if (message.messageType === 'poll' && message.poll) {
                     <section class="poll-card"><strong>{{ message.poll.question }}</strong><small>{{ message.poll.allowsMultiple ? 'Choose one or more' : 'Choose one' }}</small>@for (option of message.poll.options; track option.id) { <button type="button" [class.voted]="option.votedByMe" (click)="votePoll(option.id)"><span>{{ option.text }}</span><b>{{ option.voteCount }}</b></button> }</section>
@@ -184,35 +184,28 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
               </article>
             } @empty { <div class="empty-chat">Select a conversation to start messaging.</div> }
           </div>
-          @if (!canPostToSelectedGroup()) { <div class="read-only-channel">Only administrators can publish in this {{ group.privacy }}.</div> }
+          @if (!canPostToSelectedGroup()) { <div class="read-only-channel">{{ group.privacy === 'channel' || group.privacy === 'broadcast' ? 'Only administrators can publish in this ' + group.privacy + '.' : 'Only group admins can send messages. An admin can change this in Group info.' }}</div> }
           <form class="composer" (ngSubmit)="send()" [hidden]="!canPostToSelectedGroup()" (dragover)="allowFileDrop($event)" (drop)="handleFileDrop($event)">
-            <button type="button" class="composer-icon" (click)="toggleComposerTools()" aria-label="More message options">+</button>
             <div class="composer-card">
               @if (replyingTo()) {
                 <div class="composer-reply"><span><strong>Replying to {{ replyingTo()!.senderName }}</strong>{{ replyingTo()!.body }}</span><button type="button" (click)="cancelReply()" aria-label="Cancel reply"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div>
               }
               <div class="composer-row">
                 <div class="input-wrap">
-                  <div #composerEditor class="composer-editor" data-composer-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message (up to 4,096 characters)" data-placeholder="Type a message..." (input)="syncDraftFromComposer($event)" (keydown.enter)="handleComposerKeydown($event)" (keyup)="syncToolbarState()" (mouseup)="syncToolbarState()"></div>
+                  <div #composerEditor class="composer-editor" data-composer-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message (up to 4,096 characters)" data-placeholder="Type a message..." (input)="syncDraftFromComposer($event)" (keydown)="handleComposerKeydown($event)" (keyup)="syncToolbarState()" (mouseup)="syncToolbarState()"></div>
                   <div class="input-tools" aria-label="Message tools">
-                    <button type="button" (click)="fileInput.click()" aria-label="Attach file" title="Attach file"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.6-8.9 8.9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.4-8.4"/></svg></button>
+                    <button type="button" class="composer-icon composer-plus-button" (click)="toggleComposerTools()" [attr.aria-expanded]="composerToolsOpen()" aria-controls="composer-plus-menu" aria-label="More message options" title="More message options"><span class="material-symbols-outlined" aria-hidden="true">add</span></button>
                     <button type="button" (click)="toggleMediaPicker()" aria-label="Open emoji, GIF and sticker picker" title="Emoji, GIF and stickers"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.3 2.4 2 4 2s3-.7 4-2M9 9h.01M15 9h.01"/></svg></button>
-                    <button type="button" (click)="mentionMember()" [attr.aria-expanded]="mentionPickerOpen()" aria-label="Mention a group member" title="Mention">&#64;</button>
-                    <button type="button" class="format-button" [class.format-active]="isTextFormatActive('bold')" [attr.aria-pressed]="isTextFormatActive('bold')" (mousedown)="$event.preventDefault()" (click)="toggleBold()" aria-label="Bold" title="Bold"><b>B</b></button>
-                    <button type="button" class="format-button" [class.format-active]="isTextFormatActive('italic')" [attr.aria-pressed]="isTextFormatActive('italic')" (mousedown)="$event.preventDefault()" (click)="insertFormatted('italic')" aria-label="Italic" title="Italic"><i>I</i></button>
-                    <button type="button" class="format-button" [class.format-active]="isTextFormatActive('strike')" [attr.aria-pressed]="isTextFormatActive('strike')" (mousedown)="$event.preventDefault()" (click)="insertFormatted('strike')" aria-label="Strikethrough" title="Strikethrough"><s>S</s></button>
+                    <button type="button" (click)="mentionMember()" [attr.aria-expanded]="mentionPickerOpen()" aria-controls="mention-member-picker" aria-label="Mention a group member" title="Mention">&#64;</button>
+                    <button type="button" class="format-button text-tools-button" [attr.aria-expanded]="composerFormatOpen()" aria-controls="composer-format-menu" (click)="toggleComposerFormatTools()" aria-label="Text formatting" title="Text formatting"><span class="material-symbols-outlined" aria-hidden="true">format_size</span></button>
                     <button type="button" (click)="toggleVoiceRecording()" aria-label="Record voice note" title="Record voice note"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8"/></svg></button>
-                    <button type="button" (click)="shareLocation()" aria-label="Share location" title="Share location"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
-                    <button type="button" class="quick-action" (click)="startCall('video')" aria-label="Start video meeting" title="Start video meeting"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3Z"/></svg></button>
-                    <button type="button" class="quick-action" (click)="fileInput.click()" aria-label="Share document" title="Share document"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></button>
-                    <button type="button" class="quick-action" (click)="openScheduledCallDialog()" aria-label="Schedule call" title="Schedule call"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h3M8 17h6"/></svg></button>
                   </div>
                   @if (mentionPickerOpen()) {
-                    <section class="mention-picker" role="listbox" aria-label="Mention a group member">
-                      <input [(ngModel)]="mentionSearch" name="mention-search" placeholder="Search members" aria-label="Search group members" autocomplete="off" />
+                    <section id="mention-member-picker" class="mention-picker" role="listbox" aria-label="Mention a group member" [attr.aria-activedescendant]="mentionCandidates()[mentionActiveIndex()] ? 'mention-member-' + mentionCandidates()[mentionActiveIndex()].empId : null">
+                      <input [(ngModel)]="mentionSearch" (ngModelChange)="resetMentionSelection()" (keydown)="handleMentionPickerKeydown($event)" name="mention-search" placeholder="Search members" aria-label="Search group members" autocomplete="off" />
                       <div class="mention-options">
                         @for (member of mentionCandidates(); track member.empId) {
-                          <button type="button" role="option" (mousedown)="$event.preventDefault()" (click)="selectMention(member)"><span>{{ employeeInitials(member) }}</span><strong>{{ employeeName(member) }}</strong><small>{{ member.primaryEmail }}</small></button>
+                          <button [id]="'mention-member-' + member.empId" type="button" role="option" [attr.aria-selected]="$index === mentionActiveIndex()" [class.active]="$index === mentionActiveIndex()" (mousedown)="$event.preventDefault()" (click)="selectMention(member)"><span>{{ employeeInitials(member) }}</span><strong>{{ employeeName(member) }}</strong><small>{{ member.primaryEmail }}</small></button>
                         } @empty { <p>No group members found.</p> }
                       </div>
                     </section>
@@ -223,7 +216,8 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                 <button class="send-button" type="submit" [disabled]="!draft.trim()" aria-label="Send message"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 18-8-8 18-2.5-7.5L3 11Z"/><path d="m10.5 13.5 4-4"/></svg></button>
               </div>
             </div>
-            @if (composerToolsOpen()) { <div class="composer-tools-popover whatsapp-attach-menu" role="menu"><button type="button" (click)="fileInput.click()"><span class="attach-icon document">▤</span>Document</button><button type="button" (click)="fileInput.click()"><span class="attach-icon photo">▣</span>Photos &amp; videos</button><button type="button" (click)="cameraInput.click()"><span class="attach-icon camera">●</span>Camera</button><button type="button" (click)="toggleVoiceRecording()"><span class="attach-icon audio">♪</span>{{ recordingVoice() ? 'Stop recording' : 'Audio' }}</button><button type="button" (click)="shareContact()"><span class="attach-icon contact">●</span>Contact</button><button type="button" (click)="createPoll()"><span class="attach-icon poll">≡</span>Poll</button><button type="button" (click)="openScheduledCallDialog()"><span class="attach-icon event">□</span>Schedule call</button><button type="button" (click)="stickerInput.click()"><span class="attach-icon sticker">+</span>New sticker</button></div> }
+            @if (composerToolsOpen()) { <div id="composer-plus-menu" class="composer-tools-popover whatsapp-attach-menu" role="menu" aria-label="Message attachments and actions"><button type="button" role="menuitem" (click)="openFilePickerFromMenu(fileInput)"><span class="attach-icon document">▤</span>Document</button><button type="button" class="mention-menu-trigger" role="menuitem" (click)="openMentionPickerFromMenu($event)"><span class="attach-icon mention">@</span>Mention</button><button type="button" role="menuitem" (click)="shareLocationFromMenu()"><span class="attach-icon location">●</span>Location</button><button type="button" role="menuitem" (click)="openFilePickerFromMenu(fileInput)"><span class="attach-icon files">▣</span>Files</button><button type="button" role="menuitem" (click)="openScheduledCallFromMenu()"><span class="attach-icon event">□</span>Schedule call</button></div> }
+            @if (composerFormatOpen()) { <div id="composer-format-menu" class="composer-tools-popover composer-format-popover" role="menu" aria-label="Text formatting"><button type="button" role="menuitem" [class.format-active]="isTextFormatActive('bold')" (mousedown)="$event.preventDefault()" (click)="toggleBold()"><b>B</b> Bold</button><button type="button" role="menuitem" [class.format-active]="isTextFormatActive('italic')" (mousedown)="$event.preventDefault()" (click)="insertFormatted('italic')"><i>I</i> Italics</button><button type="button" role="menuitem" [class.format-active]="isTextFormatActive('strike')" (mousedown)="$event.preventDefault()" (click)="insertFormatted('strike')"><s>S</s> Strikeout</button></div> }
             @if (mediaPickerOpen()) { <section class="media-picker" aria-label="Emoji, GIF and sticker picker"><header><button type="button" [class.active]="mediaPickerTab() === 'emoji'" (click)="mediaPickerTab.set('emoji')">☺ Emoji</button><button type="button" [class.active]="mediaPickerTab() === 'gif'" (click)="mediaPickerTab.set('gif')">GIF</button><button type="button" [class.active]="mediaPickerTab() === 'sticker'" (click)="mediaPickerTab.set('sticker')">◔ Stickers</button><button type="button" class="picker-close" (click)="mediaPickerOpen.set(false)" aria-label="Close picker">×</button></header><label><span>⌕</span><input [(ngModel)]="mediaPickerSearch" name="media-picker-search" [placeholder]="mediaPickerTab() === 'emoji' ? 'Search emoji' : mediaPickerTab() === 'gif' ? 'Search GIFs' : 'Search stickers'" /></label>@if (mediaPickerTab() === 'emoji') { <div class="emoji-grid">@for (emoji of filteredEmoji(); track emoji) { <button type="button" (click)="insertPickerEmoji(emoji)">{{ emoji }}</button> }</div> } @else { <div class="media-library"><button type="button" class="library-tile" (click)="findRichMedia(mediaPickerTab())"><b>{{ mediaPickerTab() === 'gif' ? 'GIF' : '✦' }}</b><span>Browse chat library</span></button><button type="button" class="library-tile" (click)="mediaPickerTab() === 'gif' ? gifInput.click() : stickerInput.click()"><b>＋</b><span>Upload {{ mediaPickerTab() === 'gif' ? 'GIF' : 'sticker' }}</span></button></div> }<footer><span>☺</span><span>GIF</span><span>◔</span></footer></section> }
             <input #fileInput class="file-input" type="file" multiple (change)="shareFile($event)" />
             <input #cameraInput class="file-input" type="file" accept="image/*" capture="environment" (change)="shareFile($event)" />
@@ -309,13 +303,18 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                    <div class="group-photo-editor">
                      <input #groupPhotoInput type="file" accept="image/*" hidden (change)="onGroupInfoPhotoSelected($event)" />
                      <span class="group-info-image" [style.background]="groupPhotoDraft ? '#fff' : (group.color || '#d9e7f5')">@if (groupPhotoDraft) { <img [src]="groupPhotoDraft" [alt]="group.name" /> } @else { {{ initials(groupNameDraft || group.name) }} }</span>
-                     @if (group.canManageMembers) { <div class="group-photo-actions"><button type="button" (click)="groupPhotoInput.click()" aria-label="Update group picture"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span></button>@if (groupPhotoDraft) { <button type="button" class="delete-group-photo" (click)="deleteGroupInfoPhoto(groupPhotoInput)" aria-label="Delete group picture"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button> }</div> }
+                     @if (group.canManageMembers) { <button type="button" class="group-field-edit photo-edit" (click)="beginGroupInfoEdit('photo')" aria-label="Edit group photo"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> }
                    </div>
-                   <label class="group-name-field"><input [(ngModel)]="groupNameDraft" name="groupName" [readonly]="!group.canManageMembers" aria-label="Group name" /></label>
+                   @if (groupInfoEditingField() === 'photo') { <div class="group-field-editor photo-field-editor"><button type="button" class="secondary" (click)="groupPhotoInput.click()"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span> Choose photo</button>@if (groupPhotoDraft) { <button type="button" class="secondary" (click)="deleteGroupInfoPhoto(groupPhotoInput)"><span class="material-symbols-outlined" aria-hidden="true">delete</span> Remove</button> }<button type="button" class="field-save" (click)="saveGroupInfoField('photo')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button></div> }
+                   <div class="group-info-field">
+                     <span><small>{{ isDirectChat() ? 'Contact name' : 'Group name' }}</small>@if (groupInfoEditingField() === 'name') { <input [(ngModel)]="groupNameDraft" name="groupName" aria-label="Group name" /> } @else { <strong>{{ group.name }}</strong> }</span>
+                     @if (group.canManageMembers) { @if (groupInfoEditingField() === 'name') { <button type="button" class="field-save" (click)="saveGroupInfoField('name')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('name')" aria-label="Edit group name"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }
+                   </div>
+                   @if (!isDirectChat()) { <div class="group-info-field"><span><small>Group description</small>@if (groupInfoEditingField() === 'about') { <textarea [(ngModel)]="groupAboutDraft" name="groupAbout" rows="2" aria-label="Group description"></textarea> } @else { <strong>{{ group.about || 'No group description' }}</strong> }</span>@if (group.canManageMembers) { @if (groupInfoEditingField() === 'about') { <button type="button" class="field-save" (click)="saveGroupInfoField('about')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('about')" aria-label="Edit group description"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }</div> }
+                   @if (group.canManageMembers && !isDirectChat() && group.privacy !== 'channel' && group.privacy !== 'broadcast') { <div class="group-info-field"><span><small>Who can send messages</small>@if (groupInfoEditingField() === 'permission') { <select [(ngModel)]="groupMessagePermissionDraft" name="groupMessagePermission" aria-label="Who can send messages"><option value="all-members">All members</option><option value="admins-only">Only admins</option></select> } @else { <strong>{{ group.messagePermission === 'admins-only' ? 'Only admins' : 'All members' }}</strong> }</span>@if (groupInfoEditingField() === 'permission') { <button type="button" class="field-save" (click)="saveGroupInfoField('permission')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('permission')" aria-label="Edit message permission"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> }</div> }
                    <p>{{ isDirectChat() ? 'Private conversation' : 'Group · ' + (group.employeeCount || 0) + ' members' }}</p>
-                   <div class="group-quick-actions">@if (group.canManageMembers) { <button type="button" (click)="focusGroupMemberSearch()"><span class="material-symbols-outlined" aria-hidden="true">group_add</span><small>Add</small></button> }<button type="button" (click)="focusGroupMemberSearch()"><span class="material-symbols-outlined" aria-hidden="true">search</span><small>Search</small></button></div>
+                 <div class="group-quick-actions">@if (group.canManageMembers) { <button type="button" (click)="focusGroupInviteSearch()"><span class="material-symbols-outlined" aria-hidden="true">group_add</span><small>Invite</small></button> }<button type="button" (click)="focusGroupMemberSearch()"><span class="material-symbols-outlined" aria-hidden="true">search</span><small>Search</small></button></div>
                  </section>
-                 <button class="group-about-card" type="button"><span>{{ group.about || group.name }}</span><span class="material-symbols-outlined" aria-hidden="true">info</span></button>
                  <section class="group-media-card"><button type="button" (click)="chatView.set('media'); closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">perm_media</span><b>Media, links and docs</b><small>{{ mediaMessages().length }}</small></button><div class="group-media-preview">@for (message of mediaMessages().slice(-4); track message.id) { @if (message.attachmentUrl) { <img [src]="message.attachmentUrl" [alt]="message.attachmentName || 'Shared media'" /> } }</div></section>
                  <section class="group-option-list"><button type="button" (click)="chatView.set('starred'); closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">star_outline</span>Starred messages</button><button type="button" (click)="openSettingsDialog('notifications'); closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">notifications_none</span>Notification settings</button><button type="button" (click)="openSettingsDialog('privacy'); closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">shield</span><span>Advanced chat privacy<small>On</small></span></button></section>
                  <div class="group-members-section">
@@ -325,7 +324,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                        <div class="group-member-row">
                          <span class="group-member-avatar" aria-hidden="true">{{ employeeInitials(member) }}</span>
                          <div class="group-member-copy"><strong>{{ employeeName(member) }}</strong><small>{{ member.primaryEmail }}</small></div>
-                         @if (isGroupAdmin(group, member.empId)) { <span class="member-role">Admin</span> }
+                         @if (!isDirectChat() && isGroupAdmin(group, member.empId)) { <span class="member-role">Admin</span> }
                          @if (group.canManageMembers) {
                            <div class="member-menu">
                              <button type="button" class="member-menu-trigger" aria-label="Member options" [attr.aria-expanded]="memberActionMenuId() === member.empId" (click)="toggleMemberActionMenu(member.empId, $event)" [disabled]="memberActionBusy() === member.empId"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button>
@@ -343,19 +342,47 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                    </div>
                    @if (group.canManageMembers) {
                      <div class="add-member-inline">
-                       <input type="search" name="groupMemberSearch" [(ngModel)]="groupMemberSearch" placeholder="Search employee to add" aria-label="Search employee to add" />
+                       <input type="search" name="groupMemberSearch" [(ngModel)]="groupMemberSearch" placeholder="Search users by name or email" aria-label="Search users by name or email" autocomplete="off" />
                        @if (groupMemberSearch.trim()) {
                          <div class="add-member-results">
-                           @for (employee of groupMemberCandidates(group); track employee.empId) {
-                             <button type="button" (click)="addGroupMember(employee)" [disabled]="memberActionBusy() === employee.empId"><span>{{ employeeInitials(employee) }}</span><b>{{ employeeName(employee) }}</b><small>+ Add</small></button>
-                           } @empty { <p>No employees available to add.</p> }
+                           @for (employee of groupMemberSearchResults(group); track employee.empId) {
+                             @if (isGroupMember(group, employee.empId)) {
+                               <div class="group-member-row member-search-result"><span class="group-member-avatar">{{ employeeInitials(employee) }}</span><div class="group-member-copy"><b>{{ employeeName(employee) }}</b><small>{{ employee.primaryEmail }}</small></div><span class="member-role">Member</span></div>
+                             } @else {
+                               <button type="button" (click)="addGroupMember(employee)" [disabled]="memberActionBusy() === employee.empId"><span>{{ employeeInitials(employee) }}</span><b>{{ employeeName(employee) }} · {{ employee.primaryEmail }}</b><small>+ Add</small></button>
+                             }
+                           } @empty { <p>No users found.</p> }
                          </div>
                        }
                      </div>
                    }
                  </div>
                  <button class="group-settings-option" type="button" (click)="configureDisappearingMessages()">⚙ Message retention <span>›</span></button>
-                 <div class="group-info-actions">@if (group.canManageMembers) { <a class="add-member-button" [routerLink]="['/account/groups', group.groupId, 'add-member']">+ Add member</a> }<button class="save-button" type="button" (click)="saveGroupInfo()">Save</button></div>
+                 @if (group.canManageMembers) {
+                   <section class="group-members-section group-invite-section" aria-labelledby="group-invite-heading">
+                     <div class="group-section-heading"><strong id="group-invite-heading">Group invite</strong><span class="material-symbols-outlined" aria-hidden="true">mail</span></div>
+                     <p>Search a user by name or email, then send an invitation to join this group.</p>
+                     <div class="add-member-inline">
+                       <input type="search" name="groupInviteSearch" [(ngModel)]="groupInviteSearch" placeholder="Search user by email" aria-label="Search user by email for a group invitation" autocomplete="off" />
+                       @if (groupInviteSearch.trim()) {
+                         <div class="group-member-list group-invite-results" aria-label="Group invite search results">
+                         @for (user of groupInviteSearchResults(group); track user.id) {
+                           <div class="group-member-row group-invite-result">
+                             <span class="group-member-avatar" aria-hidden="true">{{ userInitials(user) }}</span>
+                             <div class="group-member-copy"><strong>{{ user.fullName || user.email }}</strong><small>{{ user.email }}</small></div>
+                             @if (isGroupInvitePending(group, user)) {
+                               <span class="member-role">Invited</span>
+                             } @else {
+                               <button class="member-role" type="button" (click)="sendGroupInvite(group, user)" [disabled]="groupInviteBusyEmail() === user.email.toLowerCase()">{{ groupInviteBusyEmail() === user.email.toLowerCase() ? 'Sending…' : 'Invite' }}</button>
+                             }
+                           </div>
+                         } @empty { <p>No users found for this email or name.</p> }
+                         </div>
+                       }
+                     </div>
+                     @if (groupInviteNotice()) { <p class="group-invite-notice">{{ groupInviteNotice() }}</p> }
+                   </section>
+                 }
                </section>
              </div>
            }
@@ -1030,12 +1057,18 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
     :host .group-about-card{width:100%!important;display:flex!important;align-items:center!important;justify-content:space-between!important;padding:20px 0!important;border:0!important;border-bottom:1px solid #e9edef!important;background:#fff!important;color:#111b21!important;text-align:left!important;font:inherit!important;font-size:17px!important}.group-about-card>span:first-child{max-width:84%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-about-card>span:last-child{color:#667781!important}
     :host .group-media-card{padding:22px 0 26px!important;border-bottom:1px solid #e9edef!important}.group-media-card>button{display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;align-items:center!important;width:100%!important;padding:0!important;border:0!important;background:#fff!important;color:#111b21!important;text-align:left!important;font:inherit!important;font-size:17px!important;cursor:pointer!important}.group-media-card>button>span{color:#667781!important;font-size:26px!important}.group-media-card>button small{color:#667781!important}.group-media-preview{display:flex!important;gap:8px!important;overflow:hidden!important;margin-top:18px!important}.group-media-preview img{width:92px!important;height:92px!important;flex:0 0 92px!important;border-radius:8px!important;object-fit:cover!important;background:#f0f2f5!important}
     :host .group-option-list{display:grid!important;padding:13px 0!important;border-bottom:1px solid #e9edef!important}.group-option-list button{display:grid!important;grid-template-columns:42px minmax(0,1fr)!important;align-items:center!important;min-height:62px!important;padding:8px 0!important;border:0!important;background:#fff!important;color:#111b21!important;text-align:left!important;font:inherit!important;font-size:17px!important;cursor:pointer!important}.group-option-list button>span:first-child{color:#667781!important;font-size:25px!important}.group-option-list small{display:block!important;margin-top:3px!important;color:#667781!important;font-size:14px!important}
-    :host .group-members-section{padding:25px 0 0!important;border:0!important}.group-section-heading{margin-bottom:18px!important}.group-section-heading strong{font-size:16px!important;font-weight:600!important;color:#667781!important}.group-section-heading span{color:#667781!important;font-size:16px!important}.group-member-list{max-height:none!important;gap:0!important;overflow:visible!important;padding:0!important}.group-member-row{grid-template-columns:56px minmax(0,1fr) auto!important;min-height:72px!important;gap:12px!important;padding:10px 0!important;border:0!important;border-radius:0!important;background:#fff!important}.group-member-avatar{width:56px!important;height:56px!important;background:#d9fdd3!important;color:#008069!important;font-size:18px!important}.group-member-copy{gap:4px!important}.group-member-copy strong{font-size:17px!important;font-weight:400!important;color:#111b21!important}.group-member-copy small{font-size:14px!important;color:#667781!important}.member-role{align-self:center!important;padding:4px 8px!important;border-radius:4px!important;background:#d9fdd3!important;color:#008069!important;font-size:12px!important}.member-menu-trigger{width:38px!important;height:38px!important;color:#667781!important}.member-menu-trigger:hover,.member-menu-trigger[aria-expanded=true]{background:#f0f2f5!important;color:#111b21!important}.member-action-menu{top:38px!important;min-width:180px!important;border:0!important;border-radius:3px!important;box-shadow:0 4px 15px rgba(11,20,26,.24)!important}.member-action-menu button{padding:12px 16px!important;font-size:15px!important}.add-member-inline{margin:8px 0 22px!important}.add-member-inline input{border-color:#d1d7db!important;border-radius:8px!important;padding:12px!important}.add-member-results{border:0!important;box-shadow:0 2px 8px rgba(11,20,26,.15)!important}.group-settings-option{display:none!important}.group-info-actions{justify-content:flex-start!important;margin:0!important;padding:18px 0!important;border-top:1px solid #e9edef!important}.add-member-button{display:none!important}.save-button{padding:10px 22px!important;border:0!important;border-radius:20px!important;background:#00a884!important;color:#fff!important}
+    :host .group-members-section{padding:25px 0 0!important;border:0!important}.group-section-heading{margin-bottom:18px!important}.group-section-heading strong{font-size:16px!important;font-weight:600!important;color:#667781!important}.group-section-heading span{color:#667781!important;font-size:16px!important}.group-member-list{max-height:none!important;gap:0!important;overflow:visible!important;padding:0!important}.group-member-row{grid-template-columns:56px minmax(0,1fr) auto auto!important;min-height:72px!important;gap:12px!important;padding:10px 0!important;border:0!important;border-radius:0!important;background:#fff!important}.group-member-avatar{width:56px!important;height:56px!important;background:#d9fdd3!important;color:#008069!important;font-size:18px!important}.group-member-copy{gap:4px!important}.group-member-copy strong{font-size:17px!important;font-weight:400!important;color:#111b21!important}.group-member-copy small{font-size:14px!important;color:#667781!important}.member-role{align-self:center!important;padding:4px 8px!important;border-radius:4px!important;background:#d9fdd3!important;color:#008069!important;font-size:12px!important}.member-menu{align-self:center!important}.member-menu-trigger{width:38px!important;height:38px!important;color:#667781!important}.member-menu-trigger:hover,.member-menu-trigger[aria-expanded=true]{background:#f0f2f5!important;color:#111b21!important}.member-action-menu{top:38px!important;min-width:180px!important;border:0!important;border-radius:3px!important;box-shadow:0 4px 15px rgba(11,20,26,.24)!important}.member-action-menu button{padding:12px 16px!important;font-size:15px!important}.add-member-inline{margin:8px 0 22px!important}.add-member-inline input{border-color:#d1d7db!important;border-radius:8px!important;padding:12px!important}.add-member-results{border:0!important;box-shadow:0 2px 8px rgba(11,20,26,.15)!important}.group-settings-option{display:none!important}.group-info-actions{justify-content:flex-start!important;margin:0!important;padding:18px 0!important;border-top:1px solid #e9edef!important}.add-member-button{display:none!important}.save-button{padding:10px 22px!important;border:0!important;border-radius:20px!important;background:#00a884!important;color:#fff!important}
     @media(max-width:900px){:host .group-info-modal{width:100vw!important}:host .group-info-header{height:64px!important}:host .group-info-image{width:120px!important;height:120px!important}:host .group-whatsapp-profile{padding-top:22px!important}}
+    :host .group-info-field{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;width:min(100%,560px);margin:10px auto;padding:11px 13px;border-radius:10px;background:#f8fafc;text-align:left}.group-info-field>span{display:grid;gap:3px;min-width:0}.group-info-field small{color:#667781;font-size:12px}.group-info-field strong{overflow:hidden;color:#111b21;font-size:15px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}.group-info-field input,.group-info-field textarea,.group-info-field select{width:100%;box-sizing:border-box;border:1px solid #b9d7d3;border-radius:7px;background:#fff;color:#111b21;font:inherit;padding:8px}.group-info-field textarea{resize:vertical}.group-field-edit,.field-save,.field-cancel,.photo-field-editor button{border:0;border-radius:8px;cursor:pointer}.group-field-edit{display:grid;place-items:center;width:34px;height:34px;background:#e8f3f1;color:#008069}.field-save{padding:8px 12px;background:#00a884;color:#fff;font-weight:700}.field-cancel,.photo-field-editor .secondary{padding:8px 10px;background:#edf2f3;color:#425466}.photo-edit{position:absolute;right:0;bottom:2px;border-radius:50%;box-shadow:0 2px 7px rgba(0,0,0,.18)}.photo-field-editor{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:10px auto}.photo-field-editor .secondary{display:flex;align-items:center;gap:5px}.photo-field-editor .material-symbols-outlined{font-size:18px}.group-info-actions{display:none!important}.conversation-settings button{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border:0;border-radius:8px;background:#f5f8fb;color:#173b5b;font:inherit;text-align:left;cursor:pointer}.conversation-settings button:hover{background:#e8f3f1}.conversation-settings button+button{margin-top:8px}.conversation-settings button span{color:#008069}
+    :host .composer-format-popover{left:112px!important;bottom:88px!important;min-width:170px!important}.composer-format-popover button{display:flex!important;align-items:center!important;gap:12px!important}.composer-format-popover button> :is(b,i,s){display:inline-grid;width:20px;text-align:center}.composer-format-popover button.format-active{background:#e5f6f1!important;color:#008069!important}.whatsapp-attach-menu .attach-icon.mention{background:#5965d8}.whatsapp-attach-menu .attach-icon.location{background:#e25c69}.whatsapp-attach-menu .attach-icon.files{background:#3d8fd1}
     /* WhatsApp-like contextual menus in the conversation. */
     :host .chat-menu{top:52px!important;width:255px!important;padding:8px 0!important;border:0!important;border-radius:10px!important;box-shadow:0 4px 18px rgba(11,20,26,.22)!important;background:#fff!important}.chat-menu.context-menu{position:fixed!important;right:auto!important;z-index:1300!important}.chat-menu button,:host .chat-actions .chat-menu button{display:flex!important;align-items:center!important;gap:14px!important;min-height:45px!important;padding:10px 18px!important;background:#fff!important;color:#111b21!important;font:16px/1.3 Arial,sans-serif!important}.chat-menu button span{color:#54656f!important;font-size:21px!important}.chat-menu button:hover{background:#f5f6f6!important}.chat-menu-divider{margin:6px 0!important;background:#e9edef!important}.chat-menu button.danger{color:#d20a3a!important}
+    :host .chat-actions > .chat-menu:not(.context-menu){top:calc(100% + 8px)!important;right:0!important;z-index:300!important;max-height:calc(100dvh - 190px)!important;box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable}
+    @media(max-width:900px){:host .chat-actions > .chat-menu:not(.context-menu){top:calc(100% + 6px)!important;max-height:calc(100dvh - 130px)!important}}
     :host .message-actions-menu{min-width:272px!important;padding:8px 0!important;border:0!important;border-radius:10px!important;background:#fff!important;box-shadow:0 5px 20px rgba(11,20,26,.25)!important}.message-actions-menu button{display:grid!important;grid-template-columns:26px minmax(0,1fr)!important;column-gap:15px!important;align-items:center!important;min-height:46px!important;padding:10px 20px!important;color:#111b21!important;font:16px/1.3 Arial,sans-serif!important;white-space:nowrap!important}.message-actions-menu button:hover{background:#f5f6f6!important}.message-actions-menu button::before{display:grid!important;place-items:center!important;width:26px!important;height:26px!important;font-family:'Material Symbols Outlined';font-size:21px;line-height:1;color:#54656f}.message-actions-menu button:nth-child(1)::before{content:'reply'}.message-actions-menu button:nth-child(2)::before{content:'forum'}.message-actions-menu button:nth-child(3)::before{content:'forward'}.message-actions-menu button:nth-child(4)::before{content:'mood'}.message-actions-menu button:nth-child(5)::before{content:'star_outline'}.message-actions-menu button:nth-child(6)::before{content:'push_pin'}.message-actions-menu button:nth-child(7)::before{content:'content_copy'}.message-actions-menu .danger::before{color:#d20a3a}.message-actions-menu .danger{color:#d20a3a!important}
     :host .message-menu-trigger{top:3px!important;right:3px!important;width:30px!important;height:30px!important;border-radius:50%!important;background:rgba(255,255,255,.9)!important;color:#54656f!important;box-shadow:none!important}.message-row.mine .message-menu-trigger{background:rgba(255,255,255,.8)!important}.message-menu-trigger span{font-size:22px!important}
+    :host .composer{position:relative!important;z-index:90!important;overflow:visible!important}:host .composer-card .input-wrap{overflow:visible!important}
+    :host .composer-card .input-tools .composer-plus-button{display:grid!important;place-items:center!important;border:1px solid #b7cadc!important;border-radius:50%!important;background:#f4f8fc!important;color:#07549a!important;font-size:0!important}.composer-plus-button .material-symbols-outlined{font-size:22px!important;line-height:1}.composer-plus-button[aria-expanded=true]{background:#dbeafe!important;color:#004495!important;box-shadow:inset 0 0 0 1px #07549a!important}
     :host .composer-card .input-tools .format-button.format-active { background: #dbeafe !important; color: #004495 !important; box-shadow: inset 0 0 0 2px #07549a !important; }
     :host .composer-card .composer-editor { grid-column: 1 / 3; grid-row: 1; min-width: 0; min-height: 42px; max-height: 92px; overflow-y: auto; padding: 7px 4px; outline: 0; color: #1f2937; font: inherit; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     :host .composer-card .composer-editor:empty::before { content: attr(data-placeholder); color: #7a8494; pointer-events: none; }
@@ -1046,7 +1079,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
     :host .mention-picker > input:focus { border-color: #07549a; box-shadow: 0 0 0 2px #dbeafe; }
     :host .mention-options { display: grid; max-height: 238px; margin-top: 6px; overflow-y: auto; }
     :host .mention-options button { display: grid; grid-template-columns: 34px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 9px; align-items: center; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: #23354a; text-align: left; cursor: pointer; }
-    :host .mention-options button:hover, :host .mention-options button:focus-visible { background: #edf5fd; outline: none; }
+    :host .mention-options button:hover, :host .mention-options button.active, :host .mention-options button:focus-visible { background: #edf5fd; outline: none; }
     :host .mention-options button > span { grid-row: 1 / 3; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #dbeafe; color: #07549a; font-size: 11px; font-weight: 800; }
     :host .mention-options strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
     :host .mention-options small { overflow: hidden; color: #718096; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
@@ -1065,6 +1098,12 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
     :host .message-actions-menu button > span { width:26px; color:#54656f; font-size:21px; }
     :host .message-actions-menu .danger > span { color:#d20a3a; }
     :host .message-menu-divider { height:1px; margin:6px 0; background:#e9edef; }
+    :host :is(.chat-menu,.message-actions-menu,.whatsapp-attach-menu,.composer-format-popover,.member-action-menu) > button {
+      box-sizing:border-box!important;
+      justify-content:flex-start!important;
+      justify-items:start!important;
+      text-align:left!important;
+    }
     :host .media-picker header button { min-height:38px; padding:0 14px; border:0; border-bottom:3px solid transparent; background:transparent; color:#667781; font:600 14px Arial,sans-serif; cursor:pointer; }
     :host .media-picker header button.active { border-bottom-color:#00a884; color:#111b21; } :host .media-picker header .picker-close { margin-left:auto; padding:0 7px; color:#54656f; font-size:26px; font-weight:400; }
     :host .media-picker>label { display:flex; align-items:center; gap:10px; margin:13px 18px; padding:0 13px; border:2px solid #00a884; border-radius:24px; color:#667781; }
@@ -1100,7 +1139,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly detailsOpen = signal(false);
    readonly menuOpen = signal(false);
    readonly chatMenuPosition = signal<{ left: number; top: number } | null>(null);
-   readonly settingsDialog = signal<'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete' | null>(null);
+   readonly settingsDialog = signal<'conversation' | 'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete' | null>(null);
    readonly messageSearchOpen = signal(false);
    readonly selectedMessageId = signal<number | null>(null);
    readonly firstUnreadMessageId = signal<number | null>(null);
@@ -1136,6 +1175,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly breakoutRoster = signal<WorkspaceCallParticipantInfo[]>([]);
    readonly composerToolsOpen = signal(false);
    readonly mediaPickerOpen = signal(false);
+   readonly composerFormatOpen = signal(false);
    readonly mediaPickerTab = signal<'emoji' | 'gif' | 'sticker'>('emoji');
    mediaPickerSearch = '';
    readonly recordingVoice = signal(false);
@@ -1178,10 +1218,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly darkMode = signal(false);
    readonly interfaceLanguage = signal('en-US');
    groupNameDraft = '';
+   groupAboutDraft = '';
    groupPhotoDraft = '';
+   groupMessagePermissionDraft: 'all-members' | 'admins-only' = 'all-members';
+   readonly groupInfoEditingField = signal<'name' | 'about' | 'permission' | 'photo' | null>(null);
    groupMemberSearch = '';
+   groupInviteSearch = '';
    readonly groupMembers = signal<EmployeeItem[]>([]);
    readonly groupEmployees = signal<EmployeeItem[]>([]);
+   readonly groupInviteCandidates = signal<ApiUser[]>([]);
+   readonly groupInviteBusyEmail = signal<string | null>(null);
+   readonly groupInviteNotice = signal('');
+   readonly groupInvitedEmails = signal<string[]>([]);
    readonly memberActionBusy = signal<number | null>(null);
    readonly memberActionMenuId = signal<number | null>(null);
    readonly blockedMemberUserIds = signal<number[]>([]);
@@ -1190,6 +1238,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   draft = '';
   mentionSearch = '';
   readonly mentionPickerOpen = signal(false);
+  readonly mentionActiveIndex = signal(0);
   readonly activeTextFormats = signal<Set<ComposerTextFormat>>(new Set());
   threadDraft = '';
   notificationLevelDraft: 'all' | 'priority' | 'none' = 'all';
@@ -1256,7 +1305,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     void this.ensureEncryptionDevice().catch(() => undefined);
     this.loadOfflineOutbox();
     if (navigator.onLine) void this.flushOfflineOutbox();
-    this.api.getGroups().subscribe({ next: groups => { this.groups.set(groups); this.openGroupDeepLink(groups); this.openMeetingDeepLink(groups); this.openContactDeepLink(groups); } });
+    this.api.getGroups().subscribe({ next: groups => { this.groups.set(groups); this.hydrateMissingConversationPreviews(groups); this.openGroupDeepLink(groups); this.openMeetingDeepLink(groups); this.openContactDeepLink(groups); } });
     this.api.getWorkspaceChatPreferences().subscribe({ next: preferences => {
       this.conversationPreferences.set(Object.fromEntries(preferences.filter(item => item.groupId != null).map(item => [Number(item.groupId), item])));
     } });
@@ -1375,7 +1424,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   handleKeyboardShortcut(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
-      this.menuOpen.set(false); this.chatMenuPosition.set(null); this.composerToolsOpen.set(false); this.mediaPickerOpen.set(false); this.selectedMessageId.set(null); this.messageMenuPosition.set(null); this.selectedThreadRoot.set(null); this.closeSettingsDialog();
+      this.menuOpen.set(false); this.chatMenuPosition.set(null); this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.set(false); this.mentionPickerOpen.set(false); this.selectedMessageId.set(null); this.messageMenuPosition.set(null); this.selectedThreadRoot.set(null); this.closeSettingsDialog();
       if (this.messageSearchOpen()) this.closeMessageSearch();
       return;
     }
@@ -1395,7 +1444,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!target.closest('.chat-actions')) { this.menuOpen.set(false); this.chatMenuPosition.set(null); }
     if (!target.closest('.message-actions-menu, .message-menu-trigger')) { this.selectedMessageId.set(null); this.messageMenuPosition.set(null); }
     if (!target.closest('.composer-tools-popover, .composer-icon')) this.composerToolsOpen.set(false);
+    if (!target.closest('.composer-format-popover, .text-tools-button')) this.composerFormatOpen.set(false);
     if (!target.closest('.media-picker, .mobile-emoji, [title="Emoji, GIF and stickers"]')) this.mediaPickerOpen.set(false);
+    if (!target.closest('.mention-picker, .mention-menu-trigger, [title="Mention"]')) this.mentionPickerOpen.set(false);
   }
 
   @HostListener('document:visibilitychange')
@@ -1414,16 +1465,33 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const visible = this.groups()
       .filter(group => this.showArchived() ? this.conversationPreferences()[group.groupId]?.isArchived : !this.conversationPreferences()[group.groupId]?.isArchived)
       .filter(group => !term || group.name.toLowerCase().includes(term))
-      .sort((left, right) => Number(this.conversationPreferences()[right.groupId]?.isPinned) - Number(this.conversationPreferences()[left.groupId]?.isPinned));
+      .sort((left, right) => Number(this.conversationPreferences()[right.groupId]?.isPinned) - Number(this.conversationPreferences()[left.groupId]?.isPinned) ||
+        new Date(right.lastActivityAtUtc || 0).getTime() - new Date(left.lastActivityAtUtc || 0).getTime());
     const children = new Map<number, GroupItem[]>();
     visible.filter(group => group.parentOrganizationGroupId).forEach(group => children.set(group.parentOrganizationGroupId!, [...(children.get(group.parentOrganizationGroupId!) || []), group]));
     const ordered = visible.filter(group => !group.parentOrganizationGroupId).flatMap(group => [group, ...(children.get(group.groupId) || [])]);
     return [...ordered, ...visible.filter(group => !ordered.some(item => item.groupId === group.groupId))];
   }
 
+  private hydrateMissingConversationPreviews(groups: GroupItem[]): void {
+    groups.filter(group => !group.lastMessagePreview).forEach(group => {
+      this.api.getWorkspaceChatMessages(group.groupId).subscribe({ next: messages => {
+        const latest = messages.reduce<WorkspaceChatMessage | null>((current, message) =>
+          !current || new Date(message.sentAtUtc).getTime() > new Date(current.sentAtUtc).getTime() ? message : current, null);
+        if (!latest) return;
+        this.groups.update(items => items.map(item => item.groupId === group.groupId ? {
+          ...item,
+          lastActivityAtUtc: latest.sentAtUtc,
+          lastMessagePreview: this.messageListPreview(latest)
+        } : item));
+      }});
+    });
+  }
+
   toggleArchivedChats(): void { this.showArchived.update(value => !value); }
-  toggleComposerTools(): void { this.mediaPickerOpen.set(false); this.composerToolsOpen.update(value => !value); }
-  toggleMediaPicker(): void { this.composerToolsOpen.set(false); this.mediaPickerOpen.update(value => !value); }
+  toggleComposerTools(): void { this.mediaPickerOpen.set(false); this.composerFormatOpen.set(false); this.composerToolsOpen.update(value => !value); }
+  toggleComposerFormatTools(): void { this.mediaPickerOpen.set(false); this.composerToolsOpen.set(false); this.composerFormatOpen.update(value => !value); }
+  toggleMediaPicker(): void { this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.update(value => !value); }
   filteredEmoji(): string[] {
     const emoji = ['😀', '😁', '😂', '🥹', '😅', '😊', '😍', '😘', '😎', '🤩', '😢', '😭', '😡', '🥳', '🤔', '😴', '👍', '👎', '👏', '🙏', '🔥', '❤️', '🎉', '✅', '🚀', '💯', '🎯', '💡', '📌', '👀', '🤝', '🙌', '💪', '✨', '🌟', '✅'];
     const search = this.mediaPickerSearch.trim();
@@ -1507,10 +1575,19 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     } });
   }
 
+   toggleGroupFromList(group: GroupItem): void {
+     if (this.selectedGroup()?.groupId === group.groupId) {
+       this.closeChat();
+       return;
+     }
+     this.openGroup(group);
+   }
+
    openGroup(group: GroupItem): void {
      const previousGroupId = this.selectedGroup()?.groupId;
      if (previousGroupId && previousGroupId !== group.groupId) this.stopLiveLocation();
      if (previousGroupId && previousGroupId !== group.groupId) void this.realtime.leaveGroup(previousGroupId);
+     this.clearLoadedMessageMedia();
      this.selectedGroup.set(group); this.mobileChatOpen.set(true); this.detailsOpen.set(false); this.menuOpen.set(false); this.mentionPickerOpen.set(false); this.mentionSearch = ''; this.messages.set([]); this.firstUnreadMessageId.set(null); this.replyingTo.set(null); this.selectedThreadRoot.set(null); this.threadDraft = ''; this.onlineCount.set(0); this.chatView.set('all'); this.mediaFilter.set('all'); this.clearRemoteTyping();
      try { this.secretChatEnabled.set(group.privacy === 'direct' && localStorage.getItem(`workspace-secret-chat-${group.groupId}`) === 'true'); } catch { this.secretChatEnabled.set(false); }
      void this.realtime.joinGroup(group.groupId);
@@ -1553,15 +1630,24 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
 
    closeMobileChat(): void { this.mobileChatOpen.set(false); }
-   closeChat(): void { const groupId = this.selectedGroup()?.groupId; if (groupId) void this.realtime.leaveGroup(groupId); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; }
+   closeChat(): void { const groupId = this.selectedGroup()?.groupId; if (groupId) void this.realtime.leaveGroup(groupId); this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; }
    openDetails(): void {
      const group = this.selectedGroup();
      this.groupNameDraft = group?.name || '';
+     this.groupAboutDraft = group?.about || '';
      this.groupPhotoDraft = group?.groupPhotoDataUrl || '';
+     this.groupMessagePermissionDraft = group?.messagePermission || 'all-members';
      this.groupMemberSearch = '';
+     this.groupInviteSearch = '';
+     this.groupInviteNotice.set('');
+     this.groupInvitedEmails.set([]);
+     this.groupInfoEditingField.set(null);
      this.memberActionMenuId.set(null);
      this.groupMembers.set([]);
-     if (group) this.loadGroupMembers(group);
+     if (group) {
+       this.loadGroupMembers(group);
+       if (group.canManageMembers) this.loadGroupInviteCandidates(group.groupId);
+     }
      this.detailsOpen.set(true); this.menuOpen.set(false);
    }
    closeDetails(): void { this.memberActionMenuId.set(null); this.detailsOpen.set(false); }
@@ -1576,12 +1662,56 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    focusGroupMemberSearch(): void {
      setTimeout(() => document.querySelector<HTMLInputElement>('input[name="groupMemberSearch"]')?.focus(), 0);
    }
-   saveGroupInfo(): void {
-     const group = this.selectedGroup(); const name = this.groupNameDraft.trim();
-     if (!group || !name) return;
-     if (!group.canManageMembers) { this.detailsOpen.set(false); return; }
-     this.api.updateGroup(group.groupId, { name, about: group.about, isActive: group.isActive, adminEmployeeIds: group.adminEmployeeIds, requireAdminApproval: group.requireAdminApproval, muteByDefault: group.muteByDefault, privacy: group.privacy, color: group.color, groupPhotoDataUrl: this.groupPhotoDraft || null, parentOrganizationGroupId: group.parentOrganizationGroupId })
-       .subscribe({ next: updated => { this.selectedGroup.set(updated); this.groups.update(items => items.map(item => item.groupId === updated.groupId ? updated : item)); this.detailsOpen.set(false); } });
+   focusGroupInviteSearch(): void {
+     setTimeout(() => document.querySelector<HTMLInputElement>('input[name="groupInviteSearch"]')?.focus(), 0);
+   }
+   private loadGroupInviteCandidates(groupId: number): void {
+     this.api.getGroupInviteCandidatesForGroup(groupId).subscribe({
+       next: users => this.groupInviteCandidates.set(users.filter(user => user.isActive && !!user.email && !user.roles.includes('Admin'))),
+       error: () => this.groupInviteCandidates.set([])
+     });
+   }
+   beginGroupInfoEdit(field: 'name' | 'about' | 'permission' | 'photo'): void {
+     const group = this.selectedGroup();
+     if (!group?.canManageMembers) return;
+     this.groupNameDraft = group.name;
+     this.groupAboutDraft = group.about || '';
+     this.groupPhotoDraft = group.groupPhotoDataUrl || '';
+     this.groupMessagePermissionDraft = group.messagePermission || 'all-members';
+     this.groupInfoEditingField.set(field);
+   }
+   cancelGroupInfoEdit(): void {
+     const group = this.selectedGroup();
+     this.groupNameDraft = group?.name || '';
+     this.groupAboutDraft = group?.about || '';
+     this.groupPhotoDraft = group?.groupPhotoDataUrl || '';
+     this.groupMessagePermissionDraft = group?.messagePermission || 'all-members';
+     this.groupInfoEditingField.set(null);
+   }
+   saveGroupInfoField(field: 'name' | 'about' | 'permission' | 'photo'): void {
+     const group = this.selectedGroup();
+     const name = field === 'name' ? this.groupNameDraft.trim() : group?.name;
+     if (!group || !name || !group.canManageMembers) return;
+     this.api.updateGroup(group.groupId, {
+       name,
+       about: field === 'about' ? this.groupAboutDraft.trim() : group.about,
+       isActive: group.isActive,
+       adminEmployeeIds: group.adminEmployeeIds,
+       requireAdminApproval: group.requireAdminApproval,
+       muteByDefault: group.muteByDefault,
+       messagePermission: field === 'permission' ? this.groupMessagePermissionDraft : group.messagePermission,
+       privacy: group.privacy,
+       color: group.color,
+       groupPhotoDataUrl: field === 'photo' ? this.groupPhotoDraft || null : group.groupPhotoDataUrl,
+       parentOrganizationGroupId: group.parentOrganizationGroupId
+     }).subscribe({ next: updated => {
+       this.applyGroupUpdate(updated);
+       this.groupNameDraft = updated.name;
+       this.groupAboutDraft = updated.about || '';
+       this.groupPhotoDraft = updated.groupPhotoDataUrl || '';
+       this.groupMessagePermissionDraft = updated.messagePermission || 'all-members';
+       this.groupInfoEditingField.set(null);
+     }});
    }
    onGroupInfoPhotoSelected(event: Event): void {
      const input = event.target as HTMLInputElement;
@@ -1594,7 +1724,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      reader.readAsDataURL(file);
    }
    deleteGroupInfoPhoto(input?: HTMLInputElement): void {
-     if (!this.groupPhotoDraft || !window.confirm('Delete this group picture? Save the group to confirm this change.')) return;
+     if (!this.groupPhotoDraft || !window.confirm('Remove this group picture? Select Save to confirm the change.')) return;
      this.groupPhotoDraft = '';
      if (input) input.value = '';
    }
@@ -1621,19 +1751,68 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      if (action === 'remove') this.removeGroupMember(employee);
      if (action === 'block') this.blockGroupMember(employee);
    }
-   groupMemberCandidates(group: GroupItem): EmployeeItem[] {
+   isGroupMember(group: GroupItem, employeeId: number): boolean {
+     return (group.memberEmployeeIds || []).map(Number).includes(Number(employeeId));
+   }
+   groupMemberSearchResults(group: GroupItem): EmployeeItem[] {
      const query = this.groupMemberSearch.trim().toLowerCase();
      if (!query) return [];
-     const memberIds = new Set((group.memberEmployeeIds || []).map(Number));
      return this.groupEmployees()
-       .filter(employee => !memberIds.has(employee.empId))
        .filter(employee => `${employee.empCode} ${this.employeeName(employee)} ${employee.primaryEmail}`.toLowerCase().includes(query))
        .slice(0, 6);
    }
+   groupInviteSearchResults(group: GroupItem): ApiUser[] {
+     const query = this.groupInviteSearch.trim().toLowerCase();
+     if (!query) return [];
+     const memberUserIds = new Set((group.memberTenantUserIds || []).map(Number));
+     return this.groupInviteCandidates()
+       .filter(user => `${user.fullName} ${user.email} ${user.alternateEmailId || ''}`.toLowerCase().includes(query))
+       .filter(user => !memberUserIds.has(Number(user.id)) && !this.isGroupMember(group, Number(user.employeeId || 0)))
+       .slice(0, 8);
+   }
+   userInitials(user: ApiUser): string {
+     const name = (user.fullName || user.email).trim().split(/\s+/).filter(Boolean);
+     return `${name[0]?.[0] || '?'}${name[1]?.[0] || ''}`.toUpperCase();
+   }
+   isGroupInvitePending(group: GroupItem, user: ApiUser): boolean {
+     const employeeId = Number(user.employeeId || 0);
+     return (employeeId > 0 && (group.pendingInviteEmployeeIds || []).map(Number).includes(employeeId)) ||
+       this.groupInvitedEmails().includes(user.email.trim().toLowerCase());
+   }
+   sendGroupInvite(group: GroupItem, user: ApiUser): void {
+     const email = user.email.trim().toLowerCase();
+     if (!email || this.groupInviteBusyEmail() || this.isGroupInvitePending(group, user)) return;
+     this.groupInviteNotice.set('');
+     this.groupInviteBusyEmail.set(email);
+     const employeeId = Number(user.employeeId || 0);
+     const tenantUserId = Number(user.id || 0);
+     this.api.sendGroupInvite(group.groupId, email, employeeId > 0 ? employeeId : undefined, tenantUserId > 0 ? tenantUserId : undefined).subscribe({
+       next: () => {
+         this.groupInvitedEmails.update(emails => [...new Set([...emails, email])]);
+         this.groupInviteNotice.set(`Invitation sent to ${user.fullName || email}.`);
+         this.groupInviteBusyEmail.set(null);
+         this.api.getGroups(true).subscribe({ next: groups => {
+           this.groups.set(groups);
+           const updated = groups.find(item => item.groupId === group.groupId);
+           if (updated) this.applyGroupUpdate(updated);
+         }});
+       },
+       error: error => {
+         this.groupInviteBusyEmail.set(null);
+         this.groupInviteNotice.set(typeof error?.error === 'string' ? error.error : 'Unable to send the invitation.');
+       }
+     });
+   }
    private applyGroupUpdate(updated: GroupItem): void {
-     this.selectedGroup.set(updated);
-     this.groups.update(items => items.map(item => item.groupId === updated.groupId ? updated : item));
-     const memberIds = new Set((updated.memberEmployeeIds || []).map(Number));
+     const current = this.groups().find(item => item.groupId === updated.groupId) || this.selectedGroup();
+     const merged = {
+       ...updated,
+       lastActivityAtUtc: current?.lastActivityAtUtc || updated.lastActivityAtUtc,
+       lastMessagePreview: current?.lastMessagePreview || updated.lastMessagePreview
+     };
+     this.selectedGroup.set(merged);
+     this.groups.update(items => items.map(item => item.groupId === merged.groupId ? merged : item));
+     const memberIds = new Set((merged.memberEmployeeIds || []).map(Number));
      this.groupMembers.set(this.groupEmployees().filter(employee => memberIds.has(employee.empId)));
    }
    addGroupMember(employee: EmployeeItem): void {
@@ -1662,7 +1841,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      const wasAdmin = adminIds.has(employee.empId);
      if (wasAdmin) adminIds.delete(employee.empId); else adminIds.add(employee.empId);
      this.memberActionBusy.set(employee.empId);
-     this.api.updateGroup(group.groupId, { name: group.name, about: group.about, isActive: group.isActive, adminEmployeeIds: [...adminIds], requireAdminApproval: group.requireAdminApproval, muteByDefault: group.muteByDefault, privacy: group.privacy, color: group.color, groupPhotoDataUrl: group.groupPhotoDataUrl, parentOrganizationGroupId: group.parentOrganizationGroupId }).subscribe({
+     this.api.updateGroup(group.groupId, { name: group.name, about: group.about, isActive: group.isActive, adminEmployeeIds: [...adminIds], requireAdminApproval: group.requireAdminApproval, muteByDefault: group.muteByDefault, messagePermission: group.messagePermission, privacy: group.privacy, color: group.color, groupPhotoDataUrl: group.groupPhotoDataUrl, parentOrganizationGroupId: group.parentOrganizationGroupId }).subscribe({
        next: updated => { this.applyGroupUpdate(updated); this.memberActionBusy.set(null); },
        error: () => { this.memberActionBusy.set(null); window.alert(`Unable to ${wasAdmin ? 'remove admin access from' : 'make'} ${this.employeeName(employee)} an admin.`); }
      });
@@ -1684,6 +1863,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      if (!group) return [];
      const common = [
        { label: this.isDirectChat() ? 'Contact info' : 'Group info' },
+       { label: this.isDirectChat() ? 'Chat settings' : 'Group settings' },
        { label: this.isDirectChat() ? 'Media, links and docs' : 'Group media' },
        { label: 'Search' }, { label: 'Pinned messages' }, { label: 'Starred messages' },
        { label: 'Notifications', dividerBefore: true }, { label: 'Disappearing messages' }, { label: 'Advanced chat privacy' },
@@ -1704,7 +1884,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
    chatMenuIcon(item: string): string {
      const icons: Record<string, string> = {
-       'Group info': 'info', 'Contact info': 'person', 'Group media': 'perm_media', 'Media, links and docs': 'perm_media', 'Search': 'search', 'Pinned messages': 'push_pin', 'Starred messages': 'star_outline',
+       'Group info': 'info', 'Contact info': 'person', 'Group settings': 'settings', 'Chat settings': 'settings', 'Group media': 'perm_media', 'Media, links and docs': 'perm_media', 'Search': 'search', 'Pinned messages': 'push_pin', 'Starred messages': 'star_outline',
        'Notifications': 'notifications_off', 'Disappearing messages': 'timer', 'Advanced chat privacy': 'shield', 'Export chat': 'ios_share',
        'Close chat': 'close', 'Clear chat': 'remove_circle_outline', 'Exit group': 'logout', 'Delete group': 'delete_forever'
      };
@@ -1713,6 +1893,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    menuAction(item: string): void {
      this.menuOpen.set(false); this.chatMenuPosition.set(null);
      if (item === 'Group info' || item === 'Contact info') this.openDetails();
+     if (item === 'Group settings' || item === 'Chat settings') this.openSettingsDialog('conversation');
      if (item === 'Search') this.toggleMessageSearch();
      if (item === 'Group media' || item === 'Media, links and docs') { this.mediaFilter.set('all'); this.chatView.set('media'); }
      if (item === 'Pinned messages') this.chatView.set('pinned');
@@ -1904,7 +2085,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.openSettingsDialog('notifications');
   }
 
-  openSettingsDialog(dialog: 'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete'): void {
+  openSettingsDialog(dialog: 'conversation' | 'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete'): void {
     const current = this.preference();
     this.notificationLevelDraft = current.notificationLevel || 'all'; this.notificationSoundDraft = current.notificationSound || 'default'; this.notificationPreviewDraft = current.showNotificationPreview !== false;
     this.retentionHoursDraft = current.disappearingMessagesHours || 0; this.settingsDialog.set(dialog);
@@ -1928,6 +2109,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   confirmDeleteGroup(): void { const group = this.selectedGroup(); if (!group || !group.canManageMembers) return; this.api.deleteGroup(group.groupId).subscribe({ next: () => { this.groups.update(items => items.filter(item => item.groupId !== group.groupId)); this.closeSettingsDialog(); this.closeChat(); } }); }
 
   settingsDialogTitle(dialog: NonNullable<ReturnType<typeof this.settingsDialog>>): string {
+    if (dialog === 'conversation') return this.isDirectChat() ? 'Chat settings' : 'Group settings';
     if (dialog === 'notifications') return 'Notification preferences';
     if (dialog === 'retention') return 'Disappearing messages';
     if (dialog === 'privacy') return 'Advanced chat privacy';
@@ -3412,9 +3594,16 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   prepareMedia(message: WorkspaceChatMessage): void {
     if (!message.attachmentUrl) return;
     this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: blob => {
+      if (this.selectedGroup()?.groupId !== message.groupId) return;
       const previous = this.mediaUrls()[message.id]; if (previous) URL.revokeObjectURL(previous);
       this.mediaUrls.update(items => ({ ...items, [message.id]: URL.createObjectURL(blob) }));
     } });
+  }
+
+  private clearLoadedMessageMedia(): void {
+    Object.values(this.mediaUrls()).forEach(url => URL.revokeObjectURL(url));
+    this.mediaUrls.set({});
+    this.closeAttachmentPreview();
   }
 
   previewAttachment(message: WorkspaceChatMessage): void {
@@ -3496,6 +3685,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   mentionMember(): void {
     this.mentionSearch = '';
     this.mentionPickerOpen.update(open => !open);
+    this.mentionActiveIndex.set(0);
     if (this.mentionPickerOpen() && !this.groupMembers().length) {
       const group = this.selectedGroup();
       if (group) this.loadGroupMembers(group);
@@ -3503,11 +3693,61 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (this.mentionPickerOpen()) setTimeout(() => document.querySelector<HTMLInputElement>('input[name="mention-search"]')?.focus(), 0);
   }
 
+  openMentionPickerFromMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.composerToolsOpen.set(false);
+    this.composerFormatOpen.set(false);
+    this.mediaPickerOpen.set(false);
+    this.mentionSearch = '';
+    this.mentionActiveIndex.set(0);
+    this.mentionPickerOpen.set(true);
+    const group = this.selectedGroup();
+    if (group) this.loadGroupMembers(group);
+    setTimeout(() => document.querySelector<HTMLInputElement>('input[name="mention-search"]')?.focus(), 0);
+  }
+
+  openFilePickerFromMenu(input: HTMLInputElement): void {
+    this.composerToolsOpen.set(false);
+    input.click();
+  }
+
+  shareLocationFromMenu(): void {
+    this.composerToolsOpen.set(false);
+    this.shareLocation();
+  }
+
+  openScheduledCallFromMenu(): void {
+    this.composerToolsOpen.set(false);
+    this.openScheduledCallDialog();
+  }
+
   mentionCandidates(): EmployeeItem[] {
     const query = this.mentionSearch.trim().toLowerCase();
     return this.groupMembers()
-      .filter(member => !query || `${this.employeeName(member)} ${member.primaryEmail}`.toLowerCase().includes(query))
-      .slice(0, 8);
+      .filter(member => !query || `${this.employeeName(member)} ${member.primaryEmail}`.toLowerCase().includes(query));
+  }
+
+  resetMentionSelection(): void { this.mentionActiveIndex.set(0); }
+
+  handleMentionPickerKeydown(event: KeyboardEvent): void {
+    const candidates = this.mentionCandidates();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!candidates.length) return;
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      this.mentionActiveIndex.set((this.mentionActiveIndex() + direction + candidates.length) % candidates.length);
+      return;
+    }
+    if (event.key === 'Enter' && candidates[this.mentionActiveIndex()]) {
+      event.preventDefault();
+      this.selectMention(candidates[this.mentionActiveIndex()]);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.mentionPickerOpen.set(false);
+      this.composerEditor()?.focus();
+    }
   }
 
   selectMention(member: EmployeeItem): void {
@@ -3515,6 +3755,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.insertDraft(`@${username} `);
     this.mentionPickerOpen.set(false);
     this.mentionSearch = '';
+    this.mentionActiveIndex.set(0);
   }
 
   toggleBold(): void {
@@ -3543,7 +3784,20 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const editor = event?.currentTarget instanceof HTMLDivElement ? event.currentTarget : this.composerEditor();
     if (!editor) return;
     this.draft = this.serializeComposerNode(editor).replace(/\n+$/, '');
+    const mentionQuery = this.activeMentionQuery(this.draft);
+    if (mentionQuery !== null) {
+      this.mentionSearch = mentionQuery;
+      this.mentionActiveIndex.set(0);
+      this.mentionPickerOpen.set(true);
+    } else if (this.mentionPickerOpen()) {
+      this.mentionPickerOpen.set(false);
+    }
     this.notifyTyping();
+  }
+
+  private activeMentionQuery(value: string): string | null {
+    const match = value.match(/(?:^|\s)@([^\s@]*)$/);
+    return match ? match[1] : null;
   }
 
   syncToolbarState(): void {
@@ -3619,7 +3873,24 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   handleComposerKeydown(event: Event): void {
     const keyboardEvent = event as KeyboardEvent;
-    if (keyboardEvent.shiftKey) return;
+    const candidates = this.mentionCandidates();
+    if (this.mentionPickerOpen()) {
+      if (keyboardEvent.key === 'ArrowDown' || keyboardEvent.key === 'ArrowUp') {
+        keyboardEvent.preventDefault();
+        if (candidates.length) {
+          const direction = keyboardEvent.key === 'ArrowDown' ? 1 : -1;
+          this.mentionActiveIndex.set((this.mentionActiveIndex() + direction + candidates.length) % candidates.length);
+        }
+        return;
+      }
+      if ((keyboardEvent.key === 'Enter' || keyboardEvent.key === 'Tab') && candidates[this.mentionActiveIndex()]) {
+        keyboardEvent.preventDefault();
+        this.selectMention(candidates[this.mentionActiveIndex()]);
+        return;
+      }
+      if (keyboardEvent.key === 'Escape') { keyboardEvent.preventDefault(); this.mentionPickerOpen.set(false); return; }
+    }
+    if (keyboardEvent.key !== 'Enter' || keyboardEvent.shiftKey) return;
     keyboardEvent.preventDefault();
     this.send();
   }
@@ -3684,7 +3955,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.upsertMessage(message);
     } catch (error: any) {
       if (!navigator.onLine || Number(error?.status) === 0) this.queueOfflineMessage(queued);
-      else { restore(); window.alert('The message could not be sent. Review it and try again.'); }
+      else { restore(); window.alert(typeof error?.error === 'string' ? error.error : 'The message could not be sent. Review it and try again.'); }
     }
   }
 
@@ -3742,8 +4013,37 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       if (index < 0) return [...items, message];
       return items.map(item => item.id === message.id ? message : item);
     });
+    const sentAt = new Date(message.sentAtUtc).getTime();
+    this.groups.update(groups => groups.map(group => {
+      if (group.groupId !== message.groupId) return group;
+      const currentActivity = new Date(group.lastActivityAtUtc || 0).getTime();
+      return sentAt >= currentActivity ? {
+        ...group,
+        lastActivityAtUtc: message.sentAtUtc,
+        lastMessagePreview: this.messageListPreview(message)
+      } : group;
+    }));
     this.scheduleScheduledCallBoundary();
     if (message.isEndToEndEncrypted && !message.decryptedBody) void this.decryptMessage(message);
+    if (message.isMine && message.groupId === this.selectedGroup()?.groupId) {
+      setTimeout(() => this.scrollToLatest('smooth'), 0);
+    }
+  }
+
+  private scrollToLatest(behavior: ScrollBehavior = 'auto'): void {
+    const scroll = document.querySelector<HTMLElement>('.message-scroll');
+    if (!scroll) return;
+    scroll.scrollTo({ top: scroll.scrollHeight, behavior });
+  }
+
+  private messageListPreview(message: WorkspaceChatMessage): string {
+    if (message.isEndToEndEncrypted) return '🔒 Encrypted message';
+    const previews: Record<string, string> = {
+      image: '📷 Photo', video: '🎥 Video', audio: '🎤 Voice message', location: '📍 Location',
+      contact: '👤 Contact', poll: '📊 Poll', task: '✅ Task', call: '📞 Call', gif: 'GIF', sticker: 'Sticker'
+    };
+    if (message.messageType === 'file') return `📎 ${message.attachmentName || 'File'}`;
+    return previews[message.messageType] || (message.decryptedBody || message.body || 'Message').trim();
   }
 
   private personalizeRealtimeMessage(message: WorkspaceChatMessage): WorkspaceChatMessage {
@@ -3766,5 +4066,5 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   initials(value: string): string { return value.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'P'; }
-  preview(group: GroupItem): string { return group.about || `${group.employeeCount || 0} members active`; }
+  preview(group: GroupItem): string { return group.lastMessagePreview?.trim() || 'No messages yet'; }
 }

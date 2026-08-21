@@ -76,6 +76,7 @@ using (var scope = app.Services.CreateScope())
                     Photo varbinary(max) NULL,
                     RequireAdminApproval bit NOT NULL CONSTRAINT DF_OrganizationGroups_RequireAdminApproval DEFAULT(1),
                     MuteByDefault bit NOT NULL CONSTRAINT DF_OrganizationGroups_MuteByDefault DEFAULT(0),
+                    MessagePermission nvarchar(20) NOT NULL CONSTRAINT DF_OrganizationGroups_MessagePermission DEFAULT(N'all-members'),
                     IsActive bit NULL CONSTRAINT DF_OrganizationGroups_IsActive DEFAULT(1),
                     CreatedByUserId bigint NOT NULL,
                     CreatedOn datetime2 NOT NULL CONSTRAINT DF_OrganizationGroups_CreatedOn DEFAULT(GETUTCDATE()),
@@ -88,6 +89,8 @@ using (var scope = app.Services.CreateScope())
 
             IF COL_LENGTH('dbo.OrganizationGroups', 'Photo') IS NULL
                 ALTER TABLE dbo.OrganizationGroups ADD Photo varbinary(max) NULL;
+            IF COL_LENGTH('dbo.OrganizationGroups', 'MessagePermission') IS NULL
+                ALTER TABLE dbo.OrganizationGroups ADD MessagePermission nvarchar(20) NOT NULL CONSTRAINT DF_OrganizationGroups_MessagePermission DEFAULT(N'all-members');
 
             IF OBJECT_ID(N'dbo.OrganizationGroupMembers', N'U') IS NULL
             BEGIN

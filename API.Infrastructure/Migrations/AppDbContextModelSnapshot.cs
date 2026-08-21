@@ -857,6 +857,13 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("MessagePermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("all-members");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

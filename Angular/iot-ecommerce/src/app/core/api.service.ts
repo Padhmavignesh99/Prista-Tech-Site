@@ -661,6 +661,12 @@ export class ApiService {
       .pipe(map((res) => mapUsers(res)));
   }
 
+  getGroupInviteCandidatesForGroup(groupId: number): Observable<ApiUser[]> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/group-invite-candidates`, { params: { groupId: String(Number(groupId)) } })
+      .pipe(map((res) => mapUsers(res)));
+  }
+
   createGroup(payload: {
     name: string;
     about?: string;
@@ -669,6 +675,7 @@ export class ApiService {
     adminEmployeeIds?: number[];
     requireAdminApproval?: boolean;
     muteByDefault?: boolean;
+    messagePermission?: 'all-members' | 'admins-only';
     privacy?: string;
     color?: string;
     groupPhotoDataUrl?: string | null;
@@ -689,6 +696,7 @@ export class ApiService {
     adminEmployeeIds?: number[];
     requireAdminApproval?: boolean;
     muteByDefault?: boolean;
+    messagePermission?: 'all-members' | 'admins-only';
     privacy?: string;
     color?: string;
     groupPhotoDataUrl?: string | null;

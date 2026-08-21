@@ -670,6 +670,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.Photo).HasColumnType("varbinary(max)");
             entity.Property(x => x.RequireAdminApproval).HasDefaultValue(true);
             entity.Property(x => x.MuteByDefault).HasDefaultValue(false);
+            entity.Property(x => x.MessagePermission).HasMaxLength(20).HasDefaultValue("all-members").IsRequired();
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();

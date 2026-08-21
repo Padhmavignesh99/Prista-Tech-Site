@@ -318,19 +318,21 @@ type GroupsMenu = 'groups' | 'invites';
               <div class="settings-list">
                 <label><input type="checkbox" name="requireAdminApproval" [(ngModel)]="requireAdminApproval" /> Admin approval</label>
                 <label><input type="checkbox" name="muteByDefault" [(ngModel)]="muteByDefault" /> Mute by default</label>
+                <label>Who can send messages<select name="messagePermission" [(ngModel)]="messagePermission"><option value="all-members">All members</option><option value="admins-only">Only admins</option></select></label>
               </div>
 
-              @if (selectedMembers.length > 0) {
-                <div class="admin-list">
+              <div class="admin-list">
                   <h4>Group Admins</h4>
+                  <p><strong>You</strong> <span class="role-pill">Admin</span></p>
+              @if (selectedMembers.length > 0) {
                   @for (emp of selectedMembers; track emp.empId) {
                     <label>
                       <input type="checkbox" [checked]="isGroupAdmin(emp.empId)" (change)="toggleAdmin(emp.empId)" />
                       {{ emp.firstName }} {{ emp.lastName ?? '' }}
                     </label>
                   }
-                </div>
               }
+              </div>
 
               <button type="submit" class="save-btn" [disabled]="savingGroup || !newGroupName.trim()">
                 {{ savingGroup ? 'Creating...' : 'Create Group' }}
@@ -390,6 +392,7 @@ type GroupsMenu = 'groups' | 'invites';
                   <input type="checkbox" name="manageMute" [(ngModel)]="manageMuteByDefault" />
                   <span>Mute new members by default</span>
                 </label>
+                <label class="toggle-row"><span>Who can send messages</span><select name="manageMessagePermission" [(ngModel)]="manageMessagePermission"><option value="all-members">All members</option><option value="admins-only">Only admins</option></select></label>
                 <button type="button" class="save-btn" (click)="saveManagedGroup()" [disabled]="savingManagedGroup">
                   {{ savingManagedGroup ? 'Saving...' : 'Save Group' }}
                 </button>
@@ -464,7 +467,9 @@ type GroupsMenu = 'groups' | 'invites';
           @for (group of filteredGroups; track group.groupId) {
             <article
               class="group-card group-card-link"
-              [routerLink]="['/account/groups']"
+              [routerLink]="['/chat']"
+              [queryParams]="{ groupId: group.groupId }"
+              [attr.aria-label]="'Open chat for ' + group.name"
               tabindex="0">
               <div class="card-top">
                 @if (group.groupPhotoDataUrl) {
@@ -928,6 +933,7 @@ export class AccountGroupsPageComponent implements OnInit {
   privacy: GroupPrivacy = 'closed';
   requireAdminApproval = true;
   muteByDefault = false;
+  messagePermission: 'all-members' | 'admins-only' = 'all-members';
   selectedMemberIds = new Set<number>();
   selectedAdminIds = new Set<number>();
   colorIndex = 0;
@@ -944,6 +950,7 @@ export class AccountGroupsPageComponent implements OnInit {
   managePrivacy: GroupPrivacy = 'closed';
   manageRequireAdminApproval = true;
   manageMuteByDefault = false;
+  manageMessagePermission: 'all-members' | 'admins-only' = 'all-members';
   manageGroupPhotoDataUrl = '';
   manageMemberSearch = '';
   manageAddMemberIds = new Set<number>();
@@ -1230,6 +1237,7 @@ export class AccountGroupsPageComponent implements OnInit {
       adminEmployeeIds,
       requireAdminApproval: this.requireAdminApproval,
       muteByDefault: this.muteByDefault,
+      messagePermission: this.messagePermission,
       privacy: this.privacy,
       color: this.groupColor,
       groupPhotoDataUrl: this.groupPhotoDataUrl || null
@@ -1324,6 +1332,7 @@ export class AccountGroupsPageComponent implements OnInit {
     this.managePrivacy = group.privacy === 'open' ? 'open' : 'closed';
     this.manageRequireAdminApproval = group.requireAdminApproval;
     this.manageMuteByDefault = group.muteByDefault;
+    this.manageMessagePermission = group.messagePermission;
     this.manageGroupPhotoDataUrl = group.groupPhotoDataUrl || '';
     this.manageMemberSearch = '';
     this.manageAddMemberIds = new Set<number>();
@@ -1380,6 +1389,7 @@ export class AccountGroupsPageComponent implements OnInit {
       adminEmployeeIds: [...this.manageAdminIds],
       requireAdminApproval: this.manageRequireAdminApproval,
       muteByDefault: this.manageMuteByDefault,
+      messagePermission: this.manageMessagePermission,
       privacy: this.managePrivacy,
       color: group.color,
       groupPhotoDataUrl: this.manageGroupPhotoDataUrl || null,
@@ -1627,6 +1637,7 @@ export class AccountGroupsPageComponent implements OnInit {
     this.privacy = 'closed';
     this.requireAdminApproval = true;
     this.muteByDefault = false;
+    this.messagePermission = 'all-members';
     this.selectedMemberIds = new Set<number>();
     this.selectedAdminIds = new Set<number>();
     this.colorIndex = 0;

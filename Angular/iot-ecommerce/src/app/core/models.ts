@@ -498,6 +498,7 @@ export interface GroupItem {
   groupPhotoDataUrl?: string;
   requireAdminApproval: boolean;
   muteByDefault: boolean;
+  messagePermission: 'all-members' | 'admins-only';
   isActive?: boolean;
   createdByUserId?: number;
   adminEmployeeIds: number[];
@@ -509,6 +510,7 @@ export interface GroupItem {
   canManageMembers: boolean;
   memberUsers?: Array<{ employeeId: number; tenantUserId: number }>;
   lastActivityAtUtc?: string;
+  lastMessagePreview?: string;
   parentOrganizationGroupId?: number;
   memberJoinedAtUtc?: string;
 }

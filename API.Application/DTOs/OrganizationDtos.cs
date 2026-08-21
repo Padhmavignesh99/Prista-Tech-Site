@@ -68,7 +68,9 @@ public record GroupDto(
     List<GroupMemberUserDto>? MemberUsers = null,
     DateTime? LastActivityAtUtc = null,
     int? ParentOrganizationGroupId = null,
-    DateTime? MemberJoinedAtUtc = null);
+    DateTime? MemberJoinedAtUtc = null,
+    string MessagePermission = "all-members",
+    string? LastMessagePreview = null);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,
@@ -92,6 +94,7 @@ public class CreateGroupRequest
     public List<long> AdminEmployeeIds { get; set; } = new();
     public bool RequireAdminApproval { get; set; } = true;
     public bool MuteByDefault { get; set; } = false;
+    public string MessagePermission { get; set; } = "all-members";
     public string Privacy { get; set; } = "closed";
     public string? Color { get; set; }
     public string? GroupPhotoDataUrl { get; set; }
@@ -106,6 +109,7 @@ public class UpdateGroupRequest
     public List<long> AdminEmployeeIds { get; set; } = new();
     public bool RequireAdminApproval { get; set; } = true;
     public bool MuteByDefault { get; set; } = false;
+    public string? MessagePermission { get; set; }
     public string Privacy { get; set; } = "closed";
     public string? Color { get; set; }
     public string? GroupPhotoDataUrl { get; set; }

@@ -12,6 +12,7 @@ public partial class OrganizationGroup
     public byte[]? Photo { get; set; }
     public bool RequireAdminApproval { get; set; } = true;
     public bool MuteByDefault { get; set; }
+    public string MessagePermission { get; set; } = "all-members";
     public bool? IsActive { get; set; }
     public long CreatedByUserId { get; set; }
     public DateTime CreatedOn { get; set; }

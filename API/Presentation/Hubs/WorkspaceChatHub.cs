@@ -49,7 +49,6 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
 
         var canAccess = await db.OrganizationGroups.AsNoTracking().AnyAsync(group =>
             group.OrganizationGroupId == groupId &&
-            group.TenantId == user.TenantId &&
             group.IsActive != false &&
             (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member =>
                 member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)));

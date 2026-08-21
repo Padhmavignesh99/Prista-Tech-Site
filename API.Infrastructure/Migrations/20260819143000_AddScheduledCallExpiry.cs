@@ -1,9 +1,14 @@
+using API.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace API.Infrastructure.Migrations;
 
+[DbContext(typeof(AppDbContext))]
+[Migration("20260819143000_AddScheduledCallExpiry")]
 public partial class AddScheduledCallExpiry : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
