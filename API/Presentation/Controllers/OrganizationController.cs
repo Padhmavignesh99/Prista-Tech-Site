@@ -7,6 +7,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using API.Hubs;
 using System.Security.Claims;
 using System.Security.Cryptography;
 
@@ -17,7 +19,8 @@ namespace API.Controllers;
 [Authorize]
 public class OrganizationController(
     AppDbContext db,
-    IUserEmailService userEmailService) : ControllerBase
+    IUserEmailService userEmailService,
+    IHubContext<WorkspaceChatHub> chatHub) : ControllerBase
 {
     private const int MaxGroupMembers = 30;
 
@@ -768,6 +771,12 @@ public class OrganizationController(
             .ToListAsync();
         var memberJoinedAtByGroup = groupMemberRows.Where(x => x.TenantUserId == currentTenantUser.UserId)
             .GroupBy(x => x.OrganizationGroupId).ToDictionary(x => x.Key, x => x.Min(item => item.ChatHistoryVisibleFromUtc ?? item.AddedOn));
+        var unreadRows = await db.WorkspaceChatMessages.AsNoTracking().Where(message => groupIds.Contains(message.OrganizationGroupId) && message.SenderUserId != currentTenantUser.UserId && !message.IsTombstoned &&
+                (!db.WorkspaceChatReadReceipts.Any(receipt => receipt.WorkspaceChatMessageId == message.WorkspaceChatMessageId && receipt.UserId == currentTenantUser.UserId) ||
+                 db.WorkspaceChatPreferences.Any(preference => preference.OrganizationGroupId == message.OrganizationGroupId && preference.UserId == currentTenantUser.UserId && preference.UnreadFromMessageId.HasValue && message.WorkspaceChatMessageId >= preference.UnreadFromMessageId.Value)))
+            .Select(message => new { message.OrganizationGroupId, message.SentAtUtc }).ToListAsync();
+        var unreadCountByGroup = unreadRows.Where(message => !memberJoinedAtByGroup.TryGetValue(message.OrganizationGroupId, out var joinedAt) || message.SentAtUtc >= joinedAt)
+            .GroupBy(message => message.OrganizationGroupId).ToDictionary(group => group.Key, group => group.Count());
         var memberTenantUserIds = groupMemberRows.Select(x => x.TenantUserId).Distinct().ToList();
         var memberEmployeeByTenantUserId = await db.TenantUsers.AsNoTracking()
             .Where(x => memberTenantUserIds.Contains(x.UserId) && x.EmployeeId.HasValue)
@@ -849,7 +858,10 @@ public class OrganizationController(
             x.Group.ParentOrganizationGroupId,
             memberJoinedAtByGroup.GetValueOrDefault(x.Group.OrganizationGroupId, x.Group.CreatedOn),
             x.Group.MessagePermission,
-            lastMessagePreviewByGroup.GetValueOrDefault(x.Group.OrganizationGroupId));
+            lastMessagePreviewByGroup.GetValueOrDefault(x.Group.OrganizationGroupId),
+            x.Group.OwnerUserId ?? x.Group.CreatedByUserId,
+            x.Group.CreatedOn,
+            unreadCountByGroup.GetValueOrDefault(x.Group.OrganizationGroupId));
         }).ToList());
     }
 
@@ -998,15 +1010,21 @@ public class OrganizationController(
     {
         var currentTenantUser = await GetCurrentTenantUserAsync();
         if (currentTenantUser is null) return Unauthorized();
-        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantId == currentTenantUser.TenantId && x.IsActive != false);
+        var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false &&
+            (x.CreatedByUserId == currentTenantUser.UserId || db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == groupId && member.TenantUserId == currentTenantUser.UserId && member.IsActive != false)));
         if (group is null) return NotFound("Group not found.");
-        if (group.CreatedByUserId == currentTenantUser.UserId) return BadRequest("The group owner must transfer ownership or delete the group instead of leaving.");
+        if ((group.OwnerUserId ?? group.CreatedByUserId) == currentTenantUser.UserId) return BadRequest("The group owner must transfer ownership or delete the group instead of leaving.");
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == currentTenantUser.UserId && x.IsActive != false);
         if (member is null) return NotFound("You are not an active member of this group.");
         if (member.IsAdmin && !await db.OrganizationGroupMembers.AsNoTracking().AnyAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId != currentTenantUser.UserId && x.IsActive != false && x.IsAdmin))
             return BadRequest("Assign another group administrator before leaving.");
-        member.IsActive = false; group.ModifiedByUserId = currentTenantUser.UserId; group.ModifiedOn = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        member.IsActive = false; group.ModifiedByUserId = currentTenantUser.UserId; group.ModifiedOn = now;
+        var epoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null);
+        if (epoch is not null) epoch.RetiredAtUtc = now;
+        db.WorkspaceChatAuditEvents.Add(new WorkspaceChatAuditEvent { TenantId = group.TenantId, OrganizationGroupId = groupId, ActorUserId = currentTenantUser.UserId, Action = "member.left", CreatedAtUtc = now });
         await db.SaveChangesAsync();
+        await chatHub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, userId = currentTenantUser.UserId, action = "left", requiresKeyRotation = true });
         return NoContent();
     }
 
@@ -1041,7 +1059,12 @@ public class OrganizationController(
             member.IsActive = false;
         }
 
+        var activeEpoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null);
+        if (activeEpoch is not null) activeEpoch.RetiredAtUtc = group.ModifiedOn;
+        db.WorkspaceChatAuditEvents.Add(new WorkspaceChatAuditEvent { TenantId = group.TenantId, OrganizationGroupId = groupId, ActorUserId = currentTenantUser.UserId, Action = "group.tombstoned", CreatedAtUtc = group.ModifiedOn!.Value });
+
         await db.SaveChangesAsync();
+        await chatHub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, action = "deleted" });
         return NoContent();
     }
 
@@ -1230,6 +1253,8 @@ public class OrganizationController(
             {
                 existingMember.IsActive = true;
                 existingMember.IsAdmin = adminEmployeeIds.Contains(empId);
+                existingMember.Role = existingMember.IsAdmin ? "admin" : "member";
+                existingMember.ChatHistoryVisibleFromUtc = nowUtc;
                 if (request.IsMuted.HasValue)
                 {
                     existingMember.IsMuted = request.IsMuted.Value;
@@ -1242,6 +1267,7 @@ public class OrganizationController(
                 OrganizationGroupId = group.OrganizationGroupId,
                 TenantUserId = tenantUsersByEmployeeId[empId].UserId,
                 IsAdmin = adminEmployeeIds.Contains(empId),
+                Role = adminEmployeeIds.Contains(empId) ? "admin" : "member",
                 IsMuted = request.IsMuted ?? group.MuteByDefault,
                 IsActive = true,
                 AddedByUserId = currentTenantUser.UserId,
@@ -1252,7 +1278,11 @@ public class OrganizationController(
 
         group.ModifiedByUserId = currentTenantUser.UserId;
         group.ModifiedOn = nowUtc;
+        var activeEpoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null);
+        if (activeEpoch is not null) activeEpoch.RetiredAtUtc = nowUtc;
+        db.WorkspaceChatAuditEvents.Add(new WorkspaceChatAuditEvent { TenantId = group.TenantId, OrganizationGroupId = groupId, ActorUserId = currentTenantUser.UserId, Action = "members.added", Details = string.Join(',', validEmployeeIds), CreatedAtUtc = nowUtc });
         await db.SaveChangesAsync();
+        await chatHub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, action = "members-added", requiresKeyRotation = true });
 
         var employeeCount = await db.OrganizationGroupMembers.CountAsync(m =>
             m.OrganizationGroupId == group.OrganizationGroupId &&
@@ -1336,6 +1366,11 @@ public class OrganizationController(
             return NotFound("Group member not found.");
         }
 
+        if ((group.OwnerUserId ?? group.CreatedByUserId) == member.TenantUserId)
+        {
+            return Conflict("Transfer ownership before removing the group owner.");
+        }
+
         if (member.IsAdmin)
         {
             var otherActiveAdminExists = await db.OrganizationGroupMembers.AsNoTracking().AnyAsync(x =>
@@ -1352,7 +1387,11 @@ public class OrganizationController(
         member.IsActive = false;
         group.ModifiedByUserId = currentTenantUser.UserId;
         group.ModifiedOn = DateTime.UtcNow;
+        var encryptionEpoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null);
+        if (encryptionEpoch is not null) encryptionEpoch.RetiredAtUtc = group.ModifiedOn;
+        db.WorkspaceChatAuditEvents.Add(new WorkspaceChatAuditEvent { TenantId = group.TenantId, OrganizationGroupId = groupId, ActorUserId = currentTenantUser.UserId, Action = "member.removed", Details = member.TenantUserId.ToString(), CreatedAtUtc = group.ModifiedOn!.Value });
         await db.SaveChangesAsync();
+        await chatHub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, userId = member.TenantUserId, action = "removed", requiresKeyRotation = true });
 
         var activeMembers = await db.OrganizationGroupMembers.AsNoTracking()
             .Include(x => x.TenantUser)

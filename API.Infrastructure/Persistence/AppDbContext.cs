@@ -92,6 +92,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WorkspaceChatCloudBackup> WorkspaceChatCloudBackups => Set<WorkspaceChatCloudBackup>();
     public DbSet<WorkspaceChatBusinessProfile> WorkspaceChatBusinessProfiles => Set<WorkspaceChatBusinessProfile>();
     public DbSet<WorkspaceChatContactRequest> WorkspaceChatContactRequests => Set<WorkspaceChatContactRequest>();
+    public DbSet<WorkspaceChatUserSettings> WorkspaceChatUserSettings => Set<WorkspaceChatUserSettings>();
+    public DbSet<WorkspaceChatMessageDeletion> WorkspaceChatMessageDeletions => Set<WorkspaceChatMessageDeletion>();
+    public DbSet<WorkspaceChatSavedMessage> WorkspaceChatSavedMessages => Set<WorkspaceChatSavedMessage>();
+    public DbSet<WorkspaceChatMessageEditVersion> WorkspaceChatMessageEditVersions => Set<WorkspaceChatMessageEditVersion>();
+    public DbSet<WorkspaceChatEncryptionEpoch> WorkspaceChatEncryptionEpochs => Set<WorkspaceChatEncryptionEpoch>();
+    public DbSet<WorkspaceChatEncryptionEpochEnvelope> WorkspaceChatEncryptionEpochEnvelopes => Set<WorkspaceChatEncryptionEpochEnvelope>();
+    public DbSet<WorkspaceChatConversationInvite> WorkspaceChatConversationInvites => Set<WorkspaceChatConversationInvite>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -124,6 +131,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => new { x.TenantId, x.OrganizationGroupId, x.SentAtUtc });
             entity.HasIndex(x => new { x.TenantId, x.SenderUserId, x.ClientMessageId }).IsUnique().HasFilter("[ClientMessageId] IS NOT NULL");
             entity.HasIndex(x => new { x.OrganizationGroupId, x.FileThreadId, x.FileVersion });
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.ExpiresAtUtc });
+            entity.Property(x => x.EncryptedPayload).HasMaxLength(16000);
+            entity.Property(x => x.EncryptionNonce).HasMaxLength(64);
+            entity.Property(x => x.EncryptedAttachmentMetadata).HasMaxLength(8000);
+            entity.Property(x => x.TombstoneReason).HasMaxLength(80);
             entity.HasIndex(x => new { x.DeliveredAtUtc, x.ScheduledForUtc });
             entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Sender).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
@@ -211,6 +223,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.NotificationSound).HasMaxLength(32).IsRequired().HasDefaultValue("default");
             entity.Property(x => x.ShowNotificationPreview).HasDefaultValue(true);
             entity.Property(x => x.BusinessLabel).HasMaxLength(40);
+            entity.Property(x => x.Theme).HasMaxLength(24);
+            entity.Property(x => x.Wallpaper).HasMaxLength(500);
+            entity.Property(x => x.MediaAutoDownload).HasMaxLength(20).HasDefaultValue("inherit");
+            entity.Property(x => x.MediaVisible).HasDefaultValue(true);
             entity.HasIndex(x => new { x.OrganizationGroupId, x.UserId }).IsUnique();
             entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.OrganizationGroupId).OnDelete(DeleteBehavior.NoAction);
@@ -256,6 +272,73 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.Question).HasMaxLength(500).IsRequired();
             entity.HasIndex(x => x.WorkspaceChatMessageId).IsUnique();
             entity.HasOne(x => x.Message).WithOne(x => x.Poll).HasForeignKey<WorkspaceChatPoll>(x => x.WorkspaceChatMessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<WorkspaceChatUserSettings>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatUserSettingsId);
+            entity.HasIndex(x => x.UserId).IsUnique();
+            entity.Property(x => x.ProfileVisibility).HasMaxLength(20);
+            entity.Property(x => x.GroupInviteEligibility).HasMaxLength(20);
+            entity.Property(x => x.DirectNotificationLevel).HasMaxLength(20);
+            entity.Property(x => x.GroupNotificationLevel).HasMaxLength(20);
+            entity.Property(x => x.CallNotificationLevel).HasMaxLength(20);
+            entity.Property(x => x.NotificationSound).HasMaxLength(32);
+            entity.Property(x => x.Theme).HasMaxLength(20);
+            entity.Property(x => x.Wallpaper).HasMaxLength(500);
+            entity.Property(x => x.Density).HasMaxLength(20);
+            entity.Property(x => x.FontSize).HasMaxLength(20);
+            entity.Property(x => x.WifiAutoDownload).HasMaxLength(20);
+            entity.Property(x => x.CellularAutoDownload).HasMaxLength(20);
+            entity.Property(x => x.RoamingAutoDownload).HasMaxLength(20);
+            entity.Property(x => x.UploadQuality).HasMaxLength(20);
+            entity.Property(x => x.Language).HasMaxLength(20);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<WorkspaceChatMessageDeletion>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatMessageDeletionId);
+            entity.HasIndex(x => new { x.WorkspaceChatMessageId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Message).WithMany(x => x.Deletions).HasForeignKey(x => x.WorkspaceChatMessageId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+        builder.Entity<WorkspaceChatSavedMessage>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatSavedMessageId);
+            entity.HasIndex(x => new { x.WorkspaceChatMessageId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Message).WithMany(x => x.Saves).HasForeignKey(x => x.WorkspaceChatMessageId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+        builder.Entity<WorkspaceChatMessageEditVersion>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatMessageEditVersionId);
+            entity.Property(x => x.EncryptedPayload).HasMaxLength(16000);
+            entity.Property(x => x.EncryptionNonce).HasMaxLength(64);
+            entity.Property(x => x.LegacyBody).HasMaxLength(8000);
+            entity.HasIndex(x => new { x.WorkspaceChatMessageId, x.EditedAtUtc });
+            entity.HasOne(x => x.Message).WithMany(x => x.EditVersions).HasForeignKey(x => x.WorkspaceChatMessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<WorkspaceChatEncryptionEpoch>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatEncryptionEpochId);
+            entity.Property(x => x.Reason).HasMaxLength(40);
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.EpochNumber }).IsUnique();
+            entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.OrganizationGroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<WorkspaceChatEncryptionEpochEnvelope>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatEncryptionEpochEnvelopeId);
+            entity.Property(x => x.WrappedKey).HasMaxLength(1000);
+            entity.Property(x => x.EphemeralPublicKeyJwk).HasMaxLength(2000);
+            entity.HasIndex(x => new { x.WorkspaceChatEncryptionEpochId, x.RecipientDeviceKeyId }).IsUnique();
+            entity.HasOne(x => x.Epoch).WithMany(x => x.Envelopes).HasForeignKey(x => x.WorkspaceChatEncryptionEpochId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<WorkspaceChatConversationInvite>(entity =>
+        {
+            entity.HasKey(x => x.WorkspaceChatConversationInviteId);
+            entity.Property(x => x.TokenHash).HasMaxLength(64);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => new { x.OrganizationGroupId, x.ExpiresAtUtc });
+            entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.OrganizationGroupId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<WorkspaceChatPollOption>(entity =>
         {
@@ -671,6 +754,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.RequireAdminApproval).HasDefaultValue(true);
             entity.Property(x => x.MuteByDefault).HasDefaultValue(false);
             entity.Property(x => x.MessagePermission).HasMaxLength(20).HasDefaultValue("all-members").IsRequired();
+            entity.Property(x => x.SendMessagesPermission).HasMaxLength(24).HasDefaultValue("all-members");
+            entity.Property(x => x.SendMediaPermission).HasMaxLength(24).HasDefaultValue("all-members");
+            entity.Property(x => x.EditInfoPermission).HasMaxLength(24).HasDefaultValue("admins-only");
+            entity.Property(x => x.AddMembersPermission).HasMaxLength(24).HasDefaultValue("admins-only");
+            entity.Property(x => x.PinMessagesPermission).HasMaxLength(24).HasDefaultValue("admins-only");
+            entity.Property(x => x.CreatePollsPermission).HasMaxLength(24).HasDefaultValue("all-members");
+            entity.Property(x => x.MentionEveryonePermission).HasMaxLength(24).HasDefaultValue("admins-only");
+            entity.Property(x => x.RemoveMessagesPermission).HasMaxLength(24).HasDefaultValue("admins-only");
+            entity.Property(x => x.RequireEndToEndEncryption).HasDefaultValue(true);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
@@ -694,6 +786,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.AddedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.Property(x => x.ChatHistoryVisibleFromUtc);
+            entity.Property(x => x.Role).HasMaxLength(20).HasDefaultValue("member");
             entity.HasIndex(x => new { x.OrganizationGroupId, x.TenantUserId }).IsUnique();
             entity.HasOne(x => x.OrganizationGroup)
                 .WithMany(g => g.Members)

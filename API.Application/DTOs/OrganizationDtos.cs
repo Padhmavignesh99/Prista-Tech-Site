@@ -70,7 +70,10 @@ public record GroupDto(
     int? ParentOrganizationGroupId = null,
     DateTime? MemberJoinedAtUtc = null,
     string MessagePermission = "all-members",
-    string? LastMessagePreview = null);
+    string? LastMessagePreview = null,
+    long? OwnerUserId = null,
+    DateTime? CreatedOnUtc = null,
+    int UnreadCount = 0);
 public record GroupInviteDto(
     long UserInviteId,
     int GroupId,

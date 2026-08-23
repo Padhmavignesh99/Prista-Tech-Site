@@ -15,6 +15,17 @@ public partial class OrganizationGroup
     public string MessagePermission { get; set; } = "all-members";
     public bool? IsActive { get; set; }
     public long CreatedByUserId { get; set; }
+    public long? OwnerUserId { get; set; }
+    public string SendMessagesPermission { get; set; } = "all-members";
+    public string SendMediaPermission { get; set; } = "all-members";
+    public string EditInfoPermission { get; set; } = "admins-only";
+    public string AddMembersPermission { get; set; } = "admins-only";
+    public string PinMessagesPermission { get; set; } = "admins-only";
+    public string CreatePollsPermission { get; set; } = "all-members";
+    public string MentionEveryonePermission { get; set; } = "admins-only";
+    public string RemoveMessagesPermission { get; set; } = "admins-only";
+    public int? DisappearingMessagesHours { get; set; }
+    public bool RequireEndToEndEncryption { get; set; } = true;
     public DateTime CreatedOn { get; set; }
     public long? ModifiedByUserId { get; set; }
     public DateTime? ModifiedOn { get; set; }

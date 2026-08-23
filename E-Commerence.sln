@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API.Application", "API.Appl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API.Infrastructure", "API.Infrastructure\API.Infrastructure.csproj", "{8DC1E995-92A3-48BE-BC1F-E304E626F7CC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API.IntegrationTests", "API.IntegrationTests\API.IntegrationTests.csproj", "{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -69,6 +71,18 @@ Global
 		{8DC1E995-92A3-48BE-BC1F-E304E626F7CC}.Release|x64.Build.0 = Release|Any CPU
 		{8DC1E995-92A3-48BE-BC1F-E304E626F7CC}.Release|x86.ActiveCfg = Release|Any CPU
 		{8DC1E995-92A3-48BE-BC1F-E304E626F7CC}.Release|x86.Build.0 = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|x64.Build.0 = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Debug|x86.Build.0 = Debug|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|x64.ActiveCfg = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|x64.Build.0 = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|x86.ActiveCfg = Release|Any CPU
+		{3CF5F47C-6627-4F89-A2DC-FF4745A0D1D7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

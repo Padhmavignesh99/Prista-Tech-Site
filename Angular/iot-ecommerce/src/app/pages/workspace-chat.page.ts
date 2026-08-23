@@ -1,54 +1,101 @@
 import { Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { ApiUser, EmployeeItem, GroupItem, WorkspaceChatBusinessProfile, WorkspaceChatCallSession, WorkspaceChatContact, WorkspaceChatContactCard, WorkspaceChatContactRequest, WorkspaceChatMessage, WorkspaceChatPreference, WorkspaceMeetingIntegration } from '../core/models';
+import { ApiUser, EmployeeItem, GroupInviteItem, GroupItem, WorkspaceChatBusinessProfile, WorkspaceChatCallSession, WorkspaceChatContact, WorkspaceChatContactCard, WorkspaceChatContactRequest, WorkspaceChatDeviceEncryptionKey, WorkspaceChatEncryptedEnvelopeRequest, WorkspaceChatMessage, WorkspaceChatPermissionSet, WorkspaceChatPreference, WorkspaceChatSearchFilters, WorkspaceChatSearchResult, WorkspaceMeetingIntegration } from '../core/models';
 import { WorkspaceCallMergeResult, WorkspaceCallParticipantInfo, WorkspaceChatRealtimeService } from '../core/workspace-chat-realtime.service';
 import { WorkspaceChatCryptoService } from '../core/workspace-chat-crypto.service';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Capacitor } from '@capacitor/core';
+import { WorkspaceChatMessageMenuComponent } from './workspace-chat/workspace-chat-message-menu.component';
+import { WorkspaceChatRequestCenterComponent } from './workspace-chat/workspace-chat-request-center.component';
 import { Contacts } from '@capacitor-community/contacts';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from '../core/native-push.service';
+import { HttpEventType } from '@angular/common/http';
 
 interface SpeechResultEventLike { resultIndex: number; results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>; }
 interface SpeechRecognitionLike { continuous: boolean; interimResults: boolean; lang: string; onresult?: (event: SpeechResultEventLike) => void; onend?: () => void; onerror?: () => void; start(): void; stop(): void; }
 interface AttachmentPreview { message: WorkspaceChatMessage; url: string; safeUrl?: SafeResourceUrl; kind: 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other'; text?: string; }
 interface OfflineChatMessage { clientMessageId: string; groupId: number; body: string; replyToMessageId?: number; queuedAtUtc: string; }
+interface ConversationDraft { body: string; replyToMessageId?: number; cursorPosition: number; attachmentIds: string[]; updatedAtUtc: string; }
+interface OfflineChatAttachment { id: string; clientMessageId: string; groupId: number; name: string; type: string; caption?: string; albumId?: string; previousVersionMessageId?: number; messageTypeOverride?: 'gif' | 'sticker' | 'emoji'; queuedAtUtc: string; status: 'queued' | 'uploading' | 'paused' | 'failed'; progress: number; error?: string; encryptedEnvelopes: WorkspaceChatEncryptedEnvelopeRequest[]; blob: Blob; }
 interface CallParticipantView extends WorkspaceCallParticipantInfo { groupId: number; }
 interface WorkspaceCallContext {
   groupId: number; groupName: string; callType: 'audio' | 'video'; webinarMode: boolean; accessCode: string; isModerator: boolean;
   participants: Record<string, CallParticipantView>; waitingParticipants: WorkspaceCallParticipantInfo[]; breakoutRooms: string[]; currentBreakoutRoom: string; breakoutRoster: WorkspaceCallParticipantInfo[];
 }
 interface InCallMessage { groupId: number; senderUserId: number; senderName: string; body: string; sentAtUtc: string; isMine: boolean; }
+interface WorkspaceCallHistoryEntry { session: WorkspaceChatCallSession; group: GroupItem; }
 type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospace';
 
 @Component({
   selector: 'app-workspace-chat-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
+  imports: [FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent],
   template: `
-    <section class="messenger-shell" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
+    <section class="messenger-shell" [class.calls-mode]="activeSection() === 'calls'" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
       <a class="skip-chat-link" href="#workspace-chat-main">Skip to conversation</a>
       @if (chatLocked()) { <div class="chat-lock-screen" role="dialog" aria-modal="true" aria-labelledby="chat-lock-title"><form (ngSubmit)="unlockChat()"><span>&#128274;</span><h1 id="chat-lock-title">Chat is locked</h1><p>Use your passcode or this device's fingerprint, face, or screen-lock verification.</p><input type="password" name="unlockPasscode" [(ngModel)]="unlockPasscode" inputmode="numeric" autocomplete="off" minlength="4" maxlength="32" placeholder="Passcode" aria-label="Chat passcode" /><button type="submit" [disabled]="unlockPasscode.length < 4">Unlock</button>@if (biometricAvailable()) { <button type="button" class="biometric-unlock" (click)="unlockWithBiometrics()">Use biometric or device unlock</button> }@if (unlockError()) { <small role="alert">{{ unlockError() }}</small> }</form></div> }
       <aside class="app-rail">
         <a class="rail-brand" routerLink="/account">P</a>
-        <button class="rail-item active" type="button"><span>▤</span><small>Chat</small></button>
+        <button class="rail-item" [class.active]="activeSection() === 'chat'" type="button" (click)="showChat()"><span>▤</span><small>Chat</small></button>
         <a class="rail-item" routerLink="/account/groups"><span>♧</span><small>Teams</small></a>
-        <a class="rail-item" routerLink="/account/groups"><span>⌕</span><small>Calls</small></a>
+        <button class="rail-item" [class.active]="activeSection() === 'calls'" type="button" (click)="showCalls()"><span>⌕</span><small>Calls</small></button>
         <a class="rail-item" routerLink="/account"><span>⠿</span><small>Apps</small></a>
-        <a class="rail-avatar" routerLink="/profile">ME</a>
+        <a class="rail-avatar" routerLink="/chat/settings/profile" aria-label="Open chat profile and settings" title="Profile and settings">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { <span>{{ currentUserInitials() }}</span> }</a>
       </aside>
 
+      @if (activeSection() === 'calls') {
+        <main id="workspace-chat-main" class="calls-history-page" tabindex="-1">
+          <header class="calls-history-header">
+            <div><nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Calls</strong></nav><h1>Call history</h1><p>Group and individual calls from all your conversations</p></div>
+            <button type="button" (click)="loadAllCallHistory()" [disabled]="callHistoryLoading()" aria-label="Refresh call history"><span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh</button>
+          </header>
+          <section class="calls-history-toolbar" aria-label="Call history filters">
+            <label><span class="material-symbols-outlined" aria-hidden="true">search</span><input [(ngModel)]="callHistorySearch" placeholder="Search calls or participants" /></label>
+            <div role="group" aria-label="Call type"><button type="button" [class.active]="callHistoryFilter() === 'all'" (click)="callHistoryFilter.set('all')">All calls</button><button type="button" [class.active]="callHistoryFilter() === 'group'" (click)="callHistoryFilter.set('group')">Group calls</button><button type="button" [class.active]="callHistoryFilter() === 'individual'" (click)="callHistoryFilter.set('individual')">Individual calls</button></div>
+          </section>
+          <section class="calls-history-list" aria-live="polite">
+            @if (callHistoryLoading()) { <div class="call-history-state"><span class="material-symbols-outlined spin" aria-hidden="true">progress_activity</span><strong>Loading call history…</strong></div> }
+            @else if (callHistoryError()) { <div class="call-history-state error"><span class="material-symbols-outlined" aria-hidden="true">cloud_off</span><strong>{{ callHistoryError() }}</strong><button type="button" (click)="loadAllCallHistory()">Try again</button></div> }
+            @else {
+              @for (entry of filteredCallHistory(); track entry.session.id) {
+                <article class="call-history-row">
+                  <span class="call-history-avatar" [style.background]="entry.group.groupPhotoDataUrl ? '#fff' : (entry.group.color || '#dbeafe')">
+                    @if (entry.group.groupPhotoDataUrl) { <img [src]="entry.group.groupPhotoDataUrl" [alt]="entry.group.name" /> } @else { {{ initials(entry.group.name) }} }
+                    <i class="material-symbols-outlined" aria-hidden="true">{{ entry.session.callType === 'video' ? 'videocam' : 'call' }}</i>
+                  </span>
+                  <div class="call-history-copy">
+                    <div><strong>{{ entry.group.name }}</strong><span class="call-kind">{{ entry.group.privacy === 'direct' ? 'Individual' : 'Group' }}</span>@if (entry.session.meetingMode === 'webinar') { <span class="call-kind webinar">Webinar</span> }</div>
+                    <p><span class="material-symbols-outlined" [class.active-call]="entry.session.status === 'active'" aria-hidden="true">{{ entry.session.status === 'active' ? 'arrow_outward' : 'call_received' }}</span>{{ callStatusLabel(entry) }} · {{ entry.session.callType === 'video' ? 'Video' : 'Audio' }} call</p>
+                    <small>{{ callParticipantSummary(entry.session) }}</small>
+                  </div>
+                  <div class="call-history-meta"><time>{{ entry.session.startedAtUtc | date:'medium' }}</time><small>{{ callDuration(entry.session) }}</small></div>
+                  <div class="call-history-actions"><button type="button" (click)="openCallConversation(entry)" aria-label="Open chat with {{ entry.group.name }}"><span class="material-symbols-outlined" aria-hidden="true">chat</span><span>Chat</span></button><button type="button" class="redial" (click)="redial(entry)" [attr.aria-label]="'Start ' + entry.session.callType + ' call with ' + entry.group.name"><span class="material-symbols-outlined" aria-hidden="true">{{ entry.session.callType === 'video' ? 'videocam' : 'call' }}</span><span>Call</span></button></div>
+                </article>
+              } @empty { <div class="call-history-state"><span class="material-symbols-outlined" aria-hidden="true">phone_missed</span><strong>No calls found</strong><p>{{ callHistorySearch.trim() || callHistoryFilter() !== 'all' ? 'Try changing your search or filter.' : 'Your group and individual calls will appear here.' }}</p></div> }
+            }
+          </section>
+          <nav class="calls-mobile-nav" aria-label="Primary"><button type="button" (click)="showChat()"><span class="material-symbols-outlined">chat</span>Chat</button><a routerLink="/account/groups"><span class="material-symbols-outlined">groups</span>Teams</a><button class="active" type="button"><span class="material-symbols-outlined">call</span>Calls</button><a routerLink="/account"><span class="material-symbols-outlined">apps</span>Apps</a></nav>
+        </main>
+      }
+
       <aside class="conversation-pane" [class.mobile-hidden]="mobileChatOpen()">
+        @if (directChatPanelOpen()) {
+          <app-workspace-chat-request-center
+            [candidates]="directChatCandidates()" [contacts]="chatContacts()" [individualRequests]="chatContactRequests()" [groupInvites]="chatGroupInvites()"
+            [pendingEmails]="outgoingFriendRequestEmails()" [currentUserId]="currentChatUserId()" [loading]="requestCenterLoading()" [error]="requestCenterError()" [busy]="requestCenterBusy()"
+            (close)="closeRequestCenter()" (reload)="loadRequestCenter()" (message)="openFriendChat($event)" (addFriend)="sendFriendRequest($event)"
+            (acceptIndividual)="acceptContactRequest($event)" (declineIndividual)="declineContactRequest($event)" (acceptGroup)="acceptGroupChatInvite($event)" (declineGroup)="declineGroupChatInvite($event)" />
+        } @else {
         <nav class="chat-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Chat</strong></nav>
-        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><strong>Messages</strong><button type="button" aria-label="Search conversations"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button type="button" aria-label="Start direct chat" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg></button></header>
-        @if (directChatPanelOpen()) { <section class="direct-chat-panel" aria-label="Start a private chat"><header><strong>New chat</strong><button type="button" (click)="directChatPanelOpen.set(false)" aria-label="Close">×</button></header><label><span class="material-symbols-outlined">mail</span><input [(ngModel)]="directChatSearch" name="direct-chat-search" placeholder="Search by email address" autofocus /></label><div class="direct-chat-results">@for (request of incomingContactRequests(); track request.id) { <article><span>{{ initials(request.requesterName) }}</span><div><strong>{{ request.requesterName }}</strong><small>{{ request.requesterEmail }}</small></div><button type="button" class="accept" (click)="acceptContactRequest(request)">Accept</button></article> } @for (friend of filteredContacts(); track friend.userId) { <article><span>{{ initials(friend.displayName) }}</span><div><strong>{{ friend.displayName }}</strong><small>{{ friend.email }}</small></div><button type="button" (click)="openFriendChat(friend)">Message</button></article> } @for (user of filteredDirectCandidates(); track user.id) { <article><span>{{ initials(user.fullName) }}</span><div><strong>{{ user.fullName }}</strong><small>{{ user.email }}</small></div><button type="button" [disabled]="requestPendingFor(user.email)" (click)="sendFriendRequest(user)">{{ requestPendingFor(user.email) ? 'Request sent' : 'Add friend' }}</button></article> } @empty { <p>Search an active teammate by email to send a friend request.</p> }</div></section> }
+        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><strong>Messages</strong><button type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
         <label class="search-box"><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><input [(ngModel)]="search" placeholder="Search conversations..." /></label>
-        <div class="conversation-tabs" aria-label="Conversation filters"><button class="active" type="button">All</button><button type="button">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
+        <div class="conversation-tabs" aria-label="Conversation filters"><button [class.active]="conversationFilter() === 'all'" type="button" (click)="conversationFilter.set('all')">All</button><button [class.active]="conversationFilter() === 'unread'" type="button" (click)="conversationFilter.set('unread')">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
         <div class="conversation-list">
           @for (group of filteredGroups(); track group.groupId) {
             <button type="button" class="conversation" [class.selected]="selectedGroup()?.groupId === group.groupId" [class.community-child]="!!group.parentOrganizationGroupId" [attr.aria-current]="selectedGroup()?.groupId === group.groupId ? 'true' : null" (click)="toggleGroupFromList(group)">
@@ -56,12 +103,38 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                 @if (group.groupPhotoDataUrl) { <img [src]="group.groupPhotoDataUrl" [alt]="group.name" /> } @else { {{ initials(group.name) }} }
               </span>
               <span class="conversation-copy"><strong>{{ group.privacy === 'channel' ? '# ' : group.privacy === 'broadcast' ? '📣 ' : group.privacy === 'community' ? '◫ ' : group.privacy === 'direct' ? '↔ ' : '' }}{{ group.name }} @if (conversationPreferences()[group.groupId]?.businessLabel; as label) { <em class="business-label">{{ label }}</em> }</strong><small>{{ preview(group) }}</small></span>
-              <time>{{ group.lastActivityAtUtc ? (group.lastActivityAtUtc | date:'HH:mm') : 'Today' }}</time>
+              <time>{{ group.lastActivityAtUtc ? (group.lastActivityAtUtc | date:'HH:mm') : 'Today' }} @if (group.unreadCount) { <b class="unread-badge" [attr.aria-label]="group.unreadCount + ' unread messages'">{{ group.unreadCount > 99 ? '99+' : group.unreadCount }}</b> }</time>
             </button>
           } @empty { <p class="empty-list">No conversations yet.</p> }
         </div>
         <nav class="mobile-chat-nav" aria-label="Primary"><a class="active" routerLink="/chat"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span>Chat</a><a routerLink="/account/groups"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span>Teams</a><a routerLink="/account/groups"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span>Calls</a><a routerLink="/account"><span><svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="1.7"/><circle cx="12" cy="5" r="1.7"/><circle cx="19" cy="5" r="1.7"/><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/><circle cx="5" cy="19" r="1.7"/><circle cx="12" cy="19" r="1.7"/><circle cx="19" cy="19" r="1.7"/></svg></span>Apps</a></nav>
+        }
       </aside>
+
+      @if (globalSearchOpen()) {
+        <div class="global-search-backdrop" (click)="closeGlobalSearch()">
+          <section class="global-search-panel" role="dialog" aria-modal="true" aria-labelledby="global-search-title" (click)="$event.stopPropagation()">
+            <header><h2 id="global-search-title">Search all messages</h2><button type="button" (click)="closeGlobalSearch()" aria-label="Close"><span class="material-symbols-outlined">close</span></button></header>
+            <form (ngSubmit)="runGlobalSearch()">
+              <input [(ngModel)]="globalSearchQuery" name="global-search-query" placeholder="Words or filename" autofocus />
+              <select [(ngModel)]="globalSearchGroupId" name="global-search-group"><option [ngValue]="undefined">All conversations</option>@for (item of groups(); track item.groupId) { <option [ngValue]="item.groupId">{{ item.name }}</option> }</select>
+              <input [(ngModel)]="globalSearchSenderId" name="global-search-sender" type="number" min="1" placeholder="Sender user ID" />
+              <input [(ngModel)]="globalSearchFrom" name="global-search-from" type="date" aria-label="From date" />
+              <input [(ngModel)]="globalSearchTo" name="global-search-to" type="date" aria-label="To date" />
+              <select [(ngModel)]="globalSearchFileType" name="global-search-type"><option value="">Any content</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Voice and audio</option><option value="file">Files</option><option value="links">Links</option></select>
+              <label><input [(ngModel)]="globalSearchLinks" name="global-search-links" type="checkbox" /> Links</label><label><input [(ngModel)]="globalSearchMentions" name="global-search-mentions" type="checkbox" /> Mentions</label><label><input [(ngModel)]="globalSearchReactions" name="global-search-reactions" type="checkbox" /> Reactions</label>
+              <button type="submit">Search</button>
+            </form>
+            <p class="encrypted-search-note">Encrypted message text, links, mentions, and filenames stay private and are excluded from server-side results. Encrypted attachment types can still be filtered.</p>
+            <div class="global-search-results">
+              @if (globalSearchLoading()) { <p role="status">Searching…</p> }
+              @for (result of globalSearchResults(); track result.message.id) { <button type="button" (click)="openSearchResult(result)"><strong>{{ result.groupName }} · {{ result.message.senderName }}</strong><span>{{ result.message.attachmentName || result.message.body }}</span><time>{{ result.message.sentAtUtc | date:'medium' }}</time></button> }
+              @if (!globalSearchLoading() && globalSearchRan() && !globalSearchResults().length) { <p>No matching messages found.</p> }
+              @if (globalSearchHasMore()) { <button type="button" class="load-more-search" (click)="loadMoreGlobalSearch()">Load more</button> }
+            </div>
+          </section>
+        </div>
+      }
 
        @if (selectedGroup(); as group) {
          <main id="workspace-chat-main" class="chat-pane" [class.mobile-open]="mobileChatOpen()" tabindex="-1">
@@ -77,7 +150,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                <button class="call-action search-action" type="button" (click)="toggleMessageSearch()" aria-label="Search messages"><span class="material-symbols-outlined" aria-hidden="true">search</span></button>
                <button class="menu-trigger" type="button" (click)="toggleMenu()" aria-label="Chat options" [attr.aria-expanded]="menuOpen()">⋮</button>
                @if (menuOpen()) {
-                 <div class="chat-menu" [class.context-menu]="!!chatMenuPosition()" [style.left.px]="chatMenuPosition()?.left" [style.top.px]="chatMenuPosition()?.top" role="menu">
+                 <div class="chat-menu" [class.context-menu]="!!chatMenuPosition()" [style.left.px]="chatMenuPosition()?.left" [style.top.px]="chatMenuPosition()?.top" role="menu" [attr.aria-label]="isDirectChat() ? 'Individual chat options' : 'Group chat options'" (keydown)="handlePopupMenuKeydown($event)">
                    @for (item of chatMenuItems(); track item.label) {
                      @if (item.dividerBefore) { <div class="chat-menu-divider" role="separator"></div> }
                      <button type="button" role="menuitem" [class.danger]="item.danger" (click)="menuAction(item.label)"><span class="material-symbols-outlined" aria-hidden="true">{{ chatMenuIcon(item.label) }}</span>{{ item.label }}</button>
@@ -107,7 +180,22 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
             </section></div>
           }
           @if (scheduledCallOpen()) { <div class="schedule-call-backdrop" (click)="scheduledCallOpen.set(false)"><section class="schedule-call-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-call-title" (click)="$event.stopPropagation()"><header><strong id="schedule-call-title">Schedule a call</strong><button type="button" (click)="scheduledCallOpen.set(false)" aria-label="Close">×</button></header><label>Call title<input [(ngModel)]="scheduledCallTitle" name="scheduled-call-title" maxlength="120" placeholder="Team check-in" /></label><label>Date and time<input [(ngModel)]="scheduledCallDateTime" name="scheduled-call-datetime" type="datetime-local" /></label><div class="schedule-call-options"><label><input [(ngModel)]="scheduledCallType" name="scheduled-call-type" type="radio" value="audio" /> Audio</label><label><input [(ngModel)]="scheduledCallType" name="scheduled-call-type" type="radio" value="video" /> Video</label><label>Duration<select [(ngModel)]="scheduledCallDuration" name="scheduled-call-duration"><option [ngValue]="15">15 min</option><option [ngValue]="30">30 min</option><option [ngValue]="60">1 hour</option></select></label></div><footer><button type="button" (click)="scheduledCallOpen.set(false)">Cancel</button><button type="button" class="primary" (click)="createScheduledCall()">Schedule call</button></footer></section></div> }
-          <div class="message-scroll" role="log" aria-live="polite" aria-relevant="additions text" (click)="handleMessageLogClick($event)" (contextmenu)="openChatContextMenu($event)">
+          <div class="message-scroll" role="log" aria-live="polite" aria-relevant="additions text" (scroll)="handleMessageScroll($event)" (click)="handleMessageLogClick($event)" (contextmenu)="openChatContextMenu($event)">
+            @if (latestPinnedMessage(); as pinned) {
+              <div class="pinned-message-bar" role="region" aria-label="Pinned message">
+                <span class="material-symbols-outlined" aria-hidden="true">push_pin</span>
+                <button type="button" class="pinned-message-copy" (click)="goToPinnedMessage(pinned)"><strong>{{ pinned.senderName }}</strong><small>{{ pinnedMessagePreview(pinned) }}</small></button>
+                <button type="button" class="pinned-message-trigger" (click)="togglePinnedMessageMenu($event)" aria-label="Pinned message options" [attr.aria-expanded]="pinnedMessageMenuOpen()"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>
+                @if (pinnedMessageMenuOpen()) {
+                  <div class="pinned-message-menu" role="menu" (click)="$event.stopPropagation()" (keydown)="handlePopupMenuKeydown($event)">
+                    <button type="button" role="menuitem" (click)="unpinFromBanner(pinned)"><span class="material-symbols-outlined" aria-hidden="true">keep_off</span>Unpin</button>
+                    <button type="button" role="menuitem" (click)="goToPinnedMessage(pinned)"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>Go to message</button>
+                  </div>
+                }
+              </div>
+            }
+            @if (loadingOlderMessages()) { <div class="history-status" role="status">Loading older messages…</div> }
+            @else if (!hasOlderMessages() && messages().length) { <div class="history-status">Beginning of conversation</div> }
             <span class="today-pill">TODAY</span>
             @if (pendingMeetingInvite(); as invite) { <div class="meeting-invite-banner" role="status"><span><strong>{{ invite.meetingMode === 'webinar' ? 'Webinar' : 'Meeting' }} invitation</strong>Join this {{ invite.callType }} {{ invite.meetingMode }} using code {{ invite.code }}.</span><button type="button" (click)="joinPendingMeeting()">Join</button><button type="button" class="dismiss" (click)="pendingMeetingInvite.set(null)" aria-label="Dismiss invitation"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></div> }
             @if (chatView() !== 'all') { <div class="chat-view-banner"><span>Showing {{ chatView() }} messages</span><button type="button" (click)="chatView.set('all')">Show all</button></div> }
@@ -122,10 +210,10 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                   @if (message.scheduledForUtc && !message.deliveredAtUtc) { <span class="scheduled-label"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> Scheduled for {{ message.scheduledForUtc | date:'medium' }}</span> }
                   @if (message.isSilent) { <span class="silent-label">Silent</span> }
                   @if (message.replyToMessageId) {
-                    <div class="reply-quote"><strong>{{ message.replySenderName }}</strong><span>{{ message.replyPreview }}</span></div>
+                    <button type="button" class="reply-quote" (click)="jumpToMessage(message.replyToMessageId!)"><strong>{{ message.replySenderName }}</strong><span>{{ message.replyPreview }}</span></button>
                   }
                   @if (message.messageType === 'call') {
-                    <div class="call-card" [class.ended]="scheduledCallState(message) === 'expired' || (!isScheduledCall(message) && !canJoinCall(message))"><span class="call-icon"><span class="material-symbols-outlined" aria-hidden="true">{{ message.callType === 'video' ? 'videocam' : 'call' }}</span></span><span><b>{{ message.body }}</b><small>@if (isScheduledCall(message)) { {{ scheduledCallStatusLabel(message) }} } @else { {{ canJoinCall(message) ? 'Started by ' + message.senderName : 'Call ended' }} }</small></span>@if (isScheduledCall(message) && scheduledCallState(message) === 'active') { <button type="button" (click)="joinScheduledCall(message)">Join</button> } @else if (isScheduledCall(message) && scheduledCallState(message) === 'upcoming') { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> Scheduled</span> } @else if (!isScheduledCall(message) && canJoinCall(message)) { <button type="button" (click)="joinCall(message.callType || 'audio', message.callStatus)">Join</button> } @else { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">{{ isScheduledCall(message) ? 'event_busy' : 'call_end' }}</span>{{ isScheduledCall(message) ? 'Meeting expired' : 'Ended' }}</span> }</div>
+                    <div class="call-card" [class.ended]="scheduledCallState(message) === 'expired' || (!isScheduledCall(message) && !canJoinCall(message))"><span class="call-icon"><span class="material-symbols-outlined" aria-hidden="true">{{ message.callType === 'video' ? 'videocam' : 'call' }}</span></span><span><b>{{ message.decryptedBody || message.body }}</b><small>@if (isScheduledCall(message)) { {{ scheduledCallStatusLabel(message) }} } @else { {{ canJoinCall(message) ? 'Started by ' + message.senderName : 'Call ended' }} }</small></span>@if (isScheduledCall(message) && scheduledCallState(message) === 'active') { <button type="button" (click)="joinScheduledCall(message)">Join</button> } @else if (isScheduledCall(message) && scheduledCallState(message) === 'upcoming') { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">schedule</span> Scheduled</span> } @else if (!isScheduledCall(message) && canJoinCall(message)) { <button type="button" (click)="joinCall(message.callType || 'audio', message.callStatus)">Join</button> } @else { <span class="call-ended-label"><span class="material-symbols-outlined" aria-hidden="true">{{ isScheduledCall(message) ? 'event_busy' : 'call_end' }}</span>{{ isScheduledCall(message) ? 'Meeting expired' : 'Ended' }}</span> }</div>
                   } @else if ((message.messageType === 'audio' || message.messageType === 'video') && message.attachmentUrl) {
                     @if (mediaUrls()[message.id]; as mediaUrl) {
                       @if (message.messageType === 'audio') { <audio class="message-media" [src]="mediaUrl" controls preload="none"></audio> }
@@ -135,16 +223,16 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                     <section class="poll-card"><strong>{{ message.poll.question }}</strong><small>{{ message.poll.allowsMultiple ? 'Choose one or more' : 'Choose one' }}</small>@for (option of message.poll.options; track option.id) { <button type="button" [class.voted]="option.votedByMe" (click)="votePoll(option.id)"><span>{{ option.text }}</span><b>{{ option.voteCount }}</b></button> }</section>
                   } @else if (message.messageType === 'task' && message.task) {
                     <section class="task-card" [class.completed]="message.task.status === 'completed'"><div><strong>{{ message.task.title }}</strong>@if (message.task.description) { <p>{{ message.task.description }}</p> }@if (message.task.dueAtUtc) { <small>Due {{ message.task.dueAtUtc | date:'medium' }}</small> }</div><button type="button" (click)="toggleTask(message.task.id)">{{ message.task.status === 'completed' ? 'Reopen' : 'Complete' }}</button></section>
-                  } @else if (message.messageType === 'location' && message.attachmentUrl) {
-                    <a class="location-card" [href]="message.attachmentUrl" target="_blank" rel="noopener"><span>&#128205;</span><strong>Shared location</strong><small>{{ message.body }}</small></a>
+                  } @else if (message.messageType === 'location' && (message.decryptedAttachmentUrl || message.attachmentUrl)) {
+                    <a class="location-card" [href]="message.decryptedAttachmentUrl || message.attachmentUrl" target="_blank" rel="noopener"><span>&#128205;</span><strong>Shared location</strong><small>{{ message.decryptedBody || message.body }}</small></a>
                   } @else if (message.messageType === 'contact') {
-                    <div class="contact-card"><span>&#128100;</span><strong>Shared contact</strong><small>{{ message.body }}</small></div>
-                  } @else if ((message.messageType === 'cloud' || message.messageType === 'app') && message.attachmentUrl) {
-                    <a class="integration-card" [href]="message.attachmentUrl" target="_blank" rel="noopener noreferrer"><span>{{ message.messageType === 'cloud' ? '&#9729;' : '&#129513;' }}</span><div><strong>{{ message.body }}</strong><small>{{ integrationHost(message.attachmentUrl) }}</small></div><b>Open &#8599;</b></a>
-                  } @else if ((message.messageType === 'product' || message.messageType === 'order' || message.messageType === 'payment') && message.attachmentUrl) {
-                    <a class="integration-card business-card" [href]="message.attachmentUrl"><span>{{ message.messageType === 'product' ? '&#128722;' : message.messageType === 'order' ? '&#128230;' : '&#128179;' }}</span><div><strong>{{ message.body }}</strong><small>{{ message.messageType === 'product' ? 'Product catalog' : message.messageType === 'order' ? 'Order management' : 'Secure payment' }}</small></div><b>Open &#8594;</b></a>
+                    <div class="contact-card"><span>&#128100;</span><strong>Shared contact</strong><small>{{ message.decryptedBody || message.body }}</small></div>
+                  } @else if ((message.messageType === 'cloud' || message.messageType === 'app') && (message.decryptedAttachmentUrl || message.attachmentUrl)) {
+                    <a class="integration-card" [href]="message.decryptedAttachmentUrl || message.attachmentUrl" target="_blank" rel="noopener noreferrer"><span>{{ message.messageType === 'cloud' ? '&#9729;' : '&#129513;' }}</span><div><strong>{{ message.decryptedBody || message.body }}</strong><small>{{ integrationHost(message.decryptedAttachmentUrl || message.attachmentUrl || '') }}</small></div><b>Open &#8599;</b></a>
+                  } @else if ((message.messageType === 'product' || message.messageType === 'order' || message.messageType === 'payment') && (message.decryptedAttachmentUrl || message.attachmentUrl)) {
+                    <a class="integration-card business-card" [href]="message.decryptedAttachmentUrl || message.attachmentUrl"><span>{{ message.messageType === 'product' ? '&#128722;' : message.messageType === 'order' ? '&#128230;' : '&#128179;' }}</span><div><strong>{{ message.decryptedBody || message.body }}</strong><small>{{ message.messageType === 'product' ? 'Product catalog' : message.messageType === 'order' ? 'Order management' : 'Secure payment' }}</small></div><b>Open &#8594;</b></a>
                   } @else if (message.messageType === 'business') {
-                    <div class="business-message"><span>&#128188;</span><p><strong>{{ message.callStatus === 'away' ? 'Away message' : message.callStatus === 'greeting' ? 'Greeting' : 'Business profile' }}</strong>{{ message.body }}</p></div>
+                    <div class="business-message"><span>&#128188;</span><p><strong>{{ message.callStatus === 'away' ? 'Away message' : message.callStatus === 'greeting' ? 'Greeting' : 'Business profile' }}</strong>{{ message.decryptedBody || message.body }}</p></div>
                   } @else if ((message.messageType === 'gif' || message.messageType === 'sticker' || message.messageType === 'emoji') && message.attachmentUrl) {
                     @if (mediaUrls()[message.id]; as mediaUrl) {
                       <button type="button" class="rich-media-button" [class.sticker-media]="message.messageType === 'sticker'" [class.custom-emoji-media]="message.messageType === 'emoji'" (click)="previewAttachment(message)"><img [src]="mediaUrl" [alt]="message.body" /></button>
@@ -155,7 +243,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                       <strong>{{ message.attachmentName || message.body }}</strong>
                       <small>@if (message.albumId) { Album · }@if (message.fileVersion > 1) { Version {{ message.fileVersion }} · }{{ message.body !== message.attachmentName ? message.body : 'Preview securely' }}</small>
                     </button>
-                  } @else { <p class="bubble" [class.secret-message]="message.isEndToEndEncrypted" [innerHTML]="formatMessage(message.decryptedBody || message.body)"></p> }
+                  } @else { <p class="bubble" [class.secret-message]="message.isEndToEndEncrypted" [class.tombstone]="message.isTombstoned" [innerHTML]="formatMessage(message.isTombstoned ? 'This message was deleted' : (message.decryptedBody || message.body))"></p> }
                   @if (message.messageType === 'text' && !message.isEndToEndEncrypted) { @if (linkPreview(message.body); as preview) { <a class="link-preview" [href]="preview.url" target="_blank" rel="noopener noreferrer"><span>&#128279; {{ preview.host }}</span><strong>{{ preview.title }}</strong><small>{{ preview.url }}</small></a> } }
                   @if (message.reactions.length) {
                     <div class="reaction-list">
@@ -166,18 +254,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                   }
                   @if (message.messageType !== 'call') { <button class="message-menu-trigger" type="button" (click)="toggleMessageActions(message.id, $event)" aria-label="Message actions"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button> }
                   @if (selectedMessageId() === message.id) {
-                    <div class="message-actions-menu" [style.left.px]="messageMenuPosition()?.left" [style.top.px]="messageMenuPosition()?.top" [style.max-height.px]="messageMenuPosition()?.maxHeight">
-                      <button type="button" (click)="showMessageInfo(message)"><span class="material-symbols-outlined">info</span>Message info</button>
-                      <button type="button" (click)="replyTo(message)"><span class="material-symbols-outlined">reply</span>Reply</button>
-                      <button type="button" (click)="copyMessage(message)"><span class="material-symbols-outlined">content_copy</span>Copy</button>
-                      @if (!message.isEndToEndEncrypted) { <button type="button" (click)="forwardMessage(message)"><span class="material-symbols-outlined">forward</span>Forward</button> }
-                      <button type="button" (click)="reactTo(message, '👍')">React</button>
-                      <button type="button" (click)="togglePin(message)"><span class="material-symbols-outlined">push_pin</span>{{ message.isPinned ? 'Unpin' : 'Pin' }}</button>
-                      <button type="button" (click)="askAboutMessage(message)"><span class="material-symbols-outlined">auto_awesome</span>Ask Meta AI</button>
-                      <button type="button" (click)="toggleStar(message)"><span class="material-symbols-outlined">star_outline</span>{{ message.isStarred ? 'Unstar' : 'Star' }}</button>
-                      @if (message.isMine && message.messageType === 'text' && !message.isEndToEndEncrypted) { <button type="button" (click)="editMessage(message)"><span class="material-symbols-outlined">edit</span>Edit</button> }
-                      @if (message.isMine) { <div class="message-menu-divider"></div><button type="button" class="danger" (click)="deleteMessage(message)"><span class="material-symbols-outlined">delete</span>Delete</button> }
-                    </div>
+                    <app-workspace-chat-message-menu [message]="message" [position]="messageMenuPosition()" (info)="showMessageInfo(message)" (reply)="replyTo(message)" (copy)="copyMessage(message)" (forward)="forwardMessage(message)" (react)="reactTo(message, $event)" (moreReactions)="openMessageReactionPicker(message)" (pin)="togglePin(message)" (star)="toggleStar(message)" (save)="toggleSave(message)" (edit)="editMessage(message)" (deleteForMe)="deleteMessageForMe(message)" (deleteForEveryone)="deleteMessage(message)" />
                   }
                   <time>{{ message.isStarred ? '★ ' : '' }}{{ message.sentAtUtc | date:'hh:mm a' }} <span>{{ message.isMine ? '✓✓' : '' }}{{ message.isMine && message.readCount ? ' ' + message.readCount : '' }}</span></time>
                 </div>
@@ -227,7 +304,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
             <input #stickerInput class="file-input" type="file" accept="image/png,image/webp,image/gif,.png,.webp,.gif" (change)="shareRichMedia($event, 'sticker')" />
             <input #customEmojiInput class="file-input" type="file" accept="image/png,image/webp,image/gif,.png,.webp,.gif" (change)="shareRichMedia($event, 'emoji')" />
            </form>
-           @if (!networkOnline() || offlineQueuedCount()) { <div class="outbox-status" role="status"><span>{{ networkOnline() ? 'Sending queued messages…' : 'Offline' }}</span><small>{{ offlineQueuedCount() }} message(s) safely queued on this device</small>@if (networkOnline()) { <button type="button" (click)="flushOfflineOutbox()">Retry now</button> }</div> }
+           @if (!networkOnline() || offlineQueuedCount()) { <div class="outbox-status" role="status"><span>{{ networkOnline() ? 'Outbox' : 'Offline' }}</span><small>{{ offlineQueuedCount() }} encrypted item(s) queued on this device</small>@if (networkOnline()) { <button type="button" (click)="flushOfflineOutbox()">Retry all</button> }@for (item of offlineAttachments(); track item.id) { @if (item.groupId === group.groupId) { <article class="outbox-upload"><strong>{{ item.name }}</strong><progress [value]="item.progress" max="100"></progress><small>{{ item.status }} · {{ item.progress }}%</small>@if (item.status === 'uploading') { <button type="button" (click)="pauseOfflineAttachment(item.id)">Pause</button> } @else { <button type="button" (click)="retryOfflineAttachment(item.id)">Retry</button> }<button type="button" (click)="cancelOfflineAttachment(item.id)">Cancel</button></article> } }</div> }
            @if (recordingVoice()) { <button type="button" class="recording-indicator" (click)="toggleVoiceRecording()"><span></span> Recording voice note · tap to stop</button> }
            @if (typingNames().length) { <div class="typing-indicator" role="status" aria-live="polite">{{ typingNames().join(', ') }} {{ typingNames().length === 1 ? 'is' : 'are' }} typing...</div> }
            @if (callOpen()) {
@@ -358,6 +435,7 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
                    }
                  </div>
                  <button class="group-settings-option" type="button" (click)="configureDisappearingMessages()">⚙ Message retention <span>›</span></button>
+                 @if (group.canManageMembers && !isDirectChat()) { <button class="group-settings-option" type="button" (click)="manageGroupPermissions()">🛡 Group permissions <span>›</span></button><button class="group-settings-option" type="button" (click)="createReusableInvite()">🔗 Invite link & QR code <span>›</span></button> }
                  @if (group.canManageMembers) {
                    <section class="group-members-section group-invite-section" aria-labelledby="group-invite-heading">
                      <div class="group-section-heading"><strong id="group-invite-heading">Group invite</strong><span class="material-symbols-outlined" aria-hidden="true">mail</span></div>
@@ -1115,6 +1193,25 @@ type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospac
     :host .library-tile b { color:#00a884; font-size:34px; } :host .media-picker footer { display:flex; justify-content:center; gap:50px; padding:11px; border-top:1px solid #e9edef; color:#667781; font:700 14px Arial,sans-serif; }
     @media(max-width:900px) { :host .media-picker { left:16px; bottom:98px; } :host .whatsapp-attach-menu { left:16px!important; bottom:90px!important; } :host .emoji-grid { grid-template-columns:repeat(8,1fr); max-height:235px; } }
     @media (max-width: 900px) { :host .composer-card .composer-editor { grid-column: 1; grid-row: 1; height: 42px; min-height: 0; max-height: 42px; padding: 10px 4px; box-sizing: border-box; } }
+    :host .unread-badge { display:inline-grid;place-items:center;min-width:18px;height:18px;margin-top:5px;padding:0 4px;border-radius:10px;background:#00a884;color:#fff;font-size:10px;line-height:1;box-sizing:border-box; }
+    :host .calls-mode>.conversation-pane,:host .calls-mode>.chat-pane{display:none!important}
+    :host .calls-history-page{grid-column:2/-1;min-width:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);overflow:hidden;background:#f7f9fc;color:#102a43;outline:0}
+    :host .calls-history-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px 34px 20px;border-bottom:1px solid #dbe3ed;background:#fff}
+    :host .calls-history-header nav{display:flex;gap:7px;margin-bottom:11px;color:#6b7a8d;font-size:13px}:host .calls-history-header nav a{color:#31577f}:host .calls-history-header nav strong{color:#c90018}
+    :host .calls-history-header h1{margin:0;font-size:28px}:host .calls-history-header p{margin:5px 0 0;color:#63788e;font-size:14px}
+    :host .calls-history-header>button{display:flex;align-items:center;gap:7px;padding:10px 15px;border:1px solid #cbd8e6;border-radius:9px;background:#fff;color:#2563eb;cursor:pointer}:host .calls-history-header>button:disabled{opacity:.55}:host .calls-history-header>button span{font-size:19px}
+    :host .calls-history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 34px;border-bottom:1px solid #e3e9f0;background:#fff}
+    :host .calls-history-toolbar>label{display:flex;align-items:center;gap:9px;width:min(430px,45%);height:42px;padding:0 13px;border:1px solid #d5e0ec;border-radius:9px;background:#f8fafc;box-sizing:border-box}:host .calls-history-toolbar input{min-width:0;width:100%;border:0;outline:0;background:transparent}
+    :host .calls-history-toolbar>div{display:flex;gap:5px;padding:4px;border-radius:10px;background:#eef2f7}:host .calls-history-toolbar>div button{padding:8px 13px;border:0;border-radius:7px;background:transparent;color:#526b84;cursor:pointer}:host .calls-history-toolbar>div button.active{background:#fff;color:#c90018;box-shadow:0 1px 4px #ccd5df}
+    :host .calls-history-list{overflow-y:auto;padding:20px 34px}
+    :host .call-history-row{display:grid;grid-template-columns:58px minmax(230px,1fr) minmax(170px,auto) auto;gap:17px;align-items:center;margin-bottom:11px;padding:17px 19px;border:1px solid #dfe7ef;border-radius:13px;background:#fff}
+    :host .call-history-avatar{position:relative;display:grid;place-items:center;width:54px;height:54px;border-radius:14px;color:#28578b;font-size:13px;font-weight:800}:host .call-history-avatar img{width:100%;height:100%;border-radius:inherit;object-fit:cover}:host .call-history-avatar i{position:absolute;right:-6px;bottom:-5px;display:grid;place-items:center;width:23px;height:23px;border:2px solid #fff;border-radius:50%;background:#2563eb;color:#fff;font-size:13px;font-style:normal}
+    :host .call-history-copy{min-width:0}:host .call-history-copy>div{display:flex;align-items:center;gap:7px;min-width:0}:host .call-history-copy strong{overflow:hidden;color:#102a43;text-overflow:ellipsis;white-space:nowrap;font-size:15px}:host .call-kind{padding:3px 7px;border-radius:10px;background:#e8f0ff;color:#315f92;font-size:10px;font-weight:700;text-transform:uppercase}:host .call-history-copy p{display:flex;align-items:center;gap:5px;margin:5px 0 3px;color:#536b85;font-size:13px}:host .call-history-copy p span{color:#667b90;font-size:16px}:host .call-history-copy p span.active-call{color:#18a058}:host .call-history-copy small{display:block;overflow:hidden;color:#7a8da0;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+    :host .call-history-meta{display:grid;text-align:right;color:#435c76;font-size:12px}:host .call-history-meta small{color:#7a8da0}
+    :host .call-history-actions{display:flex;gap:7px}:host .call-history-actions button{display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #d5e0ec;border-radius:8px;background:#fff;color:#526b84;cursor:pointer}:host .call-history-actions button.redial{background:#edf4ff;color:#07549a}:host .call-history-actions span.material-symbols-outlined{font-size:18px}
+    :host .call-history-state{display:grid;justify-items:center;gap:10px;margin:70px auto;color:#63788e;text-align:center}:host .call-history-state>span{font-size:44px;color:#9bb0c5}:host .call-history-state strong{color:#263d5c}:host .call-history-state p{margin:0}:host .call-history-state button{padding:8px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff}:host .call-history-state.error>span{color:#c90018}:host .spin{animation:call-history-spin 1s linear infinite}@keyframes call-history-spin{to{transform:rotate(360deg)}}
+    :host .calls-mobile-nav{display:none}
+    @media(max-width:900px){:host .calls-history-page{grid-column:1;grid-template-rows:auto auto minmax(0,1fr) 67px;height:100dvh}:host .calls-history-header{padding:18px 16px 14px}:host .calls-history-header h1{font-size:23px}:host .calls-history-header p{font-size:12px}:host .calls-history-header>button{padding:8px;font-size:0}:host .calls-history-header>button span{font-size:21px}:host .calls-history-toolbar{display:grid;padding:12px 16px;gap:10px}:host .calls-history-toolbar>label{width:100%}:host .calls-history-toolbar>div{width:100%;box-sizing:border-box}:host .calls-history-toolbar>div button{flex:1;padding:8px 5px;font-size:11px}:host .calls-history-list{padding:12px 12px 22px}:host .call-history-row{grid-template-columns:49px minmax(0,1fr) auto;gap:12px;padding:14px 12px}:host .call-history-avatar{width:47px;height:47px}:host .call-history-meta{grid-column:2;text-align:left}:host .call-history-actions{grid-column:3;grid-row:1/3;display:grid}:host .call-history-actions button{width:39px;height:36px;justify-content:center;padding:0}:host .call-history-actions button>span:last-child{display:none}:host .calls-mobile-nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #dbe3ed;background:#fff}:host .calls-mobile-nav :is(a,button){display:grid;place-items:center;align-content:center;gap:2px;border:0;background:#fff;color:#526b84;text-decoration:none;font:11px Open Sans,Arial,sans-serif}:host .calls-mobile-nav :is(a,button) span{font-size:21px}:host .calls-mobile-nav .active{color:#c90018}:host .call-kind{font-size:9px}}
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
@@ -1125,25 +1222,43 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private readonly chatCrypto = inject(WorkspaceChatCryptoService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly realtimeSubscriptions = new Subscription();
   readonly groups = signal<GroupItem[]>([]);
   readonly selectedGroup = signal<GroupItem | null>(null);
+  readonly activeSection = signal<'chat' | 'calls'>('chat');
+  readonly allCallSessions = signal<WorkspaceCallHistoryEntry[]>([]);
+  readonly callHistoryLoading = signal(false);
+  readonly callHistoryError = signal('');
+  readonly callHistoryFilter = signal<'all' | 'group' | 'individual'>('all');
+  callHistorySearch = '';
    readonly messages = signal<WorkspaceChatMessage[]>([]);
    readonly mobileChatOpen = signal(false);
    readonly directChatPanelOpen = signal(false);
-   readonly directChatCandidates = signal<ApiUser[]>([]);
-   readonly chatContacts = signal<WorkspaceChatContact[]>([]);
-   readonly chatContactRequests = signal<WorkspaceChatContactRequest[]>([]);
-   readonly outgoingFriendRequestEmails = signal<string[]>([]);
-   directChatSearch = '';
+    readonly directChatCandidates = signal<ApiUser[]>([]);
+    readonly chatContacts = signal<WorkspaceChatContact[]>([]);
+    readonly chatContactRequests = signal<WorkspaceChatContactRequest[]>([]);
+    readonly chatGroupInvites = signal<GroupInviteItem[]>([]);
+    readonly outgoingFriendRequestEmails = signal<string[]>([]);
+    readonly requestCenterLoading = signal(false);
+    readonly requestCenterError = signal('');
+    readonly requestCenterBusy = signal<string | null>(null);
    readonly detailsOpen = signal(false);
    readonly menuOpen = signal(false);
    readonly chatMenuPosition = signal<{ left: number; top: number } | null>(null);
    readonly settingsDialog = signal<'conversation' | 'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete' | null>(null);
    readonly messageSearchOpen = signal(false);
+   readonly globalSearchOpen = signal(false);
+   readonly globalSearchLoading = signal(false);
+   readonly globalSearchRan = signal(false);
+   readonly globalSearchResults = signal<WorkspaceChatSearchResult[]>([]);
+   readonly globalSearchHasMore = signal(false);
+   readonly loadingOlderMessages = signal(false);
+   readonly hasOlderMessages = signal(false);
    readonly selectedMessageId = signal<number | null>(null);
    readonly firstUnreadMessageId = signal<number | null>(null);
-   readonly messageMenuPosition = signal<{ left: number; top: number; maxHeight: number } | null>(null);
+    readonly messageMenuPosition = signal<{ left: number; top: number; maxHeight: number } | null>(null);
+    readonly pinnedMessageMenuOpen = signal(false);
    readonly replyingTo = signal<WorkspaceChatMessage | null>(null);
    readonly selectedThreadRoot = signal<WorkspaceChatMessage | null>(null);
    readonly onlineCount = signal(0);
@@ -1173,8 +1288,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly breakoutRooms = signal<string[]>([]);
    readonly currentBreakoutRoom = signal('main');
    readonly breakoutRoster = signal<WorkspaceCallParticipantInfo[]>([]);
-   readonly composerToolsOpen = signal(false);
-   readonly mediaPickerOpen = signal(false);
+    readonly composerToolsOpen = signal(false);
+    readonly mediaPickerOpen = signal(false);
+    readonly reactionPickerMessage = signal<WorkspaceChatMessage | null>(null);
    readonly composerFormatOpen = signal(false);
    readonly mediaPickerTab = signal<'emoji' | 'gif' | 'sticker'>('emoji');
    mediaPickerSearch = '';
@@ -1194,12 +1310,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly contactCard = signal<WorkspaceChatContactCard | null>(null);
    readonly chatLocked = signal(false);
    readonly biometricAvailable = signal(false);
-   readonly secretChatEnabled = signal(false);
+   readonly secretChatEnabled = signal(true);
    readonly highContrast = signal(false);
    readonly reducedMotion = signal(false);
    readonly fontScale = signal('1');
    readonly networkOnline = signal(typeof navigator === 'undefined' || navigator.onLine);
    readonly offlineQueuedCount = signal(0);
+   readonly offlineAttachments = signal<OfflineChatAttachment[]>([]);
    readonly unlockError = signal('');
    readonly screenSharing = signal(false);
    readonly handRaised = signal(false);
@@ -1210,11 +1327,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly translationLanguage = signal('off');
    readonly whiteboardOpen = signal(false);
    whiteboardColor = '#d5132b';
-   readonly chatView = signal<'all' | 'media' | 'pinned' | 'starred'>('all');
+   readonly chatView = signal<'all' | 'media' | 'pinned' | 'starred' | 'saved'>('all');
    readonly mediaFilter = signal<'all' | 'image' | 'video' | 'audio' | 'file' | 'fun'>('all');
    readonly preference = signal<WorkspaceChatPreference>({ isMuted: false, isArchived: false, isPinned: false });
    readonly conversationPreferences = signal<Record<number, WorkspaceChatPreference>>({});
    readonly showArchived = signal(false);
+   readonly conversationFilter = signal<'all' | 'unread'>('all');
    readonly darkMode = signal(false);
    readonly interfaceLanguage = signal('en-US');
    groupNameDraft = '';
@@ -1235,6 +1353,15 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly blockedMemberUserIds = signal<number[]>([]);
   search = '';
   messageSearch = '';
+  globalSearchQuery = '';
+  globalSearchSenderId?: number;
+  globalSearchFrom = '';
+  globalSearchTo = '';
+  globalSearchFileType = '';
+  globalSearchGroupId?: number;
+  globalSearchLinks = false;
+  globalSearchMentions = false;
+  globalSearchReactions = false;
   draft = '';
   mentionSearch = '';
   readonly mentionPickerOpen = signal(false);
@@ -1285,10 +1412,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private callNoticeTimer?: ReturnType<typeof setTimeout>;
   private scheduledCallBoundaryTimer?: ReturnType<typeof setTimeout>;
   private messageLoadSequence = 0;
+  private olderMessagesCursor?: string;
+  private globalSearchCursor?: string;
+  private readonly conversationDrafts = signal<Record<number, ConversationDraft>>({});
+  private readonly fileRecipients = new Map<number, WorkspaceChatDeviceEncryptionKey[]>();
+  private readonly attachmentUploadSubscriptions = new Map<string, Subscription>();
+  private highlightedMessageId?: number;
   private whiteboardDrawing = false;
   private whiteboardLast?: { x: number; y: number };
   private speechRecognition?: SpeechRecognitionLike;
   private flushingOfflineOutbox = false;
+  private readonly epochSetup = new Map<number, Promise<number>>();
+  private readonly epochInstallation = new Map<number, Promise<void>>();
   callTranscript: string[] = [];
 
   ngOnInit(): void {
@@ -1301,11 +1436,19 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.fontScale.set(localStorage.getItem('workspace-chat-font-scale') || '1');
       document.documentElement.lang = this.interfaceLanguage();
     } catch { /* Personalization storage is optional in privacy-restricted browsers. */ }
+    this.loadConversationDrafts();
     void this.refreshBiometricAvailability();
     void this.ensureEncryptionDevice().catch(() => undefined);
     this.loadOfflineOutbox();
     if (navigator.onLine) void this.flushOfflineOutbox();
-    this.api.getGroups().subscribe({ next: groups => { this.groups.set(groups); this.hydrateMissingConversationPreviews(groups); this.openGroupDeepLink(groups); this.openMeetingDeepLink(groups); this.openContactDeepLink(groups); } });
+    const inviteToken = this.route.snapshot.queryParamMap.get('invite')?.trim();
+    if (inviteToken) {
+      this.api.joinWorkspaceChatInvite(inviteToken).subscribe({
+        next: () => { void this.router.navigate(['/chat'], { replaceUrl: true }); this.loadConversationGroups(true); },
+        error: () => { window.alert('This group invite is invalid, expired, or has been revoked.'); void this.router.navigate(['/chat'], { replaceUrl: true }); this.loadConversationGroups(); }
+      });
+    } else this.loadConversationGroups();
+    void this.loadRequestCenter(false);
     this.api.getWorkspaceChatPreferences().subscribe({ next: preferences => {
       this.conversationPreferences.set(Object.fromEntries(preferences.filter(item => item.groupId != null).map(item => [Number(item.groupId), item])));
     } });
@@ -1363,10 +1506,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.realtimeSubscriptions.add(this.realtime.callAdmissionChanged.subscribe(event => void this.handleCallAdmission(event)));
     this.realtimeSubscriptions.add(this.realtime.callMerged.subscribe(event => void this.handleCallMerged(event)));
     this.realtimeSubscriptions.add(this.realtime.scheduledCallExpired.subscribe(event => void this.handleScheduledCallExpired(event.groupId)));
-    this.realtimeSubscriptions.add(this.realtime.inCallMessage.subscribe(message => {
-      if (message.groupId !== this.activeCallGroupId()) return;
-      this.inCallMessages.update(items => [...items, { ...message, isMine: message.senderUserId === this.auth.currentUserId() }].slice(-200));
+    this.realtimeSubscriptions.add(this.realtime.groupMembershipChanged.subscribe(event => {
+      if (event.requiresKeyRotation) { this.epochSetup.delete(event.groupId); if (event.groupId === this.selectedGroup()?.groupId) void this.ensureConversationEpoch(event.groupId).catch(() => undefined); }
+      const currentUserId = this.auth.currentUserId();
+      if ((event.action === 'deleted' || ((event.action === 'removed' || event.action === 'left') && event.userId === currentUserId)) && event.groupId === this.selectedGroup()?.groupId) { this.stopLiveLocation(); this.closeChat(); this.loadConversationGroups(true); }
+      else if (event.groupId === this.selectedGroup()?.groupId) this.loadGroupMembers(this.selectedGroup()!);
     }));
+    this.realtimeSubscriptions.add(this.realtime.encryptionEpochChanged.subscribe(event => { this.epochSetup.delete(event.groupId); if (event.groupId === this.selectedGroup()?.groupId) void this.ensureConversationEpoch(event.groupId).catch(() => undefined); }));
+    this.realtimeSubscriptions.add(this.realtime.inCallMessage.subscribe(message => void this.receiveEncryptedInCallMessage(message)));
     this.realtimeSubscriptions.add(this.realtime.coHostChanged.subscribe(event => {
       if (!this.joinedCallGroupIds.has(event.groupId)) return; const key = this.callPeerKey(event.groupId, event.connectionId); const participant = { ...event, groupId: event.groupId };
       if (event.groupId === this.activeCallGroupId()) { this.callParticipants.update(items => ({ ...items, [key]: participant })); if (event.connectionId === this.realtime.currentConnectionId()) { this.isCallModerator.set(event.isCoHost); if (this.webinarMode()) void this.applyWebinarModeratorRole(event.isCoHost); } }
@@ -1393,8 +1540,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.callNoticeTimer = setTimeout(() => this.callNotice.set(''), 3500);
     }));
     this.realtimeSubscriptions.add(this.realtime.liveCaption.subscribe(event => {
-      if (!this.callOpen() || !this.captionsEnabled() || event.groupId !== this.activeCallGroupId() || !event.text.trim()) return;
-      this.processLiveCaption(event.name, event.text, event.language);
+      if (!this.callOpen() || !this.captionsEnabled() || event.groupId !== this.activeCallGroupId()) return;
+      void this.receiveEncryptedLiveCaption(event);
     }));
     this.realtimeSubscriptions.add(this.realtime.whiteboardStroke.subscribe(stroke => {
       if (stroke.groupId !== this.activeCallGroupId()) return;
@@ -1405,12 +1552,24 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     void this.realtime.connect();
   }
 
+  private loadConversationGroups(forceRefresh = false): void {
+    this.api.getGroups(forceRefresh).subscribe({ next: groups => {
+      this.groups.set(groups);
+      if (this.activeSection() === 'calls') void this.loadAllCallHistory();
+      this.hydrateMissingConversationPreviews(groups);
+      this.openGroupDeepLink(groups);
+      this.openMeetingDeepLink(groups);
+      this.openContactDeepLink(groups);
+    } });
+  }
+
   ngOnDestroy(): void {
     if (this.scheduledCallBoundaryTimer) clearTimeout(this.scheduledCallBoundaryTimer);
     const groupId = this.selectedGroup()?.groupId;
     if (groupId) void this.realtime.leaveGroup(groupId);
     if (this.typingTimer) clearTimeout(this.typingTimer);
     this.remoteTypingTimers.forEach(timer => clearTimeout(timer));
+    this.attachmentUploadSubscriptions.forEach(subscription => subscription.unsubscribe()); this.attachmentUploadSubscriptions.clear();
     this.voiceRecorder?.stop(); this.voiceStream?.getTracks().forEach(track => track.stop());
     this.stopLiveLocation();
     if (this.callNoticeTimer) clearTimeout(this.callNoticeTimer);
@@ -1424,7 +1583,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   handleKeyboardShortcut(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
-      this.menuOpen.set(false); this.chatMenuPosition.set(null); this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.set(false); this.mentionPickerOpen.set(false); this.selectedMessageId.set(null); this.messageMenuPosition.set(null); this.selectedThreadRoot.set(null); this.closeSettingsDialog();
+      this.menuOpen.set(false); this.chatMenuPosition.set(null); this.pinnedMessageMenuOpen.set(false); this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.set(false); this.reactionPickerMessage.set(null); this.mentionPickerOpen.set(false); this.selectedMessageId.set(null); this.messageMenuPosition.set(null); this.selectedThreadRoot.set(null); this.closeSettingsDialog();
       if (this.messageSearchOpen()) this.closeMessageSearch();
       return;
     }
@@ -1443,9 +1602,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!target) return;
     if (!target.closest('.chat-actions')) { this.menuOpen.set(false); this.chatMenuPosition.set(null); }
     if (!target.closest('.message-actions-menu, .message-menu-trigger')) { this.selectedMessageId.set(null); this.messageMenuPosition.set(null); }
+    if (!target.closest('.pinned-message-bar')) this.pinnedMessageMenuOpen.set(false);
     if (!target.closest('.composer-tools-popover, .composer-icon')) this.composerToolsOpen.set(false);
     if (!target.closest('.composer-format-popover, .text-tools-button')) this.composerFormatOpen.set(false);
-    if (!target.closest('.media-picker, .mobile-emoji, [title="Emoji, GIF and stickers"]')) this.mediaPickerOpen.set(false);
+    if (!target.closest('.media-picker, .mobile-emoji, [title="Emoji, GIF and stickers"]')) { this.mediaPickerOpen.set(false); this.reactionPickerMessage.set(null); }
     if (!target.closest('.mention-picker, .mention-menu-trigger, [title="Mention"]')) this.mentionPickerOpen.set(false);
   }
 
@@ -1460,10 +1620,83 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   @HostListener('window:offline')
   handleNetworkOffline(): void { this.networkOnline.set(false); }
 
+  showChat(): void {
+    this.activeSection.set('chat');
+  }
+
+  showCalls(): void {
+    this.activeSection.set('calls');
+    this.mobileChatOpen.set(false);
+    void this.loadAllCallHistory();
+    setTimeout(() => document.querySelector<HTMLElement>('.calls-history-page')?.focus());
+  }
+
+  async loadAllCallHistory(): Promise<void> {
+    if (this.callHistoryLoading()) return;
+    if (!this.groups().length) { this.allCallSessions.set([]); return; }
+    this.callHistoryLoading.set(true);
+    this.callHistoryError.set('');
+    try {
+      const results = await Promise.all(this.groups().map(async group => {
+        try {
+          const sessions = await firstValueFrom(this.api.getWorkspaceChatCallSessions(group.groupId));
+          return sessions.map(session => ({ session, group } satisfies WorkspaceCallHistoryEntry));
+        } catch { return null; }
+      }));
+      const successful = results.filter((items): items is WorkspaceCallHistoryEntry[] => items !== null);
+      this.allCallSessions.set(successful.flat().sort((left, right) => new Date(right.session.startedAtUtc).getTime() - new Date(left.session.startedAtUtc).getTime()));
+      if (this.groups().length && !successful.length) this.callHistoryError.set('Call history could not be loaded.');
+    } finally {
+      this.callHistoryLoading.set(false);
+    }
+  }
+
+  filteredCallHistory(): WorkspaceCallHistoryEntry[] {
+    const filter = this.callHistoryFilter();
+    const term = this.callHistorySearch.trim().toLowerCase();
+    return this.allCallSessions().filter(entry => {
+      const kindMatches = filter === 'all' || (filter === 'individual' ? entry.group.privacy === 'direct' : entry.group.privacy !== 'direct');
+      const textMatches = !term || entry.group.name.toLowerCase().includes(term) || entry.session.participants.some(participant => participant.name.toLowerCase().includes(term));
+      return kindMatches && textMatches;
+    });
+  }
+
+  callStatusLabel(entry: WorkspaceCallHistoryEntry): string {
+    if (entry.session.status === 'active') return 'Ongoing';
+    return entry.session.participants.some(participant => participant.userId === this.currentChatUserId()) ? 'Completed' : 'Missed';
+  }
+
+  callParticipantSummary(session: WorkspaceChatCallSession): string {
+    if (!session.participants.length) return 'No participants joined';
+    const names = session.participants.map(participant => participant.userId === this.currentChatUserId() ? 'You' : participant.name);
+    const visible = names.slice(0, 3).join(', ');
+    return names.length > 3 ? `${visible} +${names.length - 3} more` : visible;
+  }
+
+  callDuration(session: WorkspaceChatCallSession): string {
+    if (session.status === 'active') return 'In progress';
+    if (!session.endedAtUtc) return 'Duration unavailable';
+    const seconds = Math.max(0, Math.round((new Date(session.endedAtUtc).getTime() - new Date(session.startedAtUtc).getTime()) / 1000));
+    const hours = Math.floor(seconds / 3600); const minutes = Math.floor((seconds % 3600) / 60); const remainder = seconds % 60;
+    return hours ? `${hours} hr ${minutes} min` : minutes ? `${minutes} min ${remainder} sec` : `${remainder} sec`;
+  }
+
+  openCallConversation(entry: WorkspaceCallHistoryEntry): void {
+    this.showChat();
+    this.openGroup(entry.group);
+  }
+
+  redial(entry: WorkspaceCallHistoryEntry): void {
+    this.openCallConversation(entry);
+    void this.startCall(entry.session.callType);
+  }
+
   filteredGroups(): GroupItem[] {
     const term = this.search.trim().toLowerCase();
     const visible = this.groups()
       .filter(group => this.showArchived() ? this.conversationPreferences()[group.groupId]?.isArchived : !this.conversationPreferences()[group.groupId]?.isArchived)
+      .filter(group => !this.conversationPreferences()[group.groupId]?.isHidden && !this.conversationPreferences()[group.groupId]?.isDeletedLocally)
+      .filter(group => this.conversationFilter() === 'all' || Boolean(group.unreadCount) || Boolean(this.conversationPreferences()[group.groupId]?.markedUnreadAtUtc))
       .filter(group => !term || group.name.toLowerCase().includes(term))
       .sort((left, right) => Number(this.conversationPreferences()[right.groupId]?.isPinned) - Number(this.conversationPreferences()[left.groupId]?.isPinned) ||
         new Date(right.lastActivityAtUtc || 0).getTime() - new Date(left.lastActivityAtUtc || 0).getTime());
@@ -1475,7 +1708,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private hydrateMissingConversationPreviews(groups: GroupItem[]): void {
     groups.filter(group => !group.lastMessagePreview).forEach(group => {
-      this.api.getWorkspaceChatMessages(group.groupId).subscribe({ next: messages => {
+      this.api.getWorkspaceChatMessages(group.groupId, undefined, undefined, 20).subscribe({ next: page => { const messages = page.items;
         const latest = messages.reduce<WorkspaceChatMessage | null>((current, message) =>
           !current || new Date(message.sentAtUtc).getTime() > new Date(current.sentAtUtc).getTime() ? message : current, null);
         if (!latest) return;
@@ -1491,13 +1724,17 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   toggleArchivedChats(): void { this.showArchived.update(value => !value); }
   toggleComposerTools(): void { this.mediaPickerOpen.set(false); this.composerFormatOpen.set(false); this.composerToolsOpen.update(value => !value); }
   toggleComposerFormatTools(): void { this.mediaPickerOpen.set(false); this.composerToolsOpen.set(false); this.composerFormatOpen.update(value => !value); }
-  toggleMediaPicker(): void { this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.update(value => !value); }
+  toggleMediaPicker(): void { this.reactionPickerMessage.set(null); this.composerToolsOpen.set(false); this.composerFormatOpen.set(false); this.mediaPickerOpen.update(value => !value); }
   filteredEmoji(): string[] {
     const emoji = ['😀', '😁', '😂', '🥹', '😅', '😊', '😍', '😘', '😎', '🤩', '😢', '😭', '😡', '🥳', '🤔', '😴', '👍', '👎', '👏', '🙏', '🔥', '❤️', '🎉', '✅', '🚀', '💯', '🎯', '💡', '📌', '👀', '🤝', '🙌', '💪', '✨', '🌟', '✅'];
     const search = this.mediaPickerSearch.trim();
     return search ? emoji.filter(item => item.includes(search)) : emoji;
   }
-  insertPickerEmoji(emoji: string): void { this.insertDraft(emoji); this.mediaPickerOpen.set(false); }
+  insertPickerEmoji(emoji: string): void {
+    const reactionTarget = this.reactionPickerMessage();
+    if (reactionTarget) this.reactTo(reactionTarget, emoji); else this.insertDraft(emoji);
+    this.reactionPickerMessage.set(null); this.mediaPickerOpen.set(false);
+  }
 
   canPostToSelectedGroup(): boolean {
     const group = this.selectedGroup();
@@ -1505,46 +1742,88 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   toggleDirectChatPanel(): void {
-    this.directChatPanelOpen.update(open => !open);
-    if (!this.directChatPanelOpen()) return;
-    this.directChatSearch = '';
-    this.api.getGroupInviteCandidates().subscribe({ next: users => this.directChatCandidates.set(users.filter(user => user.isActive)) });
-    this.api.getWorkspaceChatContacts().subscribe({ next: contacts => this.chatContacts.set(contacts) });
-    this.api.getWorkspaceChatContactRequests().subscribe({ next: requests => this.chatContactRequests.set(requests) });
+    if (this.directChatPanelOpen()) { this.closeRequestCenter(); return; }
+    this.directChatPanelOpen.set(true);
+    this.menuOpen.set(false);
+    this.chatMenuPosition.set(null);
+    void this.loadRequestCenter();
   }
 
-  filteredDirectCandidates(): ApiUser[] {
-    const term = this.directChatSearch.trim().toLowerCase();
-    if (!term) return [];
-    const friendEmails = new Set(this.chatContacts().map(item => item.email.toLowerCase()));
-    return this.directChatCandidates().filter(user => user.email.toLowerCase().includes(term) && !friendEmails.has(user.email.toLowerCase())).slice(0, 10);
-  }
+  closeRequestCenter(): void { this.directChatPanelOpen.set(false); this.requestCenterError.set(''); }
 
-  filteredContacts(): WorkspaceChatContact[] {
-    const term = this.directChatSearch.trim().toLowerCase();
-    return this.chatContacts().filter(item => !term || item.email.toLowerCase().includes(term) || item.displayName.toLowerCase().includes(term));
-  }
+  requestCount(): number { return this.chatContactRequests().length + this.chatGroupInvites().filter(item => !item.isAccepted).length; }
 
-  incomingContactRequests(): WorkspaceChatContactRequest[] {
-    const term = this.directChatSearch.trim().toLowerCase();
-    return this.chatContactRequests().filter(item => !term || item.requesterEmail.toLowerCase().includes(term) || item.requesterName.toLowerCase().includes(term));
+  async loadRequestCenter(showLoading = true): Promise<void> {
+    if (showLoading) this.requestCenterLoading.set(true);
+    this.requestCenterError.set('');
+    try {
+      const [users, contacts, requests, invites] = await Promise.all([
+        firstValueFrom(this.api.getGroupInviteCandidates()),
+        firstValueFrom(this.api.getWorkspaceChatContacts()),
+        firstValueFrom(this.api.getWorkspaceChatContactRequests()),
+        firstValueFrom(this.api.getMyGroupInvites())
+      ]);
+      this.directChatCandidates.set(users.filter(user => user.isActive));
+      this.chatContacts.set(contacts);
+      this.chatContactRequests.set(requests);
+      this.chatGroupInvites.set(invites.filter(item => !item.isAccepted));
+    } catch {
+      if (showLoading) this.requestCenterError.set('Contacts and chat requests could not be loaded.');
+    } finally { this.requestCenterLoading.set(false); }
   }
 
   requestPendingFor(email: string): boolean { return this.outgoingFriendRequestEmails().includes(email.toLowerCase()); }
 
   sendFriendRequest(user: ApiUser): void {
+    if (this.requestCenterBusy()) return;
+    this.requestCenterBusy.set(`friend:${user.id}`);
     this.api.sendWorkspaceChatContactRequest(user.email).subscribe({
-      next: () => this.outgoingFriendRequestEmails.update(items => [...new Set([...items, user.email.toLowerCase()])]),
-      error: error => window.alert(typeof error?.error === 'string' ? error.error : 'Unable to send the friend request.')
+      next: () => { this.outgoingFriendRequestEmails.update(items => [...new Set([...items, user.email.toLowerCase()])]); this.requestCenterBusy.set(null); },
+      error: error => { this.requestCenterBusy.set(null); this.requestCenterError.set(typeof error?.error === 'string' ? error.error : 'Unable to send the friend request.'); }
     });
   }
 
   acceptContactRequest(request: WorkspaceChatContactRequest): void {
+    if (this.requestCenterBusy()) return;
+    this.requestCenterBusy.set(`individual:${request.id}`);
     this.api.acceptWorkspaceChatContactRequest(request.id).subscribe({ next: accepted => {
       this.chatContactRequests.update(items => items.filter(item => item.id !== request.id));
       this.api.getWorkspaceChatContacts().subscribe({ next: contacts => this.chatContacts.set(contacts) });
-      this.api.getGroups(true).subscribe({ next: groups => { this.groups.set(groups); const direct = groups.find(item => item.groupId === accepted.directGroupId); if (direct) this.openGroup(direct); } });
-    }, error: () => window.alert('Unable to accept this friend request.') });
+      this.api.getGroups(true).subscribe({ next: groups => { this.groups.set(groups); this.requestCenterBusy.set(null); const direct = groups.find(item => item.groupId === accepted.directGroupId); if (direct) { this.closeRequestCenter(); this.openGroup(direct); } }, error: () => this.requestCenterBusy.set(null) });
+    }, error: () => { this.requestCenterBusy.set(null); this.requestCenterError.set('Unable to accept this friend request.'); } });
+  }
+
+  declineContactRequest(request: WorkspaceChatContactRequest): void {
+    if (this.requestCenterBusy()) return;
+    this.requestCenterBusy.set(`individual:${request.id}`);
+    this.api.declineWorkspaceChatContactRequest(request.id).subscribe({
+      next: () => { this.chatContactRequests.update(items => items.filter(item => item.id !== request.id)); this.requestCenterBusy.set(null); },
+      error: () => { this.requestCenterBusy.set(null); this.requestCenterError.set('Unable to decline this friend request.'); }
+    });
+  }
+
+  acceptGroupChatInvite(invite: GroupInviteItem): void {
+    if (this.requestCenterBusy()) return;
+    this.requestCenterBusy.set(`group:${invite.userInviteId}`);
+    this.api.acceptGroupInvite(invite.userInviteId).subscribe({
+      next: accepted => {
+        this.chatGroupInvites.update(items => items.filter(item => item.userInviteId !== invite.userInviteId));
+        this.api.getGroups(true).subscribe({
+          next: groups => { this.groups.set(groups); this.requestCenterBusy.set(null); const group = groups.find(item => item.groupId === accepted.groupId); if (group) { this.closeRequestCenter(); this.openGroup(group); } },
+          error: () => { this.requestCenterBusy.set(null); this.requestCenterError.set('The group was joined, but conversations could not be refreshed.'); }
+        });
+      },
+      error: () => { this.requestCenterBusy.set(null); this.requestCenterError.set('Unable to join this group.'); }
+    });
+  }
+
+  declineGroupChatInvite(invite: GroupInviteItem): void {
+    if (this.requestCenterBusy()) return;
+    this.requestCenterBusy.set(`group:${invite.userInviteId}`);
+    this.api.deleteGroupInvite(invite.userInviteId).subscribe({
+      next: () => { this.chatGroupInvites.update(items => items.filter(item => item.userInviteId !== invite.userInviteId)); this.requestCenterBusy.set(null); },
+      error: () => { this.requestCenterBusy.set(null); this.requestCenterError.set('Unable to decline this group invitation.'); }
+    });
   }
 
   openFriendChat(friend: WorkspaceChatContact): void {
@@ -1552,6 +1831,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   currentChatUserId(): number { return this.auth.currentUserId(); }
+  userProfileImage(): string { return this.auth.currentUserImage().trim(); }
+  currentUserInitials(): string { return this.initials(this.auth.currentUser().trim() || 'Me'); }
 
   startDirectChat(): void {
     this.api.getGroupInviteCandidates().subscribe({ next: users => {
@@ -1585,24 +1866,29 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
    openGroup(group: GroupItem): void {
      const previousGroupId = this.selectedGroup()?.groupId;
+     if (previousGroupId) this.saveCurrentDraft();
      if (previousGroupId && previousGroupId !== group.groupId) this.stopLiveLocation();
      if (previousGroupId && previousGroupId !== group.groupId) void this.realtime.leaveGroup(previousGroupId);
      this.clearLoadedMessageMedia();
-     this.selectedGroup.set(group); this.mobileChatOpen.set(true); this.detailsOpen.set(false); this.menuOpen.set(false); this.mentionPickerOpen.set(false); this.mentionSearch = ''; this.messages.set([]); this.firstUnreadMessageId.set(null); this.replyingTo.set(null); this.selectedThreadRoot.set(null); this.threadDraft = ''; this.onlineCount.set(0); this.chatView.set('all'); this.mediaFilter.set('all'); this.clearRemoteTyping();
-     try { this.secretChatEnabled.set(group.privacy === 'direct' && localStorage.getItem(`workspace-secret-chat-${group.groupId}`) === 'true'); } catch { this.secretChatEnabled.set(false); }
+     this.selectedGroup.set(group); this.mobileChatOpen.set(true); this.detailsOpen.set(false); this.menuOpen.set(false); this.pinnedMessageMenuOpen.set(false); this.mentionPickerOpen.set(false); this.mentionSearch = ''; this.messages.set([]); this.firstUnreadMessageId.set(null); this.replyingTo.set(null); this.selectedThreadRoot.set(null); this.threadDraft = ''; this.onlineCount.set(0); this.chatView.set('all'); this.mediaFilter.set('all'); this.olderMessagesCursor = undefined; this.hasOlderMessages.set(false); this.clearRemoteTyping();
+     this.secretChatEnabled.set(true);
+     void this.ensureEncryptionDevice();
+     void this.ensureConversationEpoch(group.groupId).catch(() => undefined);
+     if (navigator.onLine) this.api.getWorkspaceChatEncryptionRecipients(group.groupId).subscribe({ next: recipients => this.fileRecipients.set(group.groupId, recipients) });
      void this.realtime.joinGroup(group.groupId);
      this.preference.set(this.conversationPreferences()[group.groupId] || { isMuted: false, isArchived: false, isPinned: false });
      this.api.getWorkspaceChatPreference(group.groupId).subscribe({ next: preference => { this.preference.set(preference); this.conversationPreferences.update(items => ({ ...items, [group.groupId]: preference })); } });
      this.api.getWorkspaceChatCallSessions(group.groupId).subscribe({ next: sessions => this.callSessions.set(sessions) });
      this.loadGroupMembers(group);
      this.reloadMessages();
+     this.restoreConversationDraft(group.groupId);
    }
 
    private reloadMessages(): void {
      const group = this.selectedGroup(); if (!group) return;
      const groupId = group.groupId;
      const requestSequence = ++this.messageLoadSequence;
-     this.api.getWorkspaceChatMessages(group.groupId).subscribe({ next: messages => {
+     this.api.getWorkspaceChatMessages(group.groupId).subscribe({ next: page => { const messages = page.items;
        if (requestSequence !== this.messageLoadSequence || this.selectedGroup()?.groupId !== groupId) return;
        // Keep messages received through SignalR while this request was in flight. This is
        // especially important immediately after accepting a group invitation.
@@ -1611,12 +1897,15 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
        this.messages().forEach(message => { if (!byId.has(message.id)) byId.set(message.id, message); });
        const visibleMessages = [...byId.values()].sort((left, right) => new Date(left.sentAtUtc).getTime() - new Date(right.sentAtUtc).getTime());
        this.messages.set(visibleMessages);
+       this.olderMessagesCursor = page.nextCursor;
+       this.hasOlderMessages.set(page.hasMore);
        this.scheduleScheduledCallBoundary();
        const firstUnread = messages.find(message => !message.isMine && !message.isRead);
        this.firstUnreadMessageId.set(firstUnread?.id ?? null);
        messages.filter(message => message.isEndToEndEncrypted).forEach(message => void this.decryptMessage(message));
        messages.filter(message => !message.isMine && !message.isRead)
          .forEach(message => this.api.markWorkspaceChatMessageRead(message.id).subscribe());
+       this.groups.update(items => items.map(item => item.groupId === groupId ? { ...item, unreadCount: 0 } : item));
        setTimeout(() => this.scrollToUnreadOrLatest(firstUnread?.id), 0);
      } });
    }
@@ -1629,8 +1918,50 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      scroll.scrollTop = scroll.scrollHeight;
    }
 
+   handleMessageScroll(event: Event): void {
+     const scroll = event.currentTarget as HTMLElement;
+     if (scroll.scrollTop <= 180 && this.hasOlderMessages() && !this.loadingOlderMessages()) void this.loadOlderMessages(scroll);
+   }
+
+   private async loadOlderMessages(scroll: HTMLElement): Promise<void> {
+     const group = this.selectedGroup(); const cursor = this.olderMessagesCursor;
+     if (!group || !cursor || this.loadingOlderMessages()) return;
+     this.loadingOlderMessages.set(true);
+     const oldHeight = scroll.scrollHeight; const oldTop = scroll.scrollTop;
+     try {
+       const page = await firstValueFrom(this.api.getWorkspaceChatMessages(group.groupId, undefined, cursor));
+       if (this.selectedGroup()?.groupId !== group.groupId) return;
+       const merged = new Map<number, WorkspaceChatMessage>();
+       [...page.items, ...this.messages()].forEach(item => merged.set(item.id, this.personalizeRealtimeMessage(item)));
+       this.messages.set([...merged.values()].sort((a, b) => new Date(a.sentAtUtc).getTime() - new Date(b.sentAtUtc).getTime() || a.id - b.id));
+       this.olderMessagesCursor = page.nextCursor; this.hasOlderMessages.set(page.hasMore);
+       page.items.filter(item => item.isEndToEndEncrypted).forEach(item => void this.decryptMessage(item));
+       requestAnimationFrame(() => { scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight); });
+     } finally { this.loadingOlderMessages.set(false); }
+   }
+
+   async jumpToMessage(messageId: number): Promise<void> {
+     const sequence = ++this.messageLoadSequence;
+     try {
+       const page = await firstValueFrom(this.api.getWorkspaceChatMessageContext(messageId));
+       if (sequence !== this.messageLoadSequence) return;
+       const target = page.items.find(item => item.id === messageId); if (!target) return;
+       const targetGroup = this.groups().find(item => item.groupId === target.groupId);
+       if (targetGroup && this.selectedGroup()?.groupId !== target.groupId) { this.openGroup(targetGroup); ++this.messageLoadSequence; }
+       const personalized = page.items.map(item => this.personalizeRealtimeMessage(item));
+       this.messages.set(personalized); this.olderMessagesCursor = page.nextCursor; this.hasOlderMessages.set(page.hasMore);
+       personalized.filter(item => item.isEndToEndEncrypted).forEach(item => void this.decryptMessage(item));
+       this.highlightedMessageId = messageId;
+       setTimeout(() => {
+         const element = document.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+         element?.scrollIntoView({ block: 'center', behavior: 'smooth' }); element?.classList.add('jump-highlight');
+         setTimeout(() => element?.classList.remove('jump-highlight'), 2200);
+       });
+     } catch { window.alert('That message is no longer available or is outside your visible history.'); }
+   }
+
    closeMobileChat(): void { this.mobileChatOpen.set(false); }
-   closeChat(): void { const groupId = this.selectedGroup()?.groupId; if (groupId) void this.realtime.leaveGroup(groupId); this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; }
+   closeChat(): void { const groupId = this.selectedGroup()?.groupId; if (groupId) { this.saveCurrentDraft(); void this.realtime.leaveGroup(groupId); } this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.pinnedMessageMenuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; }
    openDetails(): void {
      const group = this.selectedGroup();
      this.groupNameDraft = group?.name || '';
@@ -1865,15 +2196,33 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
        { label: this.isDirectChat() ? 'Contact info' : 'Group info' },
        { label: this.isDirectChat() ? 'Chat settings' : 'Group settings' },
        { label: this.isDirectChat() ? 'Media, links and docs' : 'Group media' },
-       { label: 'Search' }, { label: 'Pinned messages' }, { label: 'Starred messages' },
-       { label: 'Notifications', dividerBefore: true }, { label: 'Disappearing messages' }, { label: 'Advanced chat privacy' },
-       { label: 'Export chat', dividerBefore: true }, { label: 'Close chat' }, { label: 'Clear chat' }
+       { label: 'Search' }, { label: 'Pinned messages' }, { label: 'Starred messages' }, { label: 'Saved messages' },
+       { label: 'Mark as unread' }, { label: this.preference().isHidden ? 'Unhide chat' : 'Hide chat' }, { label: this.preference().isArchived ? 'Unarchive chat' : 'Archive chat' },
+       { label: 'Notifications', dividerBefore: true }, { label: 'Disappearing messages' }, { label: 'Advanced chat privacy' }, { label: 'Global settings' },
+       { label: 'Export chat', dividerBefore: true }, { label: 'Close chat' }, { label: 'Clear chat' }, { label: 'Delete conversation locally' }
      ];
      return this.isDirectChat() ? common : [...common, group.canManageMembers
        ? { label: 'Delete group', dividerBefore: true, danger: true }
        : { label: 'Exit group', dividerBefore: true, danger: true }];
    }
-   toggleMenu(): void { this.chatMenuPosition.set(null); this.menuOpen.update(open => !open); }
+   toggleMenu(): void {
+     this.chatMenuPosition.set(null); this.pinnedMessageMenuOpen.set(false); this.selectedMessageId.set(null); this.messageMenuPosition.set(null); this.menuOpen.update(open => !open);
+     if (this.menuOpen()) setTimeout(() => document.querySelector<HTMLElement>('.chat-actions > .chat-menu button')?.focus());
+   }
+   handlePopupMenuKeydown(event: KeyboardEvent): void {
+     const menu = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+     const buttons = menu ? Array.from(menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')) : [];
+     if (!buttons.length) return;
+     const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+     let nextIndex = activeIndex;
+     if (event.key === 'ArrowDown') nextIndex = (activeIndex + 1 + buttons.length) % buttons.length;
+     else if (event.key === 'ArrowUp') nextIndex = (activeIndex - 1 + buttons.length) % buttons.length;
+     else if (event.key === 'Home') nextIndex = 0;
+     else if (event.key === 'End') nextIndex = buttons.length - 1;
+     else if (event.key === 'Escape') { this.menuOpen.set(false); this.chatMenuPosition.set(null); return; }
+     else return;
+     event.preventDefault(); buttons[nextIndex]?.focus();
+   }
    openChatContextMenu(event: MouseEvent): void {
      const element = event.target instanceof Element ? event.target : null;
      if (!element || element.closest('.message-row, button, a, input, textarea, audio, video')) return;
@@ -1884,13 +2233,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
    chatMenuIcon(item: string): string {
      const icons: Record<string, string> = {
-       'Group info': 'info', 'Contact info': 'person', 'Group settings': 'settings', 'Chat settings': 'settings', 'Group media': 'perm_media', 'Media, links and docs': 'perm_media', 'Search': 'search', 'Pinned messages': 'push_pin', 'Starred messages': 'star_outline',
+       'Group info': 'info', 'Contact info': 'person', 'Group settings': 'settings', 'Chat settings': 'settings', 'Group media': 'perm_media', 'Media, links and docs': 'perm_media', 'Search': 'search', 'Pinned messages': 'push_pin', 'Starred messages': 'star_outline', 'Saved messages': 'bookmark', 'Mark as unread': 'mark_chat_unread', 'Hide chat': 'visibility_off', 'Unhide chat': 'visibility', 'Archive chat': 'archive', 'Unarchive chat': 'unarchive', 'Global settings': 'tune',
        'Notifications': 'notifications_off', 'Disappearing messages': 'timer', 'Advanced chat privacy': 'shield', 'Export chat': 'ios_share',
-       'Close chat': 'close', 'Clear chat': 'remove_circle_outline', 'Exit group': 'logout', 'Delete group': 'delete_forever'
+       'Close chat': 'close', 'Clear chat': 'remove_circle_outline', 'Delete conversation locally': 'delete_sweep', 'Exit group': 'logout', 'Delete group': 'delete_forever'
      };
      return icons[item] || 'more_horiz';
    }
    menuAction(item: string): void {
+     const group = this.selectedGroup(); if (!group) return;
      this.menuOpen.set(false); this.chatMenuPosition.set(null);
      if (item === 'Group info' || item === 'Contact info') this.openDetails();
      if (item === 'Group settings' || item === 'Chat settings') this.openSettingsDialog('conversation');
@@ -1898,22 +2248,32 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      if (item === 'Group media' || item === 'Media, links and docs') { this.mediaFilter.set('all'); this.chatView.set('media'); }
      if (item === 'Pinned messages') this.chatView.set('pinned');
      if (item === 'Starred messages') this.chatView.set('starred');
+     if (item === 'Saved messages') this.chatView.set('saved');
+     if (item === 'Mark as unread') this.updatePreference({ markAsUnread: true, unreadFromMessageId: this.messages().at(-1)?.id });
+     if (item === 'Hide chat' || item === 'Unhide chat') this.updatePreference({ isHidden: item === 'Hide chat' });
+     if (item === 'Archive chat' || item === 'Unarchive chat') this.updatePreference({ isArchived: item === 'Archive chat' });
+     if (item === 'Global settings') void this.router.navigate(['/chat/settings/privacy']);
      if (item === 'Notifications') this.openSettingsDialog('notifications');
      if (item === 'Disappearing messages') this.openSettingsDialog('retention');
      if (item === 'Advanced chat privacy') this.openSettingsDialog('privacy');
      if (item === 'Export chat') this.exportChat();
      if (item === 'Close chat') this.closeChat();
      if (item === 'Clear chat') this.openSettingsDialog('clear');
+     if (item === 'Delete conversation locally' && window.confirm('Remove this conversation and its visible history from your chat list? A new message will make it visible again.')) { this.api.clearWorkspaceChat(group.groupId).subscribe({ next: () => { this.updatePreference({ isDeletedLocally: true }); this.closeChat(); } }); }
      if (item === 'Exit group') this.openSettingsDialog('exit');
      if (item === 'Delete group') this.openSettingsDialog('delete');
    }
 
   visibleMessages(): WorkspaceChatMessage[] {
+    const query = this.messageSearch.trim().toLocaleLowerCase();
+    const source = query ? this.messages().filter(message => [message.decryptedBody, message.attachmentName, message.poll?.question, message.task?.title, message.task?.description]
+      .some(value => value?.toLocaleLowerCase().includes(query))) : this.messages();
     switch (this.chatView()) {
-      case 'media': return this.mediaMessages();
-      case 'pinned': return this.messages().filter(message => message.isPinned);
-      case 'starred': return this.messages().filter(message => message.isStarred);
-      default: return this.messages();
+      case 'media': return source.filter(message => ['image','gif','sticker','emoji','file','audio','video','location','contact','cloud','app'].includes(message.messageType));
+      case 'pinned': return source.filter(message => message.isPinned);
+      case 'starred': return source.filter(message => message.isStarred);
+      case 'saved': return source.filter(message => message.isSaved);
+      default: return source;
     }
   }
 
@@ -1961,7 +2321,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     }
     try {
       const saved = await firstValueFrom(this.api.saveWorkspaceChatBusinessProfile({ groupId: profile.groupId, businessName: profile.businessName, category: profile.category, description: profile.description, email: profile.email, website: profile.website, address: profile.address, greetingEnabled: profile.greetingEnabled, greetingMessage: profile.greetingMessage, awayEnabled: profile.awayEnabled, awayMessage: profile.awayMessage }));
-      if (action === 'profile' && window.confirm('Business profile saved. Share it in this chat?')) this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `${saved.businessName}${saved.category ? `\n${saved.category}` : ''}${saved.description ? `\n${saved.description}` : ''}${saved.website ? `\n${saved.website}` : ''}`, messageType: 'business' }).subscribe({ next: message => this.upsertMessage(message) });
+      if (action === 'profile' && window.confirm('Business profile saved. Share it in this chat?')) await this.sendEncryptedStructuredMessage(group.groupId, 'business', `${saved.businessName}${saved.category ? `\n${saved.category}` : ''}${saved.description ? `\n${saved.description}` : ''}${saved.website ? `\n${saved.website}` : ''}`);
       else window.alert(`${action === 'profile' ? 'Business profile' : `${action} automation`} saved.`);
     } catch { window.alert('Unable to save the business settings. Check the email, HTTPS website, and message lengths.'); }
   }
@@ -1974,14 +2334,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const available = products.filter(product => product.isActive !== false).slice(0, 30); if (!available.length) { window.alert('No active catalog products are available.'); return; }
       const choice = Number(window.prompt(`Choose a product:\n${available.map((product, index) => `${index + 1}. ${product.title} · ₹${product.price}`).join('\n')}`, '1')); const product = available[choice - 1]; if (!product) return;
       const price = product.discountPrice > 0 ? product.discountPrice : product.price;
-      this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `${product.title} · ₹${price}`, messageType: 'product', attachmentUrl: `/products/${product.productId}`, attachmentName: product.title }).subscribe({ next: message => this.upsertMessage(message) });
+      void this.sendEncryptedStructuredMessage(group.groupId, 'product', `${product.title} · ₹${price}`, `/products/${product.productId}`, product.title);
     }, error: () => window.alert('Unable to load the product catalog.') });
   }
 
   private shareBusinessTransaction(type: 'order' | 'payment'): void {
     const group = this.selectedGroup(); if (!group) return; const orderId = Number(window.prompt(`${type === 'order' ? 'Order' : 'Payment'} ID`)); if (!Number.isInteger(orderId) || orderId <= 0) return;
     const body = type === 'order' ? `Order #${orderId}` : `Payment for order #${orderId}`; const attachmentUrl = `/my-orders?orderId=${orderId}`;
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body, messageType: type, attachmentUrl, attachmentName: `Order ${orderId}` }).subscribe({ next: message => this.upsertMessage(message) });
+    void this.sendEncryptedStructuredMessage(group.groupId, type, body, attachmentUrl, `Order ${orderId}`);
   }
 
   manageWiki(): void {
@@ -2034,22 +2394,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   showAiRecap(): void {
-    const group = this.selectedGroup(); if (!group) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'recap').subscribe({ next: insight => {
-      const actions = insight.actionItems.length ? `\n\nAction items\n• ${insight.actionItems.join('\n• ')}` : '';
-      const decisions = insight.decisions.length ? `\n\nDecisions\n• ${insight.decisions.join('\n• ')}` : '';
-      const recap = `Conversation recap\n\n${insight.summary}${actions}${decisions}`;
-      void navigator.clipboard?.writeText(recap); window.alert(`${recap}\n\nCopied to clipboard.`);
-    }, error: () => window.alert('Unable to create a recap right now.') });
+    window.alert('Server AI recaps are unavailable in end-to-end encrypted conversations. PristaTech cannot read this chat.');
   }
 
   suggestSmartReply(): void {
-    const group = this.selectedGroup(); if (!group) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'reply').subscribe({ next: insight => {
-      const choice = window.prompt(`Suggested replies:\n${insight.smartReplies.join('\n')}`)?.trim();
-      if (choice) this.draft = choice;
-      this.composerToolsOpen.set(false);
-    } });
+    this.composerToolsOpen.set(false);
+    window.alert('Server smart replies are unavailable in end-to-end encrypted conversations.');
   }
 
   mediaMessages(): WorkspaceChatMessage[] {
@@ -2064,7 +2414,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  private updatePreference(changes: Partial<Pick<WorkspaceChatPreference, 'isMuted' | 'isArchived' | 'isPinned' | 'disappearingMessagesHours' | 'notificationLevel' | 'notificationSound' | 'showNotificationPreview' | 'businessLabel'>>): void {
+  private updatePreference(changes: Partial<WorkspaceChatPreference> & { markAsUnread?: boolean }): void {
     const groupId = this.selectedGroup()?.groupId; if (!groupId) return;
     this.api.updateWorkspaceChatPreference(groupId, changes).subscribe({ next: preference => {
       this.preference.set(preference);
@@ -2075,6 +2425,28 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   configureDisappearingMessages(): void {
     this.openSettingsDialog('retention');
+  }
+
+  async manageGroupPermissions(): Promise<void> {
+    const group = this.selectedGroup(); if (!group?.canManageMembers) return;
+    try {
+      const current = await firstValueFrom(this.api.getWorkspaceChatPermissions(group.groupId));
+      const fields: Array<[keyof WorkspaceChatPermissionSet, string]> = [['sendMessages','send messages'],['sendMedia','send media and files'],['editInfo','edit group info'],['addMembers','add members'],['pinMessages','pin messages'],['createPolls','create polls'],['mentionEveryone','use @all'],['removeMessages','remove others’ messages']];
+      const next = { ...current };
+      for (const [key, label] of fields) next[key] = window.confirm(`Allow all members to ${label}?\n\nOK = all members · Cancel = admins only`) ? 'all-members' : 'admins-only';
+      await firstValueFrom(this.api.updateWorkspaceChatPermissions(group.groupId, next)); window.alert('Group permissions updated.');
+    } catch { window.alert('Group permissions could not be loaded or saved.'); }
+  }
+
+  async createReusableInvite(): Promise<void> {
+    const group = this.selectedGroup(); if (!group?.canManageMembers) return;
+    const days = Number(window.prompt('Invite expires after how many days?', '7')); if (!Number.isFinite(days) || days <= 0 || days > 365) return;
+    try {
+      const invite = await firstValueFrom(this.api.createWorkspaceChatInvite(group.groupId, Math.round(days * 24)));
+      if (invite.inviteUrl) await navigator.clipboard?.writeText(invite.inviteUrl);
+      if (invite.qrCodeDataUrl) { const popup = window.open('', '_blank', 'width=460,height=560'); if (popup) { popup.document.title = `${group.name} invite`; popup.document.body.innerHTML = `<main style="font-family:Arial;text-align:center;padding:32px"><h1>${this.escapeHtml(group.name)}</h1><img alt="Group invite QR code" style="max-width:340px" src="${invite.qrCodeDataUrl}"><p>Expires ${new Date(invite.expiresAtUtc).toLocaleString()}</p><p style="word-break:break-all">${this.escapeHtml(invite.inviteUrl)}</p></main>`; } }
+      window.alert('The invite link was copied. Opening it requires an active registered account.');
+    } catch { window.alert('Unable to create the invite link.'); }
   }
 
   configureAdvancedChatPrivacy(): void {
@@ -2145,23 +2517,51 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async toggleSecretChat(): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
-    if (group.privacy !== 'direct') { window.alert('End-to-end encrypted secret mode is available only in one-to-one chats.'); return; }
-    const enabled = !this.secretChatEnabled();
-    if (enabled) {
-      try {
-        await this.ensureEncryptionDevice();
-        const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId));
-        if (new Set(recipients.map(item => item.userId)).size < 2) { window.alert('The other participant must open this direct chat once to register an encryption key.'); return; }
-      } catch { window.alert('Secret chat setup is unavailable on this browser or connection.'); return; }
-    }
-    this.secretChatEnabled.set(enabled);
-    try { localStorage.setItem(`workspace-secret-chat-${group.groupId}`, String(enabled)); } catch { /* The setting still applies to this session. */ }
+    try { await this.ensureEncryptionDevice(); const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId)); window.alert(`End-to-end encryption is required for this conversation. ${new Set(recipients.map(item => item.userId)).size} participant identity key(s) are ready. Search and export run locally, and notification previews remain private.`); }
+    catch { window.alert('This device could not verify the conversation encryption keys.'); }
   }
 
   private async ensureEncryptionDevice(): Promise<void> {
     if (!window.isSecureContext || !crypto.subtle || !window.indexedDB) throw new Error('Secure browser storage is unavailable.');
     const identity = await this.chatCrypto.ensureDeviceIdentity();
     await firstValueFrom(this.api.registerWorkspaceChatDeviceKey(identity));
+  }
+
+  private ensureConversationEpoch(groupId: number): Promise<number> {
+    const pending = this.epochSetup.get(groupId); if (pending) return pending;
+    const setup = this.prepareConversationEpoch(groupId).finally(() => this.epochSetup.delete(groupId));
+    this.epochSetup.set(groupId, setup); return setup;
+  }
+
+  private async prepareConversationEpoch(groupId: number): Promise<number> {
+    await this.ensureEncryptionDevice();
+    try {
+      const epoch = await firstValueFrom(this.api.getCurrentWorkspaceChatEncryptionEpoch(groupId));
+      await this.installConversationEpoch(epoch.id, epoch.envelopes);
+      return epoch.id;
+    } catch (error: any) {
+      if (Number(error?.status) !== 404) throw error;
+    }
+    const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(groupId));
+    const material = await this.chatCrypto.createEpochMaterial(recipients);
+    try {
+      const epoch = await firstValueFrom(this.api.createWorkspaceChatEncryptionEpoch(groupId, 'conversation-ready', material.envelopes));
+      await this.chatCrypto.storeCreatedEpochKey(epoch.id, material.key); return epoch.id;
+    } catch (error: any) {
+      if (Number(error?.status) !== 409) throw error;
+      const epoch = await firstValueFrom(this.api.getCurrentWorkspaceChatEncryptionEpoch(groupId));
+      await this.installConversationEpoch(epoch.id, epoch.envelopes); return epoch.id;
+    }
+  }
+
+  private installConversationEpoch(epochId: number, envelopes: Array<{ recipientDeviceKeyId: string; wrappedKey: string; ephemeralPublicKeyJwk: string }>): Promise<void> {
+    const pending = this.epochInstallation.get(epochId); if (pending) return pending;
+    const install = (async () => {
+      let installed = false;
+      for (const envelope of envelopes) { try { await this.chatCrypto.installEpochKey(epochId, envelope); installed = true; break; } catch { /* Try another device envelope owned by this user. */ } }
+      if (!installed) throw new Error('No conversation key envelope is available for this device.');
+    })().finally(() => this.epochInstallation.delete(epochId));
+    this.epochInstallation.set(epochId, install); return install;
   }
 
   async configureChatLock(): Promise<void> {
@@ -2268,7 +2668,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const notification = new Notification(`${message.senderName}${group ? ` · ${group.name}` : ''}`, { body: preview, icon: '/favicon.ico', tag: `workspace-chat-${message.groupId}`, silent: true });
-    notification.onclick = () => { window.focus(); notification.close(); };
+    notification.onclick = () => {
+      window.focus(); notification.close();
+      const target = this.groups().find(item => item.groupId === message.groupId);
+      if (target && this.selectedGroup()?.groupId !== target.groupId) this.openGroup(target);
+      if (target) void this.jumpToMessage(message.id);
+    };
   }
 
   private notificationPreview(message: WorkspaceChatMessage): string {
@@ -2307,11 +2712,25 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.api.clearWorkspaceChat(groupId).subscribe({ next: () => this.messages.set([]) });
   }
 
-  private exportChat(): void {
+  private async exportChat(): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
-    this.api.exportWorkspaceChat(group.groupId).subscribe({ next: blob => {
-      const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${group.name}-chat.txt`; anchor.click(); URL.revokeObjectURL(url);
-    } });
+    const passphrase = window.prompt('Create an export passphrase (minimum 8 characters). It never leaves this device.') || '';
+    if (passphrase.length < 8) { window.alert('The export passphrase must contain at least 8 characters.'); return; }
+    const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await this.deriveBackupKey(passphrase, salt); const plaintext = new TextEncoder().encode(this.buildLocalExportText(group));
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+    const bundle = JSON.stringify({ version: 1, kdf: 'PBKDF2-SHA256-250000', cipher: 'AES-256-GCM', salt: this.bytesToBase64(salt), iv: this.bytesToBase64(iv), ciphertext: this.bytesToBase64(new Uint8Array(ciphertext)) });
+    const url = URL.createObjectURL(new Blob([bundle], { type: 'application/json' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-chat.e2ee.json`; anchor.click(); URL.revokeObjectURL(url);
+  }
+
+  private buildLocalExportText(group: GroupItem): string {
+    const lines = [`Conversation: ${group.name}`, `Exported locally: ${new Date().toISOString()}`, ''];
+    for (const message of this.messages()) {
+      if (message.isTombstoned) { lines.push(`[${message.sentAtUtc}] ${message.senderName}: [deleted]`); continue; }
+      const content = message.decryptedBody || message.poll?.question || message.task?.title || message.attachmentName || '[encrypted content unavailable on this device]';
+      lines.push(`[${message.sentAtUtc}] ${message.senderName}: ${content}`);
+    }
+    return lines.join('\n');
   }
 
   private async manageCloudBackup(): Promise<void> {
@@ -2326,8 +2745,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (passphrase.length < 8) { window.alert('The backup passphrase must contain at least 8 characters.'); return; }
     try {
       if (action === 'backup') {
-        const exportBlob = await firstValueFrom(this.api.exportWorkspaceChat(group.groupId));
-        const plain = await exportBlob.arrayBuffer();
+        const plain = new TextEncoder().encode(this.buildLocalExportText(group));
         const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));
         const key = await this.deriveBackupKey(passphrase, salt);
         const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
@@ -2356,6 +2774,47 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!this.messageSearchOpen()) this.closeMessageSearch();
   }
 
+  openGlobalSearch(): void { this.globalSearchOpen.set(true); this.globalSearchRan.set(false); }
+  closeGlobalSearch(): void { this.globalSearchOpen.set(false); }
+
+  private globalFilters(cursor?: string): WorkspaceChatSearchFilters {
+    const to = this.globalSearchTo ? new Date(`${this.globalSearchTo}T23:59:59.999`).toISOString() : undefined;
+    return {
+      query: this.globalSearchQuery.trim() || undefined,
+      senderUserId: this.globalSearchSenderId ? Number(this.globalSearchSenderId) : undefined,
+      fromUtc: this.globalSearchFrom ? new Date(`${this.globalSearchFrom}T00:00:00`).toISOString() : undefined,
+      toUtc: to,
+      fileType: this.globalSearchFileType || undefined,
+      hasLinks: this.globalSearchLinks || undefined,
+      hasMentions: this.globalSearchMentions || undefined,
+      hasReactions: this.globalSearchReactions || undefined,
+      groupId: this.globalSearchGroupId,
+      cursor,
+      pageSize: 50
+    };
+  }
+
+  async runGlobalSearch(append = false): Promise<void> {
+    if (this.globalSearchLoading()) return;
+    this.globalSearchLoading.set(true); this.globalSearchRan.set(true);
+    try {
+      const page = await firstValueFrom(this.api.searchWorkspaceChat(this.globalFilters(append ? this.globalSearchCursor : undefined)));
+      this.globalSearchResults.update(items => append ? [...items, ...page.items] : page.items);
+      this.globalSearchCursor = page.nextCursor; this.globalSearchHasMore.set(page.hasMore);
+    } catch { if (!append) this.globalSearchResults.set([]); window.alert('Message search could not be completed.'); }
+    finally { this.globalSearchLoading.set(false); }
+  }
+
+  loadMoreGlobalSearch(): void { void this.runGlobalSearch(true); }
+
+  openSearchResult(result: WorkspaceChatSearchResult): void {
+    const group = this.groups().find(item => item.groupId === result.message.groupId);
+    if (!group) return;
+    this.closeGlobalSearch();
+    if (this.selectedGroup()?.groupId !== group.groupId) this.openGroup(group);
+    void this.jumpToMessage(result.message.id);
+  }
+
   closeMessageSearch(): void {
     this.messageSearchOpen.set(false);
     this.messageSearch = '';
@@ -2363,9 +2822,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   searchMessages(): void {
-    const group = this.selectedGroup();
-    if (!group) return;
-    this.api.getWorkspaceChatMessages(group.groupId, this.messageSearch).subscribe({ next: messages => this.messages.set(messages) });
+    // The template reads this local query through visibleMessages(). Plaintext is never sent to the API.
   }
 
   handleMessageLogClick(event: MouseEvent): void {
@@ -2399,15 +2856,20 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const maxHeight = Math.floor(openAbove ? roomAbove : roomBelow);
     const menuHeight = Math.min(420, maxHeight);
     const top = openAbove ? Math.max(safeTop, triggerRect.top - menuHeight - 6) : triggerRect.bottom + 6;
-    const left = Math.max(8, Math.min(triggerRect.right - 132, window.innerWidth - 140));
+    const menuWidth = 272; const message = this.messages().find(item => item.id === messageId);
+    const preferredLeft = message?.isMine ? triggerRect.right - menuWidth : triggerRect.left;
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - menuWidth - 8));
 
+    this.menuOpen.set(false); this.chatMenuPosition.set(null); this.pinnedMessageMenuOpen.set(false);
     this.messageMenuPosition.set({ left, top, maxHeight });
     this.selectedMessageId.set(messageId);
+    setTimeout(() => document.querySelector<HTMLElement>('app-workspace-chat-message-menu .menu button')?.focus());
   }
 
   replyTo(message: WorkspaceChatMessage): void {
     this.replyingTo.set(message);
     this.selectedMessageId.set(null);
+    this.saveCurrentDraft();
   }
 
   openThread(message: WorkspaceChatMessage): void {
@@ -2441,11 +2903,21 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     await this.dispatchTextMessage(group, body, root.id, () => { this.threadDraft = body; });
   }
 
-  cancelReply(): void { this.replyingTo.set(null); }
+  cancelReply(): void { this.replyingTo.set(null); this.saveCurrentDraft(); }
 
   reactTo(message: WorkspaceChatMessage, emoji: string): void {
     this.api.toggleWorkspaceChatReaction(message.id, emoji).subscribe({ next: updated => this.upsertMessage(updated) });
     this.selectedMessageId.set(null);
+    this.messageMenuPosition.set(null);
+  }
+
+  openMessageReactionPicker(message: WorkspaceChatMessage): void {
+    this.selectedMessageId.set(null);
+    this.messageMenuPosition.set(null);
+    this.reactionPickerMessage.set(message);
+    this.mediaPickerTab.set('emoji');
+    this.mediaPickerSearch = '';
+    this.mediaPickerOpen.set(true);
   }
 
   toggleStar(message: WorkspaceChatMessage): void {
@@ -2469,17 +2941,16 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   showMessageInfo(message: WorkspaceChatMessage): void {
-    const status = message.isMine ? (message.readCount ? `Read by ${message.readCount}` : 'Sent') : `Sent by ${message.senderName}`;
-    window.alert(`${status}\n${new Date(message.sentAtUtc).toLocaleString()}`);
+    if (!message.isMine) { window.alert(`Sent by ${message.senderName}\n${new Date(message.sentAtUtc).toLocaleString()}`); this.selectedMessageId.set(null); return; }
+    this.api.getWorkspaceChatMessageReceipts(message.id).subscribe({ next: receipts => {
+      const detail = receipts.length ? receipts.map(item => `${item.name}: ${item.readAtUtc ? 'Read ' + new Date(item.readAtUtc).toLocaleString() : item.deliveredAtUtc ? 'Delivered ' + new Date(item.deliveredAtUtc).toLocaleString() : 'Sent'}`).join('\n') : 'No delivery receipts yet.';
+      window.alert(`Sent ${new Date(message.sentAtUtc).toLocaleString()}\n\n${detail}`);
+    }, error: () => window.alert('Message receipt details are unavailable.') });
     this.selectedMessageId.set(null);
   }
 
   askAboutMessage(message: WorkspaceChatMessage): void {
-    const group = this.selectedGroup(); if (!group) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'reply', message.decryptedBody || message.body).subscribe({
-      next: insight => window.alert(insight.summary || insight.smartReplies?.[0] || 'No suggestion is available for this message.'),
-      error: () => window.alert('The assistant could not review this message right now.')
-    });
+    window.alert('Server assistants cannot review end-to-end encrypted messages.');
     this.selectedMessageId.set(null);
   }
 
@@ -2488,36 +2959,80 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.selectedMessageId.set(null);
   }
 
+  latestPinnedMessage(): WorkspaceChatMessage | null {
+    const pinned = this.messages().filter(message => message.isPinned && !message.isTombstoned);
+    return pinned.length ? pinned[pinned.length - 1] : null;
+  }
+
+  pinnedMessagePreview(message: WorkspaceChatMessage): string {
+    return (message.decryptedBody || message.attachmentName || message.body || 'Pinned message').trim().slice(0, 120);
+  }
+
+  togglePinnedMessageMenu(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    this.selectedMessageId.set(null);
+    this.messageMenuPosition.set(null);
+    this.pinnedMessageMenuOpen.update(open => !open);
+    if (this.pinnedMessageMenuOpen()) setTimeout(() => document.querySelector<HTMLElement>('.pinned-message-menu button')?.focus());
+  }
+
+  unpinFromBanner(message: WorkspaceChatMessage): void {
+    this.pinnedMessageMenuOpen.set(false);
+    this.togglePin(message);
+  }
+
+  goToPinnedMessage(message: WorkspaceChatMessage): void {
+    this.pinnedMessageMenuOpen.set(false);
+    void this.jumpToMessage(message.id);
+  }
+
+  toggleSave(message: WorkspaceChatMessage): void {
+    this.api.toggleWorkspaceChatSave(message.id).subscribe({ next: result => this.messages.update(items => items.map(item => item.id === message.id ? { ...item, isSaved: result.saved } : item)) });
+    this.selectedMessageId.set(null);
+  }
+
   copyMessage(message: WorkspaceChatMessage): void {
     void navigator.clipboard?.writeText(message.decryptedBody || message.body);
     this.selectedMessageId.set(null);
   }
 
-  forwardMessage(message: WorkspaceChatMessage): void {
+  async forwardMessage(message: WorkspaceChatMessage): Promise<void> {
     const destinations = this.groups().filter(group => group.groupId !== message.groupId);
     if (!destinations.length) { window.alert('There is no other group to forward this message to.'); return; }
     const name = window.prompt(`Forward to group:\n${destinations.map(group => group.name).join('\n')}`)?.trim().toLowerCase();
     if (!name) return;
     const destination = destinations.find(group => group.name.toLowerCase() === name) || destinations.find(group => group.name.toLowerCase().includes(name));
     if (!destination) { window.alert('Group not found.'); return; }
-    this.api.forwardWorkspaceChatMessage(message.id, destination.groupId).subscribe({ next: () => window.alert(`Forwarded to ${destination.name}.`) });
+    try {
+      await this.ensureEncryptionDevice();
+      const encryptionEpochId = await this.ensureConversationEpoch(destination.groupId);
+      const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, message.decryptedBody || message.body);
+      await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: destination.groupId, body: 'End-to-end encrypted message', messageType: 'text', encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1 }));
+      window.alert(`Forwarded securely to ${destination.name}.`);
+    } catch { window.alert('The message could not be re-encrypted for every destination device.'); }
     this.selectedMessageId.set(null);
   }
 
-  editMessage(message: WorkspaceChatMessage): void {
-    const body = window.prompt('Edit message', message.body)?.trim();
-    if (!body || body === message.body) return;
-    this.api.updateWorkspaceChatMessage(message.id, body).subscribe({
-      next: updated => this.messages.update(items => items.map(item => item.id === updated.id ? updated : item))
-    });
+  async editMessage(message: WorkspaceChatMessage): Promise<void> {
+    const original = message.decryptedBody || message.body; const body = window.prompt('Edit message', original)?.trim();
+    if (!body || body === original) return;
+    try {
+      if (message.isEndToEndEncrypted) { const group = this.selectedGroup(); if (!group) return; const encryptionEpochId = await this.ensureConversationEpoch(group.groupId); const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, body); const updated = await firstValueFrom(this.api.updateWorkspaceChatMessage(message.id, 'End-to-end encrypted message', undefined, undefined, { encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1 })); this.upsertMessage({ ...updated, decryptedBody: body }); }
+      else { const updated = await firstValueFrom(this.api.updateWorkspaceChatMessage(message.id, body)); this.upsertMessage(updated); }
+    } catch { window.alert('The edited message could not be encrypted for every participant device.'); }
     this.selectedMessageId.set(null);
   }
 
   deleteMessage(message: WorkspaceChatMessage): void {
-    if (!window.confirm('Delete this message?')) return;
-    this.api.deleteWorkspaceChatMessage(message.id).subscribe({
-      next: () => this.messages.update(items => items.filter(item => item.id !== message.id))
-    });
+    if (!window.confirm('Delete this message for everyone? A deletion marker will remain.')) return;
+    this.api.deleteWorkspaceChatMessageForEveryone(message.id).subscribe({ next: updated => this.upsertMessage(updated) });
+    this.selectedMessageId.set(null);
+  }
+
+  deleteMessageForMe(message: WorkspaceChatMessage): void {
+    if (!window.confirm('Delete this message only from your view?')) return;
+    this.api.deleteWorkspaceChatMessageForMe(message.id).subscribe({ next: () => this.messages.update(items => items.filter(item => item.id !== message.id)) });
     this.selectedMessageId.set(null);
   }
 
@@ -2525,13 +3040,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const group = this.selectedGroup();
     if (!group) return;
     if (!await this.openCall(callType, true, undefined, meetingMode)) return;
-    this.api.sendWorkspaceChatMessage({
-      groupId: group.groupId,
-      body: meetingMode === 'webinar' ? 'Video webinar started' : `${callType === 'video' ? 'Video' : 'Audio'} group call started`,
-      messageType: 'call',
-      callType,
-      callStatus: `${this.meetingAccessCode()}|${meetingMode}`
-    }).subscribe({ next: message => this.upsertMessage(message) });
+    await this.sendEncryptedStructuredMessage(group.groupId, 'call', meetingMode === 'webinar' ? 'Video webinar started' : `${callType === 'video' ? 'Video' : 'Audio'} group call started`, undefined, undefined, { callType, callStatus: `${this.meetingAccessCode()}|${meetingMode}` });
   }
 
   canJoinCall(message: WorkspaceChatMessage): boolean {
@@ -2627,7 +3136,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private loadMeetingPolls(groupId: number): void {
     if (groupId === this.selectedGroup()?.groupId) { this.meetingPollMessages.set([]); return; }
-    this.api.getWorkspaceChatMessages(groupId).subscribe({ next: messages => this.meetingPollMessages.set(messages.filter(message => message.messageType === 'poll')), error: () => this.meetingPollMessages.set([]) });
+    this.api.getWorkspaceChatMessages(groupId, undefined, undefined, 100).subscribe({ next: page => this.meetingPollMessages.set(page.items.filter(message => message.messageType === 'poll')), error: () => this.meetingPollMessages.set([]) });
   }
 
   async enableDialIn(): Promise<void> {
@@ -3116,7 +3625,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         const result = event.results[index]; const transcript = result[0]?.transcript?.trim() || '';
         if (result.isFinal && transcript) {
           const groupId = this.activeCallGroupId();
-          if (groupId) void this.realtime.sendLiveCaption(groupId, transcript, recognition.lang || 'auto');
+          if (groupId) void this.sendEncryptedLiveCaption(groupId, transcript, recognition.lang || 'auto');
           this.processLiveCaption('You', transcript, recognition.lang || 'auto');
         } else interim += `${transcript} `;
       }
@@ -3130,15 +3639,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async configureLiveTranslation(): Promise<void> {
     if (this.translationLanguage() !== 'off') { this.translationLanguage.set('off'); return; }
-    const target = window.prompt('Translate captions to a language code (examples: en, es, fr, de, hi, ta, te, ja).', this.interfaceLanguage().split('-')[0])?.trim().toLowerCase();
-    if (!target) return;
-    if (!/^[a-z]{2,3}(-[a-z]{2,4})?$/.test(target)) { window.alert('Enter a valid language code such as en, hi, ta, or fr.'); return; }
-    try {
-      const status = await firstValueFrom(this.api.getWorkspaceTranslationStatus());
-      if (!status.enabled) { window.alert('Live translation needs an administrator-configured translation provider. Live captions remain available without translation.'); return; }
-      this.translationLanguage.set(target);
-      if (!this.captionsEnabled()) this.toggleLiveCaptions();
-    } catch { window.alert('Unable to check the live translation service.'); }
+    window.alert('Server translation is unavailable in end-to-end encrypted conversations because it would disclose caption content. Live captions remain local to this device.');
   }
 
   private processLiveCaption(name: string, text: string, sourceLanguage: string): void {
@@ -3153,14 +3654,22 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     });
   }
 
+  private async sendEncryptedLiveCaption(groupId: number, text: string, language: string): Promise<void> {
+    try { const encryptionEpochId = await this.ensureConversationEpoch(groupId); const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, text.slice(0, 500)); await this.realtime.sendLiveCaption(groupId, encryptionEpochId, encrypted.encryptedPayload, encrypted.encryptionNonce, language); }
+    catch { this.callNotice.set('Live captions could not be encrypted for participants.'); }
+  }
+
+  private async receiveEncryptedLiveCaption(event: { groupId: number; name: string; encryptionEpochId: number; encryptedPayload: string; encryptionNonce: string; language: string }): Promise<void> {
+    let text = await this.chatCrypto.decryptWithEpoch(event.encryptionEpochId, event.encryptedPayload, event.encryptionNonce);
+    if (!text) { try { const epoch = await firstValueFrom(this.api.getWorkspaceChatEncryptionEpoch(event.encryptionEpochId)); await this.installConversationEpoch(epoch.id, epoch.envelopes); text = await this.chatCrypto.decryptWithEpoch(event.encryptionEpochId, event.encryptedPayload, event.encryptionNonce); } catch { text = null; } }
+    if (text) this.processLiveCaption(event.name, text, event.language);
+  }
+
   saveMeetingNotes(): void {
     const group = this.groups().find(item => item.groupId === this.activeCallGroupId()) || this.selectedGroup(); const transcript = this.callTranscript.join('\n').trim();
     if (!group || !transcript) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'meeting', transcript).subscribe({ next: insight => {
-      const actions = insight.actionItems.length ? `\n\nAction items\n- ${insight.actionItems.join('\n- ')}` : '';
-      const decisions = insight.decisions.length ? `\n\nDecisions\n- ${insight.decisions.join('\n- ')}` : '';
-      this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `Meeting notes\n\n${insight.summary}${actions}${decisions}`, messageType: 'text' }).subscribe({ next: message => this.upsertMessage(message) });
-    }, error: () => window.alert('Unable to generate meeting notes.') });
+    void this.dispatchTextMessage(group, `Meeting notes\n\n${transcript}`, undefined, () => undefined);
+    window.alert('The local transcript was encrypted and shared. AI summarization is disabled for encrypted conversations.');
   }
 
   toggleCallRecording(): void {
@@ -3186,10 +3695,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const download = () => { const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = fileName; anchor.click(); URL.revokeObjectURL(url); };
     if (!group || !window.confirm('Save this recording securely to the group chat? Choose Cancel to download it only on this device.')) { download(); return; }
     const file = new File([blob], fileName, { type: blob.type || 'video/webm' });
-    this.api.uploadWorkspaceChatFile(group.groupId, file).subscribe({ next: upload => {
-      this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: 'Meeting recording', messageType: 'video', attachmentUrl: upload.attachmentUrl, attachmentName: upload.attachmentName })
-        .subscribe({ next: message => this.upsertMessage(message), error: () => { window.alert('The recording uploaded but could not be posted. A local copy will be downloaded.'); download(); } });
-    }, error: () => { window.alert(blob.size > 250 * 1024 * 1024 ? 'Cloud recordings are limited to 250 MB. A local copy will be downloaded.' : 'Cloud upload failed. A local copy will be downloaded.'); download(); } });
+    void this.uploadSharedFile(file, undefined, 'Meeting recording');
   }
 
   openWhiteboard(): void { this.whiteboardOpen.set(true); }
@@ -3275,7 +3781,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.scheduledCallOpen.set(true);
   }
 
-  createScheduledCall(): void {
+  async createScheduledCall(): Promise<void> {
     const group = this.selectedGroup();
     if (!group) return;
     const start = new Date(this.scheduledCallDateTime); if (Number.isNaN(start.getTime()) || start <= new Date()) { window.alert('Choose a future date and time.'); return; }
@@ -3283,8 +3789,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const end = new Date(start.getTime() + this.scheduledCallDuration * 60 * 1000); const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
     const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PristaTech//Workspace Chat//EN','BEGIN:VEVENT',`UID:${crypto.randomUUID()}@pristatech`,`DTSTAMP:${stamp(new Date())}`,`DTSTART:${stamp(start)}`,`DTEND:${stamp(end)}`,`SUMMARY:${group.name.replace(/[\n,;]/g, ' ')} meeting`,`DESCRIPTION:Open PristaTech Chat to join ${group.name.replace(/[\n,;]/g, ' ')}`,'END:VEVENT','END:VCALENDAR'].join('\r\n');
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-meeting.ics`; anchor.click(); URL.revokeObjectURL(url);
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `${title} · ${start.toLocaleString()}`, messageType: 'call', callType: this.scheduledCallType, callStatus: `${this.scheduledCallDuration}|scheduled`, scheduledForUtc: start.toISOString() })
-      .subscribe({ next: message => { this.upsertMessage(message); this.scheduledCallOpen.set(false); } });
+    const message = await this.sendEncryptedStructuredMessage(group.groupId, 'call', `${title} · ${start.toLocaleString()}`, undefined, undefined, { callType: this.scheduledCallType, callStatus: `${this.scheduledCallDuration}|scheduled`, scheduledForUtc: start.toISOString() });
+    if (message) this.scheduledCallOpen.set(false);
   }
 
   scheduleMeeting(): void { this.openScheduledCallDialog(); }
@@ -3318,19 +3824,32 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     files.forEach(file => this.uploadSharedFile(file, albumId, caption));
   }
 
-  private uploadSharedFile(file: File, albumId?: string, caption?: string, previousVersionMessageId?: number, messageTypeOverride?: 'gif' | 'sticker' | 'emoji'): void {
+  private async uploadSharedFile(file: File, albumId?: string, caption?: string, previousVersionMessageId?: number, messageTypeOverride?: 'gif' | 'sticker' | 'emoji'): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
-    this.api.uploadWorkspaceChatFile(group.groupId, file).subscribe({ next: upload => {
-      this.api.sendWorkspaceChatMessage({
+    try {
+      await this.ensureEncryptionDevice();
+      const recipients = this.fileRecipients.get(group.groupId) || (navigator.onLine ? await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId)) : []);
+      if (!recipients.length) throw new Error('Recipient encryption keys are not cached on this device.');
+      this.fileRecipients.set(group.groupId, recipients);
+      const encrypted = await this.chatCrypto.encryptFile(file, recipients, caption);
+      if (!navigator.onLine) {
+        await this.queueOfflineAttachment({ id: crypto.randomUUID(), clientMessageId: crypto.randomUUID(), groupId: group.groupId, name: file.name, type: file.type, caption, albumId, previousVersionMessageId, messageTypeOverride, queuedAtUtc: new Date().toISOString(), status: 'queued', progress: 0, encryptedEnvelopes: encrypted.envelopes, blob: encrypted.file });
+        this.composerToolsOpen.set(false); return;
+      }
+      const upload = await firstValueFrom(this.api.uploadWorkspaceChatFile(group.groupId, encrypted.file));
+      const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({
         groupId: group.groupId,
-        body: caption || upload.attachmentName,
-        messageType: messageTypeOverride || upload.messageType,
+        body: 'Encrypted attachment',
+        messageType: messageTypeOverride || (file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('video/') ? 'video' : 'file'),
         attachmentUrl: upload.attachmentUrl,
-        attachmentName: upload.attachmentName,
+        attachmentName: 'Encrypted attachment',
         albumId,
-        previousVersionMessageId
-      }).subscribe({ next: message => this.upsertMessage(message) });
-    }, error: () => window.alert(`Unable to upload ${file.name}. Check the file type and 250 MB size limit.`) });
+        previousVersionMessageId,
+        encryptedEnvelopes: encrypted.envelopes,
+        encryptedAttachmentMetadata: 'v1'
+      }));
+      this.upsertMessage({ ...message, decryptedBody: caption || file.name, attachmentName: file.name });
+    } catch (error: any) { window.alert(`${navigator.onLine ? 'Unable to encrypt and upload' : 'Unable to queue'} ${file.name}. ${error?.message || 'Ensure every participant has opened this chat while online at least once.'}`); }
     this.composerToolsOpen.set(false);
   }
 
@@ -3350,11 +3869,15 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   findRichMedia(messageType: 'gif' | 'sticker' | 'emoji'): void {
     const group = this.selectedGroup(); if (!group) return;
     const search = window.prompt(`Search this chat's ${messageType === 'gif' ? 'GIF' : messageType === 'emoji' ? 'custom emoji' : 'sticker'} library (leave blank for recent)`)?.trim(); if (search === undefined) return;
-    this.api.getWorkspaceChatMediaLibrary(group.groupId, messageType, search).subscribe({ next: items => {
+    this.api.getWorkspaceChatMediaLibrary(group.groupId, messageType, search).subscribe({ next: async items => {
       if (!items.length) { window.alert(`No matching ${messageType}s yet. Upload one to add it to this chat's library.`); return; }
       const choice = Number(window.prompt(`Choose a ${messageType}:\n${items.slice(0, 20).map((item, index) => `${index + 1}. ${item.body || item.attachmentName}`).join('\n')}`, '1'));
       const selected = items[choice - 1]; if (!selected?.attachmentUrl) return;
-      this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: selected.body, messageType, attachmentUrl: selected.attachmentUrl, attachmentName: selected.attachmentName }).subscribe({ next: message => this.upsertMessage(message) });
+      try {
+        const encryptedBlob = await firstValueFrom(this.api.downloadWorkspaceChatFile(selected.attachmentUrl));
+        const decrypted = await this.chatCrypto.decryptFile(encryptedBlob, selected.encryptedEnvelopes || []);
+        await this.uploadSharedFile(new File([decrypted.blob], decrypted.name, { type: decrypted.blob.type }), undefined, decrypted.caption || selected.decryptedBody, undefined, messageType);
+      } catch { window.alert('This media cannot be decrypted on this device. Ask the sender to share it again.'); }
       this.composerToolsOpen.set(false);
     }, error: () => window.alert(`Unable to search the ${messageType} library.`) });
   }
@@ -3441,8 +3964,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const group = this.selectedGroup(); if (!group || !navigator.geolocation) { window.alert('Location sharing is unavailable on this device.'); return; }
     navigator.geolocation.getCurrentPosition(position => {
       const latitude = position.coords.latitude.toFixed(6); const longitude = position.coords.longitude.toFixed(6);
-      this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `${latitude}, ${longitude}`, messageType: 'location', attachmentUrl: `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}` })
-        .subscribe({ next: message => this.upsertMessage(message) });
+      const url = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
+      void this.sendEncryptedStructuredMessage(group.groupId, 'location', `${latitude}, ${longitude}`, url);
       this.composerToolsOpen.set(false);
     }, () => window.alert('Allow location access to share your position.'), { enableHighAccuracy: true, timeout: 10000 });
   }
@@ -3463,7 +3986,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.liveLocationWatchId = undefined; this.liveLocationMessageId = undefined; this.liveLocationGroupId = undefined; this.liveLocationCreating = false; this.liveLocationLastUpdate = 0; this.liveLocationSharing.set(false);
   }
 
-  private publishLiveLocation(position: GeolocationPosition): void {
+  private async publishLiveLocation(position: GeolocationPosition): Promise<void> {
     const groupId = this.liveLocationGroupId; if (!groupId || this.selectedGroup()?.groupId !== groupId) { this.stopLiveLocation(); return; }
     const now = Date.now(); if (this.liveLocationMessageId && now - this.liveLocationLastUpdate < 15000) return;
     const latitude = position.coords.latitude.toFixed(6); const longitude = position.coords.longitude.toFixed(6);
@@ -3471,13 +3994,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const attachmentUrl = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
     this.liveLocationLastUpdate = now;
     if (this.liveLocationMessageId) {
-      this.api.updateWorkspaceChatMessage(this.liveLocationMessageId, body, attachmentUrl).subscribe({ next: message => this.upsertMessage(message) });
+      try {
+        const encryptionEpochId = await this.ensureConversationEpoch(groupId);
+        const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, JSON.stringify({ version: 1, kind: 'structured', body, url: attachmentUrl }));
+        const message = await firstValueFrom(this.api.updateWorkspaceChatMessage(this.liveLocationMessageId, 'End-to-end encrypted live location', undefined, undefined, { encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1 }));
+        this.upsertMessage({ ...message, decryptedBody: body, decryptedAttachmentUrl: attachmentUrl });
+      } catch { this.stopLiveLocation(); window.alert('Live-location encryption keys changed. Start sharing again.'); }
     } else if (!this.liveLocationCreating) {
       this.liveLocationCreating = true;
-      this.api.sendWorkspaceChatMessage({ groupId, body, messageType: 'location', attachmentUrl }).subscribe({
-        next: message => { this.liveLocationMessageId = message.id; this.liveLocationCreating = false; this.upsertMessage(message); },
-        error: () => { this.liveLocationCreating = false; this.stopLiveLocation(); window.alert('Unable to start live-location sharing.'); }
-      });
+      try {
+        const message = await this.sendEncryptedStructuredMessage(groupId, 'location', body, attachmentUrl, undefined, { expiresAtUtc: new Date(now + 60 * 60 * 1000).toISOString() });
+        this.liveLocationMessageId = message?.id; this.liveLocationCreating = false;
+      } catch { this.liveLocationCreating = false; this.stopLiveLocation(); window.alert('Unable to start live-location sharing.'); }
     }
   }
 
@@ -3514,7 +4042,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       name = window.prompt('Contact name')?.trim() || ''; if (!name) return;
       detail = window.prompt('Phone number or email')?.trim() || ''; if (!detail) return;
     }
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: `${name}\n${detail}`, messageType: 'contact' }).subscribe({ next: message => this.upsertMessage(message) });
+    await this.sendEncryptedStructuredMessage(group.groupId, 'contact', `${name}\n${detail}`);
     this.composerToolsOpen.set(false);
   }
 
@@ -3525,7 +4053,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const host = parsed.hostname.toLowerCase(); const allowed = ['drive.google.com','docs.google.com','1drv.ms','onedrive.live.com','www.onedrive.com'].includes(host) || host.endsWith('.sharepoint.com');
     if (parsed.protocol !== 'https:' || !allowed) { window.alert('Use an HTTPS sharing link from OneDrive, SharePoint, or Google Drive.'); return; }
     const title = window.prompt('Document title', decodeURIComponent(parsed.pathname.split('/').filter(Boolean).at(-1) || 'Cloud document'))?.trim(); if (!title) return;
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: title, messageType: 'cloud', attachmentUrl: parsed.toString(), attachmentName: host }).subscribe({ next: message => this.upsertMessage(message) }); this.composerToolsOpen.set(false);
+    void this.sendEncryptedStructuredMessage(group.groupId, 'cloud', title, parsed.toString(), host); this.composerToolsOpen.set(false);
   }
 
   shareExternalApp(): void {
@@ -3534,10 +4062,25 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     let parsed: URL; try { parsed = new URL(url); } catch { window.alert('Enter a valid application link.'); return; }
     if (parsed.protocol !== 'https:' || ['localhost','127.0.0.1','::1'].includes(parsed.hostname) || parsed.hostname.endsWith('.local')) { window.alert('Use a public HTTPS application link.'); return; }
     const title = window.prompt('Integration card title', parsed.hostname)?.trim(); if (!title) return;
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: title, messageType: 'app', attachmentUrl: parsed.toString(), attachmentName: parsed.hostname }).subscribe({ next: message => this.upsertMessage(message) }); this.composerToolsOpen.set(false);
+    void this.sendEncryptedStructuredMessage(group.groupId, 'app', title, parsed.toString(), parsed.hostname); this.composerToolsOpen.set(false);
   }
 
   integrationHost(value: string): string { try { return new URL(value).hostname.replace(/^www\./, ''); } catch { return 'External link'; } }
+
+  private async sendEncryptedStructuredMessage(groupId: number, messageType: 'location' | 'contact' | 'cloud' | 'app' | 'business' | 'product' | 'order' | 'payment' | 'call', body: string, url?: string, name?: string, routing: { callType?: 'audio' | 'video'; callStatus?: string; scheduledForUtc?: string; expiresAtUtc?: string } = {}): Promise<WorkspaceChatMessage | undefined> {
+    try {
+      await this.ensureEncryptionDevice();
+      const encryptionEpochId = await this.ensureConversationEpoch(groupId);
+      const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, JSON.stringify({ version: 1, kind: 'structured', body, url, name }));
+      const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId, body: 'End-to-end encrypted content', messageType, encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1, ...routing }));
+      const local = { ...message, decryptedBody: body, decryptedAttachmentUrl: url, attachmentName: name };
+      this.upsertMessage(local);
+      return local;
+    } catch (error: any) {
+      window.alert(typeof error?.error === 'string' ? error.error : 'This content could not be encrypted for every participant device.');
+      return undefined;
+    }
+  }
 
   createPoll(): void {
     const groupId = this.selectedGroup()?.groupId; if (!groupId) return; this.createPollForGroup(groupId, false);
@@ -3545,20 +4088,29 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   createMeetingPoll(): void { const groupId = this.activeCallGroupId(); if (groupId) this.createPollForGroup(groupId, true); }
 
-  private createPollForGroup(groupId: number, meetingPoll: boolean): void {
+  private async createPollForGroup(groupId: number, meetingPoll: boolean): Promise<void> {
     const question = window.prompt('Poll question')?.trim(); if (!question) return;
     const value = window.prompt('Options separated by commas')?.trim(); if (!value) return;
     const options = value.split(',').map(option => option.trim()).filter(Boolean);
     if (options.length < 2) { window.alert('Enter at least two options.'); return; }
     const allowsMultiple = window.confirm('Allow members to choose multiple options?');
-    this.api.createWorkspaceChatPoll(groupId, question, options, allowsMultiple).subscribe({ next: message => { if (message.groupId === this.selectedGroup()?.groupId) this.upsertMessage(message); if (meetingPoll || message.groupId === this.activeCallGroupId()) this.meetingPollMessages.update(items => [...items.filter(item => item.id !== message.id), message]); } });
+    try {
+      await this.ensureEncryptionDevice();
+      const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(groupId));
+      const encryptedEnvelopes = await this.chatCrypto.encrypt(JSON.stringify({ version: 1, kind: 'poll', question, options }), recipients);
+      const message = await firstValueFrom(this.api.createWorkspaceChatPoll(groupId, question, options, allowsMultiple, encryptedEnvelopes));
+      const local = { ...message, decryptedBody: question, poll: message.poll ? { ...message.poll, question, options: message.poll.options.map((option, index) => ({ ...option, text: options[index] || option.text })) } : undefined };
+      if (message.groupId === this.selectedGroup()?.groupId) this.upsertMessage(local);
+      if (meetingPoll || message.groupId === this.activeCallGroupId()) this.meetingPollMessages.update(items => [...items.filter(item => item.id !== message.id), local]);
+    } catch { window.alert('The poll could not be encrypted for every participant device.'); }
     this.composerToolsOpen.set(false);
   }
 
-  createApproval(): void {
+  async createApproval(): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
     const request = window.prompt('What needs approval?')?.trim(); if (!request) return;
-    this.api.createWorkspaceChatPoll(group.groupId, `Approval: ${request}`, ['Approve', 'Request changes', 'Reject'], false).subscribe({ next: message => this.upsertMessage(message) });
+    const question = `Approval: ${request}`; const options = ['Approve', 'Request changes', 'Reject'];
+    try { const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId)); const envelopes = await this.chatCrypto.encrypt(JSON.stringify({ version: 1, kind: 'poll', question, options }), recipients); const message = await firstValueFrom(this.api.createWorkspaceChatPoll(group.groupId, question, options, false, envelopes)); this.upsertMessage({ ...message, decryptedBody: question, poll: message.poll ? { ...message.poll, question, options: message.poll.options.map((option, index) => ({ ...option, text: options[index] })) } : undefined }); } catch { window.alert('The approval could not be encrypted for every participant device.'); }
     this.composerToolsOpen.set(false);
   }
 
@@ -3576,14 +4128,19 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.api.voteWorkspaceChatPoll(optionId).subscribe({ next: message => { if (message.groupId === this.selectedGroup()?.groupId) this.upsertMessage(message); if (message.groupId === this.activeCallGroupId()) this.meetingPollMessages.update(items => [...items.filter(item => item.id !== message.id), message]); } });
   }
 
-  createTask(): void {
+  async createTask(): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
     const title = window.prompt('Task title')?.trim(); if (!title) return;
     const description = window.prompt('Task description (optional)')?.trim() || undefined;
     const due = window.prompt('Due date and time (optional, for example 2026-08-03 15:00)')?.trim();
     const parsedDue = due ? new Date(due) : undefined;
     if (parsedDue && Number.isNaN(parsedDue.getTime())) { window.alert('Enter a valid due date and time.'); return; }
-    this.api.createWorkspaceChatTask(group.groupId, title, description, parsedDue?.toISOString()).subscribe({ next: message => this.upsertMessage(message) });
+    try {
+      const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId));
+      const envelopes = await this.chatCrypto.encrypt(JSON.stringify({ version: 1, kind: 'task', title, description }), recipients);
+      const message = await firstValueFrom(this.api.createWorkspaceChatTask(group.groupId, title, description, parsedDue?.toISOString(), envelopes));
+      this.upsertMessage({ ...message, decryptedBody: title, task: message.task ? { ...message.task, title, description } : undefined });
+    } catch { window.alert('The task could not be encrypted for every participant device.'); }
     this.composerToolsOpen.set(false);
   }
 
@@ -3593,8 +4150,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   prepareMedia(message: WorkspaceChatMessage): void {
     if (!message.attachmentUrl) return;
-    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: blob => {
+    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: async encryptedBlob => {
       if (this.selectedGroup()?.groupId !== message.groupId) return;
+      const blob = message.isEndToEndEncrypted ? (await this.chatCrypto.decryptFile(encryptedBlob, message.encryptedEnvelopes || [])).blob : encryptedBlob;
       const previous = this.mediaUrls()[message.id]; if (previous) URL.revokeObjectURL(previous);
       this.mediaUrls.update(items => ({ ...items, [message.id]: URL.createObjectURL(blob) }));
     } });
@@ -3608,8 +4166,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   previewAttachment(message: WorkspaceChatMessage): void {
     if (!message.attachmentUrl) return;
-    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: blob => {
+    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: async encryptedBlob => {
       this.closeAttachmentPreview();
+      const decrypted = message.isEndToEndEncrypted ? await this.chatCrypto.decryptFile(encryptedBlob, message.encryptedEnvelopes || []) : { blob: encryptedBlob, name: message.attachmentName || 'attachment' }; const blob = decrypted.blob;
       const url = URL.createObjectURL(blob); const name = (message.attachmentName || '').toLowerCase();
       const kind: AttachmentPreview['kind'] = blob.type.startsWith('image/') ? 'image' : blob.type.startsWith('video/') ? 'video' : blob.type.startsWith('audio/') ? 'audio' : blob.type === 'application/pdf' || name.endsWith('.pdf') ? 'pdf' : blob.type.startsWith('text/') || /\.(txt|csv|json|md)$/.test(name) ? 'text' : 'other';
       const preview: AttachmentPreview = { message, url, kind, safeUrl: kind === 'pdf' ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : undefined };
@@ -3638,11 +4197,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   downloadAttachment(message: WorkspaceChatMessage): void {
     if (!message.attachmentUrl) return;
-    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: blob => {
+    this.api.downloadWorkspaceChatFile(message.attachmentUrl).subscribe({ next: async encryptedBlob => {
+      const decrypted = message.isEndToEndEncrypted ? await this.chatCrypto.decryptFile(encryptedBlob, message.encryptedEnvelopes || []) : { blob: encryptedBlob, name: message.attachmentName || 'attachment' }; const blob = decrypted.blob;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = message.attachmentName || 'attachment';
+      anchor.download = decrypted.name;
       anchor.click();
       URL.revokeObjectURL(url);
     } });
@@ -3793,6 +4353,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.mentionPickerOpen.set(false);
     }
     this.notifyTyping();
+    this.saveCurrentDraft();
   }
 
   private activeMentionQuery(value: string): string | null {
@@ -3831,6 +4392,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const editor = this.composerEditor();
     if (editor) editor.innerHTML = '';
     this.activeTextFormats.set(new Set());
+    this.saveCurrentDraft();
   }
 
   private restoreComposer(body: string): void {
@@ -3838,6 +4400,53 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const editor = this.composerEditor();
     if (editor) editor.innerHTML = this.formatMessage(body);
     this.activeTextFormats.set(new Set());
+    this.saveCurrentDraft();
+  }
+
+  private loadConversationDrafts(): void {
+    try {
+      const value = JSON.parse(localStorage.getItem('workspace-chat-conversation-drafts-v1') || '{}') as Record<string, ConversationDraft>;
+      const drafts: Record<number, ConversationDraft> = {};
+      Object.entries(value || {}).forEach(([key, draft]) => {
+        const groupId = Number(key);
+        if (Number.isInteger(groupId) && groupId > 0 && draft && typeof draft.body === 'string') drafts[groupId] = { body: draft.body, replyToMessageId: Number(draft.replyToMessageId) || undefined, cursorPosition: Math.max(0, Number(draft.cursorPosition) || 0), attachmentIds: Array.isArray(draft.attachmentIds) ? draft.attachmentIds.filter(id => typeof id === 'string') : [], updatedAtUtc: draft.updatedAtUtc || new Date().toISOString() };
+      });
+      this.conversationDrafts.set(drafts);
+    } catch { this.conversationDrafts.set({}); }
+  }
+
+  private saveCurrentDraft(): void {
+    const groupId = this.selectedGroup()?.groupId; if (!groupId) return;
+    const current = this.conversationDrafts()[groupId];
+    const draft: ConversationDraft = { body: this.draft, replyToMessageId: this.replyingTo()?.id, cursorPosition: this.composerCursorPosition(), attachmentIds: current?.attachmentIds || [], updatedAtUtc: new Date().toISOString() };
+    const next = { ...this.conversationDrafts() };
+    if (!draft.body.trim() && !draft.replyToMessageId && !draft.attachmentIds.length) delete next[groupId]; else next[groupId] = draft;
+    this.conversationDrafts.set(next);
+    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(next)); } catch { /* Draft autosave is best effort in restricted browsers. */ }
+  }
+
+  private restoreConversationDraft(groupId: number): void {
+    const saved = this.conversationDrafts()[groupId];
+    this.draft = saved?.body || '';
+    setTimeout(() => {
+      const editor = this.composerEditor(); if (!editor) return;
+      editor.innerHTML = this.draft ? this.formatMessage(this.draft) : '';
+      this.setComposerCursor(saved?.cursorPosition ?? this.draft.length);
+    });
+    if (saved?.replyToMessageId) this.api.getWorkspaceChatMessage(saved.replyToMessageId).subscribe({ next: message => { if (this.selectedGroup()?.groupId === groupId) this.replyingTo.set(message); } });
+  }
+
+  private composerCursorPosition(): number {
+    const editor = this.composerEditor(); const selection = window.getSelection();
+    if (!editor || !selection?.rangeCount || !editor.contains(selection.anchorNode)) return this.draft.length;
+    const range = selection.getRangeAt(0).cloneRange(); range.selectNodeContents(editor); range.setEnd(selection.anchorNode!, selection.anchorOffset); return range.toString().length;
+  }
+
+  private setComposerCursor(position: number): void {
+    const editor = this.composerEditor(); if (!editor) return;
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT); let remaining = Math.max(0, position); let node: Node | null = walker.nextNode();
+    while (node) { const length = node.textContent?.length || 0; if (remaining <= length) { const range = document.createRange(); range.setStart(node, remaining); range.collapse(true); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range); return; } remaining -= length; node = walker.nextNode(); }
+    const range = document.createRange(); range.selectNodeContents(editor); range.collapse(false); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
   }
 
   formatMessage(body: string): string {
@@ -3902,27 +4511,35 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const scheduled = new Date(value);
     if (Number.isNaN(scheduled.getTime()) || scheduled <= new Date()) { window.alert('Choose a valid future date and time.'); return; }
     this.clearComposer(); this.composerToolsOpen.set(false);
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body, scheduledForUtc: scheduled.toISOString(), replyToMessageId: this.replyingTo()?.id })
-      .subscribe({ next: message => { this.replyingTo.set(null); this.upsertMessage(message); } });
+    const reply = this.replyingTo(); this.replyingTo.set(null); this.saveCurrentDraft();
+    void this.dispatchTextMessage(group, body, reply?.id, () => { this.restoreComposer(body); this.replyingTo.set(reply || null); this.saveCurrentDraft(); }, { scheduledForUtc: scheduled.toISOString() });
   }
 
   sendSilentMessage(): void {
     const group = this.selectedGroup(); const body = this.draft.trim();
     if (!group || !body) { window.alert('Type the message before sending it silently.'); return; }
     this.clearComposer(); this.composerToolsOpen.set(false);
-    this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body, isSilent: true, replyToMessageId: this.replyingTo()?.id })
-      .subscribe({ next: message => { this.replyingTo.set(null); this.upsertMessage(message); } });
+    const reply = this.replyingTo(); this.replyingTo.set(null); this.saveCurrentDraft();
+    void this.dispatchTextMessage(group, body, reply?.id, () => { this.restoreComposer(body); this.replyingTo.set(reply || null); this.saveCurrentDraft(); }, { isSilent: true });
   }
 
   send(): void { void this.sendCurrentDraft(); }
 
   appendInCallEmoji(): void { this.inCallDraft = `${this.inCallDraft} 🙂`; }
 
-  sendInCallMessage(): void {
+  async sendInCallMessage(): Promise<void> {
     const groupId = this.activeCallGroupId(); const body = this.inCallDraft.trim();
     if (!groupId || !body) return;
     this.inCallDraft = '';
-    void this.realtime.sendInCallMessage(groupId, body).catch(() => { this.inCallDraft = body; this.callNotice.set('Unable to send the in-call message.'); });
+    try { const encryptionEpochId = await this.ensureConversationEpoch(groupId); const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, body); await this.realtime.sendInCallMessage(groupId, encryptionEpochId, encrypted.encryptedPayload, encrypted.encryptionNonce); }
+    catch { this.inCallDraft = body; this.callNotice.set('Unable to encrypt the in-call message.'); }
+  }
+
+  private async receiveEncryptedInCallMessage(message: import('../core/workspace-chat-realtime.service').WorkspaceInCallMessage): Promise<void> {
+    if (message.groupId !== this.activeCallGroupId() || !message.encryptionEpochId || !message.encryptedPayload || !message.encryptionNonce) return;
+    let body = await this.chatCrypto.decryptWithEpoch(message.encryptionEpochId, message.encryptedPayload, message.encryptionNonce);
+    if (!body) { try { const epoch = await firstValueFrom(this.api.getWorkspaceChatEncryptionEpoch(message.encryptionEpochId)); await this.installConversationEpoch(epoch.id, epoch.envelopes); body = await this.chatCrypto.decryptWithEpoch(message.encryptionEpochId, message.encryptedPayload, message.encryptionNonce); } catch { body = null; } }
+    this.inCallMessages.update(items => [...items, { ...message, body: body || '🔒 Encrypted message unavailable', isMine: message.senderUserId === this.auth.currentUserId() }].slice(-200));
   }
 
   private async sendCurrentDraft(): Promise<void> {
@@ -3930,32 +4547,23 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!group || !body) return;
     const reply = this.replyingTo(); const replyToMessageId = reply?.id;
     this.clearComposer();
-    this.replyingTo.set(null);
+    this.replyingTo.set(null); this.saveCurrentDraft();
     if (this.typingTimer) clearTimeout(this.typingTimer);
     void this.realtime.sendTyping(group.groupId, false);
-    await this.dispatchTextMessage(group, body, replyToMessageId, () => { this.restoreComposer(body); this.replyingTo.set(reply || null); });
+    await this.dispatchTextMessage(group, body, replyToMessageId, () => { this.restoreComposer(body); this.replyingTo.set(reply || null); this.saveCurrentDraft(); });
   }
 
-  private async dispatchTextMessage(group: GroupItem, body: string, replyToMessageId: number | undefined, restore: () => void): Promise<void> {
-    const queued: OfflineChatMessage = { clientMessageId: crypto.randomUUID(), groupId: group.groupId, body, replyToMessageId, queuedAtUtc: new Date().toISOString() };
-    if (this.secretChatEnabled()) {
-      if (!navigator.onLine) { restore(); window.alert('Secret messages need a connection to retrieve every recipient device key. Your text remains in the composer.'); return; }
-      try {
-        await this.ensureEncryptionDevice();
-        const recipients = await firstValueFrom(this.api.getWorkspaceChatEncryptionRecipients(group.groupId));
-        const encryptedEnvelopes = await this.chatCrypto.encrypt(body, recipients);
-        const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: 'End-to-end encrypted message', messageType: 'text', replyToMessageId, clientMessageId: queued.clientMessageId, encryptedEnvelopes }));
-        this.upsertMessage(message);
-      } catch (error: any) { restore(); window.alert(typeof error?.error === 'string' ? error.error : 'The secret message could not be encrypted for every participant device.'); }
-      return;
-    }
-    if (!navigator.onLine) { this.queueOfflineMessage(queued); return; }
+  private async dispatchTextMessage(group: GroupItem, body: string, replyToMessageId: number | undefined, restore: () => void, options: { scheduledForUtc?: string; isSilent?: boolean } = {}): Promise<void> {
+    const clientMessageId = crypto.randomUUID();
+    if (!navigator.onLine) { this.queueOfflineMessage({ clientMessageId, groupId: group.groupId, body, replyToMessageId, queuedAtUtc: new Date().toISOString() }); return; }
     try {
-      const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body, replyToMessageId, clientMessageId: queued.clientMessageId }));
+      const encryptionEpochId = await this.ensureConversationEpoch(group.groupId);
+      const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, body);
+      const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: group.groupId, body: 'End-to-end encrypted message', messageType: 'text', replyToMessageId, clientMessageId, encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1, ...options }));
       this.upsertMessage(message);
     } catch (error: any) {
-      if (!navigator.onLine || Number(error?.status) === 0) this.queueOfflineMessage(queued);
-      else { restore(); window.alert(typeof error?.error === 'string' ? error.error : 'The message could not be sent. Review it and try again.'); }
+      restore();
+      window.alert(typeof error?.error === 'string' ? error.error : 'The encrypted message could not be sent. Review it and try again.');
     }
   }
 
@@ -3966,11 +4574,16 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       while (navigator.onLine) {
         const queued = this.readOfflineOutbox(); const message = queued[0]; if (!message) break;
         try {
-          const sent = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: message.groupId, body: message.body, replyToMessageId: message.replyToMessageId, clientMessageId: message.clientMessageId }));
+          const encryptionEpochId = await this.ensureConversationEpoch(message.groupId);
+          const encrypted = await this.chatCrypto.encryptWithEpoch(encryptionEpochId, message.body);
+          const sent = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: message.groupId, body: 'End-to-end encrypted message', replyToMessageId: message.replyToMessageId, clientMessageId: message.clientMessageId, encryptionEpochId, encryptedPayload: encrypted.encryptedPayload, encryptionNonce: encrypted.encryptionNonce, encryptedPayloadVersion: 1 }));
           this.writeOfflineOutbox(queued.slice(1)); if (sent.groupId === this.selectedGroup()?.groupId) this.upsertMessage(sent);
         } catch { break; }
       }
-    } finally { this.flushingOfflineOutbox = false; this.offlineQueuedCount.set(this.readOfflineOutbox().length); }
+    } finally {
+      this.flushingOfflineOutbox = false; this.refreshOfflineCount();
+      this.offlineAttachments().filter(item => item.status === 'queued' || item.status === 'failed').forEach(item => this.startOfflineAttachmentUpload(item));
+    }
   }
 
   private queueOfflineMessage(message: OfflineChatMessage): void {
@@ -3978,7 +4591,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.writeOfflineOutbox(queued);
   }
 
-  private loadOfflineOutbox(): void { this.networkOnline.set(navigator.onLine); this.offlineQueuedCount.set(this.readOfflineOutbox().length); }
+  private loadOfflineOutbox(): void { this.networkOnline.set(navigator.onLine); this.refreshOfflineCount(); void this.loadOfflineAttachments(); }
 
   private readOfflineOutbox(): OfflineChatMessage[] {
     try {
@@ -3990,7 +4603,81 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private writeOfflineOutbox(messages: OfflineChatMessage[]): void {
     const retained = messages.slice(-100);
     try { localStorage.setItem('workspace-chat-offline-outbox', JSON.stringify(retained)); } catch { window.alert('This browser could not save the offline message. Copy it before leaving this page.'); }
-    this.offlineQueuedCount.set(retained.length);
+    this.refreshOfflineCount();
+  }
+
+  private refreshOfflineCount(): void { this.offlineQueuedCount.set(this.readOfflineOutbox().length + this.offlineAttachments().length); }
+
+  private openOfflineAttachmentDb(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('workspace-chat-offline-v1', 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('attachments')) request.result.createObjectStore('attachments', { keyPath: 'id' }); };
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+  }
+
+  private async loadOfflineAttachments(): Promise<void> {
+    try {
+      const db = await this.openOfflineAttachmentDb();
+      const items = await new Promise<OfflineChatAttachment[]>((resolve, reject) => { const request = db.transaction('attachments', 'readonly').objectStore('attachments').getAll(); request.onsuccess = () => resolve(request.result as OfflineChatAttachment[]); request.onerror = () => reject(request.error); });
+      const normalized = items.map(item => item.status === 'uploading' ? { ...item, status: 'queued' as const, progress: 0 } : item);
+      this.offlineAttachments.set(normalized.sort((a, b) => a.queuedAtUtc.localeCompare(b.queuedAtUtc))); this.refreshOfflineCount();
+      if (navigator.onLine) normalized.filter(item => item.status !== 'paused').forEach(item => this.startOfflineAttachmentUpload(item));
+    } catch { /* IndexedDB may be unavailable in private browsing. */ }
+  }
+
+  private async putOfflineAttachment(item: OfflineChatAttachment): Promise<void> {
+    const db = await this.openOfflineAttachmentDb();
+    await new Promise<void>((resolve, reject) => { const request = db.transaction('attachments', 'readwrite').objectStore('attachments').put(item); request.onsuccess = () => resolve(); request.onerror = () => reject(request.error); });
+  }
+
+  private async queueOfflineAttachment(item: OfflineChatAttachment): Promise<void> {
+    await this.putOfflineAttachment(item); this.offlineAttachments.update(items => [...items.filter(existing => existing.id !== item.id), item]);
+    const groupDraft = this.conversationDrafts()[item.groupId] || { body: '', cursorPosition: 0, attachmentIds: [], updatedAtUtc: item.queuedAtUtc };
+    this.conversationDrafts.update(items => ({ ...items, [item.groupId]: { ...groupDraft, attachmentIds: [...new Set([...groupDraft.attachmentIds, item.id])], updatedAtUtc: new Date().toISOString() } }));
+    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
+    this.refreshOfflineCount();
+  }
+
+  private startOfflineAttachmentUpload(item: OfflineChatAttachment): void {
+    if (!navigator.onLine || item.status === 'paused' || this.attachmentUploadSubscriptions.has(item.id)) return;
+    const uploading = { ...item, status: 'uploading' as const, progress: Math.max(1, item.progress) };
+    this.updateOfflineAttachment(uploading);
+    const encryptedFile = new File([item.blob], `${item.id}.bin`, { type: 'application/octet-stream' });
+    const subscription = this.api.uploadWorkspaceChatFileWithProgress(item.groupId, encryptedFile).subscribe({
+      next: event => {
+        if (event.type === HttpEventType.UploadProgress) this.updateOfflineAttachment({ ...uploading, progress: event.total ? Math.min(90, Math.round(event.loaded * 90 / event.total)) : 45 });
+        if (event.type === HttpEventType.Response && event.body) void this.finishOfflineAttachment(item, event.body.attachmentUrl);
+      },
+      error: error => { this.attachmentUploadSubscriptions.delete(item.id); this.updateOfflineAttachment({ ...item, status: 'failed', progress: 0, error: error?.message || 'Upload failed' }); }
+    });
+    this.attachmentUploadSubscriptions.set(item.id, subscription);
+  }
+
+  private async finishOfflineAttachment(item: OfflineChatAttachment, attachmentUrl: string): Promise<void> {
+    try {
+      const messageType = item.messageTypeOverride || (item.type.startsWith('image/') ? 'image' : item.type.startsWith('audio/') ? 'audio' : item.type.startsWith('video/') ? 'video' : 'file');
+      const message = await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: item.groupId, body: 'Encrypted attachment', messageType, attachmentUrl, attachmentName: 'Encrypted attachment', albumId: item.albumId, previousVersionMessageId: item.previousVersionMessageId, clientMessageId: item.clientMessageId, encryptedEnvelopes: item.encryptedEnvelopes, encryptedAttachmentMetadata: 'v1' }));
+      if (message.groupId === this.selectedGroup()?.groupId) this.upsertMessage({ ...message, decryptedBody: item.caption || item.name, attachmentName: item.name });
+      await this.deleteOfflineAttachment(item.id);
+    } catch (error: any) { this.updateOfflineAttachment({ ...item, status: 'failed', progress: 90, error: error?.message || 'Message creation failed' }); }
+    finally { this.attachmentUploadSubscriptions.get(item.id)?.unsubscribe(); this.attachmentUploadSubscriptions.delete(item.id); }
+  }
+
+  private updateOfflineAttachment(item: OfflineChatAttachment): void {
+    this.offlineAttachments.update(items => items.map(existing => existing.id === item.id ? item : existing)); void this.putOfflineAttachment(item); this.refreshOfflineCount();
+  }
+
+  pauseOfflineAttachment(id: string): void { this.attachmentUploadSubscriptions.get(id)?.unsubscribe(); this.attachmentUploadSubscriptions.delete(id); const item = this.offlineAttachments().find(value => value.id === id); if (item) this.updateOfflineAttachment({ ...item, status: 'paused' }); }
+  retryOfflineAttachment(id: string): void { const item = this.offlineAttachments().find(value => value.id === id); if (!item) return; const queued = { ...item, status: 'queued' as const, progress: 0, error: undefined }; this.updateOfflineAttachment(queued); this.startOfflineAttachmentUpload(queued); }
+  cancelOfflineAttachment(id: string): void { this.attachmentUploadSubscriptions.get(id)?.unsubscribe(); this.attachmentUploadSubscriptions.delete(id); void this.deleteOfflineAttachment(id); }
+
+  private async deleteOfflineAttachment(id: string): Promise<void> {
+    try { const db = await this.openOfflineAttachmentDb(); await new Promise<void>((resolve, reject) => { const request = db.transaction('attachments', 'readwrite').objectStore('attachments').delete(id); request.onsuccess = () => resolve(); request.onerror = () => reject(request.error); }); } catch { /* keep UI usable */ }
+    this.offlineAttachments.update(items => items.filter(item => item.id !== id));
+    this.conversationDrafts.update(items => Object.fromEntries(Object.entries(items).flatMap(([groupId, draft]) => { const updated = { ...draft, attachmentIds: draft.attachmentIds.filter(value => value !== id) }; return updated.body.trim() || updated.replyToMessageId || updated.attachmentIds.length ? [[groupId, updated]] : []; })) as Record<number, ConversationDraft>);
+    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
+    this.refreshOfflineCount();
   }
 
   private removeTypingUser(userId: number): void {
@@ -4060,11 +4747,47 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   private async decryptMessage(message: WorkspaceChatMessage): Promise<void> {
-    const plaintext = await this.chatCrypto.decrypt(message.encryptedEnvelopes || []);
+    let plaintext: string | null = null;
+    if (message.encryptionEpochId && message.encryptedPayload && message.encryptionNonce) {
+      plaintext = await this.chatCrypto.decryptWithEpoch(message.encryptionEpochId, message.encryptedPayload, message.encryptionNonce);
+      if (!plaintext) {
+        try { const epoch = await firstValueFrom(this.api.getWorkspaceChatEncryptionEpoch(message.encryptionEpochId)); await this.installConversationEpoch(epoch.id, epoch.envelopes); plaintext = await this.chatCrypto.decryptWithEpoch(message.encryptionEpochId, message.encryptedPayload, message.encryptionNonce); }
+        catch { plaintext = null; }
+      }
+    } else plaintext = await this.chatCrypto.decrypt(message.encryptedEnvelopes || []);
+    if (plaintext) {
+      try {
+        const structured = JSON.parse(plaintext) as { version?: number; kind?: string; body?: string; url?: string; name?: string; question?: string; options?: string[]; title?: string; description?: string };
+        if (structured.version === 1 && structured.kind === 'task' && structured.title && message.task) {
+          const task = { ...message.task, title: structured.title, description: structured.description };
+          this.messages.update(items => items.map(item => item.id === message.id ? { ...item, decryptedBody: structured.title, task } : item));
+          return;
+        }
+        if (structured.version === 1 && structured.kind === 'poll' && structured.question && structured.options && message.poll) {
+          const poll = { ...message.poll, question: structured.question, options: message.poll.options.map((option, index) => ({ ...option, text: structured.options?.[index] || option.text })) };
+          this.messages.update(items => items.map(item => item.id === message.id ? { ...item, decryptedBody: structured.question, poll } : item));
+          return;
+        }
+        if (structured.version === 1 && structured.kind === 'structured' && structured.body) {
+          this.messages.update(items => items.map(item => item.id === message.id ? { ...item, decryptedBody: structured.body, decryptedAttachmentUrl: structured.url, attachmentName: structured.name || item.attachmentName } : item));
+          return;
+        }
+      } catch { /* Ordinary encrypted text is not JSON. */ }
+    }
+    if (plaintext && message.encryptedAttachmentMetadata) {
+      try {
+        const metadata = JSON.parse(plaintext) as { version?: number; name?: string; caption?: string };
+        if (metadata.version === 1 && metadata.name) {
+          this.messages.update(items => items.map(item => item.id === message.id ? { ...item, attachmentName: metadata.name, decryptedBody: metadata.caption || metadata.name } : item));
+          return;
+        }
+      } catch { /* An invalid attachment envelope remains unavailable on this device. */ }
+    }
     const decryptedBody = plaintext || '🔒 This secret message was encrypted for another device.';
     this.messages.update(items => items.map(item => item.id === message.id ? { ...item, decryptedBody } : item));
   }
 
   initials(value: string): string { return value.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'P'; }
-  preview(group: GroupItem): string { return group.lastMessagePreview?.trim() || 'No messages yet'; }
+  private escapeHtml(value: string): string { return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] || character)); }
+  preview(group: GroupItem): string { const draft = this.conversationDrafts()[group.groupId]; return draft ? `Draft: ${draft.body.trim() || (draft.attachmentIds.length ? 'Attachment' : 'Reply')}` : group.lastMessagePreview?.trim() || 'No messages yet'; }
 }

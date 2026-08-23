@@ -56,7 +56,8 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
 
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(groupId));
         var connections = ConnectionsByGroup.GetOrAdd(groupId, _ => new ConcurrentDictionary<string, byte>());
-        connections[Context.ConnectionId] = 0;
+        var showPresence = await db.WorkspaceChatUserSettings.AsNoTracking().Where(x => x.UserId == userId).Select(x => (bool?)x.ShowPresence).FirstOrDefaultAsync() ?? true;
+        if (showPresence) connections[Context.ConnectionId] = 0;
         await Clients.Group(GroupName(groupId)).SendAsync("PresenceChanged", new { groupId, onlineCount = connections.Count });
     }
 
@@ -99,6 +100,13 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
             if (DateTime.UtcNow >= scheduledEndAtUtc) return RejectedCall("Meeting expired.");
         }
 
+        var callGroup = await db.OrganizationGroups.AsNoTracking().FirstAsync(x => x.OrganizationGroupId == groupId);
+        if (callGroup.Privacy == "direct")
+        {
+            var otherUserIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == groupId && x.IsActive != false && x.TenantUserId != userId).Select(x => x.TenantUserId).ToListAsync();
+            if (await db.WorkspaceChatBlocks.AsNoTracking().AnyAsync(x => (x.UserId == userId && otherUserIds.Contains(x.BlockedUserId)) || (x.BlockedUserId == userId && otherUserIds.Contains(x.UserId)))) return RejectedCall("This call is unavailable because a participant is blocked.");
+        }
+
         var callConnections = CallConnectionsByGroup.GetOrAdd(groupId, _ => new ConcurrentDictionary<string, byte>());
         var existingConnectionIds = callConnections.Keys.ToArray();
         var hasSession = CallSessionByGroup.TryGetValue(groupId, out var sessionId);
@@ -107,12 +115,13 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         string? generatedCode = null;
         if (isHost)
         {
+            var canStart = callGroup.SendMessagesPermission == "all-members" || callGroup.CreatedByUserId == userId || callGroup.OwnerUserId == userId || await db.OrganizationGroupMembers.AsNoTracking().AnyAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == userId && x.IsActive != false && x.IsAdmin);
+            if (!canStart) return RejectedCall("Only group administrators can start a call in this conversation.");
             var staleSessions = await db.WorkspaceChatCallSessions.Where(x => x.OrganizationGroupId == groupId && x.Status == "active").ToListAsync();
             foreach (var stale in staleSessions) { await StopExternalBroadcast(stale); stale.Status = "ended"; stale.EndedAtUtc = DateTime.UtcNow; }
-            var user = await db.TenantUsers.AsNoTracking().FirstAsync(x => x.UserId == userId);
             generatedCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
             var normalizedMode = meetingMode == "webinar" ? "webinar" : "meeting";
-            session = new WorkspaceChatCallSession { TenantId = user.TenantId, OrganizationGroupId = groupId, HostUserId = userId, CallType = callType == "video" ? "video" : "audio", MeetingMode = normalizedMode, Status = "active", WaitingRoomEnabled = scheduledCallMessageId.HasValue ? false : enableWaitingRoom, PasswordHash = HashAccessCode(generatedCode), BreakoutRoomsJson = "[]", StartedAtUtc = DateTime.UtcNow, ScheduledCallMessageId = scheduledCallMessageId, ScheduledEndAtUtc = scheduledEndAtUtc };
+            session = new WorkspaceChatCallSession { TenantId = callGroup.TenantId, OrganizationGroupId = groupId, HostUserId = userId, CallType = callType == "video" ? "video" : "audio", MeetingMode = normalizedMode, Status = "active", WaitingRoomEnabled = scheduledCallMessageId.HasValue ? false : enableWaitingRoom, PasswordHash = HashAccessCode(generatedCode), BreakoutRoomsJson = "[]", StartedAtUtc = DateTime.UtcNow, ScheduledCallMessageId = scheduledCallMessageId, ScheduledEndAtUtc = scheduledEndAtUtc };
             db.WorkspaceChatCallSessions.Add(session); await db.SaveChangesAsync(); sessionId = session.WorkspaceChatCallSessionId; CallSessionByGroup[groupId] = sessionId;
             CallAccessCodeByGroup[groupId] = generatedCode;
         }
@@ -166,7 +175,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         else await RemoveCallPresence(groupId);
     }
 
-    public async Task SendInCallMessage(int groupId, string body)
+    public async Task SendInCallMessage(int groupId, long encryptionEpochId, string encryptedPayload, string encryptionNonce)
     {
         if (!CallSessionByGroup.TryGetValue(groupId, out var sessionId)) throw new HubException("The call is unavailable.");
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
@@ -175,10 +184,10 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
             x.WorkspaceChatCallSessionId == sessionId && x.ConnectionId == Context.ConnectionId && x.UserId == userId &&
             x.LeftAtUtc == null && x.AdmissionStatus == "admitted");
         if (participant is null) throw new HubException("Join the call before sending an in-call message.");
-        var text = body?.Trim() ?? string.Empty;
-        if (text.Length is < 1 or > 1000) throw new HubException("In-call messages must be between 1 and 1,000 characters.");
+        if (encryptedPayload?.Length is < 1 or > 8000 || encryptionNonce?.Length is < 16 or > 64 ||
+            !await db.WorkspaceChatEncryptionEpochs.AsNoTracking().AnyAsync(x => x.WorkspaceChatEncryptionEpochId == encryptionEpochId && x.OrganizationGroupId == groupId && x.RetiredAtUtc == null)) throw new HubException("The encrypted in-call message is invalid or its conversation key changed.");
         var senderName = await db.TenantUsers.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.DisplayName).FirstAsync();
-        await Clients.Group(CallChatGroupName(groupId)).SendAsync("InCallMessage", new { groupId, senderUserId = userId, senderName, body = text, sentAtUtc = DateTime.UtcNow });
+        await Clients.Group(CallChatGroupName(groupId)).SendAsync("InCallMessage", new { groupId, senderUserId = userId, senderName, encryptionEpochId, encryptedPayload, encryptionNonce, sentAtUtc = DateTime.UtcNow });
     }
 
     public async Task AdmitWaitingParticipant(int groupId, string targetConnectionId)
@@ -280,16 +289,16 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         await Clients.Group(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("CallControlChanged", new { groupId, userId, name, action, enabled });
     }
 
-    public async Task SendLiveCaption(int groupId, string text, string language)
+    public async Task SendLiveCaption(int groupId, long encryptionEpochId, string encryptedPayload, string encryptionNonce, string language)
     {
         EnsureCallParticipant(groupId);
-        var caption = (text ?? string.Empty).Trim();
-        if (caption.Length is < 1 or > 500) throw new HubException("Caption text must contain 1 to 500 characters.");
+        if (encryptedPayload?.Length is < 1 or > 8000 || encryptionNonce?.Length is < 16 or > 64 ||
+            !await db.WorkspaceChatEncryptionEpochs.AsNoTracking().AnyAsync(x => x.WorkspaceChatEncryptionEpochId == encryptionEpochId && x.OrganizationGroupId == groupId && x.RetiredAtUtc == null)) throw new HubException("The encrypted caption is invalid or its conversation key changed.");
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
         if (!long.TryParse(userIdValue, out var userId)) throw new HubException("Invalid user session.");
         var name = await db.TenantUsers.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.DisplayName).FirstAsync();
         var normalizedLanguage = string.IsNullOrWhiteSpace(language) || language.Length > 16 ? "auto" : language;
-        await Clients.OthersInGroup(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("LiveCaption", new { groupId, userId, name, text = caption, language = normalizedLanguage });
+        await Clients.OthersInGroup(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("LiveCaption", new { groupId, userId, name, encryptionEpochId, encryptedPayload, encryptionNonce, language = normalizedLanguage });
     }
 
     public async Task<WorkspaceCallMergeResult> MergeCalls(int primaryGroupId, int secondaryGroupId)

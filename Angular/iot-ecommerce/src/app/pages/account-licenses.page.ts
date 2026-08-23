@@ -1,16 +1,21 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { catchError, firstValueFrom, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
-import { SoftwareApp, Subscription } from '../core/models';
+import { AssignLicenseItem, GroupItem, SoftwareApp, Subscription } from '../core/models';
 
 type LicenseRow = Subscription & {
   synthetic?: boolean;
   appLicenseCount?: number;
   appPlanType?: string;
+  viewKey?: string;
+  groupId?: number;
+  groupName?: string;
+  groupLicenseCount?: number;
 };
 
 @Component({
@@ -26,11 +31,49 @@ type LicenseRow = Subscription & {
       </p>
 
       <div class="license-card">
+        <div class="license-toolbar">
+          <div>
+            <h1>Purchased licenses</h1>
+            <p>Group plans are organized by group and software. Individual plans are organized by software.</p>
+          </div>
+          <div class="license-filters" aria-label="License filters">
+            <label>
+              <span>Group</span>
+              <select [value]="groupFilter()" (change)="setGroupFilter($any($event.target).value)">
+                <option value="all">All groups</option>
+                @for (group of groupOptions(); track group.id) {
+                  <option [value]="group.id">{{ group.name }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span>Software</span>
+              <select [value]="softwareFilter()" (change)="setSoftwareFilter($any($event.target).value)">
+                <option value="all">All software</option>
+                @for (software of softwareOptions(); track software.id) {
+                  <option [value]="software.id">{{ software.name }}</option>
+                }
+              </select>
+            </label>
+            @if (hasActiveFilters()) {
+              <button type="button" class="clear-filters" (click)="clearFilters()">Clear filters</button>
+            }
+          </div>
+        </div>
+
+        <div class="plan-summary" aria-label="Plan summary">
+          <span><strong>{{ groupPlanCount() }}</strong> Group plans</span>
+          <span><strong>{{ individualPlanCount() }}</strong> Individual plans</span>
+          <span><strong>{{ filteredRows().length }}</strong> Results</span>
+        </div>
+
         <table class="license-table" aria-label="Purchased licenses">
           <thead>
             <tr>
               <th>USER</th>
-              <th>SUBSCRIPTION</th>
+              <th>PLAN TYPE</th>
+              <th>GROUP</th>
+              <th>SOFTWARE</th>
               <th>LICENSE ID</th>
               <th>NO OF LICENSES</th>
               <th>START DATE</th>
@@ -42,21 +85,23 @@ type LicenseRow = Subscription & {
           <tbody>
             @if (loading()) {
               <tr>
-                <td colspan="8" class="empty-state">Loading subscriptions...</td>
+                <td colspan="10" class="empty-state">Loading subscriptions...</td>
               </tr>
             } @else if (error()) {
               <tr>
-                <td colspan="8" class="empty-state error">{{ error() }}</td>
+                <td colspan="10" class="empty-state error">{{ error() }}</td>
               </tr>
-            } @else if (rows().length === 0) {
+            } @else if (filteredRows().length === 0) {
               <tr>
-                <td colspan="8" class="empty-state">No subscriptions found for this user.</td>
+                <td colspan="10" class="empty-state">{{ rows().length ? 'No licenses match the selected filters.' : 'No subscriptions found for this user.' }}</td>
               </tr>
             } @else {
-              @for (row of pagedRows(); track row.subscriptionId || row.productId) {
+              @for (row of pagedRows(); track row.viewKey || row.subscriptionId || row.productId) {
                 <tr>
                   <td>{{ currentUserLabel() }}</td>
-                  <td>{{ subscriptionLabel(row) }}</td>
+                  <td><span class="plan-type" [class.group]="isGroupPlan(row)">{{ resolvePlanType(row) }}</span></td>
+                  <td>{{ isGroupPlan(row) ? (row.groupName || 'Not assigned') : '—' }}</td>
+                  <td><strong class="software-name">{{ softwareLabel(row) }}</strong></td>
                   <td>{{ licenseBundleLabel(row) }}</td>
                   <td>{{ licenseCount(row) }}</td>
                   <td>{{ formatDate(row.startOn) }}</td>
@@ -96,15 +141,15 @@ type LicenseRow = Subscription & {
             <p class="empty-state">Loading subscriptions...</p>
           } @else if (error()) {
             <p class="empty-state error">{{ error() }}</p>
-          } @else if (rows().length === 0) {
-            <p class="empty-state">No subscriptions found for this user.</p>
+          } @else if (filteredRows().length === 0) {
+            <p class="empty-state">{{ rows().length ? 'No licenses match the selected filters.' : 'No subscriptions found for this user.' }}</p>
           } @else {
-            @for (row of pagedRows(); track row.subscriptionId || row.productId) {
+            @for (row of pagedRows(); track row.viewKey || row.subscriptionId || row.productId) {
               <article class="license-mobile-card">
                 <div class="mobile-card-top">
                   <div>
-                    <span class="mobile-label">USER</span>
-                    <strong>{{ currentUserLabel() }}</strong>
+                    <span class="mobile-label">SOFTWARE</span>
+                    <strong>{{ softwareLabel(row) }}</strong>
                   </div>
                   @if (!isExpired(row) && row.cancelAtPeriodEnd) {
                     <span class="status expired">Ends {{ formatDate(row.expiredOn) }}</span>
@@ -117,12 +162,23 @@ type LicenseRow = Subscription & {
 
                 <div class="mobile-card-grid mobile-card-divider">
                   <div>
-                    <span class="mobile-label">SUBSCRIPTION</span>
-                    <strong>{{ subscriptionLabel(row) }}</strong>
+                    <span class="mobile-label">PLAN TYPE</span>
+                    <strong>{{ resolvePlanType(row) }}</strong>
                   </div>
+                  <div>
+                    <span class="mobile-label">{{ isGroupPlan(row) ? 'GROUP' : 'USER' }}</span>
+                    <strong>{{ isGroupPlan(row) ? (row.groupName || 'Not assigned') : currentUserLabel() }}</strong>
+                  </div>
+                </div>
+
+                <div class="mobile-card-grid mobile-card-divider">
                   <div>
                     <span class="mobile-label">LICENSES</span>
                     <strong>{{ licenseCount(row) }} Total</strong>
+                  </div>
+                  <div>
+                    <span class="mobile-label">SUBSCRIPTION</span>
+                    <strong>{{ subscriptionLabel(row) }}</strong>
                   </div>
                 </div>
 
@@ -226,6 +282,75 @@ type LicenseRow = Subscription & {
       flex-direction: column;
       gap: .8rem;
     }
+    .license-toolbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.25rem;
+      padding: .15rem .15rem .65rem;
+    }
+    .license-toolbar h1 {
+      margin: 0;
+      color: #111827;
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+    .license-toolbar p {
+      margin: .3rem 0 0;
+      color: #64748b;
+      font-size: .85rem;
+    }
+    .license-filters {
+      display: flex;
+      align-items: flex-end;
+      gap: .65rem;
+    }
+    .license-filters label {
+      display: grid;
+      gap: .3rem;
+      min-width: 180px;
+      color: #334155;
+      font-size: .75rem;
+      font-weight: 700;
+    }
+    .license-filters select {
+      min-height: 2.45rem;
+      border: 1px solid #cbd5e1;
+      border-radius: .4rem;
+      background: #fff;
+      padding: 0 2rem 0 .7rem;
+      color: #172033;
+      font: inherit;
+      font-size: .86rem;
+      font-weight: 500;
+    }
+    .clear-filters {
+      min-height: 2.45rem;
+      border: 1px solid #fecaca;
+      border-radius: .4rem;
+      background: #fff;
+      padding: 0 .8rem;
+      color: #c90000;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .plan-summary {
+      display: flex;
+      gap: .55rem;
+      flex-wrap: wrap;
+      padding: 0 .15rem .35rem;
+    }
+    .plan-summary span {
+      border: 1px solid #dbe2ea;
+      border-radius: 999px;
+      background: #fff;
+      padding: .34rem .68rem;
+      color: #526174;
+      font-size: .78rem;
+    }
+    .plan-summary strong {
+      color: #172033;
+    }
     .license-table {
       width: 100%;
       border-collapse: collapse;
@@ -251,6 +376,26 @@ type LicenseRow = Subscription & {
       padding: .75rem .55rem;
       border-bottom: 1px solid #e3e7ec;
       vertical-align: middle;
+    }
+    .plan-type {
+      display: inline-flex;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      background: #eff6ff;
+      padding: .22rem .5rem;
+      color: #1d4ed8;
+      font-size: .75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .plan-type.group {
+      border-color: #e9d5ff;
+      background: #faf5ff;
+      color: #7e22ce;
+    }
+    .software-name {
+      color: #172033;
+      font-weight: 650;
     }
     .empty-state {
       text-align: center;
@@ -384,6 +529,17 @@ type LicenseRow = Subscription & {
       .license-card {
         padding: .7rem;
       }
+      .license-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+      }
+      .license-filters {
+        width: 100%;
+      }
+      .license-filters label {
+        min-width: 0;
+        flex: 1;
+      }
       .license-table {
         display: block;
         overflow-x: auto;
@@ -441,6 +597,30 @@ type LicenseRow = Subscription & {
         border: 0;
         border-radius: 0;
         background: transparent;
+        padding: 0;
+      }
+      .license-toolbar {
+        gap: 1rem;
+        padding: 0 0 1rem;
+      }
+      .license-toolbar h1 {
+        font-size: 1.3rem;
+      }
+      .license-toolbar p {
+        line-height: 1.45;
+      }
+      .license-filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .license-filters .clear-filters {
+        grid-column: 1 / -1;
+      }
+      .license-filters select {
+        width: 100%;
+      }
+      .plan-summary {
+        margin-bottom: 1rem;
         padding: 0;
       }
       .license-table {
@@ -626,12 +806,48 @@ export class AccountLicensesPageComponent implements OnInit {
   readonly actionError = signal<string | null>(null);
   readonly cancellingSubscriptionId = signal<number | null>(null);
   readonly rows = signal<LicenseRow[]>([]);
+  readonly groupFilter = signal('all');
+  readonly softwareFilter = signal('all');
   readonly currentPage = signal(1);
   readonly pageSize = 5;
-  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.rows().length / this.pageSize)));
+  readonly groupOptions = computed(() => {
+    const options = new Map<number, string>();
+    for (const row of this.rows()) {
+      if (this.isGroupPlan(row) && Number(row.groupId || 0) > 0) {
+        options.set(Number(row.groupId), row.groupName?.trim() || `Group ${row.groupId}`);
+      }
+    }
+    return Array.from(options, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  readonly softwareOptions = computed(() => {
+    const options = new Map<number, string>();
+    for (const row of this.rows()) {
+      if ((row.productId || 0) > 0) options.set(row.productId, this.softwareLabel(row));
+    }
+    return Array.from(options, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  readonly filteredRows = computed(() => {
+    const groupId = this.groupFilter() === 'all' ? 0 : Number(this.groupFilter());
+    const softwareId = this.softwareFilter() === 'all' ? 0 : Number(this.softwareFilter());
+    return this.rows()
+      .filter((row) => !groupId || Number(row.groupId || 0) === groupId)
+      .filter((row) => !softwareId || Number(row.productId || 0) === softwareId)
+      .sort((a, b) => {
+        const typeOrder = Number(this.isGroupPlan(b)) - Number(this.isGroupPlan(a));
+        if (typeOrder) return typeOrder;
+        const groupOrder = (a.groupName || '').localeCompare(b.groupName || '');
+        if (groupOrder) return groupOrder;
+        const softwareOrder = this.softwareLabel(a).localeCompare(this.softwareLabel(b));
+        return softwareOrder || this.dateMs(b.startOn) - this.dateMs(a.startOn);
+      });
+  });
+  readonly groupPlanCount = computed(() => this.filteredRows().filter((row) => this.isGroupPlan(row)).length);
+  readonly individualPlanCount = computed(() => this.filteredRows().filter((row) => !this.isGroupPlan(row)).length);
+  readonly hasActiveFilters = computed(() => this.groupFilter() !== 'all' || this.softwareFilter() !== 'all');
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredRows().length / this.pageSize)));
   readonly pagedRows = computed(() => {
     const start = (this.currentPage() - 1) * this.pageSize;
-    return this.rows().slice(start, start + this.pageSize);
+    return this.filteredRows().slice(start, start + this.pageSize);
   });
   readonly pageNumbers = computed(() => Array.from({ length: this.totalPages() }, (_, index) => index + 1));
   readonly currentUserLabel = computed(() => {
@@ -665,6 +881,22 @@ export class AccountLicensesPageComponent implements OnInit {
 
   nextPage(): void {
     this.goToPage(this.currentPage() + 1);
+  }
+
+  setGroupFilter(value: string): void {
+    this.groupFilter.set(value || 'all');
+    this.currentPage.set(1);
+  }
+
+  setSoftwareFilter(value: string): void {
+    this.softwareFilter.set(value || 'all');
+    this.currentPage.set(1);
+  }
+
+  clearFilters(): void {
+    this.groupFilter.set('all');
+    this.softwareFilter.set('all');
+    this.currentPage.set(1);
   }
 
   isExpired(item: LicenseRow): boolean {
@@ -741,6 +973,7 @@ export class AccountLicensesPageComponent implements OnInit {
 
   licenseCount(item: LicenseRow): number {
     if (this.isGroupPlan(item)) {
+      if (item.groupLicenseCount !== undefined) return Math.max(0, Number(item.groupLicenseCount || 0));
       return Math.max(0, Number(item.noOfLicenses || 0));
     }
     return Math.max(1, item.appLicenseCount || item.noOfLicensesAssigned || item.noOfLicenses || 1);
@@ -750,6 +983,10 @@ export class AccountLicensesPageComponent implements OnInit {
     const title = item.productTitle?.trim() || `Plan #${item.productPlanId || item.productId}`;
     const planType = this.resolvePlanType(item);
     return planType ? `${title} (${planType})` : title;
+  }
+
+  softwareLabel(item: LicenseRow): string {
+    return item.productTitle?.trim() || `Software #${item.productId}`;
   }
 
   licenseBundleLabel(item: LicenseRow): string {
@@ -776,10 +1013,12 @@ export class AccountLicensesPageComponent implements OnInit {
     this.error.set(null);
     Promise.all([
       this.apps.refreshApps(),
-      this.apps.refreshMyApps()
+      this.apps.refreshMyApps(),
+      firstValueFrom(this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[])))),
+      firstValueFrom(this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))))
     ])
-      .then(() => {
-        this.rows.set(this.buildRowsFromMyApps());
+      .then(([, , assignments, groups]) => {
+        this.rows.set(this.buildRowsFromMyApps(assignments, groups));
         this.currentPage.set(1);
       })
       .catch(() => {
@@ -790,11 +1029,38 @@ export class AccountLicensesPageComponent implements OnInit {
       .finally(() => this.loading.set(false));
   }
 
-  private buildRowsFromMyApps(): LicenseRow[] {
+  private buildRowsFromMyApps(assignments: AssignLicenseItem[], groups: GroupItem[]): LicenseRow[] {
     const rowsByKey = new Map<string, LicenseRow>();
+    const groupNames = new Map(groups.map((group) => [Number(group.groupId), group.name?.trim() || `Group ${group.groupId}`]));
     for (const sub of this.apps.mySubscriptions()) {
       if ((sub.subscriptionId || 0) > 0) {
-        rowsByKey.set(this.rowKey(sub.productId, this.resolvePlanType(sub), sub.subscriptionId), sub);
+        if (this.isGroupPlan(sub)) {
+          const assignedByGroup = new Map<number, AssignLicenseItem[]>();
+          for (const assignment of assignments) {
+            if (assignment.isActive === false || assignment.subscriptionId !== sub.subscriptionId || Number(assignment.groupId || 0) <= 0) continue;
+            const groupId = Number(assignment.groupId);
+            assignedByGroup.set(groupId, [...(assignedByGroup.get(groupId) || []), assignment]);
+          }
+          if (assignedByGroup.size === 0) {
+            const key = `${this.rowKey(sub.productId, this.resolvePlanType(sub), sub.subscriptionId)}:unassigned`;
+            rowsByKey.set(key, { ...sub, viewKey: key, groupId: 0, groupName: 'Not assigned' });
+          } else {
+            for (const [groupId, groupAssignments] of assignedByGroup) {
+              const key = `${this.rowKey(sub.productId, this.resolvePlanType(sub), sub.subscriptionId)}:group:${groupId}`;
+              const assignedUsers = new Set(groupAssignments.map((item) => item.tenantUserId).filter((id) => Number(id) > 0)).size;
+              rowsByKey.set(key, {
+                ...sub,
+                viewKey: key,
+                groupId,
+                groupName: groupNames.get(groupId) || `Group ${groupId}`,
+                groupLicenseCount: assignedUsers || groupAssignments.length
+              });
+            }
+          }
+        } else {
+          const key = this.rowKey(sub.productId, this.resolvePlanType(sub), sub.subscriptionId);
+          rowsByKey.set(key, { ...sub, viewKey: key });
+        }
       }
     }
 
@@ -811,7 +1077,7 @@ export class AccountLicensesPageComponent implements OnInit {
       }
       const key = this.rowKey(row.productId, this.resolvePlanType(row), row.subscriptionId);
       if (!rowsByKey.has(key)) {
-        rowsByKey.set(key, row);
+        rowsByKey.set(key, { ...row, viewKey: key });
       }
     }
 
@@ -824,13 +1090,13 @@ export class AccountLicensesPageComponent implements OnInit {
     return `${Number(productId || 0)}:${normalizedPlan || Number(subscriptionId || 0)}`;
   }
 
-  private resolvePlanType(item: Pick<LicenseRow, 'planType' | 'appPlanType' | 'noOfLicenses' | 'noOfLicensesAssigned' | 'appLicenseCount'>): string {
+  resolvePlanType(item: Pick<LicenseRow, 'planType' | 'appPlanType' | 'noOfLicenses' | 'noOfLicensesAssigned' | 'appLicenseCount'>): string {
     const explicit = item.planType?.trim() || item.appPlanType?.trim();
     if (explicit) return explicit;
     return this.isGroupPlan(item) ? 'Group Plan' : 'Individual Plan';
   }
 
-  private isGroupPlan(item: {
+  isGroupPlan(item: {
     planType?: string;
     appPlanType?: string;
     noOfLicenses?: number;

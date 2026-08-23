@@ -6,6 +6,8 @@ public partial class OrganizationGroupMember
     public int OrganizationGroupId { get; set; }
     public long TenantUserId { get; set; }
     public bool IsAdmin { get; set; }
+    public string Role { get; set; } = "member";
+    public bool IsExternal { get; set; }
     public bool IsMuted { get; set; }
     public bool? IsActive { get; set; }
     public long AddedByUserId { get; set; }

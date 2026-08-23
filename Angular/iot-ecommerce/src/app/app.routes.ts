@@ -60,6 +60,7 @@ export const routes: Routes = [
   { path: 'profile', component: ProfilePageComponent },
   { path: 'notifications', component: NotificationsPageComponent },
   { path: 'chat', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
+  { path: 'chat/settings/:section', loadComponent: () => import('./pages/workspace-chat-settings.page').then((m) => m.WorkspaceChatSettingsPageComponent) },
   { path: 'account', component: AccountPageComponent },
   { path: 'account/security', component: AccountSecurityPageComponent },
   {

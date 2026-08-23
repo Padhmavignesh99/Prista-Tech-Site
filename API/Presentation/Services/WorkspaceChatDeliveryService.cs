@@ -61,7 +61,7 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
                 preferences.TryGetValue(userId, out var preference);
                 if (preference?.IsMuted == true || preference?.NotificationLevel == "none") continue;
                 var title = $"Scheduled message in {group.Name}";
-                var body = preference?.ShowNotificationPreview == false ? $"{message.Sender.DisplayName} sent a scheduled message" : $"{message.Sender.DisplayName}: {message.Body[..Math.Min(message.Body.Length, 450)]}";
+                var body = message.IsEndToEndEncrypted || preference?.ShowNotificationPreview == false ? $"{message.Sender.DisplayName} sent an encrypted scheduled message" : $"{message.Sender.DisplayName}: {message.Body[..Math.Min(message.Body.Length, 450)]}";
                 var actionUrl = $"/chat?groupId={message.OrganizationGroupId}";
                 db.UserNotifications.Add(new UserNotification { UserId = userId, Title = title, Message = body, Category = "Chat", ActionLabel = "Open chat", ActionUrl = actionUrl, CreatedAtUtc = now });
                 pushTargets.Add((userId, title, body, message.OrganizationGroupId, message.WorkspaceChatMessageId));

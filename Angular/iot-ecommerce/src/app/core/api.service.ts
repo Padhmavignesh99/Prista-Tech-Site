@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpEvent } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError, map, shareReplay, tap } from 'rxjs/operators';
 import { appConfigValues } from './config';
@@ -814,10 +814,70 @@ export class ApiService {
       .pipe(tap(() => this.clearOrgCaches()));
   }
 
-  getWorkspaceChatMessages(groupId: number, search?: string): Observable<WorkspaceChatMessage[]> {
+  getWorkspaceChatMessages(groupId: number, search?: string, cursor?: string, pageSize = 50): Observable<import('./models').WorkspaceChatMessagePage> {
     const query = new URLSearchParams({ groupId: String(Number(groupId)) });
     if (search?.trim()) query.set('search', search.trim());
-    return this.http.get<WorkspaceChatMessage[]>(`${appConfigValues.apiBaseUrl}/workspace-chat?${query.toString()}`);
+    if (cursor) query.set('cursor', cursor);
+    query.set('pageSize', String(pageSize));
+    return this.http.get<import('./models').WorkspaceChatMessagePage>(`${appConfigValues.apiBaseUrl}/workspace-chat?${query.toString()}`);
+  }
+
+  getWorkspaceChatMessageContext(messageId: number, radius = 40): Observable<import('./models').WorkspaceChatMessagePage> {
+    return this.http.get<import('./models').WorkspaceChatMessagePage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/context?radius=${Number(radius)}`);
+  }
+
+  searchWorkspaceChat(filters: import('./models').WorkspaceChatSearchFilters): Observable<import('./models').WorkspaceChatSearchPage> {
+    const query = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') query.set(key, String(value)); });
+    return this.http.get<import('./models').WorkspaceChatSearchPage>(`${appConfigValues.apiBaseUrl}/workspace-chat/search?${query.toString()}`);
+  }
+
+  getWorkspaceChatUserSettings(): Observable<import('./models').WorkspaceChatUserSettings> {
+    return this.http.get<import('./models').WorkspaceChatUserSettings>(`${appConfigValues.apiBaseUrl}/workspace-chat/settings`);
+  }
+
+  updateWorkspaceChatUserSettings(request: Partial<import('./models').WorkspaceChatUserSettings>): Observable<import('./models').WorkspaceChatUserSettings> {
+    return this.http.put<import('./models').WorkspaceChatUserSettings>(`${appConfigValues.apiBaseUrl}/workspace-chat/settings`, request);
+  }
+
+  deleteWorkspaceChatMessageForMe(messageId: number): Observable<void> {
+    return this.http.post<void>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/delete-for-me`, {});
+  }
+
+  deleteWorkspaceChatMessageForEveryone(messageId: number): Observable<WorkspaceChatMessage> {
+    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/delete-for-everyone`, {});
+  }
+
+  toggleWorkspaceChatSave(messageId: number): Observable<{ saved: boolean }> {
+    return this.http.post<{ saved: boolean }>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/save`, {});
+  }
+
+  getWorkspaceChatMessageReceipts(messageId: number): Observable<import('./models').WorkspaceChatMessageReceipt[]> {
+    return this.http.get<import('./models').WorkspaceChatMessageReceipt[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/receipts`);
+  }
+
+  getWorkspaceChatPermissions(groupId: number): Observable<import('./models').WorkspaceChatPermissionSet> {
+    return this.http.get<import('./models').WorkspaceChatPermissionSet>(`${appConfigValues.apiBaseUrl}/workspace-chat/groups/${Number(groupId)}/permissions`);
+  }
+
+  updateWorkspaceChatPermissions(groupId: number, request: import('./models').WorkspaceChatPermissionSet): Observable<import('./models').WorkspaceChatPermissionSet> {
+    return this.http.put<import('./models').WorkspaceChatPermissionSet>(`${appConfigValues.apiBaseUrl}/workspace-chat/groups/${Number(groupId)}/permissions`, request);
+  }
+
+  createWorkspaceChatInvite(groupId: number, expiresInHours = 168): Observable<import('./models').WorkspaceChatInvite> {
+    return this.http.post<import('./models').WorkspaceChatInvite>(`${appConfigValues.apiBaseUrl}/workspace-chat/groups/${Number(groupId)}/invites`, { expiresInHours });
+  }
+
+  getWorkspaceChatInvites(groupId: number): Observable<import('./models').WorkspaceChatInvite[]> {
+    return this.http.get<import('./models').WorkspaceChatInvite[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/groups/${Number(groupId)}/invites`);
+  }
+
+  revokeWorkspaceChatInvite(inviteId: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/workspace-chat/invites/${Number(inviteId)}`);
+  }
+
+  joinWorkspaceChatInvite(token: string): Observable<void> {
+    return this.http.post<void>(`${appConfigValues.apiBaseUrl}/workspace-chat/invites/${encodeURIComponent(token)}/join`, {});
   }
 
   getWorkspaceChatMessage(messageId: number): Observable<WorkspaceChatMessage> {
@@ -828,12 +888,32 @@ export class ApiService {
     return this.http.get<WorkspaceChatMessage[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/thread`);
   }
 
-  sendWorkspaceChatMessage(request: { groupId: number; body: string; messageType?: string; attachmentUrl?: string; attachmentName?: string; callType?: string; callStatus?: string; replyToMessageId?: number; scheduledForUtc?: string; isSilent?: boolean; albumId?: string; previousVersionMessageId?: number; clientMessageId?: string; encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[] }): Observable<WorkspaceChatMessage> {
+  sendWorkspaceChatMessage(request: { groupId: number; body: string; messageType?: string; attachmentUrl?: string; attachmentName?: string; callType?: string; callStatus?: string; replyToMessageId?: number; scheduledForUtc?: string; isSilent?: boolean; albumId?: string; previousVersionMessageId?: number; clientMessageId?: string; encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[]; encryptionEpochId?: number; encryptedPayload?: string; encryptionNonce?: string; encryptedPayloadVersion?: number; encryptedAttachmentMetadata?: string; expiresAtUtc?: string }): Observable<WorkspaceChatMessage> {
     return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat`, request);
   }
 
   registerWorkspaceChatDeviceKey(request: { deviceKeyId: string; publicKeyJwk: string; deviceName: string }): Observable<WorkspaceChatDeviceEncryptionKey> {
     return this.http.put<WorkspaceChatDeviceEncryptionKey>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/device-key`, request);
+  }
+
+  getWorkspaceChatEncryptionDevices(): Observable<import('./models').WorkspaceChatEncryptionDevice[]> {
+    return this.http.get<import('./models').WorkspaceChatEncryptionDevice[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/devices`);
+  }
+
+  revokeWorkspaceChatEncryptionDevice(deviceKeyId: string): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/device-key/${encodeURIComponent(deviceKeyId)}`);
+  }
+
+  getCurrentWorkspaceChatEncryptionEpoch(groupId: number): Observable<import('./models').WorkspaceChatEncryptionEpoch> {
+    return this.http.get<import('./models').WorkspaceChatEncryptionEpoch>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/epochs/current?groupId=${Number(groupId)}`);
+  }
+
+  getWorkspaceChatEncryptionEpoch(epochId: number): Observable<import('./models').WorkspaceChatEncryptionEpoch> {
+    return this.http.get<import('./models').WorkspaceChatEncryptionEpoch>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/epochs/${Number(epochId)}`);
+  }
+
+  createWorkspaceChatEncryptionEpoch(groupId: number, reason: string, envelopes: import('./models').WorkspaceChatEpochEnvelope[]): Observable<import('./models').WorkspaceChatEncryptionEpoch> {
+    return this.http.post<import('./models').WorkspaceChatEncryptionEpoch>(`${appConfigValues.apiBaseUrl}/workspace-chat/encryption/epochs`, { groupId, reason, envelopes });
   }
 
   getWorkspaceChatEncryptionRecipients(groupId: number): Observable<WorkspaceChatDeviceEncryptionKey[]> {
@@ -849,8 +929,8 @@ export class ApiService {
     return this.http.get<WorkspaceChatMessage[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/media-library?${query.toString()}`);
   }
 
-  updateWorkspaceChatMessage(messageId: number, body: string, attachmentUrl?: string): Observable<WorkspaceChatMessage> {
-    return this.http.put<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}`, { body, attachmentUrl });
+  updateWorkspaceChatMessage(messageId: number, body: string, attachmentUrl?: string, encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[], epoch?: { encryptionEpochId: number; encryptedPayload: string; encryptionNonce: string; encryptedPayloadVersion: number }): Observable<WorkspaceChatMessage> {
+    return this.http.put<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}`, { body, attachmentUrl, encryptedEnvelopes, ...epoch });
   }
 
   deleteWorkspaceChatMessage(messageId: number): Observable<void> {
@@ -941,7 +1021,7 @@ export class ApiService {
     return this.http.post(`${appConfigValues.apiBaseUrl}/workspace-chat/ai-images/generate`, { groupId, prompt, size }, { responseType: 'blob' });
   }
 
-  updateWorkspaceChatPreference(groupId: number, request: Partial<Pick<WorkspaceChatPreference, 'isMuted' | 'isArchived' | 'isPinned' | 'disappearingMessagesHours' | 'notificationLevel' | 'notificationSound' | 'showNotificationPreview' | 'businessLabel'>>): Observable<WorkspaceChatPreference> {
+  updateWorkspaceChatPreference(groupId: number, request: Partial<WorkspaceChatPreference> & { markAsUnread?: boolean }): Observable<WorkspaceChatPreference> {
     return this.http.put<WorkspaceChatPreference>(`${appConfigValues.apiBaseUrl}/workspace-chat/preferences?groupId=${Number(groupId)}`, request);
   }
 
@@ -981,16 +1061,16 @@ export class ApiService {
     return this.http.post<{ blocked: boolean }>(`${appConfigValues.apiBaseUrl}/workspace-chat/users/${Number(userId)}/block`, {});
   }
 
-  createWorkspaceChatPoll(groupId: number, question: string, options: string[], allowsMultiple = false): Observable<WorkspaceChatMessage> {
-    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/polls`, { groupId, question, options, allowsMultiple });
+  createWorkspaceChatPoll(groupId: number, question: string, options: string[], allowsMultiple = false, encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[]): Observable<WorkspaceChatMessage> {
+    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/polls`, { groupId, question, options, allowsMultiple, encryptedEnvelopes });
   }
 
   voteWorkspaceChatPoll(optionId: number): Observable<WorkspaceChatMessage> {
     return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/poll-options/${Number(optionId)}/vote`, {});
   }
 
-  createWorkspaceChatTask(groupId: number, title: string, description?: string, dueAtUtc?: string): Observable<WorkspaceChatMessage> {
-    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/tasks`, { groupId, title, description, dueAtUtc });
+  createWorkspaceChatTask(groupId: number, title: string, description?: string, dueAtUtc?: string, encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[]): Observable<WorkspaceChatMessage> {
+    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/tasks`, { groupId, title, description, dueAtUtc, encryptedEnvelopes });
   }
 
   toggleWorkspaceChatTask(taskId: number): Observable<WorkspaceChatMessage> {
@@ -1002,6 +1082,11 @@ export class ApiService {
     form.append('groupId', String(Number(groupId)));
     form.append('file', file, file.name);
     return this.http.post<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>(`${appConfigValues.apiBaseUrl}/workspace-chat/upload`, form);
+  }
+
+  uploadWorkspaceChatFileWithProgress(groupId: number, file: File): Observable<HttpEvent<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>> {
+    const form = new FormData(); form.append('groupId', String(Number(groupId))); form.append('file', file, file.name);
+    return this.http.post<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>(`${appConfigValues.apiBaseUrl}/workspace-chat/upload`, form, { observe: 'events', reportProgress: true });
   }
 
   downloadWorkspaceChatFile(attachmentUrl: string): Observable<Blob> {

@@ -829,9 +829,23 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<string>("AddMembersPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("admins-only");
+
                     b.Property<string>("Color")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("CreatePollsPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("all-members");
 
                     b.Property<long>("CreatedByUserId")
                         .HasColumnType("bigint");
@@ -841,10 +855,34 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<int?>("DisappearingMessagesHours")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EditInfoPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("admins-only");
+
                     b.Property<bool?>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<string>("MentionEveryonePermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("admins-only");
+
+                    b.Property<string>("MessagePermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("all-members");
 
                     b.Property<long?>("ModifiedByUserId")
                         .HasColumnType("bigint");
@@ -857,23 +895,26 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
-                    b.Property<string>("MessagePermission")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasDefaultValue("all-members");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<long?>("OwnerUserId")
+                        .HasColumnType("bigint");
 
                     b.Property<int?>("ParentOrganizationGroupId")
                         .HasColumnType("int");
 
                     b.Property<byte[]>("Photo")
                         .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("PinMessagesPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("admins-only");
 
                     b.Property<string>("Privacy")
                         .IsRequired()
@@ -882,10 +923,36 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("closed");
 
+                    b.Property<string>("RemoveMessagesPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("admins-only");
+
                     b.Property<bool>("RequireAdminApproval")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
+
+                    b.Property<bool>("RequireEndToEndEncryption")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("SendMediaPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("all-members");
+
+                    b.Property<string>("SendMessagesPermission")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("all-members");
 
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
@@ -981,11 +1048,21 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("IsAdmin")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsExternal")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsMuted")
                         .HasColumnType("bit");
 
                     b.Property<int>("OrganizationGroupId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("member");
 
                     b.Property<long>("TenantUserId")
                         .HasColumnType("bigint");
@@ -3093,6 +3170,47 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("WorkspaceChatContactRequests");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatConversationInvite", b =>
+                {
+                    b.Property<long>("WorkspaceChatConversationInviteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatConversationInviteId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("UseCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("WorkspaceChatConversationInviteId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationGroupId", "ExpiresAtUtc");
+
+                    b.ToTable("WorkspaceChatConversationInvites");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
                 {
                     b.Property<long>("WorkspaceChatDeviceEncryptionKeyId")
@@ -3186,6 +3304,80 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("WorkspaceChatEncryptedEnvelopes");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptionEpoch", b =>
+                {
+                    b.Property<long>("WorkspaceChatEncryptionEpochId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatEncryptionEpochId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("EpochNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganizationGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("RetiredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("WorkspaceChatEncryptionEpochId");
+
+                    b.HasIndex("OrganizationGroupId", "EpochNumber")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatEncryptionEpochs");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptionEpochEnvelope", b =>
+                {
+                    b.Property<long>("WorkspaceChatEncryptionEpochEnvelopeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatEncryptionEpochEnvelopeId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EphemeralPublicKeyJwk")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("RecipientDeviceKeyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("RecipientUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatEncryptionEpochId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("WrappedKey")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("WorkspaceChatEncryptionEpochEnvelopeId");
+
+                    b.HasIndex("WorkspaceChatEncryptionEpochId", "RecipientDeviceKeyId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatEncryptionEpochEnvelopes");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
                 {
                     b.Property<long>("WorkspaceChatMessageId")
@@ -3227,6 +3419,27 @@ namespace API.Infrastructure.Migrations
                     b.Property<DateTime?>("EditedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EncryptedAttachmentMetadata")
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EncryptedPayload")
+                        .HasMaxLength(16000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("EncryptedPayloadVersion")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("EncryptionEpochId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EncryptionNonce")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid?>("FileThreadId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3234,6 +3447,9 @@ namespace API.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<long?>("ForwardedFromMessageId")
+                        .HasColumnType("bigint");
 
                     b.Property<bool>("IsEndToEndEncrypted")
                         .ValueGeneratedOnAdd()
@@ -3254,6 +3470,9 @@ namespace API.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
+
+                    b.Property<bool>("IsTombstoned")
+                        .HasColumnType("bit");
 
                     b.Property<string>("MessageType")
                         .IsRequired()
@@ -3291,11 +3510,23 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
 
+                    b.Property<string>("TombstoneReason")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("TombstonedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("TombstonedByUserId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("WorkspaceChatMessageId");
 
                     b.HasIndex("SenderUserId");
 
                     b.HasIndex("DeliveredAtUtc", "ScheduledForUtc");
+
+                    b.HasIndex("OrganizationGroupId", "ExpiresAtUtc");
 
                     b.HasIndex("OrganizationGroupId", "FileThreadId", "FileVersion");
 
@@ -3308,6 +3539,72 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("WorkspaceChatMessages");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatMessageDeletion", b =>
+                {
+                    b.Property<long>("WorkspaceChatMessageDeletionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatMessageDeletionId"));
+
+                    b.Property<DateTime>("DeletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatMessageDeletionId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatMessageDeletions");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessageEditVersion", b =>
+                {
+                    b.Property<long>("WorkspaceChatMessageEditVersionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatMessageEditVersionId"));
+
+                    b.Property<DateTime>("EditedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("EditedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("EncryptionEpochId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EncryptedPayload")
+                        .HasMaxLength(16000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EncryptionNonce")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("LegacyBody")
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatMessageEditVersionId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "EditedAtUtc");
+
+                    b.ToTable("WorkspaceChatMessageEditVersions");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatPoll", b =>
                 {
                     b.Property<long>("WorkspaceChatPollId")
@@ -3317,6 +3614,18 @@ namespace API.Infrastructure.Migrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatPollId"));
 
                     b.Property<bool>("AllowsMultiple")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ClosesAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CreatedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsAnonymous")
                         .HasColumnType("bit");
 
                     b.Property<string>("Question")
@@ -3410,11 +3719,35 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("IsArchived")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsChatLocked")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeletedLocally")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsMuted")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsPinned")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime?>("MarkedUnreadAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MediaAutoDownload")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("inherit");
+
+                    b.Property<bool>("MediaVisible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("NotificationLevel")
                         .IsRequired()
@@ -3441,8 +3774,19 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Theme")
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<long?>("UnreadFromMessageId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Wallpaper")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.HasKey("WorkspaceChatPreferenceId");
 
@@ -3497,6 +3841,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatReadReceiptId"));
+
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("ReadAtUtc")
                         .ValueGeneratedOnAdd()
@@ -3562,6 +3909,33 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("TenantId", "Status", "CreatedAtUtc");
 
                     b.ToTable("WorkspaceChatReports");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatSavedMessage", b =>
+                {
+                    b.Property<long>("WorkspaceChatSavedMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatSavedMessageId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WorkspaceChatMessageId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("WorkspaceChatSavedMessageId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WorkspaceChatMessageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatSavedMessages");
                 });
 
             modelBuilder.Entity("API.Models.WorkspaceChatStar", b =>
@@ -3633,6 +4007,123 @@ namespace API.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("WorkspaceChatTasks");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatUserSettings", b =>
+                {
+                    b.Property<long>("WorkspaceChatUserSettingsId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("WorkspaceChatUserSettingsId"));
+
+                    b.Property<string>("CallNotificationLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("CellularAutoDownload")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("DefaultDisappearingMessagesHours")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Density")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DirectNotificationLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("FontSize")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("GroupInviteEligibility")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("GroupNotificationLevel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("HighContrast")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("NotificationSound")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<bool>("NotificationVibration")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ProfileVisibility")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("ReduceMotion")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("RoamingAutoDownload")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("SendReadReceipts")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowNotificationPreview")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ShowPresence")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UploadQuality")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Wallpaper")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("WifiAutoDownload")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("WorkspaceChatUserSettingsId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("WorkspaceChatUserSettings");
                 });
 
             modelBuilder.Entity("API.Models.WorkspaceChatWikiPage", b =>
@@ -4454,6 +4945,17 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatConversationInvite", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatDeviceEncryptionKey", b =>
                 {
                     b.HasOne("API.Models.Tenant", "Tenant")
@@ -4492,6 +4994,28 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("RecipientUser");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptionEpoch", b =>
+                {
+                    b.HasOne("API.Models.OrganizationGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("OrganizationGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptionEpochEnvelope", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatEncryptionEpoch", "Epoch")
+                        .WithMany("Envelopes")
+                        .HasForeignKey("WorkspaceChatEncryptionEpochId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Epoch");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
                 {
                     b.HasOne("API.Models.OrganizationGroup", "Group")
@@ -4517,6 +5041,36 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Sender");
 
                     b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessageDeletion", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("Deletions")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatMessageEditVersion", b =>
+                {
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("EditVersions")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
                 });
 
             modelBuilder.Entity("API.Models.WorkspaceChatPoll", b =>
@@ -4617,6 +5171,25 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatSavedMessage", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.WorkspaceChatMessage", "Message")
+                        .WithMany("Saves")
+                        .HasForeignKey("WorkspaceChatMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatStar", b =>
                 {
                     b.HasOne("API.Models.TenantUser", "User")
@@ -4645,6 +5218,17 @@ namespace API.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("API.Models.WorkspaceChatUserSettings", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("API.Models.WorkspaceChatWikiPage", b =>
@@ -4829,8 +5413,17 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Participants");
                 });
 
+            modelBuilder.Entity("API.Models.WorkspaceChatEncryptionEpoch", b =>
+                {
+                    b.Navigation("Envelopes");
+                });
+
             modelBuilder.Entity("API.Models.WorkspaceChatMessage", b =>
                 {
+                    b.Navigation("Deletions");
+
+                    b.Navigation("EditVersions");
+
                     b.Navigation("EncryptedEnvelopes");
 
                     b.Navigation("Poll");
@@ -4838,6 +5431,8 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Reactions");
 
                     b.Navigation("ReadReceipts");
+
+                    b.Navigation("Saves");
 
                     b.Navigation("Stars");
 

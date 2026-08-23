@@ -8,10 +8,15 @@ public class WorkspaceChatMessage
     public long SenderUserId { get; set; }
     public Guid? ClientMessageId { get; set; }
     public bool IsEndToEndEncrypted { get; set; }
+    public long? EncryptionEpochId { get; set; }
+    public string? EncryptedPayload { get; set; }
+    public string? EncryptionNonce { get; set; }
+    public int EncryptedPayloadVersion { get; set; }
     public string Body { get; set; } = string.Empty;
     public string MessageType { get; set; } = "text";
     public string? AttachmentUrl { get; set; }
     public string? AttachmentName { get; set; }
+    public string? EncryptedAttachmentMetadata { get; set; }
     public Guid? AlbumId { get; set; }
     public Guid? FileThreadId { get; set; }
     public int FileVersion { get; set; } = 1;
@@ -27,6 +32,12 @@ public class WorkspaceChatMessage
     public bool IsSilent { get; set; }
     public DateTime SentAtUtc { get; set; }
     public DateTime? EditedAtUtc { get; set; }
+    public bool IsTombstoned { get; set; }
+    public DateTime? TombstonedAtUtc { get; set; }
+    public long? TombstonedByUserId { get; set; }
+    public string? TombstoneReason { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public long? ForwardedFromMessageId { get; set; }
     public bool IsRead { get; set; }
     public virtual Tenant Tenant { get; set; } = null!;
     public virtual TenantUser Sender { get; set; } = null!;
@@ -37,6 +48,9 @@ public class WorkspaceChatMessage
     public virtual WorkspaceChatPoll? Poll { get; set; }
     public virtual WorkspaceChatTask? Task { get; set; }
     public virtual ICollection<WorkspaceChatEncryptedEnvelope> EncryptedEnvelopes { get; set; } = new List<WorkspaceChatEncryptedEnvelope>();
+    public virtual ICollection<WorkspaceChatMessageDeletion> Deletions { get; set; } = new List<WorkspaceChatMessageDeletion>();
+    public virtual ICollection<WorkspaceChatSavedMessage> Saves { get; set; } = new List<WorkspaceChatSavedMessage>();
+    public virtual ICollection<WorkspaceChatMessageEditVersion> EditVersions { get; set; } = new List<WorkspaceChatMessageEditVersion>();
 }
 
 public class WorkspaceChatDeviceEncryptionKey
@@ -85,6 +99,7 @@ public class WorkspaceChatReadReceipt
     public long WorkspaceChatMessageId { get; set; }
     public long UserId { get; set; }
     public DateTime ReadAtUtc { get; set; }
+    public DateTime? DeliveredAtUtc { get; set; }
     public virtual WorkspaceChatMessage Message { get; set; } = null!;
     public virtual TenantUser User { get; set; } = null!;
 }
@@ -108,12 +123,21 @@ public class WorkspaceChatPreference
     public bool IsMuted { get; set; }
     public bool IsArchived { get; set; }
     public bool IsPinned { get; set; }
+    public bool IsHidden { get; set; }
+    public bool IsDeletedLocally { get; set; }
+    public DateTime? MarkedUnreadAtUtc { get; set; }
+    public long? UnreadFromMessageId { get; set; }
     public DateTime? ClearBeforeUtc { get; set; }
     public int? DisappearingMessagesHours { get; set; }
     public string NotificationLevel { get; set; } = "all";
     public string NotificationSound { get; set; } = "default";
     public bool ShowNotificationPreview { get; set; } = true;
     public string? BusinessLabel { get; set; }
+    public string? Theme { get; set; }
+    public string? Wallpaper { get; set; }
+    public string MediaAutoDownload { get; set; } = "inherit";
+    public bool MediaVisible { get; set; } = true;
+    public bool IsChatLocked { get; set; }
     public virtual Tenant Tenant { get; set; } = null!;
     public virtual OrganizationGroup Group { get; set; } = null!;
     public virtual TenantUser User { get; set; } = null!;
@@ -168,6 +192,10 @@ public class WorkspaceChatPoll
     public long WorkspaceChatMessageId { get; set; }
     public string Question { get; set; } = string.Empty;
     public bool AllowsMultiple { get; set; }
+    public bool IsAnonymous { get; set; }
+    public DateTime? ClosesAtUtc { get; set; }
+    public DateTime? ClosedAtUtc { get; set; }
+    public long CreatedByUserId { get; set; }
     public virtual WorkspaceChatMessage Message { get; set; } = null!;
     public virtual ICollection<WorkspaceChatPollOption> Options { get; set; } = new List<WorkspaceChatPollOption>();
 }

@@ -513,6 +513,9 @@ export interface GroupItem {
   lastMessagePreview?: string;
   parentOrganizationGroupId?: number;
   memberJoinedAtUtc?: string;
+  ownerUserId?: number;
+  createdOnUtc?: string;
+  unreadCount?: number;
 }
 
 export interface QrLoginStart {
@@ -585,6 +588,7 @@ export interface WorkspaceChatMessage {
   body: string;
   messageType: 'text' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
   attachmentUrl?: string;
+  decryptedAttachmentUrl?: string;
   attachmentName?: string;
   albumId?: string;
   fileThreadId?: string;
@@ -611,6 +615,44 @@ export interface WorkspaceChatMessage {
   isEndToEndEncrypted?: boolean;
   encryptedEnvelopes?: WorkspaceChatEncryptedEnvelope[];
   decryptedBody?: string;
+  encryptionEpochId?: number;
+  encryptedPayload?: string;
+  encryptionNonce?: string;
+  encryptedPayloadVersion?: number;
+  encryptedAttachmentMetadata?: string;
+  isTombstoned?: boolean;
+  tombstonedAtUtc?: string;
+  expiresAtUtc?: string;
+  forwardedFromMessageId?: number;
+  isSaved?: boolean;
+}
+
+export interface WorkspaceChatMessagePage {
+  items: WorkspaceChatMessage[];
+  nextCursor?: string;
+  hasMore: boolean;
+}
+
+export interface WorkspaceChatSearchResult { message: WorkspaceChatMessage; groupName: string; }
+export interface WorkspaceChatSearchPage {
+  items: WorkspaceChatSearchResult[];
+  nextCursor?: string;
+  hasMore: boolean;
+  encryptedContentExcluded: boolean;
+}
+
+export interface WorkspaceChatSearchFilters {
+  query?: string;
+  senderUserId?: number;
+  fromUtc?: string;
+  toUtc?: string;
+  fileType?: string;
+  hasLinks?: boolean;
+  hasMentions?: boolean;
+  hasReactions?: boolean;
+  groupId?: number;
+  cursor?: string;
+  pageSize?: number;
 }
 
 export interface WorkspaceChatEncryptedEnvelope {
@@ -629,6 +671,31 @@ export interface WorkspaceChatDeviceEncryptionKey {
   deviceKeyId: string;
   publicKeyJwk: string;
   deviceName: string;
+}
+
+export interface WorkspaceChatEncryptionDevice {
+  deviceKeyId: string;
+  deviceName: string;
+  createdAtUtc: string;
+  lastUsedAtUtc: string;
+  revokedAtUtc?: string;
+}
+
+export interface WorkspaceChatEpochEnvelope {
+  recipientUserId: number;
+  recipientDeviceKeyId: string;
+  wrappedKey: string;
+  ephemeralPublicKeyJwk: string;
+}
+
+export interface WorkspaceChatEncryptionEpoch {
+  id: number;
+  groupId: number;
+  epochNumber: number;
+  reason: string;
+  createdAtUtc: string;
+  retiredAtUtc?: string;
+  envelopes: WorkspaceChatEpochEnvelope[];
 }
 
 export interface WorkspaceChatCloudBackup {
@@ -666,7 +733,59 @@ export interface WorkspaceChatPreference {
   notificationSound?: 'default' | 'soft' | 'chime' | 'none';
   showNotificationPreview?: boolean;
   businessLabel?: string;
+  isHidden?: boolean;
+  isDeletedLocally?: boolean;
+  markedUnreadAtUtc?: string;
+  unreadFromMessageId?: number;
+  theme?: 'inherit' | 'light' | 'dark';
+  wallpaper?: string;
+  mediaAutoDownload?: 'inherit' | 'all' | 'media' | 'none';
+  mediaVisible?: boolean;
+  isChatLocked?: boolean;
 }
+
+export interface WorkspaceChatUserSettings {
+  showPresence: boolean;
+  sendReadReceipts: boolean;
+  profileVisibility: 'everyone' | 'contacts' | 'nobody';
+  groupInviteEligibility: 'everyone' | 'contacts' | 'nobody';
+  defaultDisappearingMessagesHours?: number;
+  directNotificationLevel: 'all' | 'highlights' | 'none';
+  groupNotificationLevel: 'all' | 'highlights' | 'none';
+  callNotificationLevel: 'all' | 'none';
+  notificationSound: 'default' | 'soft' | 'chime' | 'none';
+  notificationVibration: boolean;
+  showNotificationPreview: boolean;
+  theme: 'system' | 'light' | 'dark';
+  wallpaper?: string;
+  density: 'compact' | 'comfortable';
+  fontSize: 'small' | 'medium' | 'large';
+  wifiAutoDownload: 'all' | 'media' | 'none';
+  cellularAutoDownload: 'all' | 'media' | 'none';
+  roamingAutoDownload: 'all' | 'media' | 'none';
+  uploadQuality: 'standard' | 'high' | 'original';
+  language: string;
+  reduceMotion: boolean;
+  highContrast: boolean;
+  updatedAtUtc: string;
+}
+
+export interface WorkspaceChatPermissionSet {
+  sendMessages: 'all-members' | 'admins-only';
+  sendMedia: 'all-members' | 'admins-only';
+  editInfo: 'all-members' | 'admins-only';
+  addMembers: 'all-members' | 'admins-only';
+  pinMessages: 'all-members' | 'admins-only';
+  createPolls: 'all-members' | 'admins-only';
+  mentionEveryone: 'all-members' | 'admins-only';
+  removeMessages: 'all-members' | 'admins-only';
+}
+
+export interface WorkspaceChatInvite {
+  id: number; groupId: number; inviteUrl: string; createdAtUtc: string; expiresAtUtc: string; revokedAtUtc?: string; useCount: number; qrCodeDataUrl?: string;
+}
+
+export interface WorkspaceChatMessageReceipt { userId: number; name: string; deliveredAtUtc?: string; readAtUtc?: string; }
 
 export interface WorkspaceChatBusinessProfile {
   groupId: number;
@@ -718,6 +837,9 @@ export interface WorkspaceChatPoll {
   question: string;
   allowsMultiple: boolean;
   options: Array<{ id: number; text: string; voteCount: number; votedByMe: boolean }>;
+  isAnonymous?: boolean;
+  closesAtUtc?: string;
+  closedAtUtc?: string;
 }
 
 export interface WorkspaceChatTask {
