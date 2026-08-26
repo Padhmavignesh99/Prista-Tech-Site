@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { appConfigValues } from '../core/config';
+import { toImageDataUrl } from '../core/image-data-url';
 import { Order, Product, UserAddress } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
@@ -321,7 +322,7 @@ export class OrderSuccessPageComponent implements OnInit {
   productImage(productId: number): string {
     const product = this.productsById()[productId];
     const logo = product?.logoFileNameBase64?.trim();
-    return logo ? `data:image/png;base64,${logo}` : this.placeholderImage;
+    return toImageDataUrl(logo, this.placeholderImage);
   }
 
   openAddressEdit(): void {

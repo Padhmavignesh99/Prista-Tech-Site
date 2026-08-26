@@ -511,6 +511,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
 
     [Authorize]
     [HttpGet("groups/{groupId:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<List<SoftwareAppDto>>> GetGroupApps(int groupId)
     {
         var userId = ResolveUserId();
@@ -519,10 +520,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             return Unauthorized();
         }
 
-        var tenantId = await ResolveTenantIdAsync(userId);
         var tenantUser = await db.TenantUsers
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
+            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.IsActive != false && x.DeletedAtUtc == null);
         if (tenantUser is null)
         {
             return Unauthorized();
@@ -532,25 +532,14 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             .AsNoTracking()
             .FirstOrDefaultAsync(x =>
                 x.OrganizationGroupId == groupId &&
-                x.TenantId == tenantId &&
                 x.IsActive != false);
         if (group is null)
         {
             return NotFound("Group not found.");
         }
 
-        var normalizedEmail = (tenantUser.UserName ?? string.Empty).Trim().ToLowerInvariant();
-        var currentEmployeeId = tenantUser.EmployeeId.GetValueOrDefault();
-        if (currentEmployeeId <= 0 && !string.IsNullOrWhiteSpace(normalizedEmail))
-        {
-            currentEmployeeId = await db.Employees
-                .AsNoTracking()
-                .Where(x => x.PrimaryEmail.ToLower() == normalizedEmail)
-                .Select(x => x.EmpId)
-                .FirstOrDefaultAsync();
-        }
-
         var canAccess = group.CreatedByUserId == tenantUser.UserId ||
+            group.OwnerUserId == tenantUser.UserId ||
             await db.OrganizationGroupMembers
                 .AsNoTracking()
                 .AnyAsync(x =>
@@ -575,6 +564,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 x.TenantUserId == tenantUser.UserId &&
                 x.GroupId == groupId &&
                 x.Subscription != null &&
+                x.Subscription.TenantId == group.TenantId &&
                 x.Subscription.IsActive != false &&
                 x.Subscription.IsExpired == false &&
                 x.Subscription.ExpiredOn > now &&
@@ -694,18 +684,25 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
         var requestedGroupId = groupId.GetValueOrDefault();
         if (requestedGroupId > 0)
         {
-            var canAccessRequestedGroup = await db.OrganizationGroups
+            var requestedGroup = await db.OrganizationGroups
                 .AsNoTracking()
-                .Where(g =>
+                .FirstOrDefaultAsync(g =>
                     g.OrganizationGroupId == requestedGroupId &&
-                    g.TenantId == tenantId &&
-                    g.IsActive != false)
-                .AnyAsync(g =>
-                    g.CreatedByUserId == tenantUser.UserId ||
-                    db.OrganizationGroupMembers.Any(m =>
-                        m.OrganizationGroupId == g.OrganizationGroupId &&
+                    g.IsActive != false);
+            if (requestedGroup is null)
+            {
+                return NotFound("Group not found.");
+            }
+
+            var canAccessRequestedGroup =
+                requestedGroup.CreatedByUserId == tenantUser.UserId ||
+                requestedGroup.OwnerUserId == tenantUser.UserId ||
+                await db.OrganizationGroupMembers
+                    .AsNoTracking()
+                    .AnyAsync(m =>
+                        m.OrganizationGroupId == requestedGroupId &&
                         m.TenantUserId == tenantUser.UserId &&
-                        m.IsActive != false));
+                        m.IsActive != false);
 
             if (!canAccessRequestedGroup)
             {
@@ -717,6 +714,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 .AnyAsync(x =>
                     x.Subscription != null &&
                     x.Subscription.ProductId == softwareAppId &&
+                    x.Subscription.TenantId == requestedGroup.TenantId &&
                     x.Subscription.IsActive != false &&
                     x.Subscription.IsExpired == false &&
                     x.Subscription.ExpiredOn > now &&

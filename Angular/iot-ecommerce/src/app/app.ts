@@ -58,9 +58,9 @@ export class App implements OnDestroy {
   supportMegaOpen = false;
   headerHidden = false;
   private lastScrollY = 0;
-  private accountScrollResetTimer: ReturnType<typeof window.setInterval> | null = null;
-  private accountScrollResetStopTimer: ReturnType<typeof window.setTimeout> | null = null;
-  private mobileFontScaleTimer: ReturnType<typeof window.setTimeout> | null = null;
+  private accountScrollResetTimer: number | null = null;
+  private accountScrollResetStopTimer: number | null = null;
+  private mobileFontScaleTimer: number | null = null;
   private readonly routerEventsSub: Subscription;
   private footerProductsSub: Subscription | null = null;
   private productCategoriesSub: Subscription | null = null;
@@ -520,6 +520,15 @@ export class App implements OnDestroy {
     return path === '/my-apps';
   }
 
+  get isCartRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/cart';
+  }
+
+  get isEmptyCartRoute(): boolean {
+    return this.isCartRoute && this.cart.items().length === 0;
+  }
+
   get isCategoryRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/categories';
@@ -827,6 +836,9 @@ export class App implements OnDestroy {
   }
 
   private scheduleMobileFontScaleRefresh(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
     this.applyMobileFontScale();
     if (this.mobileFontScaleTimer) {
       window.clearTimeout(this.mobileFontScaleTimer);

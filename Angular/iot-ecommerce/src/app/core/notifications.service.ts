@@ -65,7 +65,9 @@ export class NotificationsService {
   readonly groupInviteChangeVersion = computed(() => this.groupInviteChangeSignal());
 
   constructor() {
-    window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
+    if (typeof window !== 'undefined') {
+      window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
+    }
   }
 
   private readonly syncForSession = effect(() => {

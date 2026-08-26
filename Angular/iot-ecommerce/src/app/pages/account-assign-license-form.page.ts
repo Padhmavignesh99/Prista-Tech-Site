@@ -2,11 +2,10 @@ import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, catchError, concatMap, forkJoin, from, map, of, switchMap, toArray } from 'rxjs';
+import { concatMap, forkJoin, from, of, toArray } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
-import { AssignLicenseItem, EmployeeItem, GroupItem, Order, Product, ProductPlan, SoftwareApp, Subscription } from '../core/models';
-import { toImageDataUrl } from '../core/image-data-url';
+import { AssignLicenseItem, EmployeeItem, GroupItem, Subscription } from '../core/models';
 
 type MemberOption = {
   optionKey: string;
@@ -48,6 +47,8 @@ type SubscriptionOption = {
           <span>{{ selectedMemberIds.length === 1 ? 'member selected' : 'members selected' }}</span>
         </div>
       </div>
+
+      @if (error) { <p class="error load-error" role="alert">{{ error }}</p> }
 
       <form (ngSubmit)="save()" class="form-card">
         <div class="assignment-grid">
@@ -170,7 +171,6 @@ type SubscriptionOption = {
             {{ saving ? 'Saving...' : (isEdit ? 'Update' : 'Create') }}
           </button>
         </div>
-        @if (error) { <p class="error">{{ error }}</p> }
       </form>
     </section>
   `,
@@ -207,7 +207,7 @@ type SubscriptionOption = {
     .app-option.checked .checkmark{border-color:#189ab4;background:#189ab4}.app-option.checked .checkmark::after{content:'✓';color:#fff;font-weight:700}
     .app-text{display:grid;gap:.15rem}.app-text strong{font-size:1rem;color:#102337}.app-text small{font-size:.84rem;color:#536879}.app-text em{font-style:normal;color:#a00000;font-size:.82rem}
     .actions{display:flex;gap:.65rem;justify-content:flex-end}.actions button{border:0;border-radius:.35rem;padding:.58rem 1rem;background:#fff;color:#f00;box-shadow:0 8px 20px rgba(15,32,51,.09)}
-    .actions button[type=submit]{background:#f00;color:#fff}.actions button:disabled{opacity:.55;cursor:not-allowed}.error{margin:0;color:#b00020;font-weight:500}
+    .actions button[type=submit]{background:#f00;color:#fff}.actions button:disabled{opacity:.55;cursor:not-allowed}.error{margin:0;color:#b00020;font-weight:500}.load-error{margin:0 0 1rem;border:1px solid #efb5bd;border-radius:.45rem;background:#fff3f4;padding:.7rem .85rem}
     @media (max-width:820px){.assignment-grid{grid-template-columns:1fr}.title-row{display:grid}.count-panel{text-align:left}.actions{justify-content:flex-start;flex-wrap:wrap}}
     @media (max-width:520px){.member-tools{grid-template-columns:1fr 1fr}.member-tools input{grid-column:1/-1}}
   `]
@@ -231,8 +231,6 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   assignments: AssignLicenseItem[] = [];
   subscriptions: Subscription[] = [];
   realSubscriptions: Subscription[] = [];
-  appProducts: Product[] = [];
-  myApps: SoftwareApp[] = [];
   subscriptionOptions: SubscriptionOption[] = [];
   error = '';
   saving = false;
@@ -410,89 +408,63 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   }
 
   private loadFormData(assignmentId: number | null): void {
-    const baseRequests = {
-      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))),
-      employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
-      subscriptions: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[]))),
-      mySubscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      assignments: this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[]))),
-      myApps: this.api.getMySoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
-      appProducts: this.api.getProducts(false, undefined, undefined, undefined, true).pipe(catchError(() => of([] as Product[]))),
-      orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
-    };
+    this.error = '';
+    const pageDataRequest = this.api.getAssignLicensePageData();
+    const assignmentRequest = assignmentId
+      ? this.api.getAssignLicenseById(assignmentId)
+      : of(null);
+    const request = forkJoin({ pageData: pageDataRequest, assignment: assignmentRequest });
 
-    const requests = assignmentId
-      ? { ...baseRequests, assignment: this.api.getAssignLicenseById(assignmentId).pipe(catchError(() => of(null))) }
-      : { ...baseRequests, assignment: of(null) };
-
-    forkJoin(requests)
-      .pipe(
-        switchMap((res) => {
-          const activeAssignable = this.filterActiveSubscriptions(res.subscriptions ?? []);
-          const activeMySubscriptions = this.filterActiveSubscriptions(res.mySubscriptions ?? []);
-          const assignableWithIds = activeAssignable.filter((x) => (x.subscriptionId || 0) > 0);
-          const myWithIds = activeMySubscriptions.filter((x) => (x.subscriptionId || 0) > 0);
-
-          if (assignableWithIds.length > 0) return of({ ...res, resolvedSubscriptions: assignableWithIds });
-          if (myWithIds.length > 0) return of({ ...res, resolvedSubscriptions: myWithIds });
-          if (activeAssignable.length > 0) return of({ ...res, resolvedSubscriptions: activeAssignable });
-          if (activeMySubscriptions.length > 0) return of({ ...res, resolvedSubscriptions: activeMySubscriptions });
-
-          const fallbackProductIds = Array.from(new Set((res.myApps ?? [])
-            .map((x) => x.softwareAppId)
-            .filter((x) => Number.isFinite(Number(x)) && Number(x) > 0)));
-          if (fallbackProductIds.length === 0) {
-            return of({ ...res, resolvedSubscriptions: [] as Subscription[] });
-          }
-
-          return this.buildFallbackSubscriptionsFromOrders(res.orders ?? [], fallbackProductIds, res.myApps ?? []).pipe(
-            map((fallbackSubscriptions) => ({ ...res, resolvedSubscriptions: fallbackSubscriptions }))
-          );
-        })
-      )
+    request
       .subscribe({
         next: (res) => {
-          this.groups = res.groups ?? [];
-          this.employees = res.employees ?? [];
-          this.subscriptions = res.resolvedSubscriptions ?? [];
-          this.realSubscriptions = this.filterActiveSubscriptions([
-            ...(res.subscriptions ?? []),
-            ...(res.mySubscriptions ?? [])
-          ]).filter((x) => (x.subscriptionId || 0) > 0);
-          this.assignments = res.assignments ?? [];
-          this.myApps = res.myApps ?? [];
-          this.appProducts = res.appProducts ?? [];
+          const pageData = res.pageData;
+          this.groups = pageData.groups ?? [];
+          this.employees = pageData.members ?? [];
+          this.subscriptions = this.filterActiveSubscriptions(pageData.licenses ?? []);
+          this.realSubscriptions = this.subscriptions.filter((x) => x.subscriptionId > 0);
+          this.assignments = pageData.assignments ?? [];
 
           if (res.assignment) {
             this.selectedMemberIds = res.assignment.empId ? [res.assignment.empId] : [];
             this.selectedSubscriptionIds = [res.assignment.subscriptionId];
-            this.selectedGroupId = res.assignment.empId
-              ? this.findGroupIdForEmployee(res.assignment.empId) || this.activeGroups[0]?.groupId || 0
-              : this.activeGroups[0]?.groupId || 0;
+            this.selectedGroupId = Number(res.assignment.groupId)
+              || (res.assignment.empId ? this.findGroupIdForEmployee(res.assignment.empId) : 0)
+              || this.activeGroups[0]?.groupId
+              || 0;
           } else {
             this.selectedGroupId = this.activeGroups[0]?.groupId || 0;
           }
 
           this.refreshMemberOptions();
-    this.refreshSubscriptionOptions();
+          this.refreshSubscriptionOptions();
 
-    if (!this.isEdit && this.availableSubscriptionOptions.length === 1) {
-      this.selectedSubscriptionIds = [this.availableSubscriptionOptions[0].subscriptionId];
-      this.refreshMemberOptions();
-    }
-    this.autoSelectSingleMember();
+          if (!this.isEdit && this.availableSubscriptionOptions.length === 1) {
+            this.selectedSubscriptionIds = [this.availableSubscriptionOptions[0].subscriptionId];
+            this.refreshMemberOptions();
+          }
+          this.autoSelectSingleMember();
 
-    if (this.subscriptionOptions.length === 0) {
-            this.error = 'No licenses found for assignment.';
+          if (this.subscriptionOptions.length === 0) {
+            this.error = 'No purchased group-plan app licenses are available for assignment.';
           } else if (this.activeGroups.length === 0) {
-            this.error = 'No groups found. Please create a group first.';
-            } else if (this.selectableMemberOptions.length === 0) {
-              this.error = 'No assignable members found in the selected group.';
+            this.error = 'No manageable groups are available. Create a group or ask a group owner to make you an administrator.';
+          } else if (this.selectableMemberOptions.length === 0) {
+            this.error = 'No assignable members found in the selected group.';
           } else {
             this.error = '';
           }
+          // Keep the form's plain-field state in sync with Angular's
+          // zoneless renderer as soon as the combined API response arrives.
+          this.cdr.detectChanges();
         },
-        error: () => (this.error = 'Failed to load form data.')
+        error: (error) => {
+          const status = Number(error?.status || 0);
+          this.error = status === 401
+            ? 'Your session expired. Please sign in again, then reopen Assign Licenses.'
+            : 'Unable to load purchased app licenses and groups. Confirm the API is running on http://localhost:5200 and reload the page.';
+          this.cdr.detectChanges();
+        }
       });
   }
 
@@ -552,17 +524,9 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
 
   private buildSubscriptionOptions(subscriptions: Subscription[]): SubscriptionOption[] {
     const active = this.filterActiveSubscriptions(subscriptions).filter((sub) => this.isGroupPlanSubscription(sub));
-    const latestByProduct = new Map<number, Subscription>();
-    for (const sub of active) {
-      const current = latestByProduct.get(sub.productId);
-      if (!current || this.parseDate(sub.startOn) > this.parseDate(current.startOn)) {
-        latestByProduct.set(sub.productId, sub);
-      }
-    }
-
     const requestedMemberCount = Math.max(1, this.selectedMemberIds.length);
     const options: SubscriptionOption[] = [];
-    for (const sub of latestByProduct.values()) {
+    for (const sub of active.sort((a, b) => this.parseDate(b.startOn) - this.parseDate(a.startOn))) {
       let resolvedSubscriptionId = sub.subscriptionId;
       if (resolvedSubscriptionId <= 0) {
         const realMatch = this.realSubscriptions.find((x) => x.productId === sub.productId);
@@ -580,7 +544,12 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       const planTotal = Math.max(0, Number(sub.noOfLicensesAssigned || 0));
       const total = Math.max(1, planTotal || (remainingFromApi + assignedRows.length));
       const computedRemaining = Math.max(0, total - assignedCount);
-      const remaining = Math.min(remainingFromApi || computedRemaining, computedRemaining);
+      // A real assignable subscription reports an authoritative remaining
+      // count, including zero. Synthetic order fallbacks contain a purchased
+      // total and therefore use the locally computed remainder.
+      const remaining = sub.subscriptionId > 0
+        ? Math.min(remainingFromApi, computedRemaining)
+        : computedRemaining;
       const noRemaining = remaining <= 0;
       const notEnoughLicenses = !this.isEdit && requestedMemberCount > remaining;
 
@@ -589,7 +558,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
         subscriptionId: resolvedSubscriptionId,
         productId: sub.productId,
         productTitle: sub.productTitle || `App #${sub.productId}`,
-        logoUrl: this.resolveAppLogoUrl(sub.productId, sub.productTitle),
+        logoUrl: sub.logoUrl || '',
         remaining,
         total,
         expiresOn: sub.expiredOn,
@@ -659,13 +628,6 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
       ?? this.realSubscriptions.find((item) => item.subscriptionId === subscriptionId);
   }
 
-  private resolveAppLogoUrl(productId: number, productTitle: string): string {
-    const product = this.appProducts.find((item) => item.productId === productId)
-      ?? this.appProducts.find((item) => item.title.trim().toLowerCase() === (productTitle || '').trim().toLowerCase());
-    const app = this.myApps.find((item) => item.softwareAppId === productId)
-      ?? this.myApps.find((item) => item.name.trim().toLowerCase() === (productTitle || '').trim().toLowerCase());
-    return toImageDataUrl(product?.logoFileNameBase64 || app?.logoFileNameBase64 || '');
-  }
 
   private filterActiveSubscriptions(items: Subscription[]): Subscription[] {
     const now = Date.now();
@@ -705,106 +667,4 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     await this.router.navigateByUrl('/account/user');
   }
 
-  private buildFallbackSubscriptionsFromOrders(
-    orders: Order[],
-    productIds: number[],
-    myApps: SoftwareApp[]
-  ) {
-    const paidConfirmed = (orders ?? []).filter((o) => o.status === 2 && o.paymentStatus === 2);
-    const relevantItems = paidConfirmed
-      .flatMap((o) => (o.items ?? []).map((item) => ({ ...item, createdAtUtc: o.createdAtUtc })))
-      .filter((x) => productIds.includes(x.productId));
-
-    if (relevantItems.length === 0) {
-      return of([] as Subscription[]);
-    }
-
-    const uniqueIds = Array.from(new Set(relevantItems.map((x) => x.productId)));
-    return forkJoin(
-      uniqueIds.map((productId) =>
-        this.api.getProductPlans(productId).pipe(
-          catchError(() => of([] as ProductPlan[])),
-          map((plans) => ({ productId, plans: (plans ?? []).filter((p) => (p.durationInMonths ?? 0) > 0) }))
-        )
-      )
-    ).pipe(
-      map((planRows) => {
-        const plansByProduct = new Map<number, ProductPlan[]>(planRows.map((x) => [x.productId, x.plans]));
-        const appNameById = new Map<number, string>((myApps ?? []).map((x) => [x.softwareAppId, x.name]));
-        const rows: Subscription[] = [];
-
-        for (const pid of uniqueIds) {
-          const itemsForProduct = relevantItems
-            .filter((x) => x.productId === pid)
-            .sort((a, b) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc));
-          const plans = plansByProduct.get(pid) ?? [];
-          if (itemsForProduct.length === 0 || plans.length === 0) {
-            continue;
-          }
-
-          const startDate = new Date(itemsForProduct[0].createdAtUtc);
-          if (Number.isNaN(startDate.getTime())) {
-            continue;
-          }
-
-          let endDate = new Date(startDate);
-          let totalLicenses = 0;
-          for (const item of itemsForProduct) {
-            const matched = this.resolvePurchasedPlan(plans, item.unitPrice || 0);
-            if (!matched) continue;
-
-            if (matched.licenseCount <= 1) continue;
-            totalLicenses += matched.licenseCount * Math.max(1, item.quantity || 1);
-            endDate = new Date(endDate);
-            endDate.setMonth(endDate.getMonth() + matched.durationInMonths);
-          }
-
-          if (totalLicenses <= 1) {
-            continue;
-          }
-
-          rows.push({
-            subscriptionId: -pid,
-            tenantId: 0,
-            productId: pid,
-            productTitle: appNameById.get(pid) || `App #${pid}`,
-            productPlanId: 0,
-            durationInMonths: 0,
-            noOfLicenses: totalLicenses,
-            noOfLicensesAssigned: totalLicenses,
-            startOn: startDate.toISOString(),
-            expiredOn: endDate.toISOString(),
-            isExpired: endDate.getTime() <= Date.now(),
-            isActive: true,
-            paymentId: 0,
-            razorPayPaymentId: '',
-            createdBy: 0
-          });
-        }
-
-        return rows;
-      })
-    );
-  }
-
-  private resolvePurchasedPlan(plans: ProductPlan[], unitPrice: number): { durationInMonths: number; licenseCount: number } | null {
-    const choices = (plans ?? []).flatMap((plan) => {
-      const rows = [{
-        price: Number(plan.price || 0),
-        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1))
-          + (plan.freePlan ? Math.max(0, Number(plan.freeMonth || 0)) : 0),
-        licenseCount: Math.max(1, Number(plan.noOfLicensesAssigned || 1)),
-        isGroup: plan.planType === 'Group'
-      }];
-      return rows;
-    });
-
-    return choices
-      .sort((a, b) => {
-        const priceDiff = Math.abs(a.price - unitPrice) - Math.abs(b.price - unitPrice);
-        if (priceDiff !== 0) return priceDiff;
-        if (a.isGroup !== b.isGroup) return a.isGroup ? -1 : 1;
-        return a.durationInMonths - b.durationInMonths;
-      })[0] ?? null;
-  }
 }

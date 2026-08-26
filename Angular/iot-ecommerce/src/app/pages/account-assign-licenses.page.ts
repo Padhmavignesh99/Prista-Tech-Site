@@ -1,10 +1,9 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
-import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, SoftwareApp, Subscription } from '../core/models';
+import { AssignLicenseItem, EmployeeItem, GroupItem, Subscription } from '../core/models';
 
 @Component({
   selector: 'app-account-assign-licenses-page',
@@ -26,7 +25,7 @@ import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, Softwar
             </select>
             <select class="filter-select" aria-label="Filter by license" [(ngModel)]="licenseFilter">
               <option [ngValue]="0">All Licenses</option>
-              @for (sub of subscribedAppWiseSubscriptions(); track sub.subscriptionId) { <option [ngValue]="sub.subscriptionId">{{ getSubscriptionAppName(sub) }}</option> }
+              @for (sub of subscribedAppWiseSubscriptions(); track sub.subscriptionId) { <option [ngValue]="sub.subscriptionId">{{ getSubscriptionFilterLabel(sub) }}</option> }
             </select>
             <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search assignments"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
           </div>
@@ -40,7 +39,10 @@ import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, Softwar
         <div class="assign-body">
           @for (section of appSections; track section.subscriptionId) {
             <section class="app-section">
-              <div class="app-section-head"><div><h3>{{ section.name }}</h3><p>{{ section.items.length }} licenses assigned</p></div><span>{{ section.items.length }} assigned</span></div>
+              <div class="app-section-head">
+                <div><h3>{{ section.name }}</h3><p>{{ section.bundle }} · {{ section.assigned }} assigned · {{ section.remaining }} remaining · {{ section.total }} total</p></div>
+                <span>{{ section.groupCount }} {{ section.groupCount === 1 ? 'group' : 'groups' }}</span>
+              </div>
               <div class="app-section-list">
                 @for (item of section.items; track item.assignLicenseId) {
                   <article class="user-item">
@@ -49,10 +51,13 @@ import { AssignLicenseItem, EmployeeItem, GroupItem, Order, ProductPlan, Softwar
                     <div class="user-actions"><button type="button" (click)="editAssign(item)" aria-label="Edit assignment"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button><button type="button" (click)="deleteAssign(item)" aria-label="Delete assignment"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button></div>
                   </article>
                 }
+                @if (section.items.length === 0) {
+                  <p class="empty-section">No licenses from this app have been assigned yet.</p>
+                }
               </div>
             </section>
           }
-          @if (!loading && !error && filtered.length === 0) { <p class="status">No license assignments found.</p> }
+          @if (!loading && !error && appSections.length === 0) { <p class="status">No apps or license assignments match the selected filters.</p> }
           @if (loading) { <p class="status">Loading assignments...</p> }
           @if (error) { <p class="status error">{{ error }}</p> }
         </div>
@@ -65,10 +70,10 @@ export class AccountAssignLicensesPageComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly cdr = inject(ChangeDetectorRef);
   items: AssignLicenseItem[] = [];
   employees: EmployeeItem[] = [];
   subscriptions: Subscription[] = [];
-  apps: SoftwareApp[] = [];
   groups: GroupItem[] = [];
   search = '';
   groupFilter = 0;
@@ -90,15 +95,34 @@ export class AccountAssignLicensesPageComponent implements OnInit {
       : visibleItems;
   }
 
-  get appSections(): { subscriptionId: number; name: string; items: AssignLicenseItem[] }[] {
-    const sections = new Map<number, { subscriptionId: number; name: string; items: AssignLicenseItem[] }>();
-    for (const item of this.filtered) {
-      const subscriptionId = Number(item.subscriptionId);
-      const existing = sections.get(subscriptionId);
-      if (existing) existing.items.push(item);
-      else sections.set(subscriptionId, { subscriptionId, name: this.getAssignedAppName(item), items: [item] });
-    }
-    return [...sections.values()].sort((a, b) => a.name.localeCompare(b.name));
+  get appSections(): Array<{ subscriptionId: number; name: string; bundle: string; total: number; assigned: number; remaining: number; groupCount: number; items: AssignLicenseItem[] }> {
+    const q = this.search.trim().toLowerCase();
+    return this.subscribedAppWiseSubscriptions()
+      .filter((sub) => !this.licenseFilter || Number(sub.subscriptionId) === Number(this.licenseFilter))
+      .map((sub) => {
+        const name = this.getSubscriptionAppName(sub);
+        const subscriptionItems = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId));
+        const items = subscriptionItems.filter((item) => {
+          if (this.groupFilter && Number(item.groupId) !== Number(this.groupFilter)) return false;
+          if (!q || name.toLowerCase().includes(q)) return true;
+          return (`${this.getEmployeeLabel(item)} ${this.getGroupLabel(item)} ${this.getLicenseBundleName(item)}`).toLowerCase().includes(q);
+        });
+        return {
+          subscriptionId: sub.subscriptionId,
+          name,
+          bundle: sub.licenseBundleName?.trim() || this.planTypeLabel(sub),
+          total: this.subscriptionTotalLicenses(sub),
+          assigned: this.subscriptionAssignedLicenses(sub, subscriptionItems.length),
+          remaining: this.subscriptionRemainingLicenses(sub, subscriptionItems.length),
+          groupCount: new Set(subscriptionItems.map((item) => Number(item.groupId)).filter((id) => id > 0)).size,
+          items
+        };
+      })
+      .filter((section) => {
+        if (this.groupFilter && section.items.length === 0) return false;
+        return !q || section.name.toLowerCase().includes(q) || section.items.length > 0;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   get totalAllowedLicenses(): number {
@@ -106,28 +130,21 @@ export class AccountAssignLicensesPageComponent implements OnInit {
   }
 
   get totalAssignedLicenses(): number {
-    return Math.max(
-      this.groupPlanItems().length,
-      ...this.groupPlanItems().map((item) => Math.max(0, Number(item.assignedLicenses || 0)))
-    );
+    return this.subscribedAppWiseSubscriptions().reduce((sum, sub) => {
+      const itemCount = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId)).length;
+      return sum + this.subscriptionAssignedLicenses(sub, itemCount);
+    }, 0);
   }
 
   get totalApps(): number {
-    return this.subscribedAppWiseSubscriptions().length;
+    return new Set(this.subscribedAppWiseSubscriptions().map((sub) => Number(sub.productId))).size;
   }
 
   get remainingLicenses(): number {
-    const remainingFromAssignments = this.groupPlanItems()
-      .map((item) => Math.max(0, Number(item.remainingLicenses || 0)))
-      .filter((value) => Number.isFinite(value));
-    if (remainingFromAssignments.length > 0) {
-      const remaining = Math.min(...remainingFromAssignments);
-      if (remaining >= this.totalAllowedLicenses && this.groupPlanItems().length > 0) {
-        return Math.max(0, this.totalAllowedLicenses - this.groupPlanItems().length);
-      }
-      return remaining;
-    }
-    return Math.max(0, this.totalAllowedLicenses - this.totalAssignedLicenses);
+    return this.subscribedAppWiseSubscriptions().reduce((sum, sub) => {
+      const itemCount = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId)).length;
+      return sum + this.subscriptionRemainingLicenses(sub, itemCount);
+    }, 0);
   }
 
   private groupPlanItems(): AssignLicenseItem[] {
@@ -148,110 +165,35 @@ export class AccountAssignLicensesPageComponent implements OnInit {
       return (Number.isFinite(end) ? end > now : true) && this.isGroupPlanSubscription(sub);
     });
 
-    const latestByProduct = new Map<number, Subscription>();
-    for (const sub of active) {
-      const current = latestByProduct.get(sub.productId);
-      if (!current) {
-        latestByProduct.set(sub.productId, sub);
-        continue;
-      }
-      const currentStart = Date.parse(current.startOn);
-      const nextStart = Date.parse(sub.startOn);
-      if (!Number.isFinite(currentStart) || (Number.isFinite(nextStart) && nextStart > currentStart)) {
-        latestByProduct.set(sub.productId, sub);
-      }
-    }
-
-    return [...latestByProduct.values()];
+    // Each active subscription is a distinct license pool. Collapsing by app
+    // hides additional purchases of the same app and produces incorrect totals.
+    return active.sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
   }
 
   ngOnInit(): void {
     this.loading = true;
     this.error = '';
-    forkJoin({
-      employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
-      assignableSubscriptions: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[]))),
-      subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      items: this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[]))),
-      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))),
-      myApps: this.api.getMySoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
-      orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
-    })
-      .pipe(
-        switchMap((res) => {
-          const hasValidSubscriptions = this.filterActiveSubscriptions(res.subscriptions ?? []).length > 0;
-          const activeAssignable = this.filterActiveSubscriptions(res.assignableSubscriptions ?? []);
-          // The assignable-subscriptions endpoint returns the authoritative
-          // group-plan total/remaining license state. Put the user's generic
-          // subscription response first so it cannot overwrite that state.
-          const mergedActive = [...(res.subscriptions ?? []), ...activeAssignable];
-          if (mergedActive.length > 0) {
-            const byId = new Map<number, Subscription>();
-            for (const sub of mergedActive) {
-              if ((sub.subscriptionId || 0) > 0) {
-                byId.set(sub.subscriptionId, sub);
-              }
-            }
-            return of({
-              employees: res.employees ?? [],
-              subscriptions: byId.size > 0 ? Array.from(byId.values()) : mergedActive,
-              items: res.items ?? [],
-              groups: res.groups ?? [],
-              apps: res.myApps ?? []
-            });
-          }
-
-          if (hasValidSubscriptions) {
-            return of({
-              employees: res.employees ?? [],
-              subscriptions: res.subscriptions ?? [],
-              items: res.items ?? [],
-              groups: res.groups ?? [],
-              apps: res.myApps ?? []
-            });
-          }
-
-          const fallbackProductIds = Array.from(new Set((res.myApps ?? [])
-            .map((x) => x.softwareAppId)
-            .filter((x) => Number.isFinite(Number(x)) && Number(x) > 0)));
-          if (fallbackProductIds.length === 0) {
-            return of({
-              employees: res.employees ?? [],
-              subscriptions: [] as Subscription[],
-              items: res.items ?? [],
-              groups: res.groups ?? [],
-              apps: res.myApps ?? []
-            });
-          }
-
-          return this.buildFallbackSubscriptionsFromOrders(res.orders ?? [], fallbackProductIds, res.myApps ?? []).pipe(
-            map((fallbackSubscriptions) => ({
-              employees: res.employees ?? [],
-              subscriptions: fallbackSubscriptions,
-              items: res.items ?? [],
-              groups: res.groups ?? [],
-              apps: res.myApps ?? []
-            }))
-          );
-        })
-      )
+    this.api.getAssignLicensePageData()
       .subscribe({
-        next: (res) => {
-          this.employees = res.employees;
-          this.subscriptions = res.subscriptions;
-          this.items = res.items;
-          this.groups = res.groups;
-          this.apps = res.apps;
+        next: (pageData) => {
+          this.employees = pageData.members ?? [];
+          this.subscriptions = this.filterActiveSubscriptions(pageData.licenses ?? []);
+          this.items = pageData.assignments ?? [];
+          this.groups = pageData.groups ?? [];
           this.loading = false;
           if (this.subscriptions.length === 0) {
-            this.error = 'No active software subscriptions found.';
-          } else if (this.items.length === 0) {
-            this.error = '';
+            this.error = 'No purchased group-plan app licenses are available for assignment.';
           }
+          // Angular's zoneless runtime does not schedule a render for plain
+          // component fields changed inside an HttpClient subscription.
+          this.cdr.detectChanges();
         },
-        error: () => {
-          this.error = 'Failed to load license assignments.';
+        error: (error) => {
+          this.error = Number(error?.status || 0) === 401
+            ? 'Your session expired. Please sign in again, then reopen Assign Licenses.'
+            : 'Unable to load purchased apps, groups, and licenses. Confirm the API is running and reload the page.';
           this.loading = false;
+          this.cdr.detectChanges();
         }
       });
   }
@@ -276,23 +218,28 @@ export class AccountAssignLicensesPageComponent implements OnInit {
     const sub = this.subscriptions.find((x) => x.subscriptionId === item.subscriptionId);
     const subscriptionTitle = sub?.productTitle?.trim();
     if (subscriptionTitle) return subscriptionTitle;
-    const appBySubscriptionProduct = sub ? this.apps.find((x) => x.softwareAppId === sub.productId)?.name?.trim() : '';
-    if (appBySubscriptionProduct) return appBySubscriptionProduct;
     if (this.subscriptions.length === 1) {
       const onlySub = this.subscriptions[0];
-      const onlyTitle = onlySub.productTitle?.trim() || this.apps.find((x) => x.softwareAppId === onlySub.productId)?.name?.trim();
+      const onlyTitle = onlySub.productTitle?.trim();
       if (onlyTitle) return onlyTitle;
     }
-    if (this.apps.length === 1) return this.apps[0].name;
     return `App subscription #${item.subscriptionId}`;
   }
 
   getSubscriptionAppName(sub: Subscription): string {
-    return sub.productTitle?.trim() || this.apps.find((app) => app.softwareAppId === sub.productId)?.name?.trim() || `License #${sub.subscriptionId}`;
+    return sub.productTitle?.trim() || `License #${sub.subscriptionId}`;
+  }
+
+  getSubscriptionFilterLabel(sub: Subscription): string {
+    const total = this.subscriptionTotalLicenses(sub);
+    const remaining = Math.max(0, Number(sub.noOfLicenses || 0));
+    const bundle = sub.licenseBundleName?.trim() || this.planTypeLabel(sub);
+    return `${this.getSubscriptionAppName(sub)} — ${bundle} (${remaining}/${total} remaining)`;
   }
 
   getGroupLabel(item: AssignLicenseItem): string {
-    return this.groups.find((group) => Number(group.groupId) === Number(item.groupId))?.name || `Group #${item.groupId || '—'}`;
+    return this.groups.find((group) => Number(group.groupId) === Number(item.groupId))?.name
+      || (item.groupId ? `Group #${item.groupId}` : 'No group');
   }
 
   getSubscriptionLabel(item: AssignLicenseItem): string {
@@ -355,106 +302,14 @@ export class AccountAssignLicensesPageComponent implements OnInit {
     return Math.max(0, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
   }
 
-  private buildFallbackSubscriptionsFromOrders(
-    orders: Order[],
-    productIds: number[],
-    myApps: SoftwareApp[]
-  ) {
-    const paidConfirmed = (orders ?? []).filter((o) => o.status === 2 && o.paymentStatus === 2);
-    const relevantItems = paidConfirmed
-      .flatMap((o) => (o.items ?? []).map((item) => ({ ...item, createdAtUtc: o.createdAtUtc })))
-      .filter((x) => productIds.includes(x.productId));
-
-    if (relevantItems.length === 0) {
-      return of([] as Subscription[]);
-    }
-
-    const uniqueIds = Array.from(new Set(relevantItems.map((x) => x.productId)));
-    return forkJoin(
-      uniqueIds.map((productId) =>
-        this.api.getProductPlans(productId).pipe(
-          catchError(() => of([] as ProductPlan[])),
-          map((plans) => ({ productId, plans: (plans ?? []).filter((p) => (p.durationInMonths ?? 0) > 0) }))
-        )
-      )
-    ).pipe(
-      map((planRows) => {
-        const plansByProduct = new Map<number, ProductPlan[]>(planRows.map((x) => [x.productId, x.plans]));
-        const appNameById = new Map<number, string>((myApps ?? []).map((x) => [x.softwareAppId, x.name]));
-        const rows: Subscription[] = [];
-
-        for (const pid of uniqueIds) {
-          const itemsForProduct = relevantItems
-            .filter((x) => x.productId === pid)
-            .sort((a, b) => Date.parse(a.createdAtUtc) - Date.parse(b.createdAtUtc));
-          const plans = plansByProduct.get(pid) ?? [];
-          if (itemsForProduct.length === 0 || plans.length === 0) {
-            continue;
-          }
-
-          const startDate = new Date(itemsForProduct[0].createdAtUtc);
-          if (Number.isNaN(startDate.getTime())) {
-            continue;
-          }
-
-          let endDate = new Date(startDate);
-          let totalLicenses = 0;
-          for (const item of itemsForProduct) {
-            const matched = this.resolvePurchasedPlan(plans, item.unitPrice || 0);
-            if (!matched) continue;
-
-            if (matched.licenseCount <= 1) continue;
-            totalLicenses += matched.licenseCount * Math.max(1, item.quantity || 1);
-            endDate = new Date(endDate);
-            endDate.setMonth(endDate.getMonth() + matched.durationInMonths);
-          }
-
-          if (totalLicenses <= 1) {
-            continue;
-          }
-
-          rows.push({
-            subscriptionId: -pid,
-            tenantId: 0,
-            productId: pid,
-            productTitle: appNameById.get(pid) || `App #${pid}`,
-            productPlanId: 0,
-            durationInMonths: 0,
-            noOfLicenses: totalLicenses,
-            noOfLicensesAssigned: totalLicenses,
-            startOn: startDate.toISOString(),
-            expiredOn: endDate.toISOString(),
-            isExpired: endDate.getTime() <= Date.now(),
-            isActive: true,
-            paymentId: 0,
-            razorPayPaymentId: '',
-            createdBy: 0
-          });
-        }
-
-        return rows;
-      })
-    );
+  private subscriptionAssignedLicenses(sub: Subscription, assignmentCount: number): number {
+    const total = this.subscriptionTotalLicenses(sub);
+    const remaining = Math.max(0, Number(sub.noOfLicenses || 0));
+    return Math.min(total, Math.max(assignmentCount, total - remaining));
   }
 
-  private resolvePurchasedPlan(plans: ProductPlan[], unitPrice: number): { durationInMonths: number; licenseCount: number } | null {
-    const choices = (plans ?? []).flatMap((plan) => {
-      const rows = [{
-        price: Number(plan.price || 0),
-        durationInMonths: Math.max(1, Number(plan.durationInMonths || 1))
-          + (plan.freePlan ? Math.max(0, Number(plan.freeMonth || 0)) : 0),
-        licenseCount: Math.max(1, Number(plan.noOfLicensesAssigned || 1)),
-        isGroup: plan.planType === 'Group'
-      }];
-      return rows;
-    });
-
-    return choices
-      .sort((a, b) => {
-        const priceDiff = Math.abs(a.price - unitPrice) - Math.abs(b.price - unitPrice);
-        if (priceDiff !== 0) return priceDiff;
-        if (a.isGroup !== b.isGroup) return a.isGroup ? -1 : 1;
-        return a.durationInMonths - b.durationInMonths;
-      })[0] ?? null;
+  private subscriptionRemainingLicenses(sub: Subscription, assignmentCount: number): number {
+    return Math.max(0, this.subscriptionTotalLicenses(sub) - this.subscriptionAssignedLicenses(sub, assignmentCount));
   }
+
 }

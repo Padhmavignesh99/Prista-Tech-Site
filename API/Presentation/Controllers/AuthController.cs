@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Antiforgery;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -22,7 +23,10 @@ public class AuthController(
     ITokenService tokenService,
     IUserEmailService userEmailService,
     IOptions<GoogleAuthOptions> googleAuthOptions,
-    IHttpClientFactory httpClientFactory) : ControllerBase
+    IOptions<JwtOptions> jwtOptions,
+    IHttpClientFactory httpClientFactory,
+    IAntiforgery antiforgery,
+    IWebHostEnvironment environment) : ControllerBase
 {
     private readonly GoogleAuthOptions _googleAuth = googleAuthOptions.Value;
     private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
@@ -98,7 +102,7 @@ public class AuthController(
             var restoredRoles = new[] { "User" };
             var restoredSessionId = await StampSuccessfulLoginAsync(existingUser, "Register");
             var restoredToken = tokenService.CreateToken(existingUser, restoredRoles, restoredSessionId);
-            return Ok(new AuthResponse(restoredToken, normalizedEmail, existingUser.DisplayName, restoredRoles, ToImageDataUrl(existingUser.Photo), false, null, null));
+            return AuthSuccess(new AuthResponse(restoredToken, normalizedEmail, existingUser.DisplayName, restoredRoles, ToImageDataUrl(existingUser.Photo), false, null, null));
         }
 
         var tenant = await CreateUserTenantAsync(request.FullName, normalizedEmail);
@@ -126,7 +130,7 @@ public class AuthController(
         var roles = new[] { "User" };
         var sessionId = await StampSuccessfulLoginAsync(tenantUser, "Register");
         var token = tokenService.CreateToken(tenantUser, roles, sessionId);
-        return Ok(new AuthResponse(token, normalizedEmail, tenantUser.DisplayName, roles, ToImageDataUrl(tenantUser.Photo), false, null, null));
+        return AuthSuccess(new AuthResponse(token, normalizedEmail, tenantUser.DisplayName, roles, ToImageDataUrl(tenantUser.Photo), false, null, null));
     }
 
     [AllowAnonymous]
@@ -213,12 +217,12 @@ public class AuthController(
         if (user.TwoFactorEnabled && !string.IsNullOrWhiteSpace(user.TwoFactorMethod))
         {
             var challengeToken = await CreateTwoFactorChallengeAsync(user, user.TwoFactorMethod!, normalizedEmail);
-            return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
+            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
         }
 
         var sessionId = await StampSuccessfulLoginAsync(user, "Password");
         var token = tokenService.CreateToken(user, roles, sessionId);
-        return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
+        return AuthSuccess(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
 
     [AllowAnonymous]
@@ -313,10 +317,11 @@ public class AuthController(
         var roles = ResolveRoles(user, normalizedEmail);
         var sessionId = await StampSuccessfulLoginAsync(user, "QrCode");
         var token = tokenService.CreateToken(user, roles, sessionId);
+        var qrAuth = PrepareBrowserSession(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
         return Ok(new
         {
             status = "approved",
-            auth = new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null)
+            auth = qrAuth
         });
     }
 
@@ -411,11 +416,32 @@ public class AuthController(
 
         return Ok(new
         {
+            userId,
             email = normalizedEmail,
             fullName = user.DisplayName,
             roles = ResolveRoles(user, normalizedEmail),
             isBlocked = false
         });
+    }
+
+    [Authorize]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        if (long.TryParse(User.FindFirstValue("sessionId"), out var sessionId))
+        {
+            var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId);
+            if (session is not null)
+            {
+                session.IsRevoked = true;
+                session.RevokedAtUtc = DateTime.UtcNow;
+                await dbContext.SaveChangesAsync();
+            }
+        }
+        Response.Cookies.Delete("prista_access");
+        Response.Cookies.Delete("XSRF-TOKEN");
+        Response.Cookies.Delete("prista_antiforgery");
+        return NoContent();
     }
 
     [Authorize]
@@ -531,12 +557,12 @@ public class AuthController(
         if (user.TwoFactorEnabled && !string.IsNullOrWhiteSpace(user.TwoFactorMethod))
         {
             var challengeToken = await CreateTwoFactorChallengeAsync(user, user.TwoFactorMethod!, normalizedEmail);
-            return Ok(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
+            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
         }
 
         var sessionId = await StampSuccessfulLoginAsync(user, "Google");
         var token = tokenService.CreateToken(user, roles, sessionId);
-        return Ok(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, false, null, null));
+        return AuthSuccess(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, false, null, null));
     }
 
     [AllowAnonymous]
@@ -599,7 +625,7 @@ public class AuthController(
         var roles = ResolveRoles(user, normalizedEmail);
         var sessionId = await StampSuccessfulLoginAsync(user, "TwoFactor");
         var accessToken = tokenService.CreateToken(user, roles, sessionId);
-        return Ok(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
+        return AuthSuccess(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
 
     [Authorize]
@@ -1052,6 +1078,43 @@ public class AuthController(
         dbContext.LoginActivities.Add(session);
         await dbContext.SaveChangesAsync();
         return session.LoginActivityId;
+    }
+
+    private IActionResult AuthSuccess(AuthResponse response) => Ok(PrepareBrowserSession(response));
+
+    private AuthResponse PrepareBrowserSession(AuthResponse response)
+    {
+        if (response.RequiresTwoFactor || string.IsNullOrWhiteSpace(response.Token)) return response;
+        if (response.UserId == 0)
+        {
+            var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(response.Token);
+            _ = long.TryParse(jwt.Claims.FirstOrDefault(x => x.Type == ClaimTypes.NameIdentifier || x.Type == "sub")?.Value, out var parsedUserId);
+            response = response with { UserId = parsedUserId };
+        }
+        var nativeClient = string.Equals(Request.Headers["X-Prista-Client"], "capacitor", StringComparison.OrdinalIgnoreCase);
+        if (nativeClient) return response;
+
+        Response.Cookies.Append("prista_access", response.Token, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = !environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            Expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(5, jwtOptions.Value.AccessTokenMinutes))
+        });
+        var tokens = antiforgery.GetAndStoreTokens(HttpContext);
+        if (!string.IsNullOrWhiteSpace(tokens.RequestToken))
+        {
+            Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
+            {
+                HttpOnly = false,
+                Secure = !environment.IsDevelopment(),
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                Expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(5, jwtOptions.Value.AccessTokenMinutes))
+            });
+        }
+        return response with { Token = string.Empty };
     }
 
     private string? ResolveClientIpAddress()

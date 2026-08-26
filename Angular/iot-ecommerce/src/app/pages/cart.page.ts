@@ -11,7 +11,10 @@ import { ToastService } from '../core/toast.service';
   standalone: true,
   imports: [CurrencyPipe, FormsModule],
   template: `
-    <section class="cart-shell">
+    <section
+      class="cart-shell"
+      [class.is-empty]="cart.items().length === 0"
+      [class.has-items]="cart.items().length > 0">
       <div class="cart-card">
         @if (cart.items().length === 0) {
           <div class="empty-wrap">
@@ -135,30 +138,39 @@ import { ToastService } from '../core/toast.service';
   styles: `
     :host { display: block; }
     .cart-shell {
-      background: #f1f1f1;
-      min-height: 100vh;
+      background: #f4f6f8;
+      min-height: calc(100vh - var(--header-height, 5.3rem));
       padding: 1rem 3rem;
       display: flex;
       justify-content: center;
     }
+    .cart-shell.is-empty {
+      background-color: #e8eef3;
+      background-image: url('/my-apps-office-background.jpeg');
+      background-position: center center;
+      background-repeat: no-repeat;
+      background-size: cover;
+    }
     .cart-card {
       width: 100%;
       max-width: 1700px;
-      background: #fff;
+      background: transparent;
       border-radius: 0;
       box-shadow: none;
       display: grid;
       grid-template-columns: 2.4fr 1fr;
-      overflow: hidden;
       column-gap: 1.25rem;
     }
+    .is-empty .cart-card { grid-template-columns: 1fr; }
     .cart-left { padding: 1rem 1rem; }
     .summary {
       padding: 1rem 1rem;
-      background: #f6f6f6;
+      background: #fff;
       display: grid;
       gap: .7rem;
-      border-left: 1px solid #e7e7e7;
+      border: 1px solid rgba(255, 255, 255, .82);
+      border-radius: 1.35rem;
+      box-shadow: 0 14px 38px rgba(15, 23, 42, .16);
       width: 360px;
       min-width: 340px;
       max-width: 380px;
@@ -176,9 +188,22 @@ import { ToastService } from '../core/toast.service';
     .cart-header .item-count { grid-column: 3 / 4; white-space: nowrap; }
     .item-count { font-weight: 800; color: #4d4f58; }
     .head-row, .item-row { display: grid; grid-template-columns: 3fr 1fr 1fr 1fr 0.6fr; align-items: center; }
-    .head-row { font-size: .76rem; text-transform: uppercase; color: #9ba0a9; letter-spacing: .05em; padding-bottom: .4rem; border-bottom: 1px solid #e8e8e8; text-align: center; }
+    .head-row { font-size: .76rem; text-transform: uppercase; color: #737985; letter-spacing: .05em; padding: 0 .95rem .55rem; text-align: center; }
     .head-row .product { text-align: left; }
-    .item-row { padding: .85rem 0; border-bottom: 1px solid #efefef; gap: .3rem; }
+    .item-row {
+      padding: 1rem;
+      margin-bottom: 1rem;
+      border: 1px solid rgba(255, 255, 255, .82);
+      border-radius: 1.35rem;
+      background: #fff;
+      box-shadow: 0 14px 38px rgba(15, 23, 42, .16);
+      gap: .3rem;
+      transition: transform 180ms ease, box-shadow 180ms ease;
+    }
+    .item-row:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 45px rgba(15, 23, 42, .2);
+    }
     .col { display: flex; align-items: center; gap: .6rem; }
     .product { gap: .8rem; }
     .product-link { border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: .8rem; text-align: left; cursor: pointer; min-width: 0; color: inherit; }
@@ -255,14 +280,15 @@ import { ToastService } from '../core/toast.service';
       .item-row .total { display: none; }
       .head-row .total { display: none; }
     }
-    .empty-wrap { grid-column: 1 / -1; display: grid; place-items: center; min-height: 60vh; }
+    .empty-wrap { grid-column: 1 / -1; display: grid; place-items: center; min-height: calc(100vh - var(--header-height, 5.3rem) - 2rem); }
     .empty-card {
-      background: #fff;
-      border: 1px solid #e8e8e8;
-      border-radius: .85rem;
+      background: rgba(255, 255, 255, .94);
+      border: 1px solid rgba(255, 255, 255, .82);
+      border-radius: 1.35rem;
       padding: 2.5rem 2rem;
       text-align: center;
-      box-shadow: 0 14px 30px rgba(0,0,0,.06);
+      box-shadow: 0 14px 38px rgba(15, 23, 42, .2);
+      backdrop-filter: blur(8px);
       display: grid;
       gap: 1.2rem;
       min-width: min(440px, 90vw);
@@ -288,6 +314,14 @@ import { ToastService } from '../core/toast.service';
         padding: 0 0 2rem;
         background: #f4f8fc;
       }
+      .cart-shell.is-empty {
+        padding-bottom: 0;
+        background-color: #e8eef3;
+        background-image: url('/my-apps-office-background.jpeg');
+        background-position: center center;
+        background-repeat: no-repeat;
+        background-size: cover;
+      }
       .cart-card {
         display: block;
         width: 100%;
@@ -312,10 +346,11 @@ import { ToastService } from '../core/toast.service';
         margin-bottom: .85rem;
         padding: 1rem;
         background: #fff;
-        border: 1px solid #f3dede;
-        border-radius: 1rem;
-        box-shadow: 0 8px 22px rgba(28, 49, 72, .06);
+        border: 1px solid rgba(255, 255, 255, .82);
+        border-radius: 1.15rem;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
       }
+      .item-row:hover { transform: none; }
       .item-row .product { grid-column: 1 / -1; min-width: 0; }
       .product-link { width: 100%; gap: .75rem; }
       .thumb { width: 4.7rem; height: 4.7rem; flex: 0 0 4.7rem; border-radius: .75rem; }

@@ -28,7 +28,6 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         var query = dbContext.Products
             .AsNoTracking()
             .Include(p => p.ProductCategory)
-            .Include(p => p.ProductImages)
             .AsQueryable();
 
         if (!canViewInactive)
@@ -70,13 +69,10 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ProductCategoryId,
                 ProductCategoryName = p.ProductCategory.Title,
                 p.SubcategoryId,
-                p.LogoFileName,
-                ProductPreviewImages = p.ProductImages
-                    .Where(pi => pi.IsActive != false && pi.ImageData != null && pi.ImageData.Length > 0)
-                    .OrderBy(pi => pi.SortOrder)
-                    .ThenBy(pi => pi.ProductImageId)
-                    .Select(pi => Convert.ToBase64String(pi.ImageData))
-                    .ToList(),
+                // Checking byte[].Length makes EF materialize the entire varbinary(max)
+                // value for every product. A null check translates fully to SQL and keeps
+                // the collection query free of large logo blobs.
+                HasLogo = p.LogoFileName != null,
                 p.IsApp,
                 p.SiteUrl,
                 p.SoftwareDriveUrl,
@@ -172,8 +168,11 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.ProductCategoryId,
                 p.ProductCategoryName ?? string.Empty,
                 p.SubcategoryId,
-                p.LogoFileName is null ? null : Convert.ToBase64String(p.LogoFileName),
-                p.ProductPreviewImages,
+                p.HasLogo ? $"/api/products/{p.ProductId}/logo" : null,
+                // Collection cards use the product logo. Full preview media is intentionally
+                // returned only by GET /api/products/{id}; embedding every large image here
+                // made the initial Angular products request tens of megabytes.
+                Array.Empty<string>(),
                 null,
                 p.IsApp,
                 p.SiteUrl,
@@ -235,6 +234,29 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         return Ok(product.ToDto());
     }
 
+    [HttpGet("{id:int}/logo")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Any)]
+    public async Task<IActionResult> GetProductLogo(int id)
+    {
+        var product = await dbContext.Products
+            .AsNoTracking()
+            .Select(p => new { p.ProductId, p.LogoFileName, p.IsActive })
+            .FirstOrDefaultAsync(p => p.ProductId == id);
+
+        if (product is null || (product.IsActive != true && !User.IsInRole("Admin")))
+        {
+            return NotFound();
+        }
+
+        if (product.LogoFileName is null || product.LogoFileName.Length == 0)
+        {
+            return NotFound("Product logo not found.");
+        }
+
+        return File(product.LogoFileName, DetectImageContentType(product.LogoFileName));
+    }
+
     [HttpGet("{id:int}/pdf")]
     [AllowAnonymous]
     public async Task<IActionResult> GetProductPdf(int id, [FromQuery] bool includeInactive = false)
@@ -270,6 +292,27 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
 
         Response.Headers.ContentDisposition = "inline";
         return File(product.ProductPdf, "application/pdf", enableRangeProcessing: true);
+    }
+
+    private static string DetectImageContentType(byte[] data)
+    {
+        if (data.Length >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47)
+        {
+            return "image/png";
+        }
+        if (data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+        if (data.Length >= 6 && data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46)
+        {
+            return "image/gif";
+        }
+        if (data.Length >= 12 && data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50)
+        {
+            return "image/webp";
+        }
+        return "application/octet-stream";
     }
 
     [HttpGet("{id:int}/reviews")]

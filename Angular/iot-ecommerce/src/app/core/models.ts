@@ -1,5 +1,6 @@
 export interface AuthResponse {
   token: string;
+  userId?: number;
   email: string;
   fullName: string;
   roles: string[];
@@ -186,6 +187,44 @@ export interface Subscription {
   createdBy?: number;
   cancelAtPeriodEnd?: boolean;
   cancelledOn?: string;
+  logoUrl?: string;
+}
+
+export interface CheckoutQuoteItem {
+  productId: number;
+  productVariantId?: number;
+  productPlanId?: number;
+  productTitle: string;
+  sku: string;
+  productKind: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  gstRate: number;
+  taxAmount: number;
+  shippingAmount: number;
+  lineTotal: number;
+}
+
+export interface CheckoutQuote {
+  quoteId: string;
+  currency: string;
+  expiresAtUtc: string;
+  subtotalAmount: number;
+  discountAmount: number;
+  taxAmount: number;
+  shippingAmount: number;
+  totalAmount: number;
+  couponCode?: string;
+  items: CheckoutQuoteItem[];
+}
+
+export interface V2OrderCreated {
+  orderId: number;
+  quoteId: string;
+  totalAmount: number;
+  currency: string;
+  status: string;
 }
 
 export interface SoftwareApp {
@@ -477,6 +516,14 @@ export interface AssignLicenseItem {
   productTitle?: string;
   planType?: string;
   licenseBundleName?: string;
+}
+
+export interface AssignLicensePageData {
+  groups: GroupItem[];
+  members: EmployeeItem[];
+  licenses: Subscription[];
+  assignments: AssignLicenseItem[];
+  generatedAtUtc: string;
 }
 
 export interface GroupLicenseAssignResult {

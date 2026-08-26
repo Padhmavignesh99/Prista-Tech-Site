@@ -8,6 +8,10 @@ export function toImageDataUrl(value?: string | null, fallback = ''): string {
     return trimmed;
   }
 
+  if (/^(https?:\/\/|\/|\.\/|\.\.\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+
   return `data:${inferImageMimeFromBase64(trimmed)};base64,${trimmed}`;
 }
 

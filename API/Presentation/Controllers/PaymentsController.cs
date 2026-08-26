@@ -11,6 +11,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -21,21 +22,31 @@ public class PaymentsController(
     AppDbContext dbContext,
     IHttpClientFactory httpClientFactory,
     IOptions<RazorpayOptions> razorpayOptions,
-    IBackgroundTaskQueue backgroundTaskQueue) : ControllerBase
+    IBackgroundTaskQueue backgroundTaskQueue,
+    ILogger<PaymentsController> logger) : ControllerBase
 {
     private readonly RazorpayOptions _razorpay = razorpayOptions.Value;
     private readonly IBackgroundTaskQueue _backgroundTaskQueue = backgroundTaskQueue;
 
     [HttpPost("razorpay/order")]
-    public async Task<IActionResult> CreateRazorpayOrder(CreateRazorpayOrderRequest request)
+    public async Task<IActionResult> CreateRazorpayOrder(CreateRazorpayOrderRequest request, CancellationToken cancellationToken)
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!long.TryParse(userIdClaim, out var userId))
         {
             return Unauthorized();
         }
+
+        if (!RazorpayCredentialsConfigured())
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Razorpay is not configured.",
+                detail: "Configure Razorpay:KeyId and Razorpay:KeySecret in API user secrets or environment variables, then restart the API.");
+        }
+
         var isAdmin = User.IsInRole("Admin");
-        var order = await dbContext.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == request.OrderId);
+        var order = await dbContext.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == request.OrderId, cancellationToken);
         if (order is null)
         {
             return NotFound("Order not found.");
@@ -51,28 +62,69 @@ public class PaymentsController(
             return BadRequest("Order already paid.");
         }
 
+        if (!string.IsNullOrWhiteSpace(order.RazorpayOrderId))
+        {
+            return Ok(new RazorpayOrderResponseDto(_razorpay.KeyId, order.Id, order.RazorpayOrderId, order.TotalAmount, "INR"));
+        }
+
+        var amountPaise = checked((int)Math.Round(order.TotalAmount * 100m, MidpointRounding.AwayFromZero));
+        if (amountPaise < 100)
+        {
+            return BadRequest(new ProblemDetails { Title = "Invalid payment amount.", Detail = "Razorpay requires an order amount of at least INR 1.00." });
+        }
+
         var payload = JsonSerializer.Serialize(new
         {
-            amount = (int)(order.TotalAmount * 100),
+            amount = amountPaise,
             currency = "INR",
             receipt = $"order_{order.Id}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
             payment_capture = 1
         });
 
         using var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(20);
         var auth = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_razorpay.KeyId}:{_razorpay.KeySecret}"));
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", auth);
 
-        var response = await client.PostAsync("https://api.razorpay.com/v1/orders", new StringContent(payload, Encoding.UTF8, "application/json"));
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        try
         {
-            var error = await response.Content.ReadAsStringAsync();
-            return BadRequest(new { message = "Razorpay order creation failed.", error });
+            response = await client.PostAsync(
+                "https://api.razorpay.com/v1/orders",
+                new StringContent(payload, Encoding.UTF8, "application/json"),
+                cancellationToken);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Problem(statusCode: StatusCodes.Status504GatewayTimeout, title: "Razorpay did not respond in time.", detail: "Please try the payment again.");
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "Unable to contact Razorpay while creating payment order {OrderId}.", order.Id);
+            return Problem(statusCode: StatusCodes.Status502BadGateway, title: "Unable to contact Razorpay.", detail: "Check the API server internet connection and try again.");
         }
 
-        var raw = await response.Content.ReadAsStringAsync();
+        using (response)
+        {
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync(cancellationToken);
+            var providerMessage = ReadRazorpayError(error);
+            logger.LogWarning("Razorpay rejected order {OrderId} with status {StatusCode}: {ProviderMessage}", order.Id, (int)response.StatusCode, providerMessage);
+            return Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "Razorpay order creation failed.",
+                detail: providerMessage);
+        }
+
+        var raw = await response.Content.ReadAsStringAsync(cancellationToken);
         using var json = JsonDocument.Parse(raw);
         var razorpayOrderId = json.RootElement.GetProperty("id").GetString();
+
+        if (string.IsNullOrWhiteSpace(razorpayOrderId))
+        {
+            return Problem(statusCode: StatusCodes.Status502BadGateway, title: "Razorpay returned an invalid order response.");
+        }
 
         order.RazorpayOrderId = razorpayOrderId;
         order.UpdatedAtUtc = DateTime.UtcNow;
@@ -84,8 +136,13 @@ public class PaymentsController(
             Amount = order.TotalAmount,
             Status = PaymentStatus.Unpaid
         });
+        dbContext.PaymentAttempts.Add(new PaymentAttempt
+        {
+            OrderId = order.Id, ProviderOrderId = razorpayOrderId, Amount = order.TotalAmount,
+            Currency = "INR", Status = "created", CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
+        });
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(new RazorpayOrderResponseDto(
             _razorpay.KeyId,
@@ -94,6 +151,7 @@ public class PaymentsController(
             order.TotalAmount,
             "INR"
         ));
+        }
     }
 
     [HttpPost("razorpay/verify")]
@@ -116,6 +174,13 @@ public class PaymentsController(
             return Forbid();
         }
 
+        if (order.PaymentStatus == PaymentStatus.Paid)
+        {
+            return string.Equals(order.RazorpayPaymentId, request.RazorpayPaymentId, StringComparison.Ordinal)
+                ? Ok(new { message = "Payment was already verified." })
+                : Conflict(new { code = "order_already_paid", message = "Order is already associated with another captured payment." });
+        }
+
         if (!string.Equals(order.RazorpayOrderId, request.RazorpayOrderId, StringComparison.Ordinal))
         {
             return BadRequest("Razorpay order mismatch.");
@@ -129,25 +194,40 @@ public class PaymentsController(
             return BadRequest("Invalid payment signature.");
         }
 
+        await using var verificationTransaction = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
         order.PaymentStatus = PaymentStatus.Paid;
         order.Status = OrderStatus.Confirmed;
         order.RazorpayPaymentId = request.RazorpayPaymentId;
         order.UpdatedAtUtc = DateTime.UtcNow;
 
-        var transaction = await dbContext.PaymentTransactions
+        var paymentRow = await dbContext.PaymentTransactions
             .Where(t => t.OrderId == order.Id)
             .OrderByDescending(t => t.CreatedAtUtc)
             .FirstOrDefaultAsync();
 
-        if (transaction is not null)
+        if (paymentRow is not null)
         {
-            transaction.ProviderPaymentId = request.RazorpayPaymentId;
-            transaction.Signature = request.RazorpaySignature;
-            transaction.Status = PaymentStatus.Paid;
+            paymentRow.ProviderPaymentId = request.RazorpayPaymentId;
+            paymentRow.Signature = request.RazorpaySignature;
+            paymentRow.Status = PaymentStatus.Paid;
+        }
+
+        var attempt = await dbContext.PaymentAttempts.FirstOrDefaultAsync(x => x.ProviderOrderId == request.RazorpayOrderId);
+        if (attempt is not null)
+        {
+            attempt.ProviderPaymentId = request.RazorpayPaymentId;
+            attempt.Status = "captured";
+            attempt.UpdatedAtUtc = DateTime.UtcNow;
         }
 
         await dbContext.SaveChangesAsync();
+        await CommitInventoryForPaidOrder(order);
+        await CommitPromotionForPaidOrder(order);
         await GrantSoftwareAccessForPaidOrder(order);
+        dbContext.OutboxMessages.Add(new OutboxMessage { Type = "payments.payment-captured", AggregateId = order.Id.ToString(), PayloadJson = JsonSerializer.Serialize(new { order.Id, order.TotalAmount, Provider = "Razorpay" }), OccurredAtUtc = DateTime.UtcNow });
+        await dbContext.SaveChangesAsync();
+        await verificationTransaction.CommitAsync();
         // Send email in background so payment verification doesn't time out.
         _backgroundTaskQueue.Queue(async (sp, ct) =>
         {
@@ -160,6 +240,7 @@ public class PaymentsController(
 
     [AllowAnonymous]
     [HttpPost("razorpay/webhook")]
+    [EnableRateLimiting("payment-webhook")]
     public async Task<IActionResult> RazorpayWebhook()
     {
         if (!Request.Headers.TryGetValue("X-Razorpay-Signature", out var signatureHeader))
@@ -177,43 +258,106 @@ public class PaymentsController(
         }
 
         using var payload = JsonDocument.Parse(body);
-        var eventName = payload.RootElement.GetProperty("event").GetString();
-        if (eventName == "payment.captured")
+        var eventName = payload.RootElement.GetProperty("event").GetString() ?? "unknown";
+        var eventKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+        if (await dbContext.WebhookReceipts.AnyAsync(x => x.Provider == "Razorpay" && x.EventKey == eventKey)) return Ok();
+
+        var receipt = new WebhookReceipt { Provider = "Razorpay", EventKey = eventKey, EventType = eventName, ReceivedAtUtc = DateTime.UtcNow };
+        dbContext.WebhookReceipts.Add(receipt);
+        try { await dbContext.SaveChangesAsync(); }
+        catch (DbUpdateException) { return Ok(); }
+
+        if (eventName != "payment.captured")
         {
-            var entity = payload.RootElement.GetProperty("payload").GetProperty("payment").GetProperty("entity");
-            var razorpayOrderId = entity.GetProperty("order_id").GetString();
-            var razorpayPaymentId = entity.GetProperty("id").GetString();
-            var amountPaise = entity.GetProperty("amount").GetInt32();
-
-            var order = await dbContext.Orders.FirstOrDefaultAsync(o => o.RazorpayOrderId == razorpayOrderId);
-            if (order is not null && order.PaymentStatus != PaymentStatus.Paid)
-            {
-                order.PaymentStatus = PaymentStatus.Paid;
-                order.Status = OrderStatus.Confirmed;
-                order.RazorpayPaymentId = razorpayPaymentId;
-                order.UpdatedAtUtc = DateTime.UtcNow;
-
-                dbContext.PaymentTransactions.Add(new PaymentTransaction
-                {
-                    OrderId = order.Id,
-                    ProviderOrderId = razorpayOrderId,
-                    ProviderPaymentId = razorpayPaymentId,
-                    Amount = amountPaise / 100m,
-                    Status = PaymentStatus.Paid,
-                    Signature = incomingSignature
-                });
-
-                await dbContext.SaveChangesAsync();
-                await GrantSoftwareAccessForPaidOrder(order);
-                _backgroundTaskQueue.Queue(async (sp, ct) =>
-                {
-                    var svc = sp.GetRequiredService<IOrderEmailService>();
-                    await svc.SendOrderConfirmationIfNeededAsync(order.Id, ct);
-                });
-            }
+            receipt.ProcessedAtUtc = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync();
+            return Ok();
         }
 
+        var entity = payload.RootElement.GetProperty("payload").GetProperty("payment").GetProperty("entity");
+        var razorpayOrderId = entity.GetProperty("order_id").GetString();
+        var razorpayPaymentId = entity.GetProperty("id").GetString();
+        var amountPaise = entity.GetProperty("amount").GetInt32();
+        var order = await dbContext.Orders.FirstOrDefaultAsync(o => o.RazorpayOrderId == razorpayOrderId);
+        if (order is null)
+        {
+            receipt.Failure = "Order not found.";
+            await dbContext.SaveChangesAsync();
+            return Ok();
+        }
+        if (amountPaise != checked((int)Math.Round(order.TotalAmount * 100m, MidpointRounding.AwayFromZero)))
+        {
+            receipt.Failure = "Captured amount did not match the server-owned order total.";
+            await dbContext.SaveChangesAsync();
+            return Ok();
+        }
+        if (order.PaymentStatus == PaymentStatus.Paid)
+        {
+            receipt.ProcessedAtUtc = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync();
+            return Ok();
+        }
+
+        await using var paymentTransaction = await dbContext.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        order.PaymentStatus = PaymentStatus.Paid;
+        order.Status = OrderStatus.Confirmed;
+        order.RazorpayPaymentId = razorpayPaymentId;
+        order.UpdatedAtUtc = DateTime.UtcNow;
+        var attempt = await dbContext.PaymentAttempts.FirstOrDefaultAsync(x => x.ProviderOrderId == razorpayOrderId);
+        if (attempt is not null) { attempt.ProviderPaymentId = razorpayPaymentId; attempt.Status = "captured"; attempt.UpdatedAtUtc = DateTime.UtcNow; }
+        dbContext.PaymentTransactions.Add(new PaymentTransaction
+        {
+            OrderId = order.Id, ProviderOrderId = razorpayOrderId, ProviderPaymentId = razorpayPaymentId,
+            Amount = amountPaise / 100m, Status = PaymentStatus.Paid, Signature = incomingSignature
+        });
+        await dbContext.SaveChangesAsync();
+        await CommitInventoryForPaidOrder(order);
+        await CommitPromotionForPaidOrder(order);
+        await GrantSoftwareAccessForPaidOrder(order);
+        receipt.ProcessedAtUtc = DateTime.UtcNow;
+        dbContext.OutboxMessages.Add(new OutboxMessage { Type = "payments.payment-captured", AggregateId = order.Id.ToString(), PayloadJson = JsonSerializer.Serialize(new { order.Id, order.TotalAmount, Provider = "Razorpay" }), OccurredAtUtc = DateTime.UtcNow });
+        await dbContext.SaveChangesAsync();
+        await paymentTransaction.CommitAsync();
+        _backgroundTaskQueue.Queue(async (sp, ct) =>
+        {
+            var svc = sp.GetRequiredService<IOrderEmailService>();
+            await svc.SendOrderConfirmationIfNeededAsync(order.Id, ct);
+        });
         return Ok();
+    }
+
+    private async Task CommitInventoryForPaidOrder(Order order)
+    {
+        if (!order.CheckoutQuoteId.HasValue) return;
+        var reservations = await dbContext.InventoryReservations.Include(x => x.InventoryItem)
+            .Where(x => x.CheckoutQuoteId == order.CheckoutQuoteId && x.Status == InventoryReservationStatus.Active).ToListAsync();
+        foreach (var reservation in reservations)
+        {
+            if (reservation.InventoryItem.OnHand < reservation.Quantity) throw new InvalidOperationException("Reserved inventory is no longer available.");
+            reservation.InventoryItem.OnHand -= reservation.Quantity;
+            reservation.Status = InventoryReservationStatus.Committed;
+            dbContext.StockMovements.Add(new StockMovement { InventoryItemId = reservation.InventoryItemId, QuantityDelta = -reservation.Quantity, Reason = "sale", Reference = $"order:{order.Id}", ActorUserId = order.UserId, CreatedAtUtc = DateTime.UtcNow });
+        }
+        await dbContext.SaveChangesAsync();
+    }
+
+    private async Task CommitPromotionForPaidOrder(Order order)
+    {
+        if (!order.CheckoutQuoteId.HasValue) return;
+        var quote = await dbContext.CheckoutQuotes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == order.CheckoutQuoteId.Value);
+        if (quote is null || string.IsNullOrWhiteSpace(quote.CouponCode) || quote.DiscountAmount <= 0) return;
+        if (await dbContext.PromotionRedemptions.AnyAsync(x => x.OrderId == order.Id)) return;
+        var promotion = await dbContext.Promotions.FirstOrDefaultAsync(x => x.Code == quote.CouponCode);
+        if (promotion is null) return;
+        dbContext.PromotionRedemptions.Add(new PromotionRedemption
+        {
+            PromotionId = promotion.Id,
+            UserId = order.UserId,
+            OrderId = order.Id,
+            DiscountAmount = quote.DiscountAmount,
+            RedeemedAtUtc = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
     }
 
     private static string ComputeRazorpaySignature(string orderId, string paymentId, string keySecret)
@@ -376,6 +520,28 @@ public class PaymentsController(
             .ThenBy(x => x.DurationInMonths)
             .Select(x => ((ProductPlan?)x.Plan, x.IsGroupPlan, x.DurationInMonths, x.LicenseCount))
             .FirstOrDefault();
+    }
+
+    private bool RazorpayCredentialsConfigured() =>
+        !string.IsNullOrWhiteSpace(_razorpay.KeyId) &&
+        !string.IsNullOrWhiteSpace(_razorpay.KeySecret) &&
+        _razorpay.KeyId.StartsWith("rzp_", StringComparison.Ordinal);
+
+    private static string ReadRazorpayError(string raw)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(raw);
+            if (json.RootElement.TryGetProperty("error", out var error) &&
+                error.TryGetProperty("description", out var description) &&
+                !string.IsNullOrWhiteSpace(description.GetString()))
+            {
+                return description.GetString()!;
+            }
+        }
+        catch (JsonException) { }
+
+        return "The payment provider rejected the order. Verify the Razorpay key ID, secret, account mode, and account status.";
     }
 
     // A free-month offer extends the purchased subscription; it is not a

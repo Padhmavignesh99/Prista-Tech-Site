@@ -9,21 +9,24 @@ public sealed class WorkspaceScheduledCallExpiryService(IServiceScopeFactory sco
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        while (!stoppingToken.IsCancellationRequested)
+        // Do not compete with startup/API traffic. Scheduled-call expiry does not
+        // require a five-second full join when there is normally no work to do.
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
         {
-            try
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await ExpireDueCalls(stoppingToken);
-                await timer.WaitForNextTickAsync(stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Scheduled workspace call expiry failed.");
-                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                try
+                {
+                    await ExpireDueCalls(stoppingToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogError(exception, "Scheduled workspace call expiry failed.");
+                }
             }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     private async Task ExpireDueCalls(CancellationToken cancellationToken)
@@ -31,8 +34,19 @@ public sealed class WorkspaceScheduledCallExpiryService(IServiceScopeFactory sco
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTime.UtcNow;
-        var sessions = await db.WorkspaceChatCallSessions.Include(session => session.Participants)
+        var dueSessionIds = await db.WorkspaceChatCallSessions
+            .AsNoTracking()
             .Where(session => session.Status == "active" && session.ScheduledEndAtUtc != null && session.ScheduledEndAtUtc <= now)
+            .OrderBy(session => session.ScheduledEndAtUtc)
+            .Select(session => session.WorkspaceChatCallSessionId)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+        if (dueSessionIds.Count == 0) return;
+
+        var sessions = await db.WorkspaceChatCallSessions
+            .Include(session => session.Participants)
+            .AsSplitQuery()
+            .Where(session => dueSessionIds.Contains(session.WorkspaceChatCallSessionId))
             .ToListAsync(cancellationToken);
         if (sessions.Count == 0) return;
 

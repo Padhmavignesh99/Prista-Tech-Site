@@ -1,0 +1,66 @@
+name: Build, test, and scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore E-Commerence.sln
+      - run: dotnet build E-Commerence.sln -c Release --no-restore --warnaserror
+      - run: dotnet test E-Commerence.sln -c Release --no-build
+      - run: dotnet list E-Commerence.sln package --vulnerable --include-transitive
+
+  storefront:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Angular/iot-ecommerce
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Angular/iot-ecommerce/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  containers:
+    if: github.event_name == 'push'
+    needs: [api, storefront]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: API/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/prista-api:${{ github.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: Angular/iot-ecommerce
+          file: Angular/iot-ecommerce/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/prista-storefront:${{ github.sha }}

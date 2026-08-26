@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { WorkspaceChatCryptoService } from './workspace-chat-crypto.service';
+import { AuthService } from './auth.service';
+
+const authStub = {} as AuthService;
 
 describe('WorkspaceChatCryptoService', () => {
   it('encrypts and decrypts a recipient device envelope without exposing plaintext', async () => {
-    const service = new WorkspaceChatCryptoService();
+    const service = new WorkspaceChatCryptoService(authStub);
     const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
     const publicKeyJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
     const privateKeyJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
@@ -20,7 +23,7 @@ describe('WorkspaceChatCryptoService', () => {
   });
 
   it('cannot decrypt an envelope addressed to another device', async () => {
-    const service = new WorkspaceChatCryptoService();
+    const service = new WorkspaceChatCryptoService(authStub);
     const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
     const publicKeyJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
     const privateKeyJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
@@ -33,7 +36,7 @@ describe('WorkspaceChatCryptoService', () => {
   });
 
   it('encrypts attachment bytes and restores their protected name and media type', async () => {
-    const service = new WorkspaceChatCryptoService();
+    const service = new WorkspaceChatCryptoService(authStub);
     const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
     const publicKeyJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
     const privateKeyJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
@@ -55,7 +58,7 @@ describe('WorkspaceChatCryptoService', () => {
   });
 
   it('wraps a conversation epoch to a device and uses it for multiple AES-GCM payloads', async () => {
-    const service = new WorkspaceChatCryptoService();
+    const service = new WorkspaceChatCryptoService(authStub);
     const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
     const publicKeyJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
     const privateKeyJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);

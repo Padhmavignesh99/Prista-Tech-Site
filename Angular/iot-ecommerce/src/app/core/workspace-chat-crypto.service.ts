@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { WorkspaceChatDeviceEncryptionKey, WorkspaceChatEncryptedEnvelope, WorkspaceChatEncryptedEnvelopeRequest } from './models';
+import { AuthService } from './auth.service';
 
 interface StoredDeviceIdentity { deviceKeyId: string; privateKey: CryptoKey; publicKeyJwk: JsonWebKey; }
 interface EncryptedFileMetadata { version: 1; key: string; iv: string; name: string; type: string; size: number; caption?: string; }
@@ -8,7 +9,8 @@ interface EncryptedFileMetadata { version: 1; key: string; iv: string; name: str
 export class WorkspaceChatCryptoService {
   private readonly databaseName = 'pristatech-workspace-crypto';
   private readonly storeName = 'device-identities';
-  private readonly identityKey = 'workspace-chat-v1';
+
+  constructor(private readonly auth: AuthService) {}
 
   async ensureDeviceIdentity(): Promise<{ deviceKeyId: string; publicKeyJwk: string; deviceName: string }> {
     let identity = await this.readIdentity();
@@ -129,17 +131,18 @@ export class WorkspaceChatCryptoService {
 
   private async readIdentity(): Promise<StoredDeviceIdentity | null> {
     const database = await this.openDatabase();
-    try { return await new Promise((resolve, reject) => { const request = database.transaction(this.storeName, 'readonly').objectStore(this.storeName).get(this.identityKey); request.onsuccess = () => resolve(request.result || null); request.onerror = () => reject(request.error); }); }
+    try { return await new Promise((resolve, reject) => { const request = database.transaction(this.storeName, 'readonly').objectStore(this.storeName).get(this.identityKey()); request.onsuccess = () => resolve(request.result || null); request.onerror = () => reject(request.error); }); }
     finally { database.close(); }
   }
 
   private async writeIdentity(identity: StoredDeviceIdentity): Promise<void> {
     const database = await this.openDatabase();
-    try { await new Promise<void>((resolve, reject) => { const request = database.transaction(this.storeName, 'readwrite').objectStore(this.storeName).put(identity, this.identityKey); request.onsuccess = () => resolve(); request.onerror = () => reject(request.error); }); }
+    try { await new Promise<void>((resolve, reject) => { const request = database.transaction(this.storeName, 'readwrite').objectStore(this.storeName).put(identity, this.identityKey()); request.onsuccess = () => resolve(); request.onerror = () => reject(request.error); }); }
     finally { database.close(); }
   }
 
   private toBase64(value: ArrayBuffer | ArrayBufferView): string { const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength); let binary = ''; bytes.forEach(byte => binary += String.fromCharCode(byte)); return btoa(binary); }
   private fromBase64(value: string): ArrayBuffer { return Uint8Array.from(atob(value), character => character.charCodeAt(0)).buffer; }
+  private identityKey(): string { const scope = this.auth.currentUserId() || this.auth.currentUserEmail().trim().toLowerCase() || 'anonymous'; return `workspace-chat-v2:${scope}`; }
   private deviceName(): string { const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || 'Browser'; return `${platform} · ${/Mobile|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop'} browser`.slice(0, 120); }
 }

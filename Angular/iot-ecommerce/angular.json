@@ -28,7 +28,15 @@
             "styles": [
               "src/styles.css"
             ],
-            "serviceWorker": "ngsw-config.json"
+            "serviceWorker": "ngsw-config.json",
+            "server": "src/main.server.ts",
+            "outputMode": "server",
+            "security": {
+              "allowedHosts": []
+            },
+            "ssr": {
+              "entry": "src/server.ts"
+            }
           },
           "configurations": {
             "production": {
@@ -40,8 +48,8 @@
                   },
                   {
                     "type": "anyComponentStyle",
-                    "maximumWarning": "100kB",
-                    "maximumError": "120kB"
+                    "maximumWarning": "160kB",
+                    "maximumError": "175kB"
                   }
                 ],
               "outputHashing": "all"

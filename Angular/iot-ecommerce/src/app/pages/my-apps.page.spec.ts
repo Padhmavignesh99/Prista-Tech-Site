@@ -1,0 +1,77 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
+import { AccountContextService } from '../core/account-context.service';
+import { SoftwareAppsService } from '../core/software-apps.service';
+import { ToastService } from '../core/toast.service';
+import { MyAppsPageComponent } from './my-apps.page';
+
+describe('MyAppsPageComponent group account', () => {
+  it('renders an assigned app with its Open app button', async () => {
+    const app = {
+      softwareAppId: 300,
+      code: 'SPC',
+      name: 'SPC',
+      subtitle: 'Statistical Process Control',
+      description: '',
+      category: 'Software',
+      price: 0,
+      isNewRelease: false,
+      isInstalled: true,
+      planType: 'Group Plan',
+      licenseCount: 1,
+      isLicenseExpired: false,
+      licenseEndOn: '2027-02-24T00:00:00Z'
+    };
+    const apps = {
+      groupSubscribedApps: signal([app]),
+      subscribedApps: signal([]),
+      mySubscriptions: signal([]),
+      groupAppsLoading: signal(false),
+      groupAppsError: signal<string | null>(null),
+      refreshApps: vi.fn().mockResolvedValue(undefined),
+      refreshMyApps: vi.fn().mockResolvedValue(undefined),
+      refreshGroupApps: vi.fn().mockResolvedValue(undefined),
+      getActiveSubscriptionForProduct: vi.fn().mockReturnValue(null)
+    };
+    const accountContext = {
+      isGroupAccount: signal(true),
+      selectedGroupId: signal(100),
+      selectedGroup: signal({ groupId: 100, name: 'Developer Team' })
+    };
+    const auth = {
+      isAuthenticated: signal(true),
+      isAdmin: signal(false),
+      currentUserId: signal(20)
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [MyAppsPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: SoftwareAppsService, useValue: apps },
+        { provide: AccountContextService, useValue: accountContext },
+        { provide: AuthService, useValue: auth },
+        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn() } },
+        { provide: ToastService, useValue: { show: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } }
+        }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(MyAppsPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Developer Team Applications');
+    expect(text).toContain('SPC');
+    expect(text).toContain('Open app');
+  });
+});

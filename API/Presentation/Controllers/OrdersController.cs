@@ -104,8 +104,14 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
             });
         }
 
-        var shippingPrice = Math.Max(0, request.ShippingPrice);
-        var discountPrice = Math.Max(0, request.DiscountPrice);
+        var isProtectedGroupLicenseCheckout = request.Items.Any(i => i.IsGroupPlan);
+        // Keep the established group-license checkout contract untouched. All other
+        // legacy callers now receive server-owned shipping and cannot submit a discount.
+        // New clients should use /api/v2/checkout/quotes.
+        var shippingPrice = isProtectedGroupLicenseCheckout
+            ? Math.Max(0, request.ShippingPrice)
+            : request.Items.Sum(i => products[i.ProductId].IsApp == true ? 0 : products[i.ProductId].ShippingPrice * i.Quantity);
+        var discountPrice = isProtectedGroupLicenseCheckout ? Math.Max(0, request.DiscountPrice) : 0m;
         var total = subtotal + shippingPrice - discountPrice;
         if (total < 0)
         {
@@ -129,6 +135,9 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
 
+        Response.Headers.TryAdd("Deprecation", "true");
+        Response.Headers.TryAdd("Sunset", "Wed, 31 Dec 2026 23:59:59 GMT");
+        Response.Headers.TryAdd("Link", "</api/v2/checkout/quotes>; rel=\"successor-version\"");
         return Ok(order.ToDto());
     }
 

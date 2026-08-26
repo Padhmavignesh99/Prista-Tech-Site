@@ -6,9 +6,8 @@ import { AuthService } from '../core/auth.service';
 import { CartService } from '../core/cart.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
-import { UserAddress } from '../core/models';
+import { RazorpayOrderResponse, UserAddress } from '../core/models';
 import { ToastService } from '../core/toast.service';
-import { environment } from '../../environment';
 
 type CheckoutTab = 'shipping' | 'review';
 
@@ -311,6 +310,8 @@ export class CheckoutPageComponent implements OnInit {
   readonly addresses = signal<UserAddress[]>([]);
   readonly selectedAddressId = signal<number | null>(null);
   private readonly placedOrderTotal = signal(0);
+  private pendingPaymentOrderId: number | null = null;
+  private pendingPaymentTotal = 0;
   private readonly razorpayCheckoutScriptUrl = 'https://checkout.razorpay.com/v1/checkout.js';
   private razorpayScriptPromise: Promise<void> | null = null;
   readonly placeholderImage =
@@ -403,35 +404,18 @@ export class CheckoutPageComponent implements OnInit {
     this.message.set('');
     this.loadRazorpayScript()
       .then(() => {
-        this.api
-          .checkout(
-            '',
-            this.requiresShippingAddress() ? this.selectedAddressId() : null,
-            this.cart.shippingPrice(),
-            this.cart.discountTotal(),
-            items
-          )
-          .subscribe({
-            next: (order) => {
-              this.placedOrderTotal.set(order.totalAmount);
-              this.api.createRazorpayOrder(order.id).subscribe({
-                next: (paymentOrder) => this.openRazorpay(order.id, paymentOrder),
-                error: (err) => {
-                  this.busy.set(false);
-                  const apiMessage = err?.error?.message;
-                  const apiError = err?.error?.error;
-                  const detail = typeof apiError === 'string' ? apiError : '';
-                  this.message.set(
-                    apiMessage ? `${apiMessage}${detail ? ` ${detail}` : ''}` : 'Order created, but Razorpay order creation failed.'
-                  );
-                }
-              });
-            },
-            error: (err) => {
-              this.busy.set(false);
-              this.message.set(err?.error ?? 'Checkout failed.');
-            }
-          });
+        if (this.pendingPaymentOrderId) {
+          this.startPayment(this.pendingPaymentOrderId, this.pendingPaymentTotal);
+          return;
+        }
+
+        // Group-license purchases intentionally retain their established checkout process.
+        if (items.some((item) => item.isGroupPlan)) {
+          this.placeGroupLicenseOrder(items);
+          return;
+        }
+
+        this.placeCommerceOrder(items);
       })
       .catch(() => {
         this.busy.set(false);
@@ -439,11 +423,79 @@ export class CheckoutPageComponent implements OnInit {
       });
   }
 
+  private placeGroupLicenseOrder(
+    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
+  ): void {
+    this.api
+      .checkout(
+        '',
+        this.requiresShippingAddress() ? this.selectedAddressId() : null,
+        this.cart.shippingPrice(),
+        this.cart.discountTotal(),
+        items
+      )
+      .subscribe({
+        next: (order) => this.startPayment(order.id, order.totalAmount),
+        error: (err) => this.failCheckout(err, 'Checkout failed.')
+      });
+  }
+
+  private placeCommerceOrder(
+    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
+  ): void {
+    const shippingAddressId = this.requiresShippingAddress() ? this.selectedAddressId() : null;
+    this.api.createCheckoutQuote(shippingAddressId, items).subscribe({
+      next: (quote) => {
+        const idempotencyKey = this.newIdempotencyKey();
+        this.api.createOrderFromQuote(quote.quoteId, idempotencyKey).subscribe({
+          next: (order) => this.startPayment(order.orderId, order.totalAmount),
+          error: (err) => this.failCheckout(err, 'Unable to create the order from this quote.')
+        });
+      },
+      error: (err) => this.failCheckout(err, 'Unable to calculate a current checkout quote.')
+    });
+  }
+
+  private startPayment(orderId: number, totalAmount: number): void {
+    // Reuse this local order when a gateway/configuration failure is retried;
+    // otherwise each Pay Now click would create another unpaid order.
+    this.pendingPaymentOrderId = orderId;
+    this.pendingPaymentTotal = totalAmount;
+    this.placedOrderTotal.set(totalAmount);
+    this.api.createRazorpayOrder(orderId).subscribe({
+      next: (paymentOrder) => this.openRazorpay(orderId, paymentOrder),
+      error: (err) => this.failCheckout(err, 'Order created, but Razorpay order creation failed.')
+    });
+  }
+
+  private failCheckout(err: any, fallback: string): void {
+    this.busy.set(false);
+    const error = err?.error;
+    const detail = this.paymentErrorDetail(error);
+    this.message.set(typeof detail === 'string' && detail.trim() ? detail : fallback);
+  }
+
+  private paymentErrorDetail(error: any): string {
+    if (typeof error === 'string') {
+      try { return this.paymentErrorDetail(JSON.parse(error)); } catch { return error; }
+    }
+    if (!error || typeof error !== 'object') return '';
+    return error.detail || error.title || error.message || this.paymentErrorDetail(error.error);
+  }
+
+  private newIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+
+    return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
   goToCart(): void {
     void this.router.navigateByUrl('/cart');
   }
 
-  private openRazorpay(orderId: number, paymentOrder: any): void {
+  private openRazorpay(orderId: number, paymentOrder: RazorpayOrderResponse): void {
     const razorpay = (window as any).Razorpay;
     if (!razorpay) {
       this.busy.set(false);
@@ -451,9 +503,18 @@ export class CheckoutPageComponent implements OnInit {
       return;
     }
 
+    const checkoutKey = String(paymentOrder.key || '').trim();
+    if (!checkoutKey || !paymentOrder.razorpayOrderId) {
+      this.busy.set(false);
+      this.message.set('Razorpay returned an invalid checkout configuration. Please contact support.');
+      return;
+    }
+
     const instance = new razorpay({
-      key: environment.razorpay.keyId,
-      amount: Number(paymentOrder.amount) * 100,
+      // Always use the public key returned by the API that created this order.
+      // A separately compiled Angular key can belong to a different test/live account.
+      key: checkoutKey,
+      amount: Math.round(Number(paymentOrder.amount) * 100),
       currency: paymentOrder.currency,
       name: 'Prista Tech',
       description: `Order #${orderId}`,
@@ -470,6 +531,8 @@ export class CheckoutPageComponent implements OnInit {
             next: () => {
               const paidAmount = this.placedOrderTotal();
               this.busy.set(false);
+              this.pendingPaymentOrderId = null;
+              this.pendingPaymentTotal = 0;
               this.cart.clear();
               this.selectedAddressId.set(null);
               void this.softwareApps.refreshMyApps();
@@ -486,9 +549,22 @@ export class CheckoutPageComponent implements OnInit {
             }
           });
       },
+      modal: {
+        ondismiss: () => {
+          this.busy.set(false);
+          this.message.set('Payment was cancelled. You can click Pay Now to try again.');
+        }
+      },
       theme: { color: '#0f7589' }
     });
 
+    instance.on('payment.failed', (response: any) => {
+      this.busy.set(false);
+      const description = response?.error?.description;
+      this.message.set(typeof description === 'string' && description.trim()
+        ? description
+        : 'Razorpay could not complete the payment. Please try again.');
+    });
     instance.open();
   }
 

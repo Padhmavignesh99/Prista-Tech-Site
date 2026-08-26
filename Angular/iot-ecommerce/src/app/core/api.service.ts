@@ -12,6 +12,8 @@ import {
   ApiUser,
   CancellationRequest,
   CareerSubmission,
+  CheckoutQuote,
+  AssignLicensePageData,
   AssignLicenseItem,
   DepartmentItem,
   DesignationItem,
@@ -44,6 +46,7 @@ import {
   SiteItem,
   UserAddress,
   TwoFactorSecurityStatus,
+  V2OrderCreated,
   WorkspaceChatMessage,
   WorkspaceChatPreference,
   WorkspaceChatAuditEvent,
@@ -109,6 +112,7 @@ import {
   mapTenantTypes,
   mapVariables,
   mapAssignLicenses,
+  mapAssignLicensePageData,
   toProductPayload,
   toProductCategoryPayload,
   toProfilePayload,
@@ -204,6 +208,32 @@ export class ApiService {
         toCheckoutPayload(shippingAddress, shippingAddressId, shippingPrice, discountPrice, items)
       )
       .pipe(map((res) => mapOrder(res)));
+  }
+
+  createCheckoutQuote(
+    shippingAddressId: number | null,
+    items: Array<{
+      productId: number;
+      productVariantId?: number;
+      productPlanId?: number;
+      quantity: number;
+      isGroupPlan?: boolean;
+    }>,
+    couponCode?: string
+  ): Observable<CheckoutQuote> {
+    return this.http.post<CheckoutQuote>(`${appConfigValues.apiBaseUrl}/v2/checkout/quotes`, {
+      shippingAddressId: shippingAddressId ?? undefined,
+      couponCode: couponCode?.trim() || undefined,
+      items
+    });
+  }
+
+  createOrderFromQuote(quoteId: string, idempotencyKey: string): Observable<V2OrderCreated> {
+    return this.http.post<V2OrderCreated>(
+      `${appConfigValues.apiBaseUrl}/v2/orders`,
+      { quoteId },
+      { headers: { 'Idempotency-Key': idempotencyKey } }
+    );
   }
 
   getMyOrders(): Observable<Order[]> {
@@ -1157,6 +1187,12 @@ export class ApiService {
       .pipe(map((res) => mapAssignLicenses(res)));
   }
 
+  getAssignLicensePageData(): Observable<AssignLicensePageData> {
+    return this.http
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/page-data`)
+      .pipe(map((res) => mapAssignLicensePageData(res)));
+  }
+
   getAssignableSubscriptions(): Observable<Subscription[]> {
     return this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/assignLicenses/subscriptions`)
@@ -1289,7 +1325,10 @@ export class ApiService {
 
   getGroupSoftwareApps(groupId: number): Observable<SoftwareApp[]> {
     return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/groups/${Number(groupId)}`)
+      .get<unknown>(`${appConfigValues.apiBaseUrl}/softwareapps/groups/${Number(groupId)}`, {
+        params: { refresh: Date.now().toString() },
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' }
+      })
       .pipe(map((res) => mapSoftwareApps(res)));
   }
 

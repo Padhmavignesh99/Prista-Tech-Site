@@ -2,7 +2,8 @@ import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs/operators';
 import { map } from 'rxjs/operators';
-import { Observable } from 'rxjs';
+import { Observable, catchError, throwError } from 'rxjs';
+import { Capacitor } from '@capacitor/core';
 import { appConfigValues } from './config';
 import { ApiMessage, AuthResponse, QrLoginStart, QrLoginStatus } from './models';
 import { mapAuthResponse, mapMessage, toGoogleAuthPayload, toLoginPayload, toRegisterPayload } from './api.mappers';
@@ -12,26 +13,45 @@ const ROLES_KEY = 'prista_roles';
 const USER_KEY = 'prista_user';
 const USER_IMAGE_KEY = 'prista_user_image';
 const USER_EMAIL_KEY = 'prista_user_email';
+const USER_ID_KEY = 'prista_user_id';
 const FORCED_STANDARD_USER_EMAIL = 'padhmavignesh99@gmail.com';
+
+function storageGet(key: string): string | null {
+  try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key: string, value: string): void {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, value); } catch { /* restricted storage */ }
+}
+function storageRemove(key: string): void {
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key); } catch { /* restricted storage */ }
+}
+function storedRoles(): string[] {
+  try { return JSON.parse(storageGet(ROLES_KEY) ?? '[]') as string[]; } catch { return []; }
+}
+function isNativeClient(): boolean {
+  return typeof window !== 'undefined' && Capacitor.isNativePlatform();
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly tokenSignal = signal<string | null>(localStorage.getItem(TOKEN_KEY));
-  private readonly rolesSignal = signal<string[]>(
-    JSON.parse(localStorage.getItem(ROLES_KEY) ?? '[]') as string[]
-  );
-  private readonly userSignal = signal<string>(localStorage.getItem(USER_KEY) ?? '');
-  private readonly userEmailSignal = signal<string>(localStorage.getItem(USER_EMAIL_KEY) ?? '');
-  private readonly userImageSignal = signal<string>(localStorage.getItem(USER_IMAGE_KEY) ?? '');
+  private readonly tokenSignal = signal<string | null>(isNativeClient() ? storageGet(TOKEN_KEY) : null);
+  private readonly authenticatedSignal = signal(isNativeClient() ? !!storageGet(TOKEN_KEY) : !!storageGet(USER_EMAIL_KEY));
+  private readonly rolesSignal = signal<string[]>(storedRoles());
+  private readonly userSignal = signal<string>(storageGet(USER_KEY) ?? '');
+  private readonly userEmailSignal = signal<string>(storageGet(USER_EMAIL_KEY) ?? '');
+  private readonly userImageSignal = signal<string>(storageGet(USER_IMAGE_KEY) ?? '');
+  private readonly userIdSignal = signal<number>(Number(storageGet(USER_ID_KEY)) || 0);
 
-  readonly isAuthenticated = computed(() => !!this.tokenSignal());
+  readonly isAuthenticated = computed(() => this.authenticatedSignal());
   readonly isAdmin = computed(() => this.rolesSignal().some((r) => r.toLowerCase() === 'admin'));
   readonly currentUser = computed(() => this.userSignal());
   readonly currentUserEmail = computed(() => this.userEmailSignal());
   readonly currentUserImage = computed(() => this.userImageSignal());
-  readonly currentUserId = computed(() => this.resolveUserIdFromToken(this.tokenSignal()));
+  readonly currentUserId = computed(() => this.userIdSignal() || this.resolveUserIdFromToken(this.tokenSignal()));
 
-  constructor(private readonly http: HttpClient) {}
+  constructor(private readonly http: HttpClient) {
+    if (!isNativeClient()) storageRemove(TOKEN_KEY);
+  }
 
   register(fullName: string, email: string, alternateEmailId: string | undefined, password: string, profileImageDataUrl?: string): Observable<AuthResponse> {
     return this.http
@@ -125,16 +145,24 @@ export class AuthService {
   }
 
   logout(): void {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(ROLES_KEY);
-    localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(USER_EMAIL_KEY);
-    localStorage.removeItem(USER_IMAGE_KEY);
+    this.http.post<void>(`${appConfigValues.apiBaseUrl}/auth/logout`, {}).subscribe({ error: () => {} });
+    this.clearSession();
+  }
+
+  private clearSession(): void {
+    storageRemove(TOKEN_KEY);
+    storageRemove(ROLES_KEY);
+    storageRemove(USER_KEY);
+    storageRemove(USER_EMAIL_KEY);
+    storageRemove(USER_IMAGE_KEY);
+    storageRemove(USER_ID_KEY);
     this.tokenSignal.set(null);
+    this.authenticatedSignal.set(false);
     this.rolesSignal.set([]);
     this.userSignal.set('');
     this.userEmailSignal.set('');
     this.userImageSignal.set('');
+    this.userIdSignal.set(0);
   }
 
   getToken(): string | null {
@@ -147,37 +175,63 @@ export class AuthService {
 
   validateSession(): Observable<void> {
     return this.http
-      .get<unknown>(`${appConfigValues.apiBaseUrl}/auth/session`)
-      .pipe(map(() => undefined));
+      .get<{ userId?: number; email?: string; fullName?: string; roles?: string[] }>(`${appConfigValues.apiBaseUrl}/auth/session`)
+      .pipe(
+        tap((session) => {
+          const userId = Number(session.userId) || 0;
+          const email = String(session.email || '');
+          const fullName = String(session.fullName || email);
+          const roles = Array.isArray(session.roles) ? session.roles : [];
+          storageSet(USER_ID_KEY, String(userId));
+          storageSet(USER_EMAIL_KEY, email);
+          storageSet(USER_KEY, fullName);
+          storageSet(ROLES_KEY, JSON.stringify(roles));
+          this.userIdSignal.set(userId);
+          this.userEmailSignal.set(email);
+          this.userSignal.set(fullName);
+          this.rolesSignal.set(roles);
+          this.authenticatedSignal.set(true);
+        }),
+        map(() => undefined),
+        catchError((error) => {
+          this.clearSession();
+          return throwError(() => error);
+        })
+      );
   }
 
   setCurrentUserName(fullName: string): void {
-    localStorage.setItem(USER_KEY, fullName);
+    storageSet(USER_KEY, fullName);
     this.userSignal.set(fullName);
   }
 
   setCurrentUserImage(profileImageDataUrl: string): void {
-    localStorage.setItem(USER_IMAGE_KEY, profileImageDataUrl);
+    storageSet(USER_IMAGE_KEY, profileImageDataUrl);
     this.userImageSignal.set(profileImageDataUrl);
   }
 
   private setSession(response: AuthResponse): void {
-    if (response.requiresTwoFactor || !response.token) {
+    const nativeClient = isNativeClient();
+    if (response.requiresTwoFactor || (nativeClient && !response.token)) {
       return;
     }
     const normalizedEmail = (response.email ?? '').trim().toLowerCase();
     const resolvedRoles = normalizedEmail === FORCED_STANDARD_USER_EMAIL ? ['User'] : (response.roles ?? []);
 
-    localStorage.setItem(TOKEN_KEY, response.token);
-    localStorage.setItem(ROLES_KEY, JSON.stringify(resolvedRoles));
-    localStorage.setItem(USER_KEY, response.fullName ?? response.email);
-    localStorage.setItem(USER_EMAIL_KEY, response.email ?? '');
-    localStorage.setItem(USER_IMAGE_KEY, response.profileImageDataUrl ?? '');
-    this.tokenSignal.set(response.token);
+    if (nativeClient) storageSet(TOKEN_KEY, response.token);
+    else storageRemove(TOKEN_KEY);
+    storageSet(ROLES_KEY, JSON.stringify(resolvedRoles));
+    storageSet(USER_KEY, response.fullName ?? response.email);
+    storageSet(USER_EMAIL_KEY, response.email ?? '');
+    storageSet(USER_IMAGE_KEY, response.profileImageDataUrl ?? '');
+    storageSet(USER_ID_KEY, String(Number(response.userId) || 0));
+    this.tokenSignal.set(nativeClient ? response.token : null);
+    this.authenticatedSignal.set(true);
     this.rolesSignal.set(resolvedRoles);
     this.userSignal.set(response.fullName ?? response.email);
     this.userEmailSignal.set(response.email ?? '');
     this.userImageSignal.set(response.profileImageDataUrl ?? '');
+    this.userIdSignal.set(Number(response.userId) || 0);
   }
 
   private resolveUserIdFromToken(token: string | null): number {

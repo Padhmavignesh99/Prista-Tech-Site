@@ -730,6 +730,39 @@ public static class DataSeeder
         }
     }
 
+    public static async Task SeedCommerceVariantsAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var products = await db.Products.Include(x => x.Variants).Include(x => x.ProductIndividualPlans).ToListAsync();
+        foreach (var product in products.Where(x => x.Variants.Count == 0))
+        {
+            var isSoftware = product.IsApp == true;
+            var variant = new ProductVariant
+            {
+                ProductId = product.ProductId,
+                Sku = $"PRISTA-{product.ProductId}",
+                Slug = $"{Slug(product.Title)}-{product.ProductId}",
+                Kind = isSoftware ? ProductKind.Software : ProductKind.Physical,
+                Price = isSoftware ? 0 : product.ProductIndividualPlans.Where(x => x.IsActive != false)
+                    .OrderBy(x => x.DurationInMonths == 0 ? 0 : 1).ThenBy(x => x.DurationInMonths).Select(x => x.Price).FirstOrDefault(),
+                GstRate = product.GstTax,
+                TrackInventory = !isSoftware,
+                IsActive = product.IsActive == true
+            };
+            db.ProductVariants.Add(variant);
+            if (!isSoftware) db.InventoryItems.Add(new InventoryItem { ProductVariant = variant, OnHand = 0, ReorderThreshold = 0 });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static string Slug(string value)
+    {
+        var chars = value.Trim().ToLowerInvariant().Select(x => char.IsLetterOrDigit(x) ? x : '-').ToArray();
+        var slug = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return slug.Length <= 140 ? slug : slug[..140];
+    }
+
     private sealed class CountryStateSeed
     {
         [JsonPropertyName("name")]

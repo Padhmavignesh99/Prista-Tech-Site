@@ -42,4 +42,5 @@ public partial class Product
     public virtual ICollection<ProductImage> ProductImages { get; } = new List<ProductImage>();
     public virtual ICollection<Subscription> Subscriptions { get; } = new List<Subscription>();
     public virtual ICollection<UserApplication> UserApplications { get; } = new List<UserApplication>();
+    public virtual ICollection<ProductVariant> Variants { get; } = new List<ProductVariant>();
 }

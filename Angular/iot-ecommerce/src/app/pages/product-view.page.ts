@@ -1,7 +1,7 @@
-import { CurrencyPipe, Location } from '@angular/common';
-import { Component, ElementRef, OnDestroy, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
+import { CurrencyPipe, DOCUMENT, Location, isPlatformBrowser } from '@angular/common';
+import { Component, ElementRef, Inject, OnDestroy, PLATFORM_ID, ViewChild, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, Meta, SafeResourceUrl, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Params, Router } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -1236,10 +1236,14 @@ export class ProductViewPageComponent implements OnDestroy {
     private readonly router: Router,
     private readonly location: Location,
     private readonly toast: ToastService,
-    private readonly sanitizer: DomSanitizer
+    private readonly sanitizer: DomSanitizer,
+    private readonly pageTitle: Title,
+    private readonly meta: Meta,
+    @Inject(DOCUMENT) private readonly document: Document,
+    @Inject(PLATFORM_ID) private readonly platformId: object
   ) {
     this.updateSimilarVisible();
-    window.addEventListener('resize', this.resizeHandler, { passive: true });
+    if (isPlatformBrowser(this.platformId)) window.addEventListener('resize', this.resizeHandler, { passive: true });
     this.routeSub = combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([params]) => {
       const id = Number(params.get('id'));
       this.applyRouteContext();
@@ -1252,13 +1256,13 @@ export class ProductViewPageComponent implements OnDestroy {
     this.routeSub?.unsubscribe();
     this.stopAutoSlide();
     this.activeVideoUrl.set(null);
-    window.removeEventListener('resize', this.resizeHandler);
+    if (isPlatformBrowser(this.platformId)) window.removeEventListener('resize', this.resizeHandler);
   }
 
   goBack(): void {
     // Preserve filters, category selections, and the exact page that opened this
     // detail view. The route-based fallback remains for detail URLs opened directly.
-    if (window.history.length > 1) {
+    if (isPlatformBrowser(this.platformId) && window.history.length > 1) {
       this.location.back();
       return;
     }
@@ -1327,6 +1331,7 @@ export class ProductViewPageComponent implements OnDestroy {
     this.api.getProductById(id, fromAdmin).subscribe({
       next: (product) => {
         this.product.set(product);
+        this.updateProductMetadata(product);
         this.loadSoftwarePlans(product);
         this.currentImageIndex.set(0);
         this.startAutoSlide();
@@ -1620,6 +1625,70 @@ export class ProductViewPageComponent implements OnDestroy {
     ];
   }
 
+  private updateProductMetadata(product: Product): void {
+    const title = `${product.title} | Prista Tech`;
+    const description = (product.shortDescription || product.productDescription || `Buy ${product.title} from Prista Tech`).trim();
+    const origin = this.document.location?.origin || '';
+    const canonicalUrl = `${origin}/products/${product.productId}`;
+    this.pageTitle.setTitle(title);
+    this.meta.updateTag({ name: 'description', content: description.slice(0, 160) });
+    this.meta.updateTag({ property: 'og:type', content: 'product' });
+    this.meta.updateTag({ property: 'og:title', content: title });
+    this.meta.updateTag({ property: 'og:description', content: description.slice(0, 200) });
+    this.meta.updateTag({ property: 'og:url', content: canonicalUrl });
+
+    let canonical = this.document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = this.document.createElement('link');
+      canonical.rel = 'canonical';
+      this.document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
+
+    const ratings = this.reviews();
+    const structuredData: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.title,
+      description,
+      sku: `PRISTA-${product.productId}`,
+      category: product.productCategoryName,
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'INR',
+        price: product.price,
+        availability: product.isUpcoming ? 'https://schema.org/PreOrder' : 'https://schema.org/InStock',
+        url: canonicalUrl,
+        shippingDetails: {
+          '@type': 'OfferShippingDetails',
+          shippingRate: { '@type': 'MonetaryAmount', currency: 'INR', value: product.shippingPrice || 0 },
+          shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'IN' }
+        },
+        hasMerchantReturnPolicy: {
+          '@type': 'MerchantReturnPolicy',
+          applicableCountry: 'IN',
+          returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+          merchantReturnDays: 7
+        }
+      }
+    };
+    if (ratings.length > 0) {
+      structuredData['aggregateRating'] = {
+        '@type': 'AggregateRating',
+        ratingValue: ratings.reduce((sum, review) => sum + review.rating, 0) / ratings.length,
+        reviewCount: ratings.length
+      };
+    }
+    let script = this.document.head.querySelector<HTMLScriptElement>('#product-json-ld');
+    if (!script) {
+      script = this.document.createElement('script');
+      script.id = 'product-json-ld';
+      script.type = 'application/ld+json';
+      this.document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(structuredData).replace(/</g, '\\u003c');
+  }
+
   planDurationLabel(plan: SoftwarePlanCard): string {
     const duration = `${plan.durationInMonths} month${plan.durationInMonths === 1 ? '' : 's'}`;
     return plan.freePlan ? `${duration} + ${plan.freeMonth || 1} month free*` : `${duration}`;
@@ -1873,6 +1942,7 @@ export class ProductViewPageComponent implements OnDestroy {
     this.api.getProductReviews(product.productId).subscribe({
       next: (items) => {
         this.reviews.set(items ?? []);
+        this.updateProductMetadata(product);
         this.reviewsLoading.set(false);
       },
       error: () => {

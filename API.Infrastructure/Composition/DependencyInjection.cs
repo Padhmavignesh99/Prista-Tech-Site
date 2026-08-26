@@ -62,6 +62,10 @@ public static class DependencyInjection
                         {
                             context.Token = accessToken;
                         }
+                        else if (string.IsNullOrWhiteSpace(context.Token) && context.Request.Cookies.TryGetValue("prista_access", out var cookieToken))
+                        {
+                            context.Token = cookieToken;
+                        }
                         return Task.CompletedTask;
                     },
                     OnTokenValidated = async context =>

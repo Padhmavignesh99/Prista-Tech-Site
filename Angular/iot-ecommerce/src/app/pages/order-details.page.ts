@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { toImageDataUrl } from '../core/image-data-url';
 import { Order, Product } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
@@ -469,7 +470,7 @@ export class OrderDetailsPageComponent implements OnInit {
   productImage(productId: number): string {
     const product = this.productsById()[productId];
     const logo = product?.logoFileNameBase64?.trim();
-    return logo ? `data:image/png;base64,${logo}` : this.placeholderImage;
+    return toImageDataUrl(logo, this.placeholderImage);
   }
 
   canCancelOrder(): boolean {

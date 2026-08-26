@@ -14,8 +14,29 @@ function resolveApiBaseUrl(): string {
     return runtimeUrl;
   }
 
+  if (typeof window === 'undefined') {
+    // Keep Angular SSR on the same local API endpoint as the Vite proxy and
+    // Visual Studio's HTTP launch profile. This avoids a failed port-5000
+    // request before the browser makes its own API call.
+    const serverUrl = normalize((globalThis as any).process?.env?.['API_BASE_URL'] || 'http://localhost:5200');
+    return serverUrl;
+  }
+
+  const protocol = window.location.protocol;
+  const host = window.location.hostname;
+  const port = window.location.port;
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+
+  // Local Angular development must go through its `/api` proxy. A persisted
+  // override such as https://localhost:5201 can outlive a development
+  // certificate and make every request fail while the UI misleadingly shows
+  // empty data. Runtime app-config remains available for mobile builds.
+  if (isLocalHost) {
+    return '/api';
+  }
+
   try {
-    const localOverride = normalize(localStorage.getItem('apiBaseUrl') || '');
+    const localOverride = normalize(typeof localStorage === 'undefined' ? '' : localStorage.getItem('apiBaseUrl') || '');
     if (localOverride) {
       return localOverride;
     }
@@ -23,22 +44,12 @@ function resolveApiBaseUrl(): string {
     // ignore
   }
 
-  const hasWindow = typeof window !== 'undefined';
-  const protocol = hasWindow ? window.location.protocol : 'http:';
-  const host = hasWindow ? window.location.hostname : 'localhost';
-  const port = hasWindow ? window.location.port : '';
-  const isLocalHost = host === 'localhost' || host === '127.0.0.1';
-
   /*
    * Default to same-origin `/api` so:
    * - Dev server + proxy (Angular port 4200/4300/etc.) forwards to backend without CORS issues.
    * - Deployed SPA served by the API or a reverse proxy keeps using the same origin.
    * Custom domains or ports can still override via runtime config or localStorage.
    */
-  if (isLocalHost) {
-    return '/api';
-  }
-
   const portSegment = port ? `:${port}` : '';
   return `${protocol}//${host}${portSegment}/api`;
 }

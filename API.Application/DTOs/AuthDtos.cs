@@ -31,7 +31,8 @@ public record AuthResponse(
     string? ProfileImageDataUrl,
     bool RequiresTwoFactor,
     string? TwoFactorToken,
-    string? TwoFactorMethod
+    string? TwoFactorMethod,
+    long UserId = 0
 );
 
 public record TwoFactorVerifyRequest(

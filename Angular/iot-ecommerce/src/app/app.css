@@ -1761,6 +1761,20 @@
   min-height: calc(100vh - var(--header-height));
 }
 
+.app-shell.my-apps-route .content-shell {
+  padding-bottom: 0;
+}
+
+.app-shell.my-apps-route .page-container {
+  min-height: calc(100vh - var(--header-height));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
 .app-shell.home-route .page-container {
   background: transparent;
   border: 0;

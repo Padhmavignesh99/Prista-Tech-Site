@@ -36,6 +36,7 @@ import {
   TENANT_TYPE_BUSINESS_CODE,
   TenantTypeItem,
   TenantUserItem,
+  AssignLicensePageData,
   AssignLicenseItem,
   GroupInviteItem,
   GroupItem,
@@ -541,6 +542,7 @@ export function mapAuthResponse(raw: unknown): AuthResponse {
   const obj = asObject(raw);
   return {
     token: toStringValue(pick(obj, 'token', 'Token')),
+    userId: toNumberValue(pick(obj, 'userId', 'UserId')),
     email: toStringValue(pick(obj, 'email', 'Email')),
     fullName: toStringValue(pick(obj, 'fullName', 'FullName')),
     roles: toStringArray(pick(obj, 'roles', 'Roles')),
@@ -701,7 +703,8 @@ function normalizeSubscription(raw: unknown): Subscription {
     razorPayPaymentId: toStringValue(pick(obj, 'razorPayPaymentId', 'RazorPayPaymentId')) || undefined,
     createdBy: toNumberValue(pick(obj, 'createdBy', 'CreatedBy')) || undefined,
     cancelAtPeriodEnd: toBooleanValue(pick(obj, 'cancelAtPeriodEnd', 'CancelAtPeriodEnd'), false),
-    cancelledOn: toStringValue(pick(obj, 'cancelledOn', 'CancelledOn')) || undefined
+    cancelledOn: toStringValue(pick(obj, 'cancelledOn', 'CancelledOn')) || undefined,
+    logoUrl: toStringValue(pick(obj, 'logoUrl', 'LogoUrl')) || undefined
   };
 }
 
@@ -906,6 +909,17 @@ export function mapAssignLicenses(raw: unknown): AssignLicenseItem[] {
       licenseBundleName: toStringValue(pick(obj, 'licenseBundleName', 'LicenseBundleName')) || undefined
     };
   });
+}
+
+export function mapAssignLicensePageData(raw: unknown): AssignLicensePageData {
+  const obj = asObject(raw);
+  return {
+    groups: mapGroups(pick(obj, 'groups', 'Groups')),
+    members: mapEmployees(pick(obj, 'members', 'Members')),
+    licenses: mapSubscriptions(pick(obj, 'licenses', 'Licenses')),
+    assignments: mapAssignLicenses(pick(obj, 'assignments', 'Assignments')),
+    generatedAtUtc: toStringValue(pick(obj, 'generatedAtUtc', 'GeneratedAtUtc'))
+  };
 }
 
 

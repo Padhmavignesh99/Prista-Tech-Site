@@ -1,4 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
+import { toImageDataUrl } from './image-data-url';
 import { Product } from './models';
 
 export interface WishlistItem {
@@ -21,9 +22,7 @@ export class WishlistService {
     const items = [...this.itemsSignal()];
     if (items.find((i) => i.productId === product.productId)) return;
 
-    const imageUrl = product.logoFileNameBase64?.trim()
-      ? `data:image/png;base64,${product.logoFileNameBase64}`
-      : undefined;
+    const imageUrl = toImageDataUrl(product.logoFileNameBase64) || undefined;
 
     items.push({
       productId: product.productId,

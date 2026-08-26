@@ -299,7 +299,7 @@ public class OrganizationController(
         return int.TryParse(rawId, out var groupId) ? groupId : 0;
     }
 
-    private async Task<Subscription?> ResolveAssignableSubscriptionAsync(long requestedSubscriptionId, int tenantId, DateTime nowUtc)
+    private async Task<Subscription?> ResolveAssignableSubscriptionAsync(long requestedSubscriptionId, int tenantId, long ownerUserId, DateTime nowUtc)
     {
         if (requestedSubscriptionId > 0)
         {
@@ -309,6 +309,7 @@ public class OrganizationController(
                 .FirstOrDefaultAsync(x =>
                     x.SubscriptionId == requestedSubscriptionId &&
                     x.TenantId == tenantId &&
+                    x.CreatedBy == ownerUserId &&
                     x.IsActive != false &&
                     x.IsExpired == false &&
                     x.ExpiredOn > nowUtc);
@@ -326,6 +327,7 @@ public class OrganizationController(
             .Where(x =>
                 x.ProductId == productId &&
                 x.TenantId == tenantId &&
+                x.CreatedBy == ownerUserId &&
                 x.IsActive != false &&
                 x.IsExpired == false &&
                 x.ExpiredOn > nowUtc)
@@ -2201,7 +2203,14 @@ public class OrganizationController(
     [HttpGet("assignLicenses")]
     public async Task<ActionResult<List<AssignLicenseDto>>> GetAssignLicenses()
     {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
         var assignmentStats = await db.AssignLicenses.AsNoTracking()
+            .Where(x =>
+                x.IsActive != false &&
+                x.Subscription.TenantId == currentTenantUser.TenantId &&
+                x.Subscription.CreatedBy == currentTenantUser.UserId)
             .GroupBy(x => x.SubscriptionId)
             .Select(g => new { SubscriptionId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SubscriptionId, x => x.Count);
@@ -2213,6 +2222,9 @@ public class OrganizationController(
                 .ThenInclude(x => x.Product)
             .Include(x => x.Subscription)
                 .ThenInclude(x => x.ProductPlan)
+            .Where(x =>
+                x.Subscription.TenantId == currentTenantUser.TenantId &&
+                x.Subscription.CreatedBy == currentTenantUser.UserId)
             .OrderByDescending(x => x.AssignedOn)
             .ToListAsync();
 
@@ -2395,6 +2407,155 @@ public class OrganizationController(
         return Ok(subscriptionDtos);
     }
 
+    [HttpGet("assignLicenses/page-data")]
+    public async Task<ActionResult<AssignLicensePageDataDto>> GetAssignLicensePageData()
+    {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+        var now = DateTime.UtcNow;
+
+        var subscriptions = await db.Subscriptions
+            .AsNoTracking()
+            .Include(x => x.Product)
+                .ThenInclude(x => x.ProductCategory)
+            .Include(x => x.ProductPlan)
+            .Include(x => x.AssignLicenses)
+            .Where(x =>
+                x.TenantId == currentTenantUser.TenantId &&
+                x.CreatedBy == currentTenantUser.UserId &&
+                x.IsActive != false &&
+                x.IsExpired == false &&
+                x.ExpiredOn > now &&
+                x.Product != null &&
+                x.Product.IsActive != false &&
+                (x.Product.IsApp == true || (x.Product.ProductCategory.Type ?? "").ToLower() == "software"))
+            .OrderByDescending(x => x.StartOn)
+            .ToListAsync();
+
+        subscriptions = subscriptions.Where(IsGroupPlanSubscription).ToList();
+        var subscriptionIds = subscriptions.Select(x => x.SubscriptionId).ToList();
+
+        var assignmentEntities = subscriptionIds.Count == 0
+            ? new List<AssignLicense>()
+            : await db.AssignLicenses
+                .AsNoTracking()
+                .Include(x => x.TenantUser)
+                    .ThenInclude(x => x.Employee)
+                .Include(x => x.Subscription)
+                    .ThenInclude(x => x.Product)
+                .Include(x => x.Subscription)
+                    .ThenInclude(x => x.ProductPlan)
+                .Where(x => subscriptionIds.Contains(x.SubscriptionId) && x.IsActive != false)
+                .OrderByDescending(x => x.AssignedOn)
+                .ToListAsync();
+
+        var assignedBySubscription = assignmentEntities
+            .GroupBy(x => x.SubscriptionId)
+            .ToDictionary(x => x.Key, x => x.Count());
+        var licenseDtos = subscriptions
+            .Select(ToAssignableSubscriptionDto)
+            .ToList();
+        var assignmentDtos = assignmentEntities
+            .Select(x =>
+            {
+                var assigned = assignedBySubscription.GetValueOrDefault(x.SubscriptionId);
+                var state = CalculateLicenseState(x.Subscription, assigned);
+                return ToAssignLicenseDto(x, state.Total, state.Assigned, state.Remaining);
+            })
+            .ToList();
+
+        var groups = await db.OrganizationGroups
+            .AsNoTracking()
+            .Where(x =>
+                x.TenantId == currentTenantUser.TenantId &&
+                x.IsActive != false &&
+                (x.CreatedByUserId == currentTenantUser.UserId ||
+                 db.OrganizationGroupMembers.Any(member =>
+                    member.OrganizationGroupId == x.OrganizationGroupId &&
+                    member.TenantUserId == currentTenantUser.UserId &&
+                    member.IsActive != false &&
+                    member.IsAdmin)))
+            .OrderBy(x => x.Name)
+            .ToListAsync();
+        var groupIds = groups.Select(x => x.OrganizationGroupId).ToList();
+        var membershipRows = groupIds.Count == 0
+            ? new List<OrganizationGroupMember>()
+            : await db.OrganizationGroupMembers
+                .AsNoTracking()
+                .Include(x => x.TenantUser)
+                    .ThenInclude(x => x.Employee)
+                .Where(x => groupIds.Contains(x.OrganizationGroupId) && x.IsActive != false)
+                .OrderBy(x => x.TenantUser.DisplayName)
+                .ToListAsync();
+
+        var members = membershipRows
+            .Where(x => x.TenantUser.Employee is not null && x.TenantUser.Employee.IsActive != false)
+            .GroupBy(x => x.TenantUser.Employee!.EmpId)
+            .Select(group =>
+            {
+                var row = group.First();
+                var employee = row.TenantUser.Employee!;
+                return new EmployeeDto(
+                    employee.EmpId,
+                    row.TenantUserId,
+                    employee.EmpCode,
+                    employee.FirstName,
+                    employee.LastName,
+                    employee.PrimaryEmail,
+                    employee.DepartmentId,
+                    employee.DesignationId,
+                    employee.LocationId,
+                    string.Empty,
+                    string.Empty,
+                    null,
+                    employee.IsActive);
+            })
+            .OrderBy(x => x.FirstName)
+            .ToList();
+
+        var groupDtos = groups.Select(group =>
+        {
+            var rows = membershipRows.Where(x => x.OrganizationGroupId == group.OrganizationGroupId).ToList();
+            var activeEmployeeRows = rows.Where(x => x.TenantUser.Employee is not null && x.TenantUser.Employee.IsActive != false).ToList();
+            var adminEmployeeIds = activeEmployeeRows.Where(x => x.IsAdmin).Select(x => x.TenantUser.Employee!.EmpId).Distinct().ToList();
+            var memberEmployeeIds = activeEmployeeRows.Select(x => x.TenantUser.Employee!.EmpId).Distinct().ToList();
+            var memberTenantUserIds = rows.Select(x => x.TenantUserId).Distinct().ToList();
+            var memberUsers = activeEmployeeRows
+                .Select(x => new GroupMemberUserDto(x.TenantUser.Employee!.EmpId, x.TenantUserId))
+                .Distinct()
+                .ToList();
+            return new GroupDto(
+                group.OrganizationGroupId,
+                group.Name,
+                group.About ?? string.Empty,
+                group.Privacy,
+                group.Color,
+                null,
+                group.RequireAdminApproval,
+                group.MuteByDefault,
+                group.IsActive,
+                group.CreatedByUserId,
+                adminEmployeeIds,
+                memberEmployeeIds,
+                memberTenantUserIds,
+                new List<long>(),
+                memberEmployeeIds.Count,
+                0,
+                true,
+                memberUsers,
+                group.CreatedOn,
+                group.ParentOrganizationGroupId,
+                group.CreatedOn,
+                group.MessagePermission,
+                null,
+                group.OwnerUserId ?? group.CreatedByUserId,
+                group.CreatedOn,
+                0);
+        }).ToList();
+
+        return Ok(new AssignLicensePageDataDto(groupDtos, members, licenseDtos, assignmentDtos, now));
+    }
+
     private static SubscriptionResponseDto ToAssignableSubscriptionDto(Subscription subscription)
     {
         var assigned = subscription.AssignLicenses.Count(x => x.IsActive != false);
@@ -2417,7 +2578,10 @@ public class OrganizationController(
             subscription.IsActive,
             subscription.PaymentId,
             subscription.RazorPayPaymentId,
-            subscription.CreatedBy);
+            subscription.CreatedBy,
+            LogoUrl: subscription.Product.LogoFileName is { Length: > 0 }
+                ? $"/api/products/{subscription.ProductId}/logo"
+                : null);
     }
 
     private async Task AddLicenseAssignedNotificationsAsync(int tenantId, IReadOnlyDictionary<long, int> licensesByEmployeeId)
@@ -2520,6 +2684,9 @@ public class OrganizationController(
     [HttpGet("assignLicenses/{assignLicenseId:long}")]
     public async Task<ActionResult<AssignLicenseDto>> GetAssignLicenseById(long assignLicenseId)
     {
+        var currentTenantUser = await GetCurrentTenantUserAsync();
+        if (currentTenantUser is null) return Unauthorized();
+
         var entity = await db.AssignLicenses.AsNoTracking()
             .Include(x => x.TenantUser)
                 .ThenInclude(x => x.Employee)
@@ -2527,7 +2694,10 @@ public class OrganizationController(
                 .ThenInclude(x => x.Product)
             .Include(x => x.Subscription)
                 .ThenInclude(x => x.ProductPlan)
-            .FirstOrDefaultAsync(x => x.AssignLicenseId == assignLicenseId);
+            .FirstOrDefaultAsync(x =>
+                x.AssignLicenseId == assignLicenseId &&
+                x.Subscription.TenantId == currentTenantUser.TenantId &&
+                x.Subscription.CreatedBy == currentTenantUser.UserId);
         if (entity is null) return NotFound();
 
         var assigned = await db.AssignLicenses.AsNoTracking()
@@ -2546,7 +2716,7 @@ public class OrganizationController(
         if (currentTenantUser is null) return Unauthorized();
         var now = DateTime.UtcNow;
 
-        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
+        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, currentTenantUser.UserId, now);
         if (subscription is null) return BadRequest("Subscription not found.");
         request.SubscriptionId = subscription.SubscriptionId;
 
@@ -2639,7 +2809,10 @@ public class OrganizationController(
         if (currentTenantUser is null) return Unauthorized();
         var now = DateTime.UtcNow;
 
-        var entity = await db.AssignLicenses.FirstOrDefaultAsync(x => x.AssignLicenseId == assignLicenseId);
+        var entity = await db.AssignLicenses.FirstOrDefaultAsync(x =>
+            x.AssignLicenseId == assignLicenseId &&
+            x.Subscription.TenantId == currentTenantUser.TenantId &&
+            x.Subscription.CreatedBy == currentTenantUser.UserId);
         if (entity is null) return NotFound();
         var previousSubscriptionId = entity.SubscriptionId;
 
@@ -2647,7 +2820,7 @@ public class OrganizationController(
         if (tenantUser is null) return BadRequest("Tenant user not found.");
         var employee = tenantUser.Employee;
         if (employee is null) return BadRequest("Tenant user is not linked to an employee.");
-        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
+        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, currentTenantUser.UserId, now);
         if (subscription is null) return BadRequest("Subscription not found.");
         request.SubscriptionId = subscription.SubscriptionId;
 
@@ -2711,7 +2884,10 @@ public class OrganizationController(
                 .ThenInclude(x => x.Employee)
             .Include(x => x.Subscription)
                 .ThenInclude(x => x.Product)
-            .FirstOrDefaultAsync(x => x.AssignLicenseId == assignLicenseId);
+            .FirstOrDefaultAsync(x =>
+                x.AssignLicenseId == assignLicenseId &&
+                x.Subscription.TenantId == currentTenantUser.TenantId &&
+                x.Subscription.CreatedBy == currentTenantUser.UserId);
         if (entity is null) return NotFound();
         if (entity.Subscription is not null)
         {
@@ -2756,7 +2932,7 @@ public class OrganizationController(
         }
 
         var now = DateTime.UtcNow;
-        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, now);
+        var subscription = await ResolveAssignableSubscriptionAsync(request.SubscriptionId, currentTenantUser.TenantId, currentTenantUser.UserId, now);
         if (subscription is null)
         {
             return BadRequest("Subscription not found.");

@@ -31,6 +31,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderCancellationRequest> OrderCancellationRequests => Set<OrderCancellationRequest>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
+    public DbSet<CheckoutQuote> CheckoutQuotes => Set<CheckoutQuote>();
+    public DbSet<CheckoutQuoteItem> CheckoutQuoteItems => Set<CheckoutQuoteItem>();
+    public DbSet<Promotion> Promotions => Set<Promotion>();
+    public DbSet<PromotionRedemption> PromotionRedemptions => Set<PromotionRedemption>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
+    public DbSet<WebhookReceipt> WebhookReceipts => Set<WebhookReceipt>();
+    public DbSet<CommerceRefund> CommerceRefunds => Set<CommerceRefund>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<Shipment> Shipments => Set<Shipment>();
+    public DbSet<ShipmentEvent> ShipmentEvents => Set<ShipmentEvent>();
+    public DbSet<CommerceAnalyticsEvent> CommerceAnalyticsEvents => Set<CommerceAnalyticsEvent>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<AddressCountry> AddressCountries => Set<AddressCountry>();
     public DbSet<AddressState> AddressStates => Set<AddressState>();
@@ -1239,6 +1254,150 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        builder.Entity<ProductVariant>(entity =>
+        {
+            entity.Property(x => x.Sku).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Slug).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Price).HasPrecision(18, 2);
+            entity.Property(x => x.GstRate).HasPrecision(5, 2);
+            entity.Property(x => x.WeightKg).HasPrecision(10, 3);
+            entity.Property(x => x.LengthCm).HasPrecision(10, 2);
+            entity.Property(x => x.WidthCm).HasPrecision(10, 2);
+            entity.Property(x => x.HeightCm).HasPrecision(10, 2);
+            entity.Property(x => x.TaxCategory).HasMaxLength(80);
+            entity.Property(x => x.SpecificationsJson).HasColumnType("nvarchar(max)");
+            entity.HasIndex(x => x.Sku).IsUnique();
+            entity.HasIndex(x => x.Slug).IsUnique();
+            entity.HasIndex(x => new { x.ProductId, x.IsActive });
+            entity.HasOne(x => x.Product).WithMany(x => x.Variants).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InventoryItem>(entity =>
+        {
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => x.ProductVariantId).IsUnique();
+            entity.HasOne(x => x.ProductVariant).WithOne(x => x.Inventory).HasForeignKey<InventoryItem>(x => x.ProductVariantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<StockMovement>(entity =>
+        {
+            entity.Property(x => x.Reason).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Reference).HasMaxLength(100);
+            entity.HasIndex(x => new { x.InventoryItemId, x.CreatedAtUtc });
+            entity.HasOne(x => x.InventoryItem).WithMany().HasForeignKey(x => x.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CheckoutQuote>(entity =>
+        {
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.Currency).HasMaxLength(8);
+            entity.Property(x => x.CouponCode).HasMaxLength(80);
+            entity.Property(x => x.ShippingAddressSnapshot).HasMaxLength(600);
+            entity.Property(x => x.SubtotalAmount).HasPrecision(18, 2);
+            entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(x => x.TaxAmount).HasPrecision(18, 2);
+            entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(x => x.TotalAmount).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.UserId, x.Status, x.ExpiresAtUtc });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<CheckoutQuoteItem>(entity =>
+        {
+            entity.Property(x => x.ProductTitle).HasMaxLength(180);
+            entity.Property(x => x.Sku).HasMaxLength(80);
+            entity.Property(x => x.ProductKind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(x => x.PlanType).HasMaxLength(40);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(x => x.GstRate).HasPrecision(5, 2);
+            entity.Property(x => x.TaxAmount).HasPrecision(18, 2);
+            entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
+            entity.Property(x => x.LineTotal).HasPrecision(18, 2);
+            entity.HasIndex(x => x.CheckoutQuoteId);
+            entity.HasOne(x => x.CheckoutQuote).WithMany(x => x.Items).HasForeignKey(x => x.CheckoutQuoteId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<InventoryReservation>(entity =>
+        {
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(x => new { x.InventoryItemId, x.Status, x.ExpiresAtUtc });
+            entity.HasIndex(x => x.CheckoutQuoteId);
+            entity.HasOne(x => x.InventoryItem).WithMany(x => x.Reservations).HasForeignKey(x => x.InventoryItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.CheckoutQuote).WithMany(x => x.Reservations).HasForeignKey(x => x.CheckoutQuoteId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Promotion>(entity =>
+        {
+            entity.Property(x => x.Code).HasMaxLength(80);
+            entity.Property(x => x.Name).HasMaxLength(160);
+            entity.Property(x => x.DiscountType).HasMaxLength(20);
+            entity.Property(x => x.DiscountValue).HasPrecision(18, 2);
+            entity.Property(x => x.MinimumOrderAmount).HasPrecision(18, 2);
+            entity.Property(x => x.MaximumDiscountAmount).HasPrecision(18, 2);
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasIndex(x => new { x.IsActive, x.StartsAtUtc, x.EndsAtUtc });
+        });
+
+        builder.Entity<PromotionRedemption>(entity =>
+        {
+            entity.Property(x => x.DiscountAmount).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.PromotionId, x.UserId });
+            entity.HasIndex(x => x.OrderId).IsUnique();
+            entity.HasOne(x => x.Promotion).WithMany(x => x.Redemptions).HasForeignKey(x => x.PromotionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PaymentAttempt>(entity =>
+        {
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.HasIndex(x => x.OrderId);
+            entity.HasIndex(x => x.ProviderOrderId).IsUnique().HasFilter("[ProviderOrderId] IS NOT NULL");
+            entity.HasIndex(x => x.ProviderPaymentId).IsUnique().HasFilter("[ProviderPaymentId] IS NOT NULL");
+            entity.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<WebhookReceipt>(entity =>
+        {
+            entity.HasIndex(x => new { x.Provider, x.EventKey }).IsUnique();
+        });
+
+        builder.Entity<CommerceRefund>(entity =>
+        {
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.HasIndex(x => x.OrderId);
+            entity.HasIndex(x => x.ProviderRefundId).IsUnique().HasFilter("[ProviderRefundId] IS NOT NULL");
+            entity.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasIndex(x => new { x.ProcessedAtUtc, x.OccurredAtUtc });
+        });
+
+        builder.Entity<Shipment>(entity =>
+        {
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            entity.HasIndex(x => x.OrderId);
+            entity.HasIndex(x => x.TrackingNumber);
+            entity.HasOne(x => x.Order).WithMany(x => x.Shipments).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ShipmentEvent>(entity =>
+        {
+            entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            entity.HasIndex(x => new { x.ShipmentId, x.OccurredAtUtc });
+            entity.HasOne(x => x.Shipment).WithMany(x => x.Events).HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CommerceAnalyticsEvent>(entity =>
+        {
+            entity.HasIndex(x => x.EventId).IsUnique();
+            entity.HasIndex(x => new { x.EventType, x.OccurredAtUtc });
+            entity.HasIndex(x => new { x.ProductId, x.OccurredAtUtc });
+        });
+
         builder.Entity<ProductSubcategory>(entity =>
         {
             entity.HasKey(s => s.ProductSubcategoryId);
@@ -1274,9 +1433,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(o => o.ShippingAddress).HasMaxLength(600).IsRequired();
             entity.Property(o => o.RazorpayOrderId).HasMaxLength(100);
             entity.Property(o => o.RazorpayPaymentId).HasMaxLength(100);
+            entity.Property(o => o.IdempotencyKey).HasMaxLength(100);
             entity.HasIndex(o => o.UserId);
             entity.HasIndex(o => o.CreatedAtUtc);
             entity.HasIndex(o => o.Status);
+            entity.HasIndex(o => o.CheckoutQuoteId).IsUnique().HasFilter("[CheckoutQuoteId] IS NOT NULL");
+            entity.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
             entity.HasMany(o => o.Items)
                 .WithOne(i => i.Order)
                 .HasForeignKey(i => i.OrderId)
@@ -1286,13 +1448,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(o => o.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(o => o.CheckoutQuote).WithMany().HasForeignKey(o => o.CheckoutQuoteId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<OrderItem>(entity =>
         {
             entity.Property(i => i.PlanType).HasMaxLength(30);
             entity.Property(i => i.UnitPrice).HasPrecision(18, 2);
-            entity.HasIndex(i => new { i.OrderId, i.ProductId }).IsUnique();
+            entity.Property(i => i.ProductTitle).HasMaxLength(180);
+            entity.Property(i => i.Sku).HasMaxLength(80);
+            entity.Property(i => i.ProductKind).HasConversion<string>().HasMaxLength(20);
+            entity.Property(i => i.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(i => i.GstRate).HasPrecision(5, 2);
+            entity.Property(i => i.TaxAmount).HasPrecision(18, 2);
+            entity.Property(i => i.ShippingAmount).HasPrecision(18, 2);
+            entity.HasIndex(i => new { i.OrderId, i.ProductId });
             entity.HasOne<Product>()
                 .WithMany()
                 .HasForeignKey(i => i.ProductId)

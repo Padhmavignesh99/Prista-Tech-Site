@@ -38,7 +38,8 @@ public record SubscriptionResponseDto(
     string RazorPayPaymentId,
     long CreatedBy,
     bool CancelAtPeriodEnd = false,
-    DateTime? CancelledOn = null
+    DateTime? CancelledOn = null,
+    string? LogoUrl = null
 );
 
 public class CreateSubscriptionRequest

@@ -35,5 +35,9 @@ public class Order
     public DateTime? OrderConfirmationEmailSentAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    public Guid? CheckoutQuoteId { get; set; }
+    public CheckoutQuote? CheckoutQuote { get; set; }
+    public string? IdempotencyKey { get; set; }
     public List<OrderItem> Items { get; set; } = [];
+    public List<Shipment> Shipments { get; set; } = [];
 }

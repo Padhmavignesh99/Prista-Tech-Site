@@ -10,19 +10,26 @@ public sealed class WorkspaceChatRetentionService(IServiceScopeFactory scopeFact
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            try { await ExpireMessages(stoppingToken); await timer.WaitForNextTickAsync(stoppingToken); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch (Exception exception) { logger.LogError(exception, "Encrypted chat retention processing failed."); await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); }
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try { await ExpireMessages(stoppingToken); }
+                catch (Exception exception) when (exception is not OperationCanceledException) { logger.LogError(exception, "Encrypted chat retention processing failed."); }
+            }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     private async Task ExpireMessages(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<AppDbContext>(); var now = DateTime.UtcNow;
-        var messages = await db.WorkspaceChatMessages.Include(x => x.EncryptedEnvelopes)
-            .Where(x => !x.IsTombstoned && x.ExpiresAtUtc != null && x.ExpiresAtUtc <= now).OrderBy(x => x.ExpiresAtUtc).Take(200).ToListAsync(cancellationToken);
+        var dueIds = await db.WorkspaceChatMessages.AsNoTracking()
+            .Where(x => !x.IsTombstoned && x.ExpiresAtUtc != null && x.ExpiresAtUtc <= now)
+            .OrderBy(x => x.ExpiresAtUtc).Select(x => x.WorkspaceChatMessageId).Take(200).ToListAsync(cancellationToken);
+        if (dueIds.Count == 0) return;
+        var messages = await db.WorkspaceChatMessages.Include(x => x.EncryptedEnvelopes).AsSplitQuery()
+            .Where(x => dueIds.Contains(x.WorkspaceChatMessageId)).ToListAsync(cancellationToken);
         if (messages.Count == 0) return;
         var files = new List<string>();
         foreach (var message in messages)

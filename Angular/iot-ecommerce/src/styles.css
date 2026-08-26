@@ -57,6 +57,10 @@ body.home-route {
   padding: 0;
 }
 
+body.my-apps-route {
+  padding: 0;
+}
+
 body.category-route {
   background: #ffffff;
 }
@@ -1335,6 +1339,87 @@ a {
   body .app-shell .content-shell app-account-groups-page .sync-shell.header-entry{height:auto!important;min-height:calc(100vh - 78px)!important;max-height:none!important;overflow:visible!important;background:#fff!important}
   body .app-shell .content-shell app-account-groups-page .group-workspace-breadcrumb{display:none!important}
   body .app-shell .content-shell app-account-groups-page .sync-main{height:auto!important;min-height:calc(100vh - 78px)!important;overflow:visible!important;background:#fff!important}
+}
+
+/* My Apps owns the entire canvas below the fixed header. Keep this override at
+   the end of the global stylesheet so legacy white page surfaces cannot cover
+   the route background. */
+.app-shell.my-apps-route .content-shell {
+  min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
+  padding-bottom: 0 !important;
+  background-color: #e8eef3 !important;
+  background-image: url('/my-apps-office-background.jpeg') !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
+}
+
+.app-shell.my-apps-route .page-container,
+.app-shell.my-apps-route app-my-apps-page,
+.app-shell.my-apps-route app-my-apps-page .my-shell {
+  min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
+  background: transparent !important;
+}
+
+.app-shell.my-apps-route .page-container {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Purchased apps remain solid cards over the photographic page background. */
+.app-shell.my-apps-route app-my-apps-page .app-library-card {
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+  border: 1px solid #e1e5ea !important;
+  box-shadow: 0 14px 38px rgba(15, 23, 42, .2) !important;
+  opacity: 1 !important;
+}
+
+/* Once apps are present, use a clean Play Store-style white catalog canvas.
+   The office image remains visible only for the empty My Apps state. */
+.app-shell.my-apps-route app-my-apps-page .my-shell.has-apps {
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+}
+
+/* The cart owns the full canvas below the header. The office photograph is
+   shown only while the cart is empty; populated carts use a clean card canvas. */
+.app-shell.cart-route .content-shell {
+  min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
+  padding-bottom: 0 !important;
+  background: #f4f6f8 !important;
+}
+
+.app-shell.cart-route .page-container {
+  min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.app-shell.empty-cart-route .content-shell {
+  background-color: #e8eef3 !important;
+  background-image: url('/my-apps-office-background.jpeg') !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
+}
+
+.app-shell.empty-cart-route app-cart-page .cart-shell {
+  background: transparent !important;
+}
+
+.app-shell.cart-route:not(.empty-cart-route) app-cart-page .cart-shell {
+  background: #f4f6f8 !important;
+  background-image: none !important;
 }
 
 /* Final cascade guard for the messenger route. */

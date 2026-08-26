@@ -10,6 +10,13 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using API.Hubs;
 using API.Presentation.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Antiforgery;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 namespace API.Presentation.Composition;
 
@@ -61,7 +68,37 @@ public static class DependencyInjection
                         QueueLimit = 0
                     });
             });
+            options.AddPolicy("checkout", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+                httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            options.AddPolicy("payment-webhook", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+                httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
+
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+        {
+            context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+            context.ProblemDetails.Extensions["correlationId"] = context.HttpContext.Response.Headers["X-Correlation-ID"].ToString();
+        });
+        services.AddAntiforgery(options =>
+        {
+            // ASP.NET's cookie token and the request token sent by Angular are
+            // different values. Keep the framework cookie private and expose
+            // only the request token through the conventional XSRF cookie.
+            options.Cookie.Name = "prista_antiforgery";
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.HeaderName = "X-XSRF-TOKEN";
+        });
+        services.AddExceptionHandler<CommerceExceptionHandler>();
+        services.AddHealthChecks();
+        services.AddOutputCache(options => options.AddPolicy("public-catalog", policy => policy.Expire(TimeSpan.FromSeconds(30)).SetVaryByQuery("*")));
+        services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService("prista-tech-api"))
+            .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter())
+            .WithMetrics(metrics => metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddRuntimeInstrumentation().AddOtlpExporter());
 
         services.AddControllers().AddJsonOptions(options =>
         {
@@ -70,9 +107,11 @@ public static class DependencyInjection
             options.JsonSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
         });
         services.AddSignalR();
+        services.AddScoped<ICommerceQuoteService, CommerceQuoteService>();
         services.AddHostedService<WorkspaceChatDeliveryService>();
         services.AddHostedService<WorkspaceScheduledCallExpiryService>();
         services.AddHostedService<WorkspaceChatRetentionService>();
+        services.AddHostedService<CommerceMaintenanceService>();
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
@@ -89,13 +128,14 @@ public static class DependencyInjection
 
             options.AddSecurityRequirement(new OpenApiSecurityRequirement
             {
+                [new OpenApiSecurityScheme
                 {
-                    new OpenApiSecurityScheme
+                    Reference = new OpenApiReference
                     {
-                        Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-                    },
-                    Array.Empty<string>()
-                }
+                        Type = ReferenceType.SecurityScheme,
+                        Id = "Bearer"
+                    }
+                }] = Array.Empty<string>()
             });
         });
 
@@ -104,6 +144,16 @@ public static class DependencyInjection
 
     public static WebApplication UsePresentation(this WebApplication app)
     {
+        app.UseExceptionHandler();
+        app.Use(async (context, next) =>
+        {
+            var incoming = context.Request.Headers["X-Correlation-ID"].ToString();
+            var correlationId = Guid.TryParse(incoming, out _) ? incoming : Guid.NewGuid().ToString("D");
+            context.TraceIdentifier = correlationId;
+            context.Response.Headers["X-Correlation-ID"] = correlationId;
+            await next();
+        });
+
         if (app.Environment.IsDevelopment())
         {
             app.UseSwagger();
@@ -131,12 +181,74 @@ public static class DependencyInjection
 
         app.UseCors("AngularClient");
         app.UseRateLimiter();
+        app.UseOutputCache();
         app.UseAuthentication();
+        app.Use(async (context, next) =>
+        {
+            var isUnsafe = !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
+                && !HttpMethods.IsOptions(context.Request.Method) && !HttpMethods.IsTrace(context.Request.Method);
+            var usesBrowserCookie = context.Request.Cookies.ContainsKey("prista_access");
+            var isAuthenticated = context.User.Identity?.IsAuthenticated == true;
+            var isWebhook = context.Request.Path.StartsWithSegments("/api/payments/razorpay/webhook");
+            // SignalR performs its own authenticated negotiate POST outside
+            // Angular's HttpClient pipeline. Its origin is already restricted
+            // by CORS and the authentication cookie is SameSite=Strict.
+            var isSignalRTransport = context.Request.Path.StartsWithSegments("/api/hubs");
+            var allowsAnonymous = context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+            var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+
+            // Refresh the Angular-readable request token during normal safe
+            // requests. This also repairs sessions holding the legacy swapped
+            // XSRF cookie after the application is upgraded.
+            if (!isUnsafe && usesBrowserCookie && isAuthenticated)
+            {
+                var tokens = antiforgery.GetAndStoreTokens(context);
+                if (!string.IsNullOrWhiteSpace(tokens.RequestToken))
+                {
+                    context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
+                    {
+                        HttpOnly = false,
+                        Secure = !app.Environment.IsDevelopment(),
+                        SameSite = SameSiteMode.Strict,
+                        Path = "/"
+                    });
+                }
+            }
+
+            if (isUnsafe && usesBrowserCookie && isAuthenticated && !allowsAnonymous && !isWebhook && !isSignalRTransport)
+            {
+                await antiforgery.ValidateRequestAsync(context);
+            }
+            await next();
+        });
         app.UseAuthorization();
 
         app.MapControllers();
         app.MapHub<WorkspaceChatHub>("/api/hubs/workspace-chat");
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+        app.MapHealthChecks("/health/ready");
 
         return app;
+    }
+}
+
+public sealed class CommerceExceptionHandler(ILogger<CommerceExceptionHandler> logger) : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
+    {
+        if (exception is AntiforgeryValidationException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await Results.Problem(statusCode: 400, title: "The anti-forgery token is missing or invalid.",
+                type: "https://pristatech.example/problems/invalid-antiforgery-token",
+                extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier })
+                .ExecuteAsync(context);
+            return true;
+        }
+        logger.LogError(exception, "Unhandled request failure. TraceId: {TraceId}", context.TraceIdentifier);
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await Results.Problem(statusCode: 500, title: "An unexpected error occurred.", type: "https://pristatech.example/problems/internal-error",
+            extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }).ExecuteAsync(context);
+        return true;
     }
 }

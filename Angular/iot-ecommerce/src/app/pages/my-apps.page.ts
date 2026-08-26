@@ -14,7 +14,7 @@ import { ToastService } from '../core/toast.service';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-    <section class="my-shell">
+    <section class="my-shell" [class.has-apps]="installedApps().length > 0">
       @if (showAccountBreadcrumb()) {
         <p class="breadcrumb">
           <a routerLink="/account">Account</a>
@@ -40,7 +40,18 @@ import { ToastService } from '../core/toast.service';
           }
         </header>
 
-        @if (installedApps().length === 0) {
+        @if (accountContext.isGroupAccount() && apps.groupAppsLoading()) {
+          <div class="empty" aria-live="polite">
+            <h2>Loading group apps...</h2>
+            <p>Checking the licenses assigned to your account.</p>
+          </div>
+        } @else if (accountContext.isGroupAccount() && apps.groupAppsError()) {
+          <div class="empty" role="alert">
+            <h2>Unable to load group apps</h2>
+            <p>{{ apps.groupAppsError() }}</p>
+            <button type="button" class="btn" (click)="reloadGroupApps()">Try again</button>
+          </div>
+        } @else if (installedApps().length === 0) {
           <div class="empty">
             <h2>{{ emptyTitle() }}</h2>
             <p>{{ emptyMessage() }}</p>
@@ -55,35 +66,44 @@ import { ToastService } from '../core/toast.service';
                 }
                 <div class="grid">
                   @for (app of section.apps; track app.appPlanKey || app.softwareAppId + ':' + $index) {
-                    <article class="card">
-                      <div class="icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
-                        <span>{{ app.iconGlyph || 'A' }}</span>
+                    <article class="app-library-card">
+                      <div class="app-card-main">
+                        <div class="app-icon" [style.background]="app.iconBackground || '#eef2ff'" aria-hidden="true">
+                          <span>{{ app.iconGlyph || app.name.charAt(0) || 'A' }}</span>
+                        </div>
+                        <div class="app-card-copy">
+                          <h3>{{ app.name }}</h3>
+                          <p class="subtitle">{{ app.subtitle }}</p>
+                          @if (!isGroupPlan(app) || showGroupPlanDetails()) {
+                            <div class="pill-row">
+                              <span class="plan-line" [class.group]="isGroupPlan(app)">
+                                {{ resolvePlanType(app) }}
+                              </span>
+                              <span class="subscribed-pill">
+                                <span class="status-dot" aria-hidden="true"></span>
+                                Subscribed
+                              </span>
+                            </div>
+                          }
+                          @if (app.licenseEndOn && (!isGroupPlan(app) || showGroupPlanDetails())) {
+                            <p class="license-line" [class.expired]="app.isLicenseExpired">
+                              <span aria-hidden="true">&#128197;</span>
+                              License valid until {{ formatDate(app.licenseEndOn) }}
+                            </p>
+                          }
+                        </div>
                       </div>
-                      <h3>{{ app.name }}</h3>
-                      <p class="subtitle">{{ app.subtitle }}</p>
-                      @if (!isGroupPlan(app) || showGroupPlanDetails()) {
-                        <div class="plan-row">
-                        <div class="pill-row">
-                          <p class="plan-line" [class.group]="isGroupPlan(app)">
-                            {{ resolvePlanType(app) }}
-                          </p>
-                          <span class="subscribed-pill">Subscribed</span>
-                        </div>
-                        </div>
-                      }
-                      @if (app.licenseEndOn && (!isGroupPlan(app) || showGroupPlanDetails())) {
-                        <p class="license-line" [class.expired]="app.isLicenseExpired">
-                          License valid until: {{ formatDate(app.licenseEndOn) }}
-                        </p>
-                      }
                       <div class="card-actions">
                         @if (canOpenApp(app)) {
                           <button
                             type="button"
-                            class="btn"
+                            class="btn open-button"
                             [disabled]="launchingAppId() === app.softwareAppId"
                             (click)="openApp(app.softwareAppId)">
-                            {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open' }}
+                            <span>{{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open app' }}</span>
+                            @if (launchingAppId() !== app.softwareAppId) {
+                              <span class="open-arrow" aria-hidden="true">&#8599;</span>
+                            }
                           </button>
                         }
                       </div>
@@ -102,8 +122,8 @@ import { ToastService } from '../core/toast.service';
     .my-shell {
       padding: 1.6rem 2rem 2.6rem;
       font-family: 'Manrope', 'Segoe UI', sans-serif;
-      background: #fff;
-      min-height: 60vh;
+      background: transparent;
+      min-height: calc(100vh - var(--header-height, 5.3rem));
     }
     .login-gate {
       min-height: calc(100vh - 11rem);
@@ -158,63 +178,110 @@ import { ToastService } from '../core/toast.service';
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(220px, 1fr));
-      gap: 1.2rem;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 410px));
+      gap: 1.35rem;
+      align-items: stretch;
     }
-    .card {
-      border: 1px solid rgba(15, 23, 42, 0.16);
-      border-radius: 1.1rem;
-      padding: 1.1rem 1rem 1.2rem;
-      background: #fff;
-      box-shadow: 0 16px 28px rgba(15, 23, 42, 0.08);
+    .app-library-card {
+      position: relative;
+      isolation: isolate;
+      min-width: 0;
+      min-height: 248px;
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .82);
+      border-radius: 1.35rem;
+      background: #fff !important;
+      background-color: #fff !important;
+      background-image: none !important;
+      box-shadow: 0 14px 38px rgba(15, 23, 42, .16);
+      transition: transform 180ms ease, box-shadow 180ms ease;
+    }
+    .app-library-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 20px 45px rgba(15, 23, 42, .2);
+    }
+    .app-card-main {
       display: grid;
-      gap: .55rem;
-      min-height: 300px;
+      grid-template-columns: 104px minmax(0, 1fr);
+      align-items: start;
+      gap: 1rem;
     }
-    .icon {
-      width: 140px;
-      height: 140px;
-      border-radius: 28px;
+    .app-icon {
+      width: 104px;
+      height: 104px;
+      border: 1px solid rgba(15, 23, 42, .08);
+      border-radius: 22px;
       display: grid;
       place-items: center;
-      margin: .2rem 0 .15rem;
-      box-shadow: 0 16px 26px rgba(15, 23, 42, 0.14);
+      overflow: hidden;
+      box-shadow: 0 9px 20px rgba(15, 23, 42, .13);
     }
-    .icon span {
+    .app-icon span {
       font-weight: 900;
-      font-size: 3.1rem;
-      color: rgba(15, 23, 42, 0.78);
+      font-size: 2.65rem;
+      color: rgba(15, 23, 42, .78);
     }
-    h3 { margin: .2rem 0 0; font-size: 1.15rem; }
-    .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
-    .plan-row {
+    .app-card-copy {
       display: grid;
-      gap: .35rem;
+      align-content: start;
+      gap: .45rem;
+      min-width: 0;
+    }
+    h3 {
+      margin: 0;
+      color: #111827;
+      font-size: 1.2rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .subtitle {
+      display: -webkit-box;
+      margin: 0;
+      overflow: hidden;
+      color: #5f6368;
+      font-size: .9rem;
+      line-height: 1.4;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
     .pill-row {
       display: flex;
       align-items: center;
-      gap: .45rem;
+      gap: .4rem;
       flex-wrap: wrap;
+      margin-top: .15rem;
     }
     .plan-line {
       width: fit-content;
       margin: 0;
-      border: 1px solid #bfdbfe;
+      border: 1px solid #c7d7fe;
       border-radius: 999px;
-      padding: .32rem .62rem;
-      background: #eff6ff;
-      color: #1d4ed8;
-      font-size: .82rem;
+      padding: .28rem .58rem;
+      background: #edf3ff;
+      color: #315db5;
+      font-size: .74rem;
       font-weight: 800;
-      line-height: 1;
+      line-height: 1.1;
     }
     .plan-line.group {
       border-color: #bbf7d0;
       background: #ecfdf5;
       color: #047857;
     }
-    .license-line { margin: 0; font-size: .9rem; color: #065f46; font-weight: 700; }
+    .license-line {
+      display: flex;
+      align-items: center;
+      gap: .32rem;
+      margin: .1rem 0 0;
+      color: #23735a;
+      font-size: .78rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
     .license-line.expired { color: #b91c1c; }
     .card-actions {
       margin-top: auto;
@@ -238,19 +305,54 @@ import { ToastService } from '../core/toast.service';
     }
     .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
     .btn:disabled { cursor: wait; opacity: .7; transform: none; }
+    .open-button {
+      min-height: 44px;
+      justify-content: space-between;
+      border: 0 !important;
+      border-radius: 999px;
+      padding: .7rem 1.15rem;
+      background: #d90000 !important;
+      color: #fff !important;
+      box-shadow: 0 9px 18px rgba(217, 0, 0, .22);
+      font-size: .92rem;
+    }
+    .open-button:hover,
+    .open-button:active {
+      background: #b90000 !important;
+      color: #fff !important;
+    }
+    .open-button > span { color: #fff !important; }
+    .open-arrow {
+      display: grid;
+      width: 1.55rem;
+      height: 1.55rem;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .18);
+      color: #fff;
+      font-size: .9rem;
+    }
     .subscribed-pill {
       display: inline-flex;
       align-items: center;
+      gap: .32rem;
       justify-self: start;
       width: fit-content;
       border-radius: 999px;
-      padding: .22rem .55rem;
-      font-size: .78rem;
+      padding: .28rem .58rem;
+      font-size: .74rem;
       font-weight: 800;
       color: #065f46;
       background: rgba(236, 253, 243, 0.95);
       border: 1px solid #abefc6;
       line-height: 1.2;
+    }
+    .status-dot {
+      width: .42rem;
+      height: .42rem;
+      border-radius: 50%;
+      background: #16a34a;
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, .12);
     }
     .btn.ghost {
       background: #fff;
@@ -279,8 +381,8 @@ import { ToastService } from '../core/toast.service';
       margin-inline: auto;
     }
 
-    @media (max-width: 1100px) { .grid { grid-template-columns: repeat(3, minmax(200px, 1fr)); } }
-    @media (max-width: 860px) { .grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
+    @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
     @media (max-width: 520px) {
       .my-shell { padding: 1.55rem 1.05rem 2.6rem; }
       .login-gate { min-height: calc(100vh - 9rem); padding-top: 2rem; }
@@ -293,31 +395,34 @@ import { ToastService } from '../core/toast.service';
       .plans-stack { gap: 1.25rem; }
       .plan-section { gap: .95rem; }
       .plan-heading { font-size: 1.25rem; }
-      .card {
-        border: 0;
-        border-radius: 0;
-        padding: .15rem 0 1.55rem;
-        box-shadow: none;
-        gap: .7rem;
+      .app-library-card {
         min-height: 0;
-        border-bottom: 1px solid #edf0f4;
+        padding: 1rem;
+        gap: .9rem;
+        border-radius: 1.15rem;
+        background: #fff !important;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
       }
-      .icon {
-        width: 103px;
-        height: 103px;
+      .app-library-card:hover { transform: none; }
+      .app-card-main {
+        grid-template-columns: 82px minmax(0, 1fr);
+        gap: .85rem;
+      }
+      .app-icon {
+        width: 82px;
+        height: 82px;
         border-radius: 18px;
-        margin: .3rem 0 .55rem;
-        box-shadow: none;
+        box-shadow: 0 7px 16px rgba(15, 23, 42, .12);
       }
-      .icon span { font-size: 2.45rem; }
-      h3 { margin: 0; font-size: 1.25rem; }
-      .subtitle { font-size: .95rem; line-height: 1.45; }
+      .app-icon span { font-size: 2.1rem; }
+      h3 { font-size: 1.08rem; }
+      .subtitle { font-size: .86rem; }
       .pill-row { gap: .5rem; }
       .plan-line, .subscribed-pill { padding: .32rem .72rem; font-size: .78rem; }
       .plan-line { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
       .plan-line.group { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
       .subscribed-pill { color: #007c78; border-color: #b7f1e9; background: #f2fffd; }
-      .license-line { font-size: .9rem; font-weight: 500; color: #004d4b; }
+      .license-line { font-size: .78rem; color: #004d4b; }
       .card-actions {
         display: grid;
         margin-top: .45rem;
@@ -381,6 +486,13 @@ export class MyAppsPageComponent implements OnInit {
       if (groupId > 0) {
         void this.apps.refreshGroupApps(groupId);
       }
+    }
+  }
+
+  reloadGroupApps(): void {
+    const groupId = this.accountContext.selectedGroupId();
+    if (groupId > 0) {
+      void this.apps.refreshGroupApps(groupId);
     }
   }
 

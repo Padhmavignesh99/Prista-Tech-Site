@@ -46,6 +46,12 @@ public record GroupLicenseAssignResultDto(
     int AssignedUsers,
     int SkippedUsers,
     int RemainingLicenses);
+public record AssignLicensePageDataDto(
+    IReadOnlyList<GroupDto> Groups,
+    IReadOnlyList<EmployeeDto> Members,
+    IReadOnlyList<SubscriptionResponseDto> Licenses,
+    IReadOnlyList<AssignLicenseDto> Assignments,
+    DateTime GeneratedAtUtc);
 public record GroupMemberUserDto(long EmployeeId, long TenantUserId);
 public record GroupDto(
     int GroupId,

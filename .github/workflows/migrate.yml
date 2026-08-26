@@ -1,0 +1,30 @@
+name: Approved database migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Previously tested API image tag
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production-migrations
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Run migration as an Azure Container Apps job
+        run: >-
+          az containerapp job start
+          --name "${{ vars.MIGRATION_JOB_NAME }}"
+          --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}"
+          --image "ghcr.io/${{ github.repository_owner }}/prista-api:${{ inputs.image_tag }}"
+          --command dotnet API.dll --migrate

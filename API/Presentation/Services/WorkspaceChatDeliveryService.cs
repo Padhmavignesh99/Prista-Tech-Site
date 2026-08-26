@@ -13,21 +13,22 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        while (!stoppingToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
         {
-            try
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await DeliverDueMessages(stoppingToken);
-                await timer.WaitForNextTickAsync(stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-            catch (Exception exception)
-            {
-                logger.LogError(exception, "Scheduled workspace chat delivery failed.");
-                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                try
+                {
+                    await DeliverDueMessages(stoppingToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    logger.LogError(exception, "Scheduled workspace chat delivery failed.");
+                }
             }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     private async Task DeliverDueMessages(CancellationToken cancellationToken)
@@ -37,10 +38,21 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
         var pushGateway = scope.ServiceProvider.GetRequiredService<IWorkspacePushGateway>();
         var pushTokenProtector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("PristaTech.WorkspacePushToken.v1");
         var now = DateTime.UtcNow;
-        var due = await db.WorkspaceChatMessages.Include(x => x.Sender)
+        var dueIds = await db.WorkspaceChatMessages
+            .AsNoTracking()
             .Where(x => x.DeliveredAtUtc == null && x.ScheduledForUtc != null && x.ScheduledForUtc <= now &&
                 !(x.MessageType == "call" && x.CallStatus != null && x.CallStatus.Contains("|scheduled")))
-            .OrderBy(x => x.ScheduledForUtc).Take(100).ToListAsync(cancellationToken);
+            .OrderBy(x => x.ScheduledForUtc)
+            .Select(x => x.WorkspaceChatMessageId)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+        if (dueIds.Count == 0) return;
+
+        var due = await db.WorkspaceChatMessages
+            .Include(x => x.Sender)
+            .Where(x => dueIds.Contains(x.WorkspaceChatMessageId))
+            .OrderBy(x => x.ScheduledForUtc)
+            .ToListAsync(cancellationToken);
         if (due.Count == 0) return;
         foreach (var message in due) { message.DeliveredAtUtc = now; message.SentAtUtc = message.ScheduledForUtc!.Value; }
         await db.SaveChangesAsync(cancellationToken);

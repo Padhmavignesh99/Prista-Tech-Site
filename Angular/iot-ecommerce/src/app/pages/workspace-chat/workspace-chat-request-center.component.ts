@@ -140,6 +140,55 @@ export type WorkspaceChatRequestTab = 'find' | 'individual' | 'group';
     .spin { animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media(max-width:520px) { article { grid-template-columns: 44px minmax(0,1fr); } .avatar { width:44px;height:44px; } article > button, .row-actions { grid-column: 2; justify-self: start; } }
+
+    /* Premium enterprise directory — visual-only override. */
+    :host{--directory-ink:#071426;--directory-blue:#082b73;--directory-line:#c9ced6;--directory-canvas:#f5f7f9}
+    .request-center{grid-template-rows:86px 0 62px minmax(0,1fr);background:var(--directory-canvas);font-family:Arial,"Helvetica Neue",sans-serif}
+    header{padding:0 30px;border-bottom:1px solid var(--directory-line);background:var(--directory-canvas);color:var(--directory-ink)}
+    header h2{font-size:28px;font-weight:700}
+    header .back{display:none}
+    header button:hover,header button:focus-visible{background:#e9edf2}
+    .directory-search{position:absolute;z-index:2;top:20px;right:30px;width:360px;height:46px;margin:0;border:1px solid #d3d7dd;border-radius:14px;background:#fff;box-sizing:border-box}
+    .directory-search input{font-size:16px}
+    .request-tabs{display:flex;gap:34px;padding:0 30px;border-bottom:1px solid var(--directory-line);background:var(--directory-canvas)}
+    .request-tabs button{min-height:62px;padding:0;border-bottom-width:3px;background:transparent;color:#343940;font-size:16px}
+    .request-tabs button.active{border-bottom-color:var(--directory-ink);color:var(--directory-ink)}
+    .request-tabs b{background:#c52222}
+    .request-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:20px;padding:28px 30px;background:var(--directory-canvas)}
+    .request-list h3{grid-column:1/-1;padding:0;color:#282c32;font-size:22px;font-weight:500}
+    article{grid-template-columns:62px minmax(0,1fr) auto;min-height:112px;padding:18px 20px;border:1px solid var(--directory-line);border-radius:6px;background:#fff;box-sizing:border-box}
+    article strong{font-size:21px;font-weight:500}
+    article small{font-size:14px;color:#4b5563}
+    .avatar{width:62px;height:62px;border-radius:13px;background:#e5e7eb;color:#343940;font-size:18px}
+    article button,.state button{min-width:112px;min-height:42px;border-color:#8f959e;border-radius:4px;color:#333840;font-size:14px}
+    article button.primary{border-color:var(--directory-blue);background:var(--directory-blue);color:#fff}
+    .row-actions{gap:10px}
+
+    @media(max-width:900px){
+      .request-center{grid-template-rows:114px 0 74px minmax(0,1fr);background:#f7f8fa}
+      header{gap:18px;padding:0 29px;background:#f7f8fa}
+      header .back{display:grid;width:48px;height:48px}
+      header .back span{font-size:38px}
+      header h2{font-size:39px;font-weight:600}
+      header .refresh{display:none}
+      .directory-search{top:32px;right:28px;width:52px;height:52px;padding:0;border:0;background:transparent}
+      .directory-search span{font-size:38px}
+      .directory-search input{display:none}
+      .request-tabs{gap:20px;padding:0 29px}
+      .request-tabs button{flex:1;min-height:74px;font-size:16px}
+      .request-list{display:block;padding:28px 29px;background:#f7f8fa}
+      .request-list h3{margin:14px 0 28px;padding:0;font-size:20px;letter-spacing:.07em;text-transform:uppercase}
+      article{grid-template-columns:84px minmax(0,1fr) auto;min-height:174px;margin-bottom:16px;padding:29px;border-radius:7px}
+      article>div:not(.row-actions){gap:7px}
+      article strong{font-size:28px}
+      article small{font-size:19px;white-space:normal}
+      .avatar{width:84px;height:84px;border-radius:15px;font-size:25px}
+      article>button{grid-column:3!important;justify-self:end!important;min-width:58px;width:58px;height:58px;padding:0;border:0;border-radius:18px;background:#d9e6ff!important;color:var(--directory-ink)!important;font-size:0}
+      article>button::after{content:'person_add';font-family:'Material Symbols Outlined';font-size:29px}
+      .row-actions{grid-column:1/-1!important;display:grid;grid-template-columns:1fr 1fr;width:100%;margin-top:20px}
+      .row-actions button{min-height:61px;font-size:20px}
+      .row-actions button.primary{background:var(--directory-ink)!important}
+    }
   `]
 })
 export class WorkspaceChatRequestCenterComponent {

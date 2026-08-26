@@ -1,16 +1,19 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
-import { catchError, finalize, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { catchError, finalize, forkJoin, of, switchMap, tap } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { AccountContextService } from './account-context.service';
-import { AssignLicenseItem, SoftwareApp, Subscription } from './models';
+import { SoftwareApp, Subscription } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class SoftwareAppsService {
+  private groupAppsRequestVersion = 0;
   readonly apps = signal<SoftwareApp[]>([]);
   readonly myApps = signal<SoftwareApp[]>([]);
   readonly groupApps = signal<SoftwareApp[]>([]);
   readonly groupAppsGroupId = signal(0);
+  readonly groupAppsLoading = signal(false);
+  readonly groupAppsError = signal<string | null>(null);
   readonly mySubscriptions = signal<Subscription[]>([]);
   readonly paidOrderProductIds = signal<number[]>([]);
   readonly paidOrderPlanTypesByProductId = signal<Record<number, string[]>>({});
@@ -258,6 +261,8 @@ export class SoftwareAppsService {
     if (!this.auth.isAuthenticated() || groupId <= 0) {
       this.groupApps.set([]);
       this.groupAppsGroupId.set(0);
+      this.groupAppsLoading.set(false);
+      this.groupAppsError.set(null);
       return;
     }
 
@@ -380,144 +385,43 @@ export class SoftwareAppsService {
   }
 
   refreshGroupApps(groupId: number): Promise<void> {
+    const requestVersion = ++this.groupAppsRequestVersion;
     if (!this.auth.isAuthenticated() || (groupId || 0) <= 0) {
       this.groupApps.set([]);
       this.groupAppsGroupId.set(0);
+      this.groupAppsLoading.set(false);
+      this.groupAppsError.set(null);
       return Promise.resolve();
     }
 
     this.groupAppsGroupId.set(groupId);
+    this.groupAppsLoading.set(true);
+    this.groupAppsError.set(null);
     return new Promise((resolve) => {
       this.api.getGroupSoftwareApps(groupId)
         .pipe(
-          catchError(() => of([] as SoftwareApp[])),
-          switchMap((apps) => {
-            if ((apps ?? []).length > 0) {
-              return of(apps ?? []);
-            }
-
-            return forkJoin({
-              assignments: this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[]))),
-              apps: this.api.getSoftwareApps().pipe(catchError(() => of(this.apps()))),
-              subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of(this.mySubscriptions()))),
-              assignableSubscriptions: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[])))
-            }).pipe(
-              map((res) => this.buildGroupAppsFromAssignments(
-                groupId,
-                res.assignments,
-                res.apps,
-                [...(res.subscriptions ?? []), ...(res.assignableSubscriptions ?? [])]
-              ))
-            );
-          }),
           tap((apps) => {
-            if (this.accountContext.selectedGroupId() === groupId) {
+            if (requestVersion === this.groupAppsRequestVersion && this.accountContext.selectedGroupId() === groupId) {
               this.groupApps.set(apps ?? []);
+              this.groupAppsError.set(null);
             }
           }),
           catchError(() => {
-            if (this.accountContext.selectedGroupId() === groupId) {
+            if (requestVersion === this.groupAppsRequestVersion && this.accountContext.selectedGroupId() === groupId) {
               this.groupApps.set([]);
+              this.groupAppsError.set('Unable to load assigned apps for this group. Please try again.');
             }
             return of([]);
           }),
-          finalize(() => resolve())
+          finalize(() => {
+            if (requestVersion === this.groupAppsRequestVersion && this.accountContext.selectedGroupId() === groupId) {
+              this.groupAppsLoading.set(false);
+            }
+            resolve();
+          })
         )
         .subscribe();
     });
-  }
-
-  private buildGroupAppsFromAssignments(
-    groupId: number,
-    assignments: AssignLicenseItem[],
-    apps: SoftwareApp[],
-    subscriptions: Subscription[]
-  ): SoftwareApp[] {
-    const appByName = new Map(
-      (apps ?? []).map((app) => [this.normalizeName(app.name), app])
-    );
-    const appById = new Map(
-      (apps ?? []).map((app) => [Number(app.softwareAppId), app])
-    );
-    const subscriptionById = new Map<number, Subscription>();
-    for (const sub of subscriptions ?? []) {
-      if (Number(sub.subscriptionId || 0) > 0) {
-        subscriptionById.set(Number(sub.subscriptionId), sub);
-      }
-    }
-    const grouped = new Map<string, AssignLicenseItem[]>();
-
-    const groupAssignments = (assignments ?? []).filter((assignment) =>
-      Number(assignment.groupId || 0) === Number(groupId) &&
-      assignment.isActive !== false
-    );
-    const currentEmail = (this.auth.currentUserEmail() || '').trim().toLowerCase();
-    const userAssignments = currentEmail
-      ? groupAssignments.filter((assignment) =>
-          (assignment.employeeEmail || '').trim().toLowerCase() === currentEmail
-        )
-      : [];
-    const visibleAssignments = userAssignments;
-
-    for (const assignment of visibleAssignments) {
-      if (Number(assignment.groupId || 0) !== Number(groupId) || assignment.isActive === false) {
-        continue;
-      }
-
-      const title = (assignment.productTitle || '').trim();
-      if (!title) {
-        continue;
-      }
-
-      const key = this.normalizeName(title);
-      if (!grouped.has(key)) {
-        grouped.set(key, []);
-      }
-      grouped.get(key)!.push(assignment);
-    }
-
-    return Array.from(grouped.entries())
-      .map(([key, rows]): SoftwareApp | null => {
-        const first = rows[0];
-        const subscription = rows
-          .map((row) => subscriptionById.get(Number(row.subscriptionId || 0)))
-          .filter((sub): sub is Subscription => !!sub)
-          .sort((a, b) => Date.parse(b.expiredOn) - Date.parse(a.expiredOn))[0];
-        const app = appByName.get(key) ?? appById.get(Number(subscription?.productId || 0));
-        const assignedCount = new Set(rows.map((row) => row.tenantUserId).filter((id) => Number(id) > 0)).size;
-        const planType = (first.planType || app?.planType || 'Group Plan').trim();
-        const softwareAppId = Number(app?.softwareAppId || subscription?.productId || 0);
-        if (softwareAppId <= 0) {
-          return null;
-        }
-
-        return {
-          softwareAppId,
-          code: app?.code || key || String(softwareAppId),
-          name: app?.name || first.productTitle || 'Assigned App',
-          subtitle: app?.subtitle || 'Assigned to this group.',
-          description: app?.description || '',
-          category: app?.category || 'Software',
-          price: app?.price || 0,
-          isNewRelease: app?.isNewRelease || false,
-          isInstalled: true,
-          iconBackground: app?.iconBackground,
-          iconGlyph: app?.iconGlyph,
-          heroBackground: app?.heroBackground,
-          heroKicker: app?.heroKicker,
-          licenseStartOn: subscription?.startOn || app?.licenseStartOn,
-          licenseEndOn: subscription?.expiredOn || app?.licenseEndOn,
-          isLicenseExpired: subscription?.isExpired ?? app?.isLicenseExpired,
-          siteUrl: app?.siteUrl || app?.launchUrl,
-          launchUrl: app?.launchUrl,
-          planType,
-          licenseCount: Math.max(1, assignedCount || rows.length),
-          appPlanKey: this.resolveAppPlanKey({ softwareAppId, planType }),
-          logoFileNameBase64: app?.logoFileNameBase64
-        } satisfies SoftwareApp;
-      })
-      .filter((app): app is SoftwareApp => app !== null)
-      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   install(softwareAppId: number): void {
@@ -662,10 +566,6 @@ export class SoftwareAppsService {
 
   private normalizePlanType(planType: string): string {
     return (planType || '').trim().toLowerCase().replace(/\s+/g, '-');
-  }
-
-  private normalizeName(name: string): string {
-    return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
   private denormalizePlanType(planType: string): string {

@@ -15,6 +15,7 @@ using System.Text.Json;
 using API.Security;
 using API.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
 
 namespace API.Controllers;
 
@@ -81,7 +82,25 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             db.WorkspaceChatDeviceEncryptionKeys.Add(key);
         }
         key.PublicKeyJwk = request.PublicKeyJwk; key.DeviceName = deviceName; key.LastUsedAtUtc = DateTime.UtcNow; key.RevokedAtUtc = null;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, null, "encryption.device_registered", null, deviceName, cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsUniqueConstraintViolation(exception))
+        {
+            // Multiple chat initialization paths can register the same browser
+            // identity concurrently. Treat the unique-key race as an upsert.
+            db.Entry(key).State = EntityState.Detached;
+            key = await db.WorkspaceChatDeviceEncryptionKeys.FirstAsync(x =>
+                x.TenantId == user.TenantId && x.UserId == user.UserId && x.DeviceKeyId == request.DeviceKeyId,
+                cancellationToken);
+            key.PublicKeyJwk = request.PublicKeyJwk;
+            key.DeviceName = deviceName;
+            key.LastUsedAtUtc = DateTime.UtcNow;
+            key.RevokedAtUtc = null;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        await RecordAudit(user, null, "encryption.device_registered", null, deviceName, cancellationToken);
         return Ok(new WorkspaceChatDeviceEncryptionKeyDto(user.UserId, user.DisplayName, key.DeviceKeyId, key.PublicKeyJwk, key.DeviceName));
     }
 
@@ -125,7 +144,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var keys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Include(x => x.User)
             .Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null)
             .OrderBy(x => x.UserId).ThenBy(x => x.CreatedAtUtc).ToListAsync(cancellationToken);
-        return Ok(keys.Select(x => new WorkspaceChatDeviceEncryptionKeyDto(x.UserId, x.User.DisplayName, x.DeviceKeyId, x.PublicKeyJwk, x.DeviceName)));
+        return Ok(DistinctDeviceKeys(keys).Values.Select(x => new WorkspaceChatDeviceEncryptionKeyDto(x.UserId, x.User.DisplayName, x.DeviceKeyId, x.PublicKeyJwk, x.DeviceName)));
     }
 
     [HttpGet("contact-card")]
@@ -561,7 +580,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (replacementEnvelopes.Length > 0)
         {
             var memberIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == message.OrganizationGroupId && x.IsActive != false).Select(x => x.TenantUserId).ToListAsync(cancellationToken);
-            var keys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToDictionaryAsync(x => x.DeviceKeyId, cancellationToken);
+            var keyRows = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToListAsync(cancellationToken);
+            var keys = DistinctDeviceKeys(keyRows);
             if (replacementEnvelopes.Length != keys.Count || replacementEnvelopes.Any(x => !keys.TryGetValue(x.RecipientDeviceKeyId, out var key) || key.UserId != x.RecipientUserId || !IsValidEncryptedEnvelope(x))) return BadRequest("Provide one valid encrypted envelope for every participant device.");
         }
         if (body.Length == 0) return BadRequest("Message cannot be empty.");
@@ -1004,7 +1024,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (encryptedEnvelopes.Length > 0)
         {
             var memberIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false).Select(x => x.TenantUserId).ToListAsync(cancellationToken);
-            var keys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToDictionaryAsync(x => x.DeviceKeyId, cancellationToken);
+            var keyRows = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToListAsync(cancellationToken);
+            var keys = DistinctDeviceKeys(keyRows);
             if (memberIds.Any(id => keys.Values.All(key => key.UserId != id)) || encryptedEnvelopes.Length != keys.Count || encryptedEnvelopes.Select(x => x.RecipientDeviceKeyId).Distinct().Count() != keys.Count || encryptedEnvelopes.Any(x => !keys.TryGetValue(x.RecipientDeviceKeyId, out var key) || key.UserId != x.RecipientUserId || !IsValidEncryptedEnvelope(x))) return BadRequest("Encrypt the poll for every active participant device.");
             question = "Encrypted poll";
             options = options.Select((_, index) => $"Option {index + 1}").ToArray();
@@ -1086,7 +1107,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (encryptedEnvelopes.Length > 0)
         {
             var memberIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false).Select(x => x.TenantUserId).ToListAsync(cancellationToken);
-            var keys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToDictionaryAsync(x => x.DeviceKeyId, cancellationToken);
+            var keyRows = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToListAsync(cancellationToken);
+            var keys = DistinctDeviceKeys(keyRows);
             if (memberIds.Any(id => keys.Values.All(key => key.UserId != id)) || encryptedEnvelopes.Length != keys.Count || encryptedEnvelopes.Any(x => !keys.TryGetValue(x.RecipientDeviceKeyId, out var key) || key.UserId != x.RecipientUserId || !IsValidEncryptedEnvelope(x))) return BadRequest("Encrypt the task for every active participant device.");
             title = "Encrypted task"; description = null;
         }
@@ -1332,7 +1354,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized(); if (!await CanAccessGroup(user, request.GroupId, cancellationToken)) return Forbid();
         var memberIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false).Select(x => x.TenantUserId).ToListAsync(cancellationToken);
-        var keys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToDictionaryAsync(x => x.DeviceKeyId, cancellationToken);
+        var keyRows = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToListAsync(cancellationToken);
+        var keys = DistinctDeviceKeys(keyRows);
         if (memberIds.Any(id => keys.Values.All(key => key.UserId != id))) return Conflict("Every active member must register an encryption device before key rotation.");
         if (request.Envelopes.Count != keys.Count || request.Envelopes.Select(x => x.RecipientDeviceKeyId).Distinct().Count() != keys.Count || request.Envelopes.Any(x => !keys.TryGetValue(x.RecipientDeviceKeyId, out var key) || key.UserId != x.RecipientUserId || !IsValidBase64(x.WrappedKey, 40, 512) || !IsValidEcPublicJwk(x.EphemeralPublicKeyJwk))) return BadRequest("Provide one valid epoch envelope for every active member device.");
         var current = await db.WorkspaceChatEncryptionEpochs.Where(x => x.OrganizationGroupId == request.GroupId && x.RetiredAtUtc == null).OrderByDescending(x => x.EpochNumber).FirstOrDefaultAsync(cancellationToken); if (current is not null) current.RetiredAtUtc = DateTime.UtcNow;
@@ -1396,7 +1419,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             var memberIds = await db.OrganizationGroupMembers.AsNoTracking().Where(x => x.OrganizationGroupId == request.GroupId && x.IsActive != false).Select(x => x.TenantUserId).ToListAsync(cancellationToken);
             var activeKeys = await db.WorkspaceChatDeviceEncryptionKeys.AsNoTracking().Where(x => memberIds.Contains(x.UserId) && x.RevokedAtUtc == null).ToListAsync(cancellationToken);
             if (memberIds.Any(memberId => activeKeys.All(key => key.UserId != memberId))) return Conflict("Every participant must open this chat once before encrypted messages can be sent.");
-            var encryptionKeys = activeKeys.ToDictionary(x => x.DeviceKeyId);
+            var encryptionKeys = DistinctDeviceKeys(activeKeys);
+            activeKeys = encryptionKeys.Values.ToList();
             if (encryptedEnvelopes.Length != activeKeys.Count || encryptedEnvelopes.Select(x => x.RecipientDeviceKeyId).Distinct().Count() != activeKeys.Count || encryptedEnvelopes.Any(envelope => !encryptionKeys.TryGetValue(envelope.RecipientDeviceKeyId, out var key) || key.UserId != envelope.RecipientUserId || !IsValidEncryptedEnvelope(envelope)))
                 return BadRequest("Create one valid encrypted envelope for every active participant device.");
             body = "🔒 End-to-end encrypted message";
@@ -1871,6 +1895,14 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     private static bool IsValidEncryptedEnvelope(WorkspaceChatEncryptedEnvelopeRequest envelope) =>
         envelope.RecipientUserId > 0 && envelope.RecipientDeviceKeyId != Guid.Empty && IsValidBase64(envelope.Ciphertext, 1, 9000) &&
         IsValidBase64(envelope.Iv, 12, 12) && IsValidBase64(envelope.WrappedKey, 40, 40) && IsValidEcPublicJwk(envelope.EphemeralPublicKeyJwk);
+
+    private static Dictionary<Guid, WorkspaceChatDeviceEncryptionKey> DistinctDeviceKeys(IEnumerable<WorkspaceChatDeviceEncryptionKey> keys) =>
+        keys.GroupBy(key => key.DeviceKeyId).ToDictionary(
+            group => group.Key,
+            group => group.OrderByDescending(key => key.LastUsedAtUtc).ThenByDescending(key => key.CreatedAtUtc).First());
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
 
     private static bool IsValidBase64(string? value, int minimumBytes, int maximumBytes)
     {
