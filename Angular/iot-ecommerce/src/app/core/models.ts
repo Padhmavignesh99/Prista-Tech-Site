@@ -612,9 +612,25 @@ export interface WorkspaceChatContactRequest {
   requesterEmail: string;
   recipientUserId: number;
   recipientName: string;
-  status: 'pending' | 'accepted' | 'declined';
+  recipientEmail: string;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  direction: 'incoming' | 'outgoing';
+  otherUserId: number;
+  otherName: string;
+  otherEmail: string;
+  relationshipState: 'incoming-pending' | 'outgoing-pending' | 'friends';
   createdAtUtc: string;
   respondedAtUtc?: string;
+  directGroupId?: number;
+}
+
+export interface WorkspaceChatDirectoryUser {
+  userId: number;
+  displayName: string;
+  maskedEmail: string;
+  profileImageDataUrl?: string;
+  relationshipState: 'none' | 'incoming-pending' | 'outgoing-pending' | 'friends';
+  requestId?: number;
   directGroupId?: number;
 }
 
@@ -633,10 +649,16 @@ export interface WorkspaceChatMessage {
   senderName: string;
   senderInitials?: string;
   body: string;
-  messageType: 'text' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
+  messageType: 'text' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'voice' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
   attachmentUrl?: string;
   decryptedAttachmentUrl?: string;
   attachmentName?: string;
+  attachmentSizeBytes?: number;
+  attachmentMimeType?: string;
+  attachmentDurationSeconds?: number;
+  attachmentWidth?: number;
+  attachmentHeight?: number;
+  thumbnailUrl?: string;
   albumId?: string;
   fileThreadId?: string;
   fileVersion: number;
@@ -814,6 +836,7 @@ export interface WorkspaceChatUserSettings {
   language: string;
   reduceMotion: boolean;
   highContrast: boolean;
+  endToEndEncryptionEnabled: boolean;
   updatedAtUtc: string;
 }
 
@@ -926,4 +949,69 @@ export interface WorkspaceMeetingIntegration {
   liveStreamPlatform?: 'youtube' | 'facebook';
   liveStreamStatus?: 'starting' | 'live' | 'stopped' | 'failed';
   liveStreamPlaybackUrl?: string;
+}
+
+export type SiteContentSectionKey = 'solutions' | 'support' | 'technologies';
+export type SiteContentTrack = 'hardware' | 'software';
+
+export interface SiteMenuTopic {
+  siteMenuTopicId: number;
+  siteMenuGroupId: number;
+  slug: string;
+  title: string;
+  menuSummary?: string;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface SiteMenuGroup {
+  siteMenuGroupId: number;
+  sectionKey: SiteContentSectionKey;
+  title: string;
+  showTitle: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  topics: SiteMenuTopic[];
+}
+
+export interface SiteMenuSection {
+  sectionKey: SiteContentSectionKey;
+  displayName: string;
+  spotlightEyebrow: string;
+  spotlightTitle: string;
+  spotlightSummary: string;
+  spotlightCtaLabel: string;
+  spotlightTopicSlug?: string;
+  isActive: boolean;
+  sortOrder: number;
+  groups: SiteMenuGroup[];
+}
+
+export interface SiteContentEntry {
+  siteContentEntryId: number;
+  sectionKey: SiteContentSectionKey;
+  siteMenuTopicId?: number;
+  track: SiteContentTrack;
+  eyebrow: string;
+  heroTitle: string;
+  summary: string;
+  heroImageBase64?: string;
+  heroImageContentType?: string;
+  highlights: string[];
+  useCases: string[];
+  resources: string[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  isPublished: boolean;
+}
+
+export interface SiteContentPage {
+  section: SiteMenuSection;
+  topic?: SiteMenuTopic;
+  entries: SiteContentEntry[];
+}
+
+export interface SiteContentAdminData {
+  sections: SiteMenuSection[];
+  entries: SiteContentEntry[];
 }

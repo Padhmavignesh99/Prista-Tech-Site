@@ -43,7 +43,13 @@ public sealed record WorkspaceChatMessageDto(
     DateTime? TombstonedAtUtc = null,
     DateTime? ExpiresAtUtc = null,
     long? ForwardedFromMessageId = null,
-    bool IsSaved = false);
+    bool IsSaved = false,
+    long? AttachmentSizeBytes = null,
+    string? AttachmentMimeType = null,
+    double? AttachmentDurationSeconds = null,
+    int? AttachmentWidth = null,
+    int? AttachmentHeight = null,
+    string? ThumbnailUrl = null);
 
 public sealed record WorkspaceChatMessagePageDto(
     IReadOnlyCollection<WorkspaceChatMessageDto> Items,
@@ -85,7 +91,16 @@ public sealed record SendWorkspaceChatMessageRequest(
     string? EncryptionNonce = null,
     int EncryptedPayloadVersion = 0,
     string? EncryptedAttachmentMetadata = null,
-    DateTime? ExpiresAtUtc = null);
+    DateTime? ExpiresAtUtc = null,
+    long? AttachmentSizeBytes = null,
+    string? AttachmentMimeType = null,
+    double? AttachmentDurationSeconds = null,
+    int? AttachmentWidth = null,
+    int? AttachmentHeight = null,
+    string? ThumbnailUrl = null,
+    int? PlaintextLength = null,
+    bool? EmojiOnly = null,
+    bool MentionsEveryone = false);
 
 public sealed record UpdateWorkspaceChatMessageRequest(string Body, string? AttachmentUrl = null, long? EncryptionEpochId = null, string? EncryptedPayload = null, string? EncryptionNonce = null, int EncryptedPayloadVersion = 0, IReadOnlyCollection<WorkspaceChatEncryptedEnvelopeRequest>? EncryptedEnvelopes = null);
 public sealed record WorkspaceChatReactionRequest(string Emoji);
@@ -102,8 +117,9 @@ public sealed record WorkspaceChatPollDto(long Id, string Question, bool AllowsM
 public sealed record WorkspaceChatPollOptionDto(long Id, string Text, int VoteCount, bool VotedByMe);
 public sealed record UpdateWorkspaceChatPollRequest(string Question, IReadOnlyCollection<string> Options, DateTime? ClosesAtUtc = null);
 public sealed record CreateWorkspaceChatTaskRequest(int GroupId, string Title, string? Description, DateTime? DueAtUtc, long? AssignedUserId, IReadOnlyCollection<WorkspaceChatEncryptedEnvelopeRequest>? EncryptedEnvelopes = null);
-public sealed record CreateWorkspaceChatContactRequest(string Email);
-public sealed record WorkspaceChatContactRequestDto(long Id, long RequesterUserId, string RequesterName, string RequesterEmail, long RecipientUserId, string RecipientName, string Status, DateTime CreatedAtUtc, DateTime? RespondedAtUtc, int? DirectGroupId = null);
+public sealed record CreateWorkspaceChatContactRequest(long RecipientUserId);
+public sealed record WorkspaceChatDirectoryUserDto(long UserId, string DisplayName, string MaskedEmail, string? ProfileImageDataUrl, string RelationshipState, long? RequestId = null, int? DirectGroupId = null);
+public sealed record WorkspaceChatContactRequestDto(long Id, long RequesterUserId, string RequesterName, string RequesterEmail, long RecipientUserId, string RecipientName, string RecipientEmail, string Status, string Direction, long OtherUserId, string OtherName, string OtherEmail, string RelationshipState, DateTime CreatedAtUtc, DateTime? RespondedAtUtc, int? DirectGroupId = null);
 public sealed record WorkspaceChatContactDto(long UserId, string DisplayName, string Email, DateTime AcceptedAtUtc, int DirectGroupId);
 public sealed record WorkspaceChatTaskDto(long Id, string Title, string? Description, DateTime? DueAtUtc, long? AssignedUserId, string Status, DateTime? CompletedAtUtc);
 public sealed record WorkspaceChatCallSessionDto(long Id, int GroupId, long HostUserId, string CallType, string Status, DateTime StartedAtUtc, DateTime? EndedAtUtc, IReadOnlyCollection<WorkspaceChatCallParticipantDto> Participants, IReadOnlyCollection<string> BreakoutRooms, string MeetingMode, string? DialInPhoneNumber, string? DialInAccessCode, string? LiveStreamPlatform, string? LiveStreamStatus, string? LiveStreamPlaybackUrl);
@@ -123,8 +139,8 @@ public sealed record WorkspaceChatContactCardDto(long UserId, string DisplayName
 public sealed record SaveWorkspaceChatCloudBackupRequest(int GroupId, string EncryptedPayload, string Salt, string Iv);
 public sealed record WorkspaceChatCloudBackupDto(int GroupId, string EncryptedPayload, string Salt, string Iv, DateTime UpdatedAtUtc);
 
-public sealed record WorkspaceChatUserSettingsDto(bool ShowPresence, bool SendReadReceipts, string ProfileVisibility, string GroupInviteEligibility, int? DefaultDisappearingMessagesHours, string DirectNotificationLevel, string GroupNotificationLevel, string CallNotificationLevel, string NotificationSound, bool NotificationVibration, bool ShowNotificationPreview, string Theme, string? Wallpaper, string Density, string FontSize, string WifiAutoDownload, string CellularAutoDownload, string RoamingAutoDownload, string UploadQuality, string Language, bool ReduceMotion, bool HighContrast, DateTime UpdatedAtUtc);
-public sealed record UpdateWorkspaceChatUserSettingsRequest(bool? ShowPresence = null, bool? SendReadReceipts = null, string? ProfileVisibility = null, string? GroupInviteEligibility = null, int? DefaultDisappearingMessagesHours = null, string? DirectNotificationLevel = null, string? GroupNotificationLevel = null, string? CallNotificationLevel = null, string? NotificationSound = null, bool? NotificationVibration = null, bool? ShowNotificationPreview = null, string? Theme = null, string? Wallpaper = null, string? Density = null, string? FontSize = null, string? WifiAutoDownload = null, string? CellularAutoDownload = null, string? RoamingAutoDownload = null, string? UploadQuality = null, string? Language = null, bool? ReduceMotion = null, bool? HighContrast = null);
+public sealed record WorkspaceChatUserSettingsDto(bool ShowPresence, bool SendReadReceipts, string ProfileVisibility, string GroupInviteEligibility, int? DefaultDisappearingMessagesHours, string DirectNotificationLevel, string GroupNotificationLevel, string CallNotificationLevel, string NotificationSound, bool NotificationVibration, bool ShowNotificationPreview, string Theme, string? Wallpaper, string Density, string FontSize, string WifiAutoDownload, string CellularAutoDownload, string RoamingAutoDownload, string UploadQuality, string Language, bool ReduceMotion, bool HighContrast, bool EndToEndEncryptionEnabled, DateTime UpdatedAtUtc);
+public sealed record UpdateWorkspaceChatUserSettingsRequest(bool? ShowPresence = null, bool? SendReadReceipts = null, string? ProfileVisibility = null, string? GroupInviteEligibility = null, int? DefaultDisappearingMessagesHours = null, string? DirectNotificationLevel = null, string? GroupNotificationLevel = null, string? CallNotificationLevel = null, string? NotificationSound = null, bool? NotificationVibration = null, bool? ShowNotificationPreview = null, string? Theme = null, string? Wallpaper = null, string? Density = null, string? FontSize = null, string? WifiAutoDownload = null, string? CellularAutoDownload = null, string? RoamingAutoDownload = null, string? UploadQuality = null, string? Language = null, bool? ReduceMotion = null, bool? HighContrast = null, bool? EndToEndEncryptionEnabled = null);
 public sealed record WorkspaceChatMessageReceiptDto(long UserId, string Name, DateTime? DeliveredAtUtc, DateTime? ReadAtUtc);
 public sealed record WorkspaceChatMessageEditVersionDto(long Id, long EditedByUserId, long? EncryptionEpochId, string? EncryptedPayload, string? EncryptionNonce, string? LegacyBody, DateTime EditedAtUtc);
 public sealed record WorkspaceChatPermissionSetDto(string SendMessages, string SendMedia, string EditInfo, string AddMembers, string PinMessages, string CreatePolls, string MentionEveryone, string RemoveMessages);

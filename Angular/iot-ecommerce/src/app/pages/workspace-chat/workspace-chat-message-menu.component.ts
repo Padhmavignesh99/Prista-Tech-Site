@@ -36,11 +36,11 @@ import { WorkspaceChatMessage } from '../../core/models';
     .reaction-strip button:hover, .reaction-strip button:focus-visible { background: #f0f2f5; outline: none; transform: scale(1.12); }
     .reaction-strip .more-reactions { color: #111b21; }
     .reaction-strip .more-reactions span { width: auto; color: inherit; font-size: 24px; }
-    .menu { position: fixed; z-index: 1400; display: grid; min-width: 272px; overflow-y: auto; padding: 8px 0; border-radius: 10px; background: #fff; box-shadow: 0 5px 20px rgba(11,20,26,.25); }
-    button { display: flex; align-items: center; gap: 15px; min-height: 46px; padding: 10px 20px; border: 0; background: #fff; color: #111b21; font: 16px/1.3 Arial,sans-serif; text-align: left; cursor: pointer; }
-    button:hover, button:focus-visible { background: #f5f6f6; outline: 2px solid #008069; outline-offset: -2px; }
-    button span { width: 26px; color: #54656f; font-size: 21px; }
-    .danger, .danger span { color: #d20a3a; }
+    .menu { position: fixed; z-index: 1400; display: grid; justify-items: stretch; min-width: 272px; overflow-y: auto; padding: 8px 0; border-radius: 10px; background: #fff; box-shadow: 0 5px 20px rgba(11,20,26,.25); }
+    .menu button { display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 15px; width: 100%; min-height: 46px; padding: 10px 20px; border: 0; background: #fff !important; color: #111 !important; font: 16px/1.3 Arial,sans-serif; text-align: left !important; cursor: pointer; }
+    .menu button:hover, .menu button:focus-visible { background: #f5f6f6 !important; color: #111 !important; outline: 2px solid #315d80; outline-offset: -2px; }
+    .menu button span { width: 26px; flex: 0 0 26px; color: #343b42 !important; font-size: 21px; text-align: left; }
+    .menu .danger, .menu .danger span { color: #111 !important; }
     .divider { height: 1px; margin: 6px 0; background: #e9edef; }
   `]
 })

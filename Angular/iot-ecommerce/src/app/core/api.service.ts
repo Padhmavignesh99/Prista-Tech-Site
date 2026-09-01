@@ -57,7 +57,14 @@ import {
   WorkspaceChatEncryptedEnvelopeRequest,
   WorkspaceChatCloudBackup,
   AuthSession,
-  WorkspaceChatBusinessProfile
+  WorkspaceChatBusinessProfile,
+  SiteContentAdminData,
+  SiteContentEntry,
+  SiteContentPage,
+  SiteContentSectionKey,
+  SiteMenuGroup,
+  SiteMenuSection,
+  SiteMenuTopic
 } from './models';
 import {
   mapCancellation,
@@ -691,6 +698,51 @@ export class ApiService {
       .pipe(map((res) => mapUsers(res)));
   }
 
+  getSiteNavigation(): Observable<SiteMenuSection[]> {
+    return this.http.get<SiteMenuSection[]>(`${appConfigValues.apiBaseUrl}/sitecontent/navigation`);
+  }
+
+  getSiteContentPage(section: SiteContentSectionKey, topic?: string): Observable<SiteContentPage> {
+    const suffix = topic ? `?topic=${encodeURIComponent(topic)}` : '';
+    return this.http.get<SiteContentPage>(`${appConfigValues.apiBaseUrl}/sitecontent/${section}${suffix}`);
+  }
+
+  getAdminSiteContent(): Observable<SiteContentAdminData> {
+    return this.http.get<SiteContentAdminData>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/all`);
+  }
+
+  updateSiteMenuSection(section: SiteContentSectionKey, payload: Omit<SiteMenuSection, 'sectionKey' | 'groups'>): Observable<SiteMenuSection> {
+    return this.http.put<SiteMenuSection>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/sections/${section}`, payload);
+  }
+
+  createSiteMenuGroup(payload: Omit<SiteMenuGroup, 'siteMenuGroupId' | 'topics'>): Observable<SiteMenuGroup> {
+    return this.http.post<SiteMenuGroup>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/groups`, payload);
+  }
+
+  updateSiteMenuGroup(id: number, payload: Omit<SiteMenuGroup, 'siteMenuGroupId' | 'topics'>): Observable<SiteMenuGroup> {
+    return this.http.put<SiteMenuGroup>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/groups/${id}`, payload);
+  }
+
+  deleteSiteMenuGroup(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/groups/${id}`);
+  }
+
+  createSiteMenuTopic(payload: Omit<SiteMenuTopic, 'siteMenuTopicId'>): Observable<SiteMenuTopic> {
+    return this.http.post<SiteMenuTopic>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/topics`, payload);
+  }
+
+  updateSiteMenuTopic(id: number, payload: Omit<SiteMenuTopic, 'siteMenuTopicId'>): Observable<SiteMenuTopic> {
+    return this.http.put<SiteMenuTopic>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/topics/${id}`, payload);
+  }
+
+  deleteSiteMenuTopic(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/topics/${id}`);
+  }
+
+  upsertSiteContentEntry(payload: Omit<SiteContentEntry, 'siteContentEntryId'>): Observable<SiteContentEntry> {
+    return this.http.put<SiteContentEntry>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/entries`, payload);
+  }
+
   getGroupInviteCandidatesForGroup(groupId: number): Observable<ApiUser[]> {
     return this.http
       .get<unknown>(`${appConfigValues.apiBaseUrl}/organization/group-invite-candidates`, { params: { groupId: String(Number(groupId)) } })
@@ -815,12 +867,16 @@ export class ApiService {
     return this.http.get<import('./models').WorkspaceChatContactRequest[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`);
   }
 
+  searchWorkspaceChatDirectory(query: string): Observable<import('./models').WorkspaceChatDirectoryUser[]> {
+    return this.http.get<import('./models').WorkspaceChatDirectoryUser[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/directory?query=${encodeURIComponent(query.trim())}`);
+  }
+
   getWorkspaceChatContacts(): Observable<import('./models').WorkspaceChatContact[]> {
     return this.http.get<import('./models').WorkspaceChatContact[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts`);
   }
 
-  sendWorkspaceChatContactRequest(email: string): Observable<import('./models').WorkspaceChatContactRequest> {
-    return this.http.post<import('./models').WorkspaceChatContactRequest>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`, { email });
+  sendWorkspaceChatContactRequest(recipientUserId: number): Observable<import('./models').WorkspaceChatContactRequest> {
+    return this.http.post<import('./models').WorkspaceChatContactRequest>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`, { recipientUserId });
   }
 
   acceptWorkspaceChatContactRequest(id: number): Observable<import('./models').WorkspaceChatContactRequest> {
@@ -918,7 +974,7 @@ export class ApiService {
     return this.http.get<WorkspaceChatMessage[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/thread`);
   }
 
-  sendWorkspaceChatMessage(request: { groupId: number; body: string; messageType?: string; attachmentUrl?: string; attachmentName?: string; callType?: string; callStatus?: string; replyToMessageId?: number; scheduledForUtc?: string; isSilent?: boolean; albumId?: string; previousVersionMessageId?: number; clientMessageId?: string; encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[]; encryptionEpochId?: number; encryptedPayload?: string; encryptionNonce?: string; encryptedPayloadVersion?: number; encryptedAttachmentMetadata?: string; expiresAtUtc?: string }): Observable<WorkspaceChatMessage> {
+  sendWorkspaceChatMessage(request: { groupId: number; body: string; messageType?: string; attachmentUrl?: string; attachmentName?: string; attachmentSizeBytes?: number; attachmentMimeType?: string; attachmentDurationSeconds?: number; attachmentWidth?: number; attachmentHeight?: number; thumbnailUrl?: string; plaintextLength?: number; emojiOnly?: boolean; mentionsEveryone?: boolean; callType?: string; callStatus?: string; replyToMessageId?: number; scheduledForUtc?: string; isSilent?: boolean; albumId?: string; previousVersionMessageId?: number; clientMessageId?: string; encryptedEnvelopes?: WorkspaceChatEncryptedEnvelopeRequest[]; encryptionEpochId?: number; encryptedPayload?: string; encryptionNonce?: string; encryptedPayloadVersion?: number; encryptedAttachmentMetadata?: string; expiresAtUtc?: string }): Observable<WorkspaceChatMessage> {
     return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat`, request);
   }
 
@@ -1107,15 +1163,18 @@ export class ApiService {
     return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/tasks/${Number(taskId)}/toggle`, {});
   }
 
-  uploadWorkspaceChatFile(groupId: number, file: File): Observable<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }> {
+  uploadWorkspaceChatFile(groupId: number, file: File, original: Pick<File, 'name' | 'type' | 'size'> = file): Observable<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }> {
     const form = new FormData();
     form.append('groupId', String(Number(groupId)));
     form.append('file', file, file.name);
+    form.append('originalName', original.name);
+    form.append('originalContentType', original.type || 'application/octet-stream');
+    form.append('originalSize', String(original.size));
     return this.http.post<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>(`${appConfigValues.apiBaseUrl}/workspace-chat/upload`, form);
   }
 
-  uploadWorkspaceChatFileWithProgress(groupId: number, file: File): Observable<HttpEvent<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>> {
-    const form = new FormData(); form.append('groupId', String(Number(groupId))); form.append('file', file, file.name);
+  uploadWorkspaceChatFileWithProgress(groupId: number, file: File, original: Pick<File, 'name' | 'type' | 'size'> = file): Observable<HttpEvent<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>> {
+    const form = new FormData(); form.append('groupId', String(Number(groupId))); form.append('file', file, file.name); form.append('originalName', original.name); form.append('originalContentType', original.type || 'application/octet-stream'); form.append('originalSize', String(original.size));
     return this.http.post<{ attachmentUrl: string; attachmentName: string; messageType: 'image' | 'file' | 'audio' | 'video' }>(`${appConfigValues.apiBaseUrl}/workspace-chat/upload`, form, { observe: 'events', reportProgress: true });
   }
 

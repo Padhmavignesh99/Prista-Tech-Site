@@ -233,6 +233,7 @@ public class OrganizationController(
 
     private async Task<bool> CanAccessGroupAsync(OrganizationGroup group, TenantUser currentTenantUser)
     {
+        if (group.Privacy != "direct" && group.TenantId != currentTenantUser.TenantId) return false;
         if (group.CreatedByUserId == currentTenantUser.UserId)
         {
             return true;
@@ -701,13 +702,15 @@ public class OrganizationController(
         if (currentTenantUser is null) return Unauthorized();
 
         var groups = await db.OrganizationGroups.AsNoTracking()
-            .Where(x =>
-                x.IsActive != false &&
-                ((x.TenantId == currentTenantUser.TenantId && x.CreatedByUserId == currentTenantUser.UserId) ||
-                 db.OrganizationGroupMembers.Any(m =>
+            .Where(x => x.IsActive != false &&
+                ((x.TenantId == currentTenantUser.TenantId && (x.CreatedByUserId == currentTenantUser.UserId || db.OrganizationGroupMembers.Any(m =>
                     m.OrganizationGroupId == x.OrganizationGroupId &&
                     m.TenantUserId == currentTenantUser.UserId &&
-                    m.IsActive != false)))
+                    m.IsActive != false))) ||
+                 (x.Privacy == "direct" && db.OrganizationGroupMembers.Any(m =>
+                    m.OrganizationGroupId == x.OrganizationGroupId &&
+                    m.TenantUserId == currentTenantUser.UserId &&
+                    m.IsActive != false))))
             .OrderBy(x => x.Name)
             .Select(x => new
             {
@@ -733,6 +736,7 @@ public class OrganizationController(
         var groupIds = groups.Select(x => x.Group.OrganizationGroupId).ToList();
         var latestMessages = await db.WorkspaceChatMessages.AsNoTracking()
             .Where(x => groupIds.Contains(x.OrganizationGroupId) &&
+                !x.IsEndToEndEncrypted &&
                 (x.DeliveredAtUtc != null || x.SenderUserId == currentTenantUser.UserId))
             .GroupBy(x => x.OrganizationGroupId)
             .Select(group => group
@@ -752,17 +756,17 @@ public class OrganizationController(
         var latestMessageByGroup = latestMessages.ToDictionary(x => x.OrganizationGroupId);
         var lastMessagePreviewByGroup = latestMessages.ToDictionary(
             x => x.OrganizationGroupId,
-            x => x.IsEndToEndEncrypted ? "🔒 Encrypted message" : x.MessageType.ToLowerInvariant() switch
+            x => x.MessageType.ToLowerInvariant() switch
             {
-                "image" => "📷 Photo",
-                "video" => "🎥 Video",
-                "audio" => "🎤 Voice message",
-                "file" => $"📎 {x.AttachmentName ?? "File"}",
-                "location" => "📍 Location",
-                "contact" => "👤 Contact",
-                "poll" => "📊 Poll",
-                "task" => "✅ Task",
-                "call" => "📞 Call",
+                "image" => "Photo",
+                "video" => "Video",
+                "audio" or "voice" => "Voice message",
+                "file" => x.AttachmentName ?? "File",
+                "location" => "Location",
+                "contact" => "Contact",
+                "poll" => "Poll",
+                "task" => "Task",
+                "call" => "Call",
                 "gif" => "GIF",
                 "sticker" => "Sticker",
                 _ => string.IsNullOrWhiteSpace(x.Body) ? "Message" : x.Body.Trim()
@@ -780,6 +784,9 @@ public class OrganizationController(
         var unreadCountByGroup = unreadRows.Where(message => !memberJoinedAtByGroup.TryGetValue(message.OrganizationGroupId, out var joinedAt) || message.SentAtUtc >= joinedAt)
             .GroupBy(message => message.OrganizationGroupId).ToDictionary(group => group.Key, group => group.Count());
         var memberTenantUserIds = groupMemberRows.Select(x => x.TenantUserId).Distinct().ToList();
+        var memberDisplayNameByTenantUserId = await db.TenantUsers.AsNoTracking()
+            .Where(x => memberTenantUserIds.Contains(x.UserId))
+            .ToDictionaryAsync(x => x.UserId, x => x.DisplayName);
         var memberEmployeeByTenantUserId = await db.TenantUsers.AsNoTracking()
             .Where(x => memberTenantUserIds.Contains(x.UserId) && x.EmployeeId.HasValue)
             .ToDictionaryAsync(x => x.UserId, x => x.EmployeeId!.Value);
@@ -837,9 +844,12 @@ public class OrganizationController(
             latestMessageByGroup.TryGetValue(x.Group.OrganizationGroupId, out var latestMessage);
             var canManageMembers = x.Group.CreatedByUserId == currentTenantUser.UserId ||
                 (adminTenantUserIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId)?.Contains(currentTenantUser.UserId) ?? false);
+            var displayName = x.Group.Privacy == "direct"
+                ? (memberTenantUserIdsByGroup.GetValueOrDefault(x.Group.OrganizationGroupId)?.Where(id => id != currentTenantUser.UserId).Select(id => memberDisplayNameByTenantUserId.GetValueOrDefault(id)).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)) ?? x.Group.Name)
+                : x.Group.Name;
             return new GroupDto(
             x.Group.OrganizationGroupId,
-            x.Group.Name,
+            displayName,
             x.Group.About ?? string.Empty,
             x.Group.Privacy,
             x.Group.Color,

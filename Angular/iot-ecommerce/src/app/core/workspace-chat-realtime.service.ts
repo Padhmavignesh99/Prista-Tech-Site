@@ -37,10 +37,19 @@ export interface WorkspaceInCallMessage {
   senderUserId: number;
   senderName: string;
   body: string;
+  sentAtUtc: string;
   encryptionEpochId?: number;
   encryptedPayload?: string;
   encryptionNonce?: string;
-  sentAtUtc: string;
+  encryptedPayloadVersion?: number;
+}
+
+export interface WorkspaceInCallMessageRequest {
+  body: string;
+  encryptionEpochId?: number;
+  encryptedPayload?: string;
+  encryptionNonce?: string;
+  encryptedPayloadVersion?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -71,13 +80,14 @@ export class WorkspaceChatRealtimeService {
   readonly callControlChanged = new Subject<{ groupId: number; userId: number; name: string; action: string; enabled: boolean }>();
   readonly whiteboardStroke = new Subject<{ groupId: number; fromX: number; fromY: number; toX: number; toY: number; color: string }>();
   readonly whiteboardCleared = new Subject<number>();
-  readonly liveCaption = new Subject<{ groupId: number; userId: number; name: string; encryptionEpochId: number; encryptedPayload: string; encryptionNonce: string; language: string }>();
+  readonly liveCaption = new Subject<{ groupId: number; userId: number; name: string; text: string; language: string }>();
   readonly callMerged = new Subject<WorkspaceCallMergeResult>();
   readonly inCallMessage = new Subject<WorkspaceInCallMessage>();
   readonly scheduledCallExpired = new Subject<{ groupId: number }>();
   readonly groupReconnected = new Subject<number>();
   readonly groupMembershipChanged = new Subject<{ groupId: number; userId?: number; action: string; requiresKeyRotation?: boolean }>();
   readonly encryptionEpochChanged = new Subject<{ groupId: number; epochId?: number; requiresKeyRotation?: boolean }>();
+  readonly contactStatusChanged = new Subject<{ requestId: number; action: string; requesterUserId: number; recipientUserId: number; directGroupId?: number }>();
 
   async connect(): Promise<void> {
     if (this.connection?.state === HubConnectionState.Connected || this.connection?.state === HubConnectionState.Connecting) return;
@@ -110,12 +120,18 @@ export class WorkspaceChatRealtimeService {
     this.connection.on('CallControlChanged', raw => this.callControlChanged.next(raw));
     this.connection.on('WhiteboardStroke', raw => this.whiteboardStroke.next(raw));
     this.connection.on('WhiteboardCleared', raw => this.whiteboardCleared.next(Number(raw?.groupId ?? 0)));
-    this.connection.on('LiveCaption', raw => this.liveCaption.next({ groupId: Number(raw?.groupId), userId: Number(raw?.userId), name: String(raw?.name || 'Participant'), encryptionEpochId: Number(raw?.encryptionEpochId), encryptedPayload: String(raw?.encryptedPayload || ''), encryptionNonce: String(raw?.encryptionNonce || ''), language: String(raw?.language || 'auto') }));
+    this.connection.on('LiveCaption', raw => this.liveCaption.next({ groupId: Number(raw?.groupId), userId: Number(raw?.userId), name: String(raw?.name || 'Participant'), text: String(raw?.text || ''), language: String(raw?.language || 'auto') }));
     this.connection.on('CallMerged', raw => this.callMerged.next({ primaryGroupId: Number(raw?.primaryGroupId), secondaryGroupId: Number(raw?.secondaryGroupId), primaryGroupName: String(raw?.primaryGroupName || 'Merged call'), callType: raw?.callType === 'video' ? 'video' : 'audio', meetingMode: raw?.meetingMode === 'webinar' ? 'webinar' : 'meeting', participants: Array.isArray(raw?.participants) ? raw.participants : [] }));
-    this.connection.on('InCallMessage', raw => this.inCallMessage.next({ groupId: Number(raw?.groupId), senderUserId: Number(raw?.senderUserId), senderName: String(raw?.senderName || 'Participant'), body: '', encryptionEpochId: Number(raw?.encryptionEpochId) || undefined, encryptedPayload: String(raw?.encryptedPayload || ''), encryptionNonce: String(raw?.encryptionNonce || ''), sentAtUtc: String(raw?.sentAtUtc || new Date().toISOString()) }));
+    this.connection.on('InCallMessage', raw => this.inCallMessage.next({
+      groupId: Number(raw?.groupId), senderUserId: Number(raw?.senderUserId), senderName: String(raw?.senderName || 'Participant'),
+      body: String(raw?.body || ''), sentAtUtc: String(raw?.sentAtUtc || new Date().toISOString()),
+      encryptionEpochId: Number(raw?.encryptionEpochId) || undefined, encryptedPayload: raw?.encryptedPayload ? String(raw.encryptedPayload) : undefined,
+      encryptionNonce: raw?.encryptionNonce ? String(raw.encryptionNonce) : undefined, encryptedPayloadVersion: Number(raw?.encryptedPayloadVersion) || undefined
+    }));
     this.connection.on('ScheduledCallExpired', raw => this.scheduledCallExpired.next({ groupId: Number(raw?.groupId ?? 0) }));
     this.connection.on('GroupMembershipChanged', raw => this.groupMembershipChanged.next({ groupId: Number(raw?.groupId), userId: Number(raw?.userId) || undefined, action: String(raw?.action || ''), requiresKeyRotation: Boolean(raw?.requiresKeyRotation) }));
     this.connection.on('EncryptionEpochChanged', raw => this.encryptionEpochChanged.next({ groupId: Number(raw?.groupId), epochId: Number(raw?.epochId) || undefined, requiresKeyRotation: Boolean(raw?.requiresKeyRotation) }));
+    this.connection.on('ContactStatusChanged', raw => this.contactStatusChanged.next({ requestId: Number(raw?.requestId), action: String(raw?.action || ''), requesterUserId: Number(raw?.requesterUserId), recipientUserId: Number(raw?.recipientUserId), directGroupId: Number(raw?.directGroupId) || undefined }));
     this.connection.onreconnected(async () => {
       for (const groupId of this.joinedGroupIds) {
         try {
@@ -193,8 +209,8 @@ export class WorkspaceChatRealtimeService {
     await this.connection?.invoke('SendCallControl', groupId, action, enabled);
   }
 
-  async sendInCallMessage(groupId: number, encryptionEpochId: number, encryptedPayload: string, encryptionNonce: string): Promise<void> {
-    await this.connection?.invoke('SendInCallMessage', groupId, encryptionEpochId, encryptedPayload, encryptionNonce);
+  async sendInCallMessage(groupId: number, request: WorkspaceInCallMessageRequest): Promise<void> {
+    await this.connection?.invoke('SendInCallMessage', groupId, request.body, request.encryptionEpochId, request.encryptedPayload, request.encryptionNonce, request.encryptedPayloadVersion || 0);
   }
 
   async sendWhiteboardStroke(groupId: number, fromX: number, fromY: number, toX: number, toY: number, color: string): Promise<void> {
@@ -203,7 +219,7 @@ export class WorkspaceChatRealtimeService {
 
   async clearWhiteboard(groupId: number): Promise<void> { await this.connection?.invoke('ClearWhiteboard', groupId); }
 
-  async sendLiveCaption(groupId: number, encryptionEpochId: number, encryptedPayload: string, encryptionNonce: string, language: string): Promise<void> { await this.connection?.invoke('SendLiveCaption', groupId, encryptionEpochId, encryptedPayload, encryptionNonce, language); }
+  async sendLiveCaption(groupId: number, text: string, language: string): Promise<void> { await this.connection?.invoke('SendLiveCaption', groupId, text, language); }
 
   async mergeCalls(primaryGroupId: number, secondaryGroupId: number): Promise<WorkspaceCallMergeResult> {
     return await this.connection!.invoke<WorkspaceCallMergeResult>('MergeCalls', primaryGroupId, secondaryGroupId);

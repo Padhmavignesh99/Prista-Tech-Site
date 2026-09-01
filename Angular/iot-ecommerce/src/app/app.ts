@@ -5,7 +5,8 @@ import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, R
 import { Subscription } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
-import { GroupItem, Product, ProductCategory, Subscription as UserSubscription } from './core/models';
+import { GroupItem, Product, ProductCategory, SiteContentSectionKey, SiteMenuSection, Subscription as UserSubscription } from './core/models';
+import { DEFAULT_SITE_NAVIGATION } from './core/site-content.defaults';
 import { ToastComponent } from './shared/toast.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
 import { appConfigValues } from './core/config';
@@ -29,6 +30,7 @@ export class App implements OnDestroy {
   readonly footerProducts = signal<Product[]>([]);
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly softwareCategories = signal<ProductCategory[]>([]);
+  readonly siteNavigation = signal<SiteMenuSection[]>(DEFAULT_SITE_NAVIGATION);
   readonly profileGroups = signal<GroupItem[]>([]);
   readonly whatsappNumber = '919000000000';
   readonly firstMessageTemplate =
@@ -67,6 +69,7 @@ export class App implements OnDestroy {
   private navProductsFallbackSub: Subscription | null = null;
   private mySubscriptionsSub: Subscription | null = null;
   private profileGroupsSub: Subscription | null = null;
+  private siteNavigationSub: Subscription | null = null;
   private nativeUrlListener: PluginListenerHandle | null = null;
   private nativeNotificationListener: PluginListenerHandle | null = null;
   readonly hasPaidSoftwareSubscription = signal(false);
@@ -141,6 +144,11 @@ export class App implements OnDestroy {
       error: () => {
         this.loadNavCategoriesFromProducts();
       }
+    });
+
+    this.siteNavigationSub = this.api.getSiteNavigation().subscribe({
+      next: (sections) => this.siteNavigation.set(sections?.length ? sections : DEFAULT_SITE_NAVIGATION),
+      error: () => this.siteNavigation.set(DEFAULT_SITE_NAVIGATION)
     });
 
     this.updateBodyClasses();
@@ -483,7 +491,12 @@ export class App implements OnDestroy {
   }
 
   get hideChromeLayout(): boolean {
-    return this.isAuthRoute || this.router.url.split('?')[0] === '/chat' || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
+    return this.isAuthRoute || this.isChatRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
+  }
+
+  get isBlogRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/blog';
   }
 
   get isAuthRoute(): boolean {
@@ -492,7 +505,8 @@ export class App implements OnDestroy {
   }
 
   get isChatRoute(): boolean {
-    return this.router.url.split('?')[0].split('#')[0] === '/chat';
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/chat' || path.startsWith('/chat/');
   }
 
   get isWorkspaceRoute(): boolean {
@@ -595,6 +609,11 @@ export class App implements OnDestroy {
     return this.softwareCategories().filter((category) => (category.type || 'Product').trim().toLowerCase() === 'software');
   }
 
+  siteMenuSection(key: SiteContentSectionKey): SiteMenuSection {
+    return this.siteNavigation().find((section) => section.sectionKey === key)
+      ?? DEFAULT_SITE_NAVIGATION.find((section) => section.sectionKey === key)!;
+  }
+
   private closeAllMegas(): void {
     this.productMegaOpen = false;
     this.softwareMegaOpen = false;
@@ -609,12 +628,14 @@ export class App implements OnDestroy {
     body.classList.toggle('category-route', this.isCategoryRoute);
     body.classList.toggle('my-apps-route', this.isMyAppsRoute);
     body.classList.toggle('workspace-route', this.isWorkspaceRoute && this.hideChromeLayout);
+    body.classList.toggle('blog-route', this.isBlogRoute);
   }
 
   ngOnDestroy(): void {
     this.document.body.classList.remove('workspace-route');
     this.document.body.classList.remove('category-route');
     this.document.body.classList.remove('my-apps-route');
+    this.document.body.classList.remove('blog-route');
     this.routerEventsSub.unsubscribe();
     if (this.footerProductsSub) {
       this.footerProductsSub.unsubscribe();
@@ -635,6 +656,10 @@ export class App implements OnDestroy {
     if (this.profileGroupsSub) {
       this.profileGroupsSub.unsubscribe();
       this.profileGroupsSub = null;
+    }
+    if (this.siteNavigationSub) {
+      this.siteNavigationSub.unsubscribe();
+      this.siteNavigationSub = null;
     }
     void this.nativeUrlListener?.remove();
     this.nativeUrlListener = null;

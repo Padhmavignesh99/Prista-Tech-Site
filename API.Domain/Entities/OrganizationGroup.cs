@@ -25,7 +25,7 @@ public partial class OrganizationGroup
     public string MentionEveryonePermission { get; set; } = "admins-only";
     public string RemoveMessagesPermission { get; set; } = "admins-only";
     public int? DisappearingMessagesHours { get; set; }
-    public bool RequireEndToEndEncryption { get; set; } = true;
+    public bool RequireEndToEndEncryption { get; set; }
     public DateTime CreatedOn { get; set; }
     public long? ModifiedByUserId { get; set; }
     public DateTime? ModifiedOn { get; set; }

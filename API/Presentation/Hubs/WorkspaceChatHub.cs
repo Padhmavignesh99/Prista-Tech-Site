@@ -50,6 +50,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         var canAccess = await db.OrganizationGroups.AsNoTracking().AnyAsync(group =>
             group.OrganizationGroupId == groupId &&
             group.IsActive != false &&
+            (group.Privacy == "direct" || group.TenantId == user.TenantId) &&
             (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member =>
                 member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)));
         if (!canAccess) throw new HubException("You cannot access this conversation.");
@@ -175,7 +176,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         else await RemoveCallPresence(groupId);
     }
 
-    public async Task SendInCallMessage(int groupId, long encryptionEpochId, string encryptedPayload, string encryptionNonce)
+    public async Task SendInCallMessage(int groupId, string body, long? encryptionEpochId = null, string? encryptedPayload = null, string? encryptionNonce = null, int encryptedPayloadVersion = 0)
     {
         if (!CallSessionByGroup.TryGetValue(groupId, out var sessionId)) throw new HubException("The call is unavailable.");
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
@@ -184,10 +185,20 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
             x.WorkspaceChatCallSessionId == sessionId && x.ConnectionId == Context.ConnectionId && x.UserId == userId &&
             x.LeftAtUtc == null && x.AdmissionStatus == "admitted");
         if (participant is null) throw new HubException("Join the call before sending an in-call message.");
-        if (encryptedPayload?.Length is < 1 or > 8000 || encryptionNonce?.Length is < 16 or > 64 ||
-            !await db.WorkspaceChatEncryptionEpochs.AsNoTracking().AnyAsync(x => x.WorkspaceChatEncryptionEpochId == encryptionEpochId && x.OrganizationGroupId == groupId && x.RetiredAtUtc == null)) throw new HubException("The encrypted in-call message is invalid or its conversation key changed.");
+        body = body?.Trim() ?? string.Empty;
+        var encrypted = encryptionEpochId.HasValue || !string.IsNullOrWhiteSpace(encryptedPayload) || !string.IsNullOrWhiteSpace(encryptionNonce);
+        if (encrypted)
+        {
+            if (!encryptionEpochId.HasValue || encryptedPayloadVersion < 1 || !IsValidBase64(encryptedPayload, 1, 16_384) || !IsValidBase64(encryptionNonce, 12, 12))
+                throw new HubException("The encrypted in-call message payload is invalid.");
+            var epochIsActive = await db.WorkspaceChatEncryptionEpochs.AsNoTracking().AnyAsync(x =>
+                x.WorkspaceChatEncryptionEpochId == encryptionEpochId.Value && x.OrganizationGroupId == groupId && x.RetiredAtUtc == null);
+            if (!epochIsActive) throw new HubException("The conversation encryption key changed. Refresh keys and try again.");
+            body = "End-to-end encrypted message";
+        }
+        else if (body.Length is < 1 or > 4000) throw new HubException("In-call messages must contain between 1 and 4,000 characters.");
         var senderName = await db.TenantUsers.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.DisplayName).FirstAsync();
-        await Clients.Group(CallChatGroupName(groupId)).SendAsync("InCallMessage", new { groupId, senderUserId = userId, senderName, encryptionEpochId, encryptedPayload, encryptionNonce, sentAtUtc = DateTime.UtcNow });
+        await Clients.Group(CallChatGroupName(groupId)).SendAsync("InCallMessage", new { groupId, senderUserId = userId, senderName, body, sentAtUtc = DateTime.UtcNow, encryptionEpochId, encryptedPayload, encryptionNonce, encryptedPayloadVersion });
     }
 
     public async Task AdmitWaitingParticipant(int groupId, string targetConnectionId)
@@ -289,16 +300,16 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         await Clients.Group(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("CallControlChanged", new { groupId, userId, name, action, enabled });
     }
 
-    public async Task SendLiveCaption(int groupId, long encryptionEpochId, string encryptedPayload, string encryptionNonce, string language)
+    public async Task SendLiveCaption(int groupId, string text, string language)
     {
         EnsureCallParticipant(groupId);
-        if (encryptedPayload?.Length is < 1 or > 8000 || encryptionNonce?.Length is < 16 or > 64 ||
-            !await db.WorkspaceChatEncryptionEpochs.AsNoTracking().AnyAsync(x => x.WorkspaceChatEncryptionEpochId == encryptionEpochId && x.OrganizationGroupId == groupId && x.RetiredAtUtc == null)) throw new HubException("The encrypted caption is invalid or its conversation key changed.");
+        text = text?.Trim() ?? string.Empty;
+        if (text.Length is < 1 or > 500) throw new HubException("Live captions must contain between 1 and 500 characters.");
         var userIdValue = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Context.User?.FindFirstValue("sub");
         if (!long.TryParse(userIdValue, out var userId)) throw new HubException("Invalid user session.");
         var name = await db.TenantUsers.AsNoTracking().Where(x => x.UserId == userId).Select(x => x.DisplayName).FirstAsync();
         var normalizedLanguage = string.IsNullOrWhiteSpace(language) || language.Length > 16 ? "auto" : language;
-        await Clients.OthersInGroup(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("LiveCaption", new { groupId, userId, name, encryptionEpochId, encryptedPayload, encryptionNonce, language = normalizedLanguage });
+        await Clients.OthersInGroup(CallRoomName(groupId, CurrentCallRoom(groupId))).SendAsync("LiveCaption", new { groupId, userId, name, text, language = normalizedLanguage });
     }
 
     public async Task<WorkspaceCallMergeResult> MergeCalls(int primaryGroupId, int secondaryGroupId)
@@ -394,6 +405,13 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
 
     private static string HashAccessCode(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private static bool IsValidBase64(string? value, int minimumBytes, int maximumBytes)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        try { var bytes = Convert.FromBase64String(value); return bytes.Length >= minimumBytes && bytes.Length <= maximumBytes; }
+        catch (FormatException) { return false; }
+    }
 
     private async Task RequireModerator(int groupId)
     {

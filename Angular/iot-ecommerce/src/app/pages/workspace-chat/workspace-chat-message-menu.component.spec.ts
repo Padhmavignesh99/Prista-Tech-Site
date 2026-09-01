@@ -34,4 +34,20 @@ describe('WorkspaceChatMessageMenuComponent', () => {
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.reaction-strip button')?.click();
     expect(emitted).toEqual(['👍']);
   });
+
+  it('renders every message action with black, left-aligned text', () => {
+    const fixture = TestBed.createComponent(WorkspaceChatMessageMenuComponent);
+    fixture.componentRef.setInput('message', { ...message, isMine: true });
+    fixture.componentRef.setInput('position', { left: 100, top: 160, maxHeight: 500 });
+    fixture.detectChanges();
+
+    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.menu button'));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      const style = getComputedStyle(button);
+      expect(style.color).toBe('rgb(17, 17, 17)');
+      expect(style.textAlign).toBe('left');
+      expect(style.justifyContent).toBe('flex-start');
+    }
+  });
 });

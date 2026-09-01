@@ -756,6 +756,99 @@ public static class DataSeeder
         await db.SaveChangesAsync();
     }
 
+    public static async Task SeedSiteContentAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sectionSeeds = new[]
+        {
+            new { Key = "solutions", Name = "Solutions", Eyebrow = "Featured Solution", Title = "Smart Campus Security", Summary = "Unified monitoring, access control, and alerts for safer learning environments.", Order = 1 },
+            new { Key = "support", Name = "Support", Eyebrow = "Support Hub", Title = "How To Video", Summary = "Watch tutorials to master setup, maintenance, and best practices.", Order = 2 },
+            new { Key = "technologies", Name = "Technologies", Eyebrow = "Technology Spotlight", Title = "AI at the Edge", Summary = "Faster decisions, lower latency, and smarter devices.", Order = 3 }
+        };
+        foreach (var seed in sectionSeeds)
+        {
+            if (!await db.SiteMenuSections.AnyAsync(x => x.SectionKey == seed.Key))
+                db.SiteMenuSections.Add(new SiteMenuSection { SectionKey = seed.Key, DisplayName = seed.Name, SpotlightEyebrow = seed.Eyebrow, SpotlightTitle = seed.Title, SpotlightSummary = seed.Summary, SpotlightCtaLabel = "View All", IsActive = true, SortOrder = seed.Order });
+        }
+        await db.SaveChangesAsync();
+
+        var groups = new (string Section, string Title, bool ShowTitle, int Order, (string Title, string? Summary)[] Topics)[]
+        {
+            ("solutions", "Solutions by Industry", true, 1, [("Education", null), ("Healthcare", null), ("Retail", null), ("Manufacturing", null)]),
+            ("solutions", "Solutions by Scenario", true, 2, [("Campus Safety", null), ("Warehouse Automation", null), ("Smart City", null), ("Traffic Management", null)]),
+            ("solutions", "Solutions by Function", true, 3, [("Access Control", null), ("Attendance", null), ("Information Display", null), ("Remote Monitoring", null)]),
+            ("support", "Download", true, 1, [("Software", null), ("SDK", null), ("Firmware", null), ("Marketing Materials", null), ("Regional Support", null), ("Add-on Download", null)]),
+            ("support", "How To", true, 2, [("How To Video", null), ("How To Guide", null), ("FAQ", null), ("Tips for NVRs & DVRs", null)]),
+            ("support", "Cybersecurity", true, 3, [("Security Advisory", null), ("White Paper", null), ("Standards & Certifications", null), ("Best Practices", null), ("Report an Issue", null)]),
+            ("support", "Tools", true, 4, [("Product Selectors", null), ("Installation Tools", null), ("Management Software", null), ("Integration SDKs", null)]),
+            ("support", "Training", true, 5, [("eLearning", null), ("Certification Query", null)]),
+            ("technologies", "Imaging", false, 1, [("See Clearer Technology", "Enhanced imaging for sharper detail in any light."), ("Thermal Imaging", "Unrivaled detection in low-visibility environments.")]),
+            ("technologies", "Intelligence and Audio", false, 2, [("See Smarter Technology", "AI-powered analytics for real-time insights."), ("Audio Technology", "Crystal-clear audio capture and playback.")]),
+            ("technologies", "Coverage and Sensing", false, 3, [("See Vaster Technology", "Multi-lens coverage for wider perspective."), ("Radar Technology", "Millimeter-wave sensing for precision tracking.")]),
+            ("technologies", "Infrastructure", false, 4, [("Storage & Bandwidth", "Optimized storage for continuous recording."), ("Security Inspection", "Advanced screening for safer environments.")])
+        };
+        foreach (var groupSeed in groups)
+        {
+            var group = await db.SiteMenuGroups.Include(x => x.Topics).FirstOrDefaultAsync(x => x.SectionKey == groupSeed.Section && x.Title == groupSeed.Title);
+            if (group is null)
+            {
+                group = new SiteMenuGroup { SectionKey = groupSeed.Section, Title = groupSeed.Title, ShowTitle = groupSeed.ShowTitle, IsActive = true, SortOrder = groupSeed.Order };
+                db.SiteMenuGroups.Add(group);
+                await db.SaveChangesAsync();
+            }
+            for (var index = 0; index < groupSeed.Topics.Length; index++)
+            {
+                var topicSeed = groupSeed.Topics[index];
+                var slug = Slug(topicSeed.Title);
+                if (!await db.SiteMenuTopics.AnyAsync(x => x.Group.SectionKey == groupSeed.Section && x.Slug == slug))
+                    db.SiteMenuTopics.Add(new SiteMenuTopic { SiteMenuGroupId = group.SiteMenuGroupId, Slug = slug, Title = topicSeed.Title, MenuSummary = topicSeed.Summary, IsActive = true, SortOrder = index + 1 });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var sections = await db.SiteMenuSections.ToListAsync();
+        var topics = await db.SiteMenuTopics.Include(x => x.Group).ToListAsync();
+        foreach (var section in sections.Where(x => sectionSeeds.Any(s => s.Key == x.SectionKey)))
+        {
+            await EnsureContentEntry(db, section, null, "hardware", section.DisplayName);
+            await EnsureContentEntry(db, section, null, "software", section.DisplayName);
+            foreach (var topic in topics.Where(x => x.Group.SectionKey == section.SectionKey))
+            {
+                await EnsureContentEntry(db, section, topic, "hardware", topic.Title);
+                await EnsureContentEntry(db, section, topic, "software", topic.Title);
+            }
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task EnsureContentEntry(AppDbContext db, SiteMenuSection section, SiteMenuTopic? topic, string track, string subject)
+    {
+        if (await db.SiteContentEntries.AnyAsync(x => x.SectionKey == section.SectionKey && x.SiteMenuTopicId == (topic == null ? null : topic.SiteMenuTopicId) && x.Track == track)) return;
+        var hardware = track == "hardware";
+        var category = hardware ? "Hardware (IoT)" : "Software App";
+        var sectionPurpose = section.SectionKey switch
+        {
+            "solutions" => hardware ? "connected devices, sensors, gateways, and edge intelligence" : "web, mobile, cloud, automation, and analytics applications",
+            "support" => hardware ? "device installation, maintenance, diagnostics, and lifecycle operations" : "application setup, integration, updates, security, and user enablement",
+            _ => hardware ? "reliable sensing, edge processing, connectivity, and secure device operations" : "AI-enabled platforms, cloud services, dashboards, and workflow automation"
+        };
+        db.SiteContentEntries.Add(new SiteContentEntry
+        {
+            SectionKey = section.SectionKey, SiteMenuTopicId = topic?.SiteMenuTopicId, Track = track,
+            Eyebrow = $"{category} · {section.DisplayName}", HeroTitle = $"{subject} for {category}",
+            Summary = $"Explore how PristaTech applies {sectionPurpose} to deliver practical, scalable outcomes for {subject.ToLowerInvariant()}.",
+            Highlights = hardware
+                ? ["Secure device-to-cloud connectivity", "Edge-ready monitoring and control", "Designed for dependable field operation"]
+                : ["Responsive web and mobile experiences", "Cloud-connected workflows and analytics", "Secure integration with business systems"],
+            UseCases = hardware
+                ? [$"Live {subject.ToLowerInvariant()} telemetry", "Automated alerts and local response", "Fleet health and lifecycle visibility"]
+                : [$"Digital {subject.ToLowerInvariant()} workflows", "Role-based dashboards and reporting", "Remote collaboration and automation"],
+            Resources = hardware ? ["IoT deployment checklist", "Device security guide", "Edge architecture briefing"] : ["Application readiness checklist", "Integration planning guide", "Cloud operations briefing"],
+            CtaLabel = "Talk to our team", CtaUrl = "/contact", IsPublished = true
+        });
+    }
+
     private static string Slug(string value)
     {
         var chars = value.Trim().ToLowerInvariant().Select(x => char.IsLetterOrDigit(x) ? x : '-').ToArray();

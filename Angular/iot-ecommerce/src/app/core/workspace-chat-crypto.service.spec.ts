@@ -35,6 +35,22 @@ describe('WorkspaceChatCryptoService', () => {
     await expect(service.decrypt(envelopes)).resolves.toBeNull();
   });
 
+  it('protects structured poll and task fields inside a device envelope', async () => {
+    const service = new WorkspaceChatCryptoService(authStub);
+    const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+    const publicKeyJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
+    const privateKeyJwk = await crypto.subtle.exportKey('jwk', generated.privateKey);
+    const privateKey = await crypto.subtle.importKey('jwk', privateKeyJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+    const deviceKeyId = crypto.randomUUID();
+    Object.defineProperty(service, 'readIdentity', { value: async () => ({ deviceKeyId, privateKey, publicKeyJwk }) });
+    const payload = JSON.stringify({ version: 1, kind: 'poll', question: 'Approve confidential launch?', options: ['Approve', 'Reject'] });
+
+    const envelopes = await service.encrypt(payload, [{ userId: 42, userName: 'Recipient', deviceKeyId, publicKeyJwk: JSON.stringify(publicKeyJwk), deviceName: 'Test device' }]);
+
+    expect(envelopes[0].ciphertext).not.toContain('confidential launch');
+    await expect(service.decrypt(envelopes)).resolves.toBe(payload);
+  });
+
   it('encrypts attachment bytes and restores their protected name and media type', async () => {
     const service = new WorkspaceChatCryptoService(authStub);
     const generated = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
@@ -76,5 +92,16 @@ describe('WorkspaceChatCryptoService', () => {
     await expect(service.decryptWithEpoch(12, first.encryptedPayload, first.encryptionNonce)).resolves.toBe('first epoch message');
     await expect(service.decryptWithEpoch(12, second.encryptedPayload, second.encryptionNonce)).resolves.toBe('second epoch message');
     expect(first.encryptionNonce).not.toBe(second.encryptionNonce);
+
+    const longMessages = [
+      'x'.repeat(527),
+      `${'multiline text\n'.repeat(500)}${'y'.repeat(2500)}`.slice(0, 10_000),
+      'z'.repeat(65_536)
+    ];
+    for (const plaintext of longMessages) {
+      const encrypted = await service.encryptWithEpoch(12, plaintext);
+      expect(encrypted.encryptedPayload).not.toContain(plaintext.slice(0, 32));
+      await expect(service.decryptWithEpoch(12, encrypted.encryptedPayload, encrypted.encryptionNonce)).resolves.toBe(plaintext);
+    }
   });
 });

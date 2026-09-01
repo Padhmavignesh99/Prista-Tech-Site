@@ -1,4 +1,5 @@
 using API.Data;
+using API.Hubs;
 using API.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -61,17 +62,75 @@ public class WorkspaceChatPersistenceTests
     }
 
     [Fact]
-    public void New_group_defaults_require_encryption_and_admin_control_for_moderation()
+    public void New_group_defaults_use_server_readable_chat_and_admin_control_for_moderation()
     {
         var group = new OrganizationGroup();
 
-        Assert.True(group.RequireEndToEndEncryption);
+        Assert.False(group.RequireEndToEndEncryption);
         Assert.Equal("all-members", group.SendMessagesPermission);
         Assert.Equal("all-members", group.SendMediaPermission);
         Assert.Equal("admins-only", group.EditInfoPermission);
         Assert.Equal("admins-only", group.AddMembersPermission);
         Assert.Equal("admins-only", group.PinMessagesPermission);
+        Assert.Equal("all-members", group.CreatePollsPermission);
         Assert.Equal("admins-only", group.RemoveMessagesPermission);
+    }
+
+    [Fact]
+    public void Group_model_default_uses_server_readable_chat()
+    {
+        using var db = CreateContext();
+        var property = db.Model.FindEntityType(typeof(OrganizationGroup))!
+            .FindProperty(nameof(OrganizationGroup.RequireEndToEndEncryption));
+
+        Assert.Equal(false, property!.GetDefaultValue());
+    }
+
+    [Theory]
+    [InlineData(527)]
+    [InlineData(10_000)]
+    [InlineData(65_536)]
+    public void New_readable_message_preserves_the_complete_body_without_crypto_fields(int length)
+    {
+        var body = new string('x', length);
+        var message = new WorkspaceChatMessage { Body = body };
+
+        Assert.Equal(body, message.Body);
+        Assert.Equal(length, message.Body.Length);
+        Assert.False(message.IsEndToEndEncrypted);
+        Assert.Null(message.EncryptionEpochId);
+        Assert.Null(message.EncryptedPayload);
+        Assert.Null(message.EncryptionNonce);
+        Assert.Empty(message.EncryptedEnvelopes);
+    }
+
+    [Fact]
+    public void In_call_chat_supports_optional_encryption_while_captions_remain_readable()
+    {
+        var inCall = typeof(WorkspaceChatHub).GetMethod(nameof(WorkspaceChatHub.SendInCallMessage));
+        var caption = typeof(WorkspaceChatHub).GetMethod(nameof(WorkspaceChatHub.SendLiveCaption));
+
+        Assert.Equal([typeof(int), typeof(string), typeof(long?), typeof(string), typeof(string), typeof(int)], inCall!.GetParameters().Select(parameter => parameter.ParameterType));
+        Assert.All(inCall.GetParameters().Skip(2), parameter => Assert.True(parameter.HasDefaultValue));
+        Assert.Equal([typeof(int), typeof(string), typeof(string)], caption!.GetParameters().Select(parameter => parameter.ParameterType));
+    }
+
+    [Fact]
+    public void Chat_message_storage_supports_recommended_text_and_encrypted_payload_limits()
+    {
+        using var db = CreateContext();
+        var message = db.Model.FindEntityType(typeof(WorkspaceChatMessage));
+        var editVersion = db.Model.FindEntityType(typeof(WorkspaceChatMessageEditVersion));
+
+        Assert.Equal(65_536, message!.FindProperty(nameof(WorkspaceChatMessage.Body))!.GetMaxLength());
+        Assert.Equal(1_500_000, message.FindProperty(nameof(WorkspaceChatMessage.EncryptedPayload))!.GetMaxLength());
+        Assert.Equal(5_000, message.FindProperty(nameof(WorkspaceChatMessage.ReplyPreview))!.GetMaxLength());
+        Assert.Equal(160, message.FindProperty(nameof(WorkspaceChatMessage.AttachmentMimeType))!.GetMaxLength());
+        Assert.NotNull(message.FindProperty(nameof(WorkspaceChatMessage.AttachmentSizeBytes)));
+        Assert.NotNull(message.FindProperty(nameof(WorkspaceChatMessage.AttachmentDurationSeconds)));
+        Assert.NotNull(message.FindProperty(nameof(WorkspaceChatMessage.AttachmentWidth)));
+        Assert.NotNull(message.FindProperty(nameof(WorkspaceChatMessage.AttachmentHeight)));
+        Assert.Equal(1_500_000, editVersion!.FindProperty(nameof(WorkspaceChatMessageEditVersion.EncryptedPayload))!.GetMaxLength());
     }
 
     [Fact]
@@ -94,5 +153,34 @@ public class WorkspaceChatPersistenceTests
         Assert.True(member.IsExternal);
         Assert.Equal(joinedAt, member.ChatHistoryVisibleFromUtc);
         Assert.True(deletion.DeletedAtUtc > member.ChatHistoryVisibleFromUtc);
+    }
+
+    [Fact]
+    public void Contact_requests_are_unique_by_global_canonical_user_pair()
+    {
+        using var db = CreateContext();
+        var entity = db.Model.FindEntityType(typeof(WorkspaceChatContactRequest));
+        var pairIndex = Assert.Single(entity!.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual([
+                nameof(WorkspaceChatContactRequest.PairUserIdLow),
+                nameof(WorkspaceChatContactRequest.PairUserIdHigh)]));
+
+        Assert.True(pairIndex.IsUnique);
+        Assert.DoesNotContain(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual([
+                nameof(WorkspaceChatContactRequest.TenantId),
+                nameof(WorkspaceChatContactRequest.RequesterUserId),
+                nameof(WorkspaceChatContactRequest.RecipientUserId)]));
+    }
+
+    [Fact]
+    public void Cross_tenant_direct_membership_is_explicitly_external()
+    {
+        var directGroup = new OrganizationGroup { TenantId = 1, Privacy = "direct" };
+        var externalMember = new OrganizationGroupMember { TenantUserId = 20, IsExternal = true, IsActive = true };
+        directGroup.Members.Add(externalMember);
+
+        Assert.Equal("direct", directGroup.Privacy);
+        Assert.True(Assert.Single(directGroup.Members).IsExternal);
     }
 }

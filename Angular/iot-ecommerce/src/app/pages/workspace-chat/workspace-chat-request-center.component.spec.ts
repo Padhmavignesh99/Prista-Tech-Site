@@ -1,42 +1,43 @@
-import { ApiUser, GroupInviteItem, WorkspaceChatContact, WorkspaceChatContactRequest } from '../../core/models';
+import { TestBed } from '@angular/core/testing';
+import { WorkspaceChatContactRequest, WorkspaceChatDirectoryUser } from '../../core/models';
 import { WorkspaceChatRequestCenterComponent } from './workspace-chat-request-center.component';
 
 describe('WorkspaceChatRequestCenterComponent', () => {
-  function component(): WorkspaceChatRequestCenterComponent {
-    const value = new WorkspaceChatRequestCenterComponent();
-    value.currentUserId = 1;
-    value.contacts = [{ userId: 2, displayName: 'Anita Rao', email: 'anita@example.com', acceptedAtUtc: '', directGroupId: 22 }] as WorkspaceChatContact[];
-    value.candidates = [
-      { id: '1', fullName: 'Current User', email: 'me@example.com', isActive: true, deleteConfirm: false, createdAtUtc: '', roles: [] },
-      { id: '2', fullName: 'Anita Rao', email: 'anita@example.com', isActive: true, deleteConfirm: false, createdAtUtc: '', roles: [] },
-      { id: '3', fullName: 'Bala Kumar', email: 'bala@example.com', isActive: true, deleteConfirm: false, createdAtUtc: '', roles: [] }
-    ] as ApiUser[];
-    return value;
-  }
-
-  it('finds workspace users by name or email and excludes self and existing contacts', () => {
-    const value = component();
-    expect(value.filteredCandidates().map(item => item.id)).toEqual(['3']);
-    value.query = 'BALA';
-    expect(value.filteredCandidates().map(item => item.email)).toEqual(['bala@example.com']);
-    value.query = 'anita@';
-    expect(value.filteredContacts().map(item => item.userId)).toEqual([2]);
+  it('separates persisted incoming and sent requests', () => {
+    const component = new WorkspaceChatRequestCenterComponent();
+    component.individualRequests = [
+      { id: 1, direction: 'incoming', otherName: 'Incoming Person' },
+      { id: 2, direction: 'outgoing', otherName: 'Sent Person' }
+    ] as WorkspaceChatContactRequest[];
+    expect(component.incomingRequests().map(item => item.id)).toEqual([1]);
+    expect(component.sentRequests().map(item => item.id)).toEqual([2]);
   });
 
-  it('tracks sent requests case-insensitively', () => {
-    const value = component();
-    value.pendingEmails = ['bala@example.com'];
-    expect(value.isPending('BALA@EXAMPLE.COM')).toBe(true);
+  it('submits only a non-empty exact directory query', () => {
+    const component = new WorkspaceChatRequestCenterComponent();
+    const queries: string[] = [];
+    component.search.subscribe(value => queries.push(value));
+    component.query = '  Anita Rao  ';
+    component.runSearch(new Event('submit'));
+    component.query = '   ';
+    component.runSearch(new Event('submit'));
+    expect(queries).toEqual(['Anita Rao']);
   });
 
-  it('filters individual and pending group requests independently', () => {
-    const value = component();
-    value.individualRequests = [{ id: 7, requesterName: 'Chitra', requesterEmail: 'chitra@example.com' }] as WorkspaceChatContactRequest[];
-    value.groupInvites = [
-      { userInviteId: 8, groupId: 80, groupName: 'Design', isAccepted: false, invitedBy: 'Admin' },
-      { userInviteId: 9, groupId: 90, groupName: 'Joined', isAccepted: true, invitedBy: 'Admin' }
-    ] as GroupInviteItem[];
-    expect(value.filteredIndividualRequests()).toHaveLength(1);
-    expect(value.pendingGroupInvites().map(item => item.groupId)).toEqual([80]);
+  it('renders Search, Friends, Incoming and Sent states with relationship actions', async () => {
+    await TestBed.configureTestingModule({ imports: [WorkspaceChatRequestCenterComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(WorkspaceChatRequestCenterComponent);
+    fixture.componentInstance.searchRan = true;
+    fixture.componentInstance.candidates = [
+      { userId: 2, displayName: 'Anita Rao', maskedEmail: 'a****@example.com', relationshipState: 'outgoing-pending' }
+    ] as WorkspaceChatDirectoryUser[];
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector<HTMLInputElement>('input[name="friend-search"]')?.placeholder).toContain('exact full name or email');
+    expect(element.textContent).toContain('Friends');
+    expect(element.textContent).toContain('Incoming');
+    expect(element.textContent).toContain('Sent');
+    expect(element.textContent).toContain('Request sent');
+    expect(element.textContent).toContain('a****@example.com');
   });
 });

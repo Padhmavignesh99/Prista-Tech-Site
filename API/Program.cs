@@ -13,19 +13,37 @@ builder.Services
 
 var app = builder.Build();
 
-// Schema changes are an explicit deployment operation. Container startup never
-// mutates production databases, which keeps revisions safe to roll back.
-if (args.Contains("--migrate", StringComparer.OrdinalIgnoreCase))
+// Keep local/Visual Studio databases aligned with the current EF model before
+// any request can query newly added columns. Production migrations remain an
+// explicit deployment operation via --migrate.
+var migrateOnly = args.Contains("--migrate", StringComparer.OrdinalIgnoreCase);
+if (app.Environment.IsDevelopment() || migrateOnly)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
-    app.Logger.LogInformation("Database migrations completed successfully.");
-    return;
+    if (db.Database.IsRelational())
+    {
+        var pendingMigrations = (await db.Database.GetPendingMigrationsAsync()).ToArray();
+        if (pendingMigrations.Length > 0)
+        {
+            app.Logger.LogInformation("Applying {MigrationCount} pending database migration(s): {Migrations}", pendingMigrations.Length, string.Join(", ", pendingMigrations));
+            await db.Database.MigrateAsync();
+        }
+        app.Logger.LogInformation("Database schema is current.");
+    }
+
+    if (migrateOnly) return;
 }
 
 // Seed data is also explicit. Run it after migrations in development or from a
 // controlled deployment job, never on every API revision restart.
+if (args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase))
+{
+    await DataSeeder.SeedSiteContentAsync(app.Services);
+    app.Logger.LogInformation("Site navigation and content seed data completed successfully.");
+    return;
+}
+
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {
     await DataSeeder.SeedRolesAndAdminAsync(app.Services);
@@ -36,6 +54,7 @@ if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
     await DataSeeder.SeedCatalogMediaAsync(app.Services);
     await DataSeeder.SeedProductPlansAsync(app.Services);
     await DataSeeder.SeedCommerceVariantsAsync(app.Services);
+    await DataSeeder.SeedSiteContentAsync(app.Services);
     app.Logger.LogInformation("Database seed data completed successfully.");
     return;
 }

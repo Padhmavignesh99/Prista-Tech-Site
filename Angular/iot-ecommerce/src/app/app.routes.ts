@@ -28,9 +28,7 @@ import { ProductComparePageComponent } from './pages/product-compare.page';
 import { ResetPasswordPageComponent } from './pages/reset-password.page';
 import { WishlistPageComponent } from './pages/wishlist.page';
 import { CategoriesPageComponent } from './pages/categories.page';
-import { SolutionsPageComponent } from './pages/solutions.page';
-import { TechnologiesPageComponent } from './pages/technologies.page';
-import { SupportPageComponent } from './pages/support.page';
+import { SiteContentPageComponent } from './pages/site-content.page';
 import { SoftwarePageComponent } from './pages/software.page';
 import { MyAppsPageComponent } from './pages/my-apps.page';
 import { AccountPageComponent } from './pages/account.page';
@@ -43,9 +41,9 @@ export const routes: Routes = [
   { path: 'products', component: ProductsPageComponent },
   { path: 'products/compare', component: ProductComparePageComponent },
   { path: 'products/:id', component: ProductViewPageComponent },
-  { path: 'solutions', component: SolutionsPageComponent },
-  { path: 'support', component: SupportPageComponent },
-  { path: 'technologies', component: TechnologiesPageComponent },
+  { path: 'solutions', component: SiteContentPageComponent, data: { section: 'solutions' } },
+  { path: 'support', component: SiteContentPageComponent, data: { section: 'support' } },
+  { path: 'technologies', component: SiteContentPageComponent, data: { section: 'technologies' } },
   { path: 'software', component: SoftwarePageComponent },
   { path: 'my-apps', component: MyAppsPageComponent },
   { path: 'cart', component: CartPageComponent },
@@ -60,6 +58,7 @@ export const routes: Routes = [
   { path: 'profile', component: ProfilePageComponent },
   { path: 'notifications', component: NotificationsPageComponent },
   { path: 'chat', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
+  { path: 'chat/conversation/:groupId', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
   { path: 'chat/settings/:section', loadComponent: () => import('./pages/workspace-chat-settings.page').then((m) => m.WorkspaceChatSettingsPageComponent) },
   { path: 'account', component: AccountPageComponent },
   { path: 'account/security', component: AccountSecurityPageComponent },
@@ -155,6 +154,7 @@ export const routes: Routes = [
   { path: 'terms', component: TermsPageComponent },
   { path: 'contact', component: ContactPageComponent },
   { path: 'career', component: CareerPageComponent },
+  { path: 'blog', loadComponent: () => import('./pages/blog.page').then((m) => m.BlogPageComponent) },
   { path: 'orders/:id', component: OrderDetailsPageComponent },
   { path: 'order-success', component: OrderSuccessPageComponent },
   { path: 'admin/login', redirectTo: 'login' },
@@ -172,6 +172,7 @@ export const routes: Routes = [
   { path: 'admin/product-subcategories/new', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/product-subcategories/:id', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/home-ads/small-banner/:id', component: AdminSmallBannerPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/site-content', loadComponent: () => import('./pages/admin-site-content.page').then((m) => m.AdminSiteContentPageComponent), canActivate: [adminGuard] },
   { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard] },
   { path: '**', redirectTo: '' }
 ];

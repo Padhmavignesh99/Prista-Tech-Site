@@ -52,6 +52,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<API.Models.TimeZone> TimeZones => Set<API.Models.TimeZone>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<SiteMenuSection> SiteMenuSections => Set<SiteMenuSection>();
+    public DbSet<SiteMenuGroup> SiteMenuGroups => Set<SiteMenuGroup>();
+    public DbSet<SiteMenuTopic> SiteMenuTopics => Set<SiteMenuTopic>();
+    public DbSet<SiteContentEntry> SiteContentEntries => Set<SiteContentEntry>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<CatalogDefaultMedia> CatalogDefaultMedia => Set<CatalogDefaultMedia>();
@@ -117,6 +121,63 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<SiteMenuSection>(entity =>
+        {
+            entity.HasKey(x => x.SectionKey);
+            entity.Property(x => x.SectionKey).HasMaxLength(32);
+            entity.Property(x => x.DisplayName).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.SpotlightEyebrow).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.SpotlightTitle).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.SpotlightSummary).HasMaxLength(600).IsRequired();
+            entity.Property(x => x.SpotlightCtaLabel).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.SpotlightTopicSlug).HasMaxLength(120);
+            entity.HasIndex(x => x.SortOrder);
+        });
+
+        builder.Entity<SiteMenuGroup>(entity =>
+        {
+            entity.HasKey(x => x.SiteMenuGroupId);
+            entity.Property(x => x.SectionKey).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(120).IsRequired();
+            entity.HasIndex(x => new { x.SectionKey, x.SortOrder });
+            entity.HasOne(x => x.Section).WithMany(x => x.Groups)
+                .HasForeignKey(x => x.SectionKey).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<SiteMenuTopic>(entity =>
+        {
+            entity.HasKey(x => x.SiteMenuTopicId);
+            entity.Property(x => x.Slug).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.MenuSummary).HasMaxLength(400);
+            entity.HasIndex(x => new { x.SiteMenuGroupId, x.SortOrder });
+            entity.HasIndex(x => x.Slug);
+            entity.HasOne(x => x.Group).WithMany(x => x.Topics)
+                .HasForeignKey(x => x.SiteMenuGroupId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<SiteContentEntry>(entity =>
+        {
+            entity.HasKey(x => x.SiteContentEntryId);
+            entity.Property(x => x.SectionKey).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Track).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Eyebrow).HasMaxLength(140).IsRequired();
+            entity.Property(x => x.HeroTitle).HasMaxLength(240).IsRequired();
+            entity.Property(x => x.Summary).HasMaxLength(2000).IsRequired();
+            entity.Property(x => x.HeroImageContentType).HasMaxLength(100);
+            entity.Property(x => x.CtaLabel).HasMaxLength(100);
+            entity.Property(x => x.CtaUrl).HasMaxLength(1000);
+            entity.Property(x => x.Highlights).HasConversion(StringArrayConverter).Metadata.SetValueComparer(StringArrayComparer);
+            entity.Property(x => x.UseCases).HasConversion(StringArrayConverter).Metadata.SetValueComparer(StringArrayComparer);
+            entity.Property(x => x.Resources).HasConversion(StringArrayConverter).Metadata.SetValueComparer(StringArrayComparer);
+            entity.HasIndex(x => new { x.SectionKey, x.SiteMenuTopicId, x.Track }).IsUnique();
+            entity.HasIndex(x => new { x.SectionKey, x.Track }).IsUnique().HasFilter("[SiteMenuTopicId] IS NULL");
+            entity.HasOne(x => x.Section).WithMany(x => x.ContentEntries)
+                .HasForeignKey(x => x.SectionKey).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Topic).WithMany(x => x.ContentEntries)
+                .HasForeignKey(x => x.SiteMenuTopicId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<CatalogDefaultMedia>(entity =>
         {
             entity.HasKey(x => x.MediaKey);
@@ -129,14 +190,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<WorkspaceChatMessage>(entity =>
         {
             entity.HasKey(x => x.WorkspaceChatMessageId);
-            entity.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.Body).HasMaxLength(65536).IsRequired();
             entity.Property(x => x.MessageType).HasMaxLength(24).IsRequired();
             entity.Property(x => x.AttachmentUrl).HasMaxLength(1000);
             entity.Property(x => x.AttachmentName).HasMaxLength(260);
+            entity.Property(x => x.AttachmentMimeType).HasMaxLength(160);
+            entity.Property(x => x.ThumbnailUrl).HasMaxLength(1000);
             entity.Property(x => x.FileVersion).HasDefaultValue(1);
             entity.Property(x => x.CallType).HasMaxLength(20);
             entity.Property(x => x.CallStatus).HasMaxLength(24);
-            entity.Property(x => x.ReplyPreview).HasMaxLength(240);
+            entity.Property(x => x.ReplyPreview).HasMaxLength(5000);
             entity.Property(x => x.ReplySenderName).HasMaxLength(160);
             entity.Property(x => x.IsPinned).HasDefaultValue(false);
             entity.Property(x => x.IsSilent).HasDefaultValue(false);
@@ -147,7 +210,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => new { x.TenantId, x.SenderUserId, x.ClientMessageId }).IsUnique().HasFilter("[ClientMessageId] IS NOT NULL");
             entity.HasIndex(x => new { x.OrganizationGroupId, x.FileThreadId, x.FileVersion });
             entity.HasIndex(x => new { x.OrganizationGroupId, x.ExpiresAtUtc });
-            entity.Property(x => x.EncryptedPayload).HasMaxLength(16000);
+            entity.Property(x => x.EncryptedPayload).HasMaxLength(1500000);
             entity.Property(x => x.EncryptionNonce).HasMaxLength(64);
             entity.Property(x => x.EncryptedAttachmentMetadata).HasMaxLength(8000);
             entity.Property(x => x.TombstoneReason).HasMaxLength(80);
@@ -162,8 +225,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasKey(x => x.WorkspaceChatContactRequestId);
             entity.Property(x => x.Status).HasMaxLength(16).IsRequired();
             entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
-            entity.HasIndex(x => new { x.TenantId, x.RequesterUserId, x.RecipientUserId }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.RecipientUserId, x.Status, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.PairUserIdLow, x.PairUserIdHigh }).IsUnique();
+            entity.HasIndex(x => new { x.RecipientUserId, x.Status, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.RequesterUserId, x.Status, x.CreatedAtUtc });
             entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.RequesterUser).WithMany().HasForeignKey(x => x.RequesterUserId).OnDelete(DeleteBehavior.NoAction);
             entity.HasOne(x => x.RecipientUser).WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.NoAction);
@@ -326,7 +390,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<WorkspaceChatMessageEditVersion>(entity =>
         {
             entity.HasKey(x => x.WorkspaceChatMessageEditVersionId);
-            entity.Property(x => x.EncryptedPayload).HasMaxLength(16000);
+            entity.Property(x => x.EncryptedPayload).HasMaxLength(1500000);
             entity.Property(x => x.EncryptionNonce).HasMaxLength(64);
             entity.Property(x => x.LegacyBody).HasMaxLength(8000);
             entity.HasIndex(x => new { x.WorkspaceChatMessageId, x.EditedAtUtc });
@@ -777,7 +841,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.CreatePollsPermission).HasMaxLength(24).HasDefaultValue("all-members");
             entity.Property(x => x.MentionEveryonePermission).HasMaxLength(24).HasDefaultValue("admins-only");
             entity.Property(x => x.RemoveMessagesPermission).HasMaxLength(24).HasDefaultValue("admins-only");
-            entity.Property(x => x.RequireEndToEndEncryption).HasDefaultValue(true);
+            entity.Property(x => x.RequireEndToEndEncryption).HasDefaultValue(false);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();

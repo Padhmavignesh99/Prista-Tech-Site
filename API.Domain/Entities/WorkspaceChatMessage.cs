@@ -16,6 +16,12 @@ public class WorkspaceChatMessage
     public string MessageType { get; set; } = "text";
     public string? AttachmentUrl { get; set; }
     public string? AttachmentName { get; set; }
+    public long? AttachmentSizeBytes { get; set; }
+    public string? AttachmentMimeType { get; set; }
+    public double? AttachmentDurationSeconds { get; set; }
+    public int? AttachmentWidth { get; set; }
+    public int? AttachmentHeight { get; set; }
+    public string? ThumbnailUrl { get; set; }
     public string? EncryptedAttachmentMetadata { get; set; }
     public Guid? AlbumId { get; set; }
     public Guid? FileThreadId { get; set; }
@@ -262,6 +268,8 @@ public class WorkspaceChatContactRequest
 {
     public long WorkspaceChatContactRequestId { get; set; }
     public int TenantId { get; set; }
+    public long PairUserIdLow { get; set; }
+    public long PairUserIdHigh { get; set; }
     public long RequesterUserId { get; set; }
     public long RecipientUserId { get; set; }
     public string Status { get; set; } = "pending";

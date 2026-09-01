@@ -57,6 +57,30 @@ body.home-route {
   padding: 0;
 }
 
+body.blog-route {
+  padding: 0;
+  background: #f4f5f6;
+}
+
+.app-shell.blog-route .content-shell {
+  width: 100%;
+  max-width: none;
+  padding-bottom: 0;
+  perspective: none;
+  background: transparent !important;
+}
+
+.app-shell.blog-route .page-container {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 body.my-apps-route {
   padding: 0;
 }

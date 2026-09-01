@@ -1,0 +1,51 @@
+<div class="content-page" [class.picker-visible]="pickerOpen()">
+  @if (loading()) {
+    <section class="state-card" aria-live="polite"><span class="loader" aria-hidden="true"></span><h1>Loading {{ sectionKey }}…</h1></section>
+  } @else if (error()) {
+    <section class="state-card error-state"><h1>Content unavailable</h1><p>{{ error() }}</p><button type="button" (click)="retry()">Try again</button></section>
+  } @else if (page(); as currentPage) {
+    <div class="track-toolbar">
+      <div><span>Current category</span><strong>{{ selectedTrack() === 'software' ? 'Software App' : selectedTrack() === 'hardware' ? 'Hardware (IoT)' : 'Choose a category' }}</strong></div>
+      <button type="button" (click)="showPicker()" aria-haspopup="dialog" [attr.aria-expanded]="pickerOpen()"><span class="material-symbols-outlined" aria-hidden="true">grid_view</span>Category menu</button>
+    </div>
+
+    @if (activeEntry(); as entry) {
+      <main class="content-shell-page">
+        <section class="hero" [class.hero-with-image]="entry.heroImageBase64">
+          <div class="hero-copy">
+            <span class="eyebrow">{{ entry.eyebrow }}</span>
+            <p class="breadcrumb">{{ currentPage.section.displayName }} @if (currentPage.topic) { <span>/</span> {{ currentPage.topic.title }} }</p>
+            <h1>{{ entry.heroTitle }}</h1>
+            <p class="summary">{{ entry.summary }}</p>
+            @if (entry.ctaLabel && entry.ctaUrl) { <a class="primary-cta" [routerLink]="entry.ctaUrl">{{ entry.ctaLabel }} <span aria-hidden="true">→</span></a> }
+          </div>
+          @if (entry.heroImageBase64) { <img [src]="imageSrc(entry)" [alt]="entry.heroTitle" /> }
+          @else { <div class="hero-visual" aria-hidden="true"><span>{{ selectedTrack() === 'hardware' ? 'IoT' : 'APP' }}</span></div> }
+        </section>
+
+        <section class="content-grid">
+          <article class="content-panel highlights"><span class="panel-number">01</span><h2>Key highlights</h2><div class="card-list">@for (item of entry.highlights; track item) { <div><span class="material-symbols-outlined" aria-hidden="true">check_circle</span><p>{{ item }}</p></div> } @empty { <p class="empty-copy">Highlights will be published soon.</p> }</div></article>
+          <article class="content-panel use-cases"><span class="panel-number">02</span><h2>Where it helps</h2><div class="card-list">@for (item of entry.useCases; track item) { <div><span class="material-symbols-outlined" aria-hidden="true">trending_up</span><p>{{ item }}</p></div> } @empty { <p class="empty-copy">Use cases will be published soon.</p> }</div></article>
+          <article class="content-panel resources"><span class="panel-number">03</span><h2>Resources</h2><div class="resource-list">@for (item of entry.resources; track item) { <div><span>{{ item }}</span><b aria-hidden="true">↗</b></div> } @empty { <p class="empty-copy">Resources will be published soon.</p> }</div></article>
+        </section>
+      </main>
+    } @else if (selectedTrack()) {
+      <section class="state-card"><h1>{{ pageTitle() }}</h1><p>The selected category has not been published yet.</p><button type="button" (click)="showPicker()">Choose another category</button></section>
+    }
+
+    @if (pickerOpen()) {
+      <div class="picker-backdrop">
+        <section class="category-picker" role="dialog" aria-modal="true" aria-labelledby="content-picker-title" aria-describedby="content-picker-copy">
+          <div class="picker-topline"><span>PristaTech {{ currentPage.section.displayName }}</span><b>{{ currentPage.topic?.title || 'Explore all' }}</b></div>
+          <h2 id="content-picker-title">What would you like to explore?</h2>
+          <p id="content-picker-copy">Choose a category to see content curated for {{ pageTitle() }}.</p>
+          <div class="category-options">
+            <button type="button" class="category-option hardware-option" (click)="selectTrack('hardware')"><span class="option-icon material-symbols-outlined" aria-hidden="true">memory</span><span><small>Devices · Edge · Infrastructure</small><strong>Hardware <em>(IoT)</em></strong><span>Connected products, industrial systems, sensing and enterprise hardware.</span></span><b aria-hidden="true">→</b></button>
+            <button type="button" class="category-option software-option" (click)="selectTrack('software')"><span class="option-icon material-symbols-outlined" aria-hidden="true">developer_mode</span><span><small>Platforms · Product · Cloud</small><strong>Software App</strong><span>Web applications, mobile apps, cloud platforms and intelligent workflows.</span></span><b aria-hidden="true">→</b></button>
+          </div>
+          <span class="picker-note">You can switch categories at any time.</span>
+        </section>
+      </div>
+    }
+  }
+</div>

@@ -47,6 +47,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
         <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic material-symbols-outlined">badge</span><span class="menu-label">Assign Licenses</span></button>
         <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic material-symbols-outlined">description</span><span class="menu-label">Career Submission</span></button>
         <button class="menu-btn" [class.active]="tab() === 'business-requests'" (click)="setTab('business-requests')"><span class="menu-ic material-symbols-outlined">business_center</span><span class="menu-label">Business Requests</span></button>
+        <button class="menu-btn" (click)="openSiteContent()"><span class="menu-ic material-symbols-outlined">web</span><span class="menu-label">Site Content</span></button>
       </aside>
       @if (menuOpen()) {
         <button type="button" class="mobile-sidebar-backdrop" aria-label="Close left menu" (click)="toggleMenu()"></button>
@@ -2489,6 +2490,10 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   });
 
   constructor(private readonly api: ApiService, private readonly route: ActivatedRoute, private readonly router: Router) {}
+
+  openSiteContent(): void {
+    void this.router.navigate(['/admin/site-content']);
+  }
 
   ngOnInit(): void {
     this.dashboardClockHandle = setInterval(() => this.dashboardDate.set(new Date()), 60_000);

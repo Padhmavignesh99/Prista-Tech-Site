@@ -17,7 +17,7 @@ namespace API.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.20")
+                .HasAnnotation("ProductVersion", "9.0.10")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1286,7 +1286,7 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("RequireEndToEndEncryption")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
-                        .HasDefaultValue(true);
+                        .HasDefaultValue(false);
 
                     b.Property<string>("SendMediaPermission")
                         .IsRequired()
@@ -2540,6 +2540,209 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("ShipmentId", "OccurredAtUtc");
 
                     b.ToTable("ShipmentEvents");
+                });
+
+            modelBuilder.Entity("API.Models.SiteContentEntry", b =>
+                {
+                    b.Property<int>("SiteContentEntryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SiteContentEntryId"));
+
+                    b.Property<string>("CtaLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CtaUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Eyebrow")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<byte[]>("HeroImage")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("HeroImageContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("HeroTitle")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<string>("Highlights")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Resources")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SectionKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("SiteMenuTopicId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("UseCases")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("SiteContentEntryId");
+
+                    b.HasIndex("SiteMenuTopicId");
+
+                    b.HasIndex("SectionKey", "Track")
+                        .IsUnique()
+                        .HasFilter("[SiteMenuTopicId] IS NULL");
+
+                    b.HasIndex("SectionKey", "SiteMenuTopicId", "Track")
+                        .IsUnique()
+                        .HasFilter("[SiteMenuTopicId] IS NOT NULL");
+
+                    b.ToTable("SiteContentEntries");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuGroup", b =>
+                {
+                    b.Property<int>("SiteMenuGroupId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SiteMenuGroupId"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SectionKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<bool>("ShowTitle")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("SiteMenuGroupId");
+
+                    b.HasIndex("SectionKey", "SortOrder");
+
+                    b.ToTable("SiteMenuGroups");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuSection", b =>
+                {
+                    b.Property<string>("SectionKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SpotlightCtaLabel")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("SpotlightEyebrow")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SpotlightSummary")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<string>("SpotlightTitle")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("SpotlightTopicSlug")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("SectionKey");
+
+                    b.HasIndex("SortOrder");
+
+                    b.ToTable("SiteMenuSections");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuTopic", b =>
+                {
+                    b.Property<int>("SiteMenuTopicId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SiteMenuTopicId"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MenuSummary")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<int>("SiteMenuGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("SiteMenuTopicId");
+
+                    b.HasIndex("Slug");
+
+                    b.HasIndex("SiteMenuGroupId", "SortOrder");
+
+                    b.ToTable("SiteMenuTopics");
                 });
 
             modelBuilder.Entity("API.Models.StockMovement", b =>
@@ -3925,6 +4128,12 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("GETUTCDATE()");
 
+                    b.Property<long>("PairUserIdHigh")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PairUserIdLow")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("RecipientUserId")
                         .HasColumnType("bigint");
 
@@ -3944,14 +4153,14 @@ namespace API.Infrastructure.Migrations
 
                     b.HasKey("WorkspaceChatContactRequestId");
 
-                    b.HasIndex("RecipientUserId");
+                    b.HasIndex("TenantId");
 
-                    b.HasIndex("RequesterUserId");
-
-                    b.HasIndex("TenantId", "RequesterUserId", "RecipientUserId")
+                    b.HasIndex("PairUserIdLow", "PairUserIdHigh")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "RecipientUserId", "Status", "CreatedAtUtc");
+                    b.HasIndex("RecipientUserId", "Status", "CreatedAtUtc");
+
+                    b.HasIndex("RequesterUserId", "Status", "CreatedAtUtc");
 
                     b.ToTable("WorkspaceChatContactRequests");
                 });
@@ -4175,18 +4384,34 @@ namespace API.Infrastructure.Migrations
                     b.Property<Guid?>("AlbumId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<double?>("AttachmentDurationSeconds")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("AttachmentHeight")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AttachmentMimeType")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<string>("AttachmentName")
                         .HasMaxLength(260)
                         .HasColumnType("nvarchar(260)");
+
+                    b.Property<long?>("AttachmentSizeBytes")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("AttachmentUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("AttachmentWidth")
+                        .HasColumnType("int");
+
                     b.Property<string>("Body")
                         .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("nvarchar(4000)");
+                        .HasMaxLength(65536)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("CallStatus")
                         .HasMaxLength(24)
@@ -4210,7 +4435,7 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("EncryptedPayload")
-                        .HasMaxLength(16000)
+                        .HasMaxLength(1500000)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("EncryptedPayloadVersion")
@@ -4272,8 +4497,8 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("ReplyPreview")
-                        .HasMaxLength(240)
-                        .HasColumnType("nvarchar(240)");
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ReplySenderName")
                         .HasMaxLength(160)
@@ -4295,6 +4520,10 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
+
+                    b.Property<string>("ThumbnailUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("TombstoneReason")
                         .HasMaxLength(80)
@@ -4367,7 +4596,7 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("EncryptedPayload")
-                        .HasMaxLength(16000)
+                        .HasMaxLength(1500000)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<long?>("EncryptionEpochId")
@@ -4825,6 +5054,9 @@ namespace API.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("EndToEndEncryptionEnabled")
+                        .HasColumnType("bit");
 
                     b.Property<string>("FontSize")
                         .IsRequired()
@@ -5533,6 +5765,46 @@ namespace API.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Shipment");
+                });
+
+            modelBuilder.Entity("API.Models.SiteContentEntry", b =>
+                {
+                    b.HasOne("API.Models.SiteMenuSection", "Section")
+                        .WithMany("ContentEntries")
+                        .HasForeignKey("SectionKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.SiteMenuTopic", "Topic")
+                        .WithMany("ContentEntries")
+                        .HasForeignKey("SiteMenuTopicId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Section");
+
+                    b.Navigation("Topic");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuGroup", b =>
+                {
+                    b.HasOne("API.Models.SiteMenuSection", "Section")
+                        .WithMany("Groups")
+                        .HasForeignKey("SectionKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuTopic", b =>
+                {
+                    b.HasOne("API.Models.SiteMenuGroup", "Group")
+                        .WithMany("Topics")
+                        .HasForeignKey("SiteMenuGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
                 });
 
             modelBuilder.Entity("API.Models.StockMovement", b =>
@@ -6303,6 +6575,23 @@ namespace API.Infrastructure.Migrations
             modelBuilder.Entity("API.Models.Shipment", b =>
                 {
                     b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuGroup", b =>
+                {
+                    b.Navigation("Topics");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuSection", b =>
+                {
+                    b.Navigation("ContentEntries");
+
+                    b.Navigation("Groups");
+                });
+
+            modelBuilder.Entity("API.Models.SiteMenuTopic", b =>
+                {
+                    b.Navigation("ContentEntries");
                 });
 
             modelBuilder.Entity("API.Models.Subscription", b =>

@@ -26,6 +26,7 @@ public class WorkspaceChatUserSettings
     public string Language { get; set; } = "en";
     public bool ReduceMotion { get; set; }
     public bool HighContrast { get; set; }
+    public bool EndToEndEncryptionEnabled { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public virtual TenantUser User { get; set; } = null!;
 }
