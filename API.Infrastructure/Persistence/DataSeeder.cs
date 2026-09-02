@@ -822,6 +822,123 @@ public static class DataSeeder
         await db.SaveChangesAsync();
     }
 
+    public static async Task SeedCmsContentAsync(IServiceProvider services)
+    {
+        // The legacy taxonomy is only initialized when it is absent. Existing
+        // installations are never rewritten during normal development startup.
+        await using (var checkScope = services.CreateAsyncScope())
+        {
+            var checkDb = checkScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cmsInitialized = await checkDb.CmsPages.AnyAsync(x => x.RouteKey.StartsWith("content:"));
+            if (!cmsInitialized && (await checkDb.SiteMenuSections.CountAsync() < 3 || await checkDb.SiteMenuTopics.CountAsync() < 41))
+                await SeedSiteContentAsync(services);
+        }
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var routes = new (string Key, string Path, string Title, string Audience, string Mode)[]
+        {
+            ("home", "/", "Home", "public", "hybrid"), ("categories", "/categories", "Categories", "public", "hybrid"),
+            ("products", "/products", "Products", "public", "hybrid"), ("product-compare", "/products/compare", "Product Compare", "public", "hybrid"),
+            ("product-detail", "/products/:id", "Product Details", "public", "hybrid"), ("software", "/software", "Software", "public", "hybrid"),
+            ("my-apps", "/my-apps", "My Apps", "authenticated", "hybrid"), ("cart", "/cart", "Cart", "public", "hybrid"),
+            ("wishlist", "/wishlist", "Wishlist", "authenticated", "hybrid"), ("checkout", "/checkout", "Checkout", "authenticated", "hybrid"),
+            ("shipping-address", "/shipping-address", "Shipping Address", "authenticated", "hybrid"), ("shipping-address-edit", "/shipping-address/:id", "Edit Shipping Address", "authenticated", "hybrid"),
+            ("login", "/login", "Login", "public", "hybrid"), ("qr-login", "/qr-login", "QR Login", "public", "hybrid"),
+            ("reset-password", "/reset-password", "Reset Password", "public", "hybrid"), ("register", "/register", "Register", "public", "hybrid"),
+            ("profile", "/profile", "Profile", "authenticated", "hybrid"), ("notifications", "/notifications", "Notifications", "authenticated", "hybrid"),
+            ("chat", "/chat", "Chat", "authenticated", "hybrid"), ("chat-conversation", "/chat/conversation/:groupId", "Chat Conversation", "authenticated", "hybrid"),
+            ("chat-settings", "/chat/settings/:section", "Chat Settings", "authenticated", "hybrid"), ("account", "/account", "Account", "authenticated", "hybrid"),
+            ("account-security", "/account/security", "Account Security", "authenticated", "hybrid"), ("account-license", "/account/license", "Account Licenses", "authenticated", "hybrid"),
+            ("account-location", "/account/location", "Locations", "authenticated", "hybrid"), ("account-location-add", "/account/location/add", "Add Location", "authenticated", "hybrid"),
+            ("account-location-edit", "/account/location/:siteId/edit", "Edit Location", "authenticated", "hybrid"), ("account-department", "/account/department", "Departments", "authenticated", "hybrid"),
+            ("account-department-add", "/account/department/add", "Add Department", "authenticated", "hybrid"), ("account-department-edit", "/account/department/:departmentId/edit", "Edit Department", "authenticated", "hybrid"),
+            ("account-designation", "/account/designation", "Designations", "authenticated", "hybrid"), ("account-designation-add", "/account/designation/add", "Add Designation", "authenticated", "hybrid"),
+            ("account-designation-edit", "/account/designation/:designationId/edit", "Edit Designation", "authenticated", "hybrid"), ("account-employee", "/account/employee", "Employees", "authenticated", "hybrid"),
+            ("account-employee-add", "/account/employee/add", "Add Employee", "authenticated", "hybrid"), ("account-employee-edit", "/account/employee/:employeeId/edit", "Edit Employee", "authenticated", "hybrid"),
+            ("account-groups", "/account/groups", "Groups", "authenticated", "hybrid"), ("account-groups-create", "/account/groups/create", "Create Group", "authenticated", "hybrid"),
+            ("account-groups-add-member", "/account/groups/add-member", "Add Group Member", "authenticated", "hybrid"), ("account-groups-assign-license", "/account/groups/assign-license", "Assign Group License", "authenticated", "hybrid"),
+            ("account-group-add-member", "/account/groups/:groupId/add-member", "Add Member to Group", "authenticated", "hybrid"), ("account-user", "/account/user", "Assigned Licenses", "authenticated", "hybrid"),
+            ("account-user-add", "/account/user/add", "Assign License", "authenticated", "hybrid"), ("account-user-edit", "/account/user/:assignLicenseId/edit", "Edit Assigned License", "authenticated", "hybrid"),
+            ("account-address", "/account/address", "Addresses", "authenticated", "hybrid"), ("my-orders", "/my-orders", "My Orders", "authenticated", "hybrid"),
+            ("terms", "/terms", "Terms", "public", "hybrid"), ("contact", "/contact", "Contact", "public", "hybrid"),
+            ("career", "/career", "Careers", "public", "hybrid"), ("blog", "/blog", "Blog", "public", "hybrid"),
+            ("order-details", "/orders/:id", "Order Details", "authenticated", "hybrid"), ("order-success", "/order-success", "Order Success", "authenticated", "hybrid"),
+            ("admin", "/admin", "Admin Dashboard", "admin", "hybrid"), ("admin-user-new", "/admin/users/new", "Create User", "admin", "hybrid"), ("admin-user-new-addresses", "/admin/users/new/addresses", "New User Addresses", "admin", "hybrid"),
+            ("admin-user-view", "/admin/users/:id/view", "View User", "admin", "hybrid"), ("admin-user-edit", "/admin/users/:id", "Edit User", "admin", "hybrid"),
+            ("admin-user-addresses", "/admin/users/:id/addresses", "User Addresses", "admin", "hybrid"), ("admin-user-address-add", "/admin/users/:id/addresses/add", "Add User Address", "admin", "hybrid"),
+            ("admin-user-address-edit", "/admin/users/:id/addresses/:addressId/edit", "Edit User Address", "admin", "hybrid"), ("admin-product-new", "/admin/products/new", "Create Product", "admin", "hybrid"),
+            ("admin-product-edit", "/admin/products/:id", "Edit Product", "admin", "hybrid"), ("admin-category-new", "/admin/product-categories/new", "Create Product Category", "admin", "hybrid"),
+            ("admin-category-edit", "/admin/product-categories/:id", "Edit Product Category", "admin", "hybrid"), ("admin-subcategory-new", "/admin/product-subcategories/new", "Create Product Subcategory", "admin", "hybrid"),
+            ("admin-subcategory-edit", "/admin/product-subcategories/:id", "Edit Product Subcategory", "admin", "hybrid"), ("admin-small-banner", "/admin/home-ads/small-banner/:id", "Edit Home Banner", "admin", "hybrid")
+        };
+        foreach (var route in routes)
+        {
+            if (!await db.CmsPages.AnyAsync(x => x.RouteKey == route.Key))
+            {
+                var page = new CmsPage { RouteKey = route.Key, Path = route.Path.ToLowerInvariant(), Title = route.Title, Audience = route.Audience, RenderMode = route.Mode, IsProtected = true, IsPublished = true };
+                page.Revisions.Add(new CmsPageRevision { Status = "published", Version = 1, PublishedAtUtc = DateTime.UtcNow });
+                page.Revisions.Add(new CmsPageRevision { Status = "draft", Version = 2 });
+                db.CmsPages.Add(page);
+            }
+        }
+        await db.SaveChangesAsync();
+
+        var sections = await db.SiteMenuSections.Include(x => x.Groups).ThenInclude(x => x.Topics).OrderBy(x => x.SortOrder).ToListAsync();
+        var legacyEntries = await db.SiteContentEntries.AsNoTracking().ToListAsync();
+        foreach (var section in sections)
+        {
+            await EnsureBuilderPage(db, section, null, legacyEntries);
+            foreach (var topic in section.Groups.SelectMany(x => x.Topics)) await EnsureBuilderPage(db, section, topic, legacyEntries);
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task EnsureBuilderPage(AppDbContext db, SiteMenuSection section, SiteMenuTopic? topic, IReadOnlyList<SiteContentEntry> legacyEntries)
+    {
+        var routeKey = topic is null ? $"content:{section.SectionKey}" : $"content:{section.SectionKey}:{topic.Slug}";
+        if (await db.CmsPages.AnyAsync(x => x.RouteKey == routeKey)) return;
+        var path = topic is null ? $"/{section.SectionKey}" : $"/{section.SectionKey}/{topic.Slug}";
+        var title = topic?.Title ?? section.DisplayName;
+        var page = new CmsPage { RouteKey = routeKey, Path = path, Title = title, Slug = topic?.Slug, Audience = "public", RenderMode = "builder", IsProtected = topic is null, IsPublished = true };
+        var published = new CmsPageRevision { Status = "published", Version = 1, PublishedAtUtc = DateTime.UtcNow };
+        AddStarterBlocks(published, section, topic, legacyEntries.Where(x => x.SectionKey == section.SectionKey && x.SiteMenuTopicId == topic?.SiteMenuTopicId).ToList());
+        var draft = new CmsPageRevision { Status = "draft", Version = 2 };
+        foreach (var block in published.Blocks) draft.Blocks.Add(new CmsBlock { BlockType = block.BlockType, Region = block.Region, SortOrder = block.SortOrder, ContentJson = block.ContentJson });
+        page.Revisions.Add(published); page.Revisions.Add(draft); db.CmsPages.Add(page); await db.SaveChangesAsync();
+        if (topic is not null)
+        {
+            var group = section.Groups.Single(x => x.SiteMenuGroupId == topic.SiteMenuGroupId);
+            page.NavigationItems.Add(new CmsNavigationItem { Location = "header", GroupKey = section.SectionKey + "-" + Slug(group.Title), Label = topic.Title, Audience = "public", SortOrder = topic.SortOrder, IsVisible = topic.IsActive });
+        }
+    }
+
+    private static void AddStarterBlocks(CmsPageRevision revision, SiteMenuSection section, SiteMenuTopic? topic, IReadOnlyList<SiteContentEntry> legacy)
+    {
+        var subject = topic?.Title ?? section.DisplayName;
+        var first = legacy.OrderByDescending(x => x.IsPublished).ThenBy(x => x.Track == "hardware" ? 0 : 1).FirstOrDefault();
+        var summary = first?.Summary ?? section.SpotlightSummary;
+        AddCmsBlock(revision, "hero", 1, new { eyebrow = first?.Eyebrow ?? section.SpotlightEyebrow, title = first?.HeroTitle ?? section.SpotlightTitle, summary, primaryLabel = first?.CtaLabel ?? "Talk to our team", primaryUrl = first?.CtaUrl ?? "/contact", visualLabel = topic is null ? section.DisplayName : topic.Title });
+        if (topic is null)
+        {
+            AddCmsBlock(revision, "featureCards", 2, new { heading = $"Explore {section.DisplayName}", intro = "Choose a topic to discover practical guidance, capabilities, and outcomes.", cards = section.Groups.Select(x => new { title = x.Title, text = string.Join(" · ", x.Topics.Take(4).Select(t => t.Title)), url = x.Topics.FirstOrDefault() is { } t ? $"/{section.SectionKey}/{t.Slug}" : $"/{section.SectionKey}" }).ToArray() });
+            AddCmsBlock(revision, "stats", 3, new { heading = "Built for measurable progress", items = new[] { new { value = $"{section.Groups.SelectMany(x => x.Topics).Count()}", label = "Topics" }, new { value = "24/7", label = "Connected operations" }, new { value = "1", label = "Unified experience" } } });
+        }
+        else
+        {
+            AddCmsBlock(revision, "richText", 2, new { heading = $"A practical approach to {subject}", body = $"PristaTech brings devices, software, data, and support together to help teams improve {subject.ToLowerInvariant()} with a secure and scalable foundation." });
+            AddCmsBlock(revision, "imageText", 3, new { eyebrow = "Designed around your goals", heading = $"Make {subject.ToLowerInvariant()} simpler to operate", body = "Start with the outcomes that matter now, connect the right technology and workflows, and expand confidently as requirements evolve.", imageUrl = "", imageAlt = $"PristaTech {subject} capability", imagePosition = "left" });
+            foreach (var entry in legacy.OrderBy(x => x.Track))
+                AddCmsBlock(revision, "featureCards", revision.Blocks.Count + 1, new { heading = entry.Track == "hardware" ? "Connected hardware and IoT" : "Software applications and cloud", intro = entry.Summary, cards = entry.Highlights.Select((x, i) => new { title = x, text = entry.UseCases.ElementAtOrDefault(i) ?? "Designed for dependable everyday operations.", url = "" }).ToArray() });
+            if (legacy.Count == 0) AddCmsBlock(revision, "featureCards", 3, new { heading = "What you can achieve", intro = "Start with focused outcomes and scale as your needs grow.", cards = new[] { new { title = "Connect", text = "Bring devices, applications, and teams into one secure experience.", url = "" }, new { title = "Understand", text = "Turn live information into clear, actionable insight.", url = "" }, new { title = "Improve", text = "Automate routine work and continuously improve performance.", url = "" } } });
+            AddCmsBlock(revision, "faq", revision.Blocks.Count + 1, new { heading = $"{subject} questions", items = new[] { new { question = "Can this work with our existing systems?", answer = "Yes. The solution can be introduced in phases and integrated with supported devices, applications, and business workflows." }, new { question = "Can we start with a pilot?", answer = "Yes. PristaTech can define a focused pilot with clear success measures before a wider rollout." } } });
+            AddCmsBlock(revision, "resources", revision.Blocks.Count + 1, new { heading = "Resources", items = (legacy.SelectMany(x => x.Resources).Distinct().Take(4).DefaultIfEmpty($"{subject} planning guide")).Select(x => new { title = x, description = "Practical guidance from PristaTech.", url = "/contact" }).ToArray() });
+        }
+        AddCmsBlock(revision, "cta", revision.Blocks.Count + 1, new { title = $"Ready to explore {subject}?", text = "Tell us what you want to achieve and our team will help plan the next step.", primaryLabel = "Contact PristaTech", primaryUrl = "/contact" });
+    }
+
+    private static void AddCmsBlock(CmsPageRevision revision, string type, int order, object content) => revision.Blocks.Add(new CmsBlock { BlockType = type, Region = "main", SortOrder = order, ContentJson = JsonSerializer.Serialize(content) });
+
     private static async Task EnsureContentEntry(AppDbContext db, SiteMenuSection section, SiteMenuTopic? topic, string track, string subject)
     {
         if (await db.SiteContentEntries.AnyAsync(x => x.SectionKey == section.SectionKey && x.SiteMenuTopicId == (topic == null ? null : topic.SiteMenuTopicId) && x.Track == track)) return;

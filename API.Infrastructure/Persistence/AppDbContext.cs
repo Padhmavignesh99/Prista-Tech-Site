@@ -56,6 +56,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SiteMenuGroup> SiteMenuGroups => Set<SiteMenuGroup>();
     public DbSet<SiteMenuTopic> SiteMenuTopics => Set<SiteMenuTopic>();
     public DbSet<SiteContentEntry> SiteContentEntries => Set<SiteContentEntry>();
+    public DbSet<CmsPage> CmsPages => Set<CmsPage>();
+    public DbSet<CmsPageRevision> CmsPageRevisions => Set<CmsPageRevision>();
+    public DbSet<CmsBlock> CmsBlocks => Set<CmsBlock>();
+    public DbSet<CmsNavigationItem> CmsNavigationItems => Set<CmsNavigationItem>();
+    public DbSet<CmsMediaAsset> CmsMediaAssets => Set<CmsMediaAsset>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<CatalogDefaultMedia> CatalogDefaultMedia => Set<CatalogDefaultMedia>();
@@ -121,6 +126,57 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<CmsPage>(entity =>
+        {
+            entity.HasKey(x => x.CmsPageId);
+            entity.Property(x => x.RouteKey).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Path).HasMaxLength(240).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Slug).HasMaxLength(140);
+            entity.Property(x => x.Audience).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.RenderMode).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => x.RouteKey).IsUnique();
+            entity.HasIndex(x => x.Path).IsUnique();
+        });
+
+        builder.Entity<CmsPageRevision>(entity =>
+        {
+            entity.HasKey(x => x.CmsPageRevisionId);
+            entity.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => new { x.CmsPageId, x.Status });
+            entity.HasOne(x => x.Page).WithMany(x => x.Revisions).HasForeignKey(x => x.CmsPageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CmsBlock>(entity =>
+        {
+            entity.HasKey(x => x.CmsBlockId);
+            entity.Property(x => x.BlockType).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.Region).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ContentJson).HasColumnType("nvarchar(max)").IsRequired();
+            entity.HasIndex(x => new { x.CmsPageRevisionId, x.Region, x.SortOrder });
+            entity.HasOne(x => x.Revision).WithMany(x => x.Blocks).HasForeignKey(x => x.CmsPageRevisionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CmsNavigationItem>(entity =>
+        {
+            entity.HasKey(x => x.CmsNavigationItemId);
+            entity.Property(x => x.Location).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.GroupKey).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Label).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Audience).HasMaxLength(20).IsRequired();
+            entity.HasIndex(x => new { x.Location, x.GroupKey, x.SortOrder });
+            entity.HasOne(x => x.Page).WithMany(x => x.NavigationItems).HasForeignKey(x => x.CmsPageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CmsMediaAsset>(entity =>
+        {
+            entity.HasKey(x => x.CmsMediaAssetId);
+            entity.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.AltText).HasMaxLength(300).IsRequired();
+            entity.Property(x => x.Data).IsRequired();
+        });
+
         builder.Entity<SiteMenuSection>(entity =>
         {
             entity.HasKey(x => x.SectionKey);

@@ -449,6 +449,217 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("CheckoutQuoteItems");
                 });
 
+            modelBuilder.Entity("API.Models.CmsBlock", b =>
+                {
+                    b.Property<int>("CmsBlockId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CmsBlockId"));
+
+                    b.Property<string>("BlockType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("CmsPageRevisionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Region")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("CmsBlockId");
+
+                    b.HasIndex("CmsPageRevisionId", "Region", "SortOrder");
+
+                    b.ToTable("CmsBlocks");
+                });
+
+            modelBuilder.Entity("API.Models.CmsMediaAsset", b =>
+                {
+                    b.Property<int>("CmsMediaAssetId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CmsMediaAssetId"));
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.HasKey("CmsMediaAssetId");
+
+                    b.ToTable("CmsMediaAssets");
+                });
+
+            modelBuilder.Entity("API.Models.CmsNavigationItem", b =>
+                {
+                    b.Property<int>("CmsNavigationItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CmsNavigationItemId"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("CmsPageId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GroupKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("IsVisible")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("CmsNavigationItemId");
+
+                    b.HasIndex("CmsPageId");
+
+                    b.HasIndex("Location", "GroupKey", "SortOrder");
+
+                    b.ToTable("CmsNavigationItems");
+                });
+
+            modelBuilder.Entity("API.Models.CmsPage", b =>
+                {
+                    b.Property<int>("CmsPageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CmsPageId"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsProtected")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("nvarchar(240)");
+
+                    b.Property<string>("RenderMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("RouteKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Slug")
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("CmsPageId");
+
+                    b.HasIndex("Path")
+                        .IsUnique();
+
+                    b.HasIndex("RouteKey")
+                        .IsUnique();
+
+                    b.ToTable("CmsPages");
+                });
+
+            modelBuilder.Entity("API.Models.CmsPageRevision", b =>
+                {
+                    b.Property<int>("CmsPageRevisionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CmsPageRevisionId"));
+
+                    b.Property<int>("CmsPageId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("CmsPageRevisionId");
+
+                    b.HasIndex("CmsPageId", "Status");
+
+                    b.ToTable("CmsPageRevisions");
+                });
+
             modelBuilder.Entity("API.Models.CommerceAnalyticsEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -5342,6 +5553,39 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("CheckoutQuote");
                 });
 
+            modelBuilder.Entity("API.Models.CmsBlock", b =>
+                {
+                    b.HasOne("API.Models.CmsPageRevision", "Revision")
+                        .WithMany("Blocks")
+                        .HasForeignKey("CmsPageRevisionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Revision");
+                });
+
+            modelBuilder.Entity("API.Models.CmsNavigationItem", b =>
+                {
+                    b.HasOne("API.Models.CmsPage", "Page")
+                        .WithMany("NavigationItems")
+                        .HasForeignKey("CmsPageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Page");
+                });
+
+            modelBuilder.Entity("API.Models.CmsPageRevision", b =>
+                {
+                    b.HasOne("API.Models.CmsPage", "Page")
+                        .WithMany("Revisions")
+                        .HasForeignKey("CmsPageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Page");
+                });
+
             modelBuilder.Entity("API.Models.CommerceRefund", b =>
                 {
                     b.HasOne("API.Models.Order", "Order")
@@ -6480,6 +6724,18 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Reservations");
+                });
+
+            modelBuilder.Entity("API.Models.CmsPage", b =>
+                {
+                    b.Navigation("NavigationItems");
+
+                    b.Navigation("Revisions");
+                });
+
+            modelBuilder.Entity("API.Models.CmsPageRevision", b =>
+                {
+                    b.Navigation("Blocks");
                 });
 
             modelBuilder.Entity("API.Models.Department", b =>

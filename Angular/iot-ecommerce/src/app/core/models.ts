@@ -1015,3 +1015,57 @@ export interface SiteContentAdminData {
   sections: SiteMenuSection[];
   entries: SiteContentEntry[];
 }
+
+export type CmsAudience = 'public' | 'authenticated' | 'admin';
+export type CmsRenderMode = 'builder' | 'hybrid';
+export type CmsBlockRegion = 'main' | 'before-main' | 'after-main';
+export type CmsBlockType = 'hero' | 'richText' | 'imageText' | 'featureCards' | 'stats' | 'faq' | 'resources' | 'cta';
+
+export interface CmsBlock {
+  cmsBlockId: number;
+  blockType: CmsBlockType;
+  region: CmsBlockRegion;
+  sortOrder: number;
+  content: Record<string, any>;
+}
+
+export interface CmsRevision {
+  cmsPageRevisionId: number;
+  status: 'draft' | 'published' | 'archived';
+  version: number;
+  createdAtUtc: string;
+  publishedAtUtc?: string;
+  blocks: CmsBlock[];
+}
+
+export interface CmsNavigationItem {
+  cmsNavigationItemId: number;
+  cmsPageId: number;
+  location: 'header' | 'footer';
+  groupKey: string;
+  label: string;
+  audience: CmsAudience;
+  sortOrder: number;
+  isVisible: boolean;
+  path: string;
+}
+
+export interface CmsPageSummary {
+  cmsPageId: number;
+  routeKey: string;
+  path: string;
+  title: string;
+  slug?: string;
+  audience: CmsAudience;
+  renderMode: CmsRenderMode;
+  isProtected: boolean;
+  isPublished: boolean;
+  deletedAtUtc?: string;
+  draftRevisionId?: number;
+  publishedRevisionId?: number;
+  navigation: CmsNavigationItem[];
+}
+
+export interface CmsPage { page: CmsPageSummary; revision?: CmsRevision; }
+export interface CmsAdminData { pages: CmsPageSummary[]; navigation: CmsNavigationItem[]; }
+export interface CmsMedia { cmsMediaAssetId: number; fileName: string; contentType: string; altText: string; dataUrl: string; }

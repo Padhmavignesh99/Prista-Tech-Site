@@ -82,6 +82,9 @@
           @if (auth.isAdmin()) {
             <button type="button" routerLink="/admin" routerLinkActive="active">Admin</button>
           }
+          @for (item of cmsHeaderItems(); track item.cmsNavigationItemId) {
+            <button type="button" [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</button>
+          }
         }
       </nav>
       <div class="session">
@@ -423,7 +426,7 @@
           <div class="mega-column">
             @if (group.showTitle) { <h4>{{ group.title }}</h4> }
             @for (topic of group.topics; track topic.siteMenuTopicId) {
-              <button type="button" class="mega-link" routerLink="/solutions" [queryParams]="{ topic: topic.slug }" (click)="closeSolutionsMega()">{{ topic.title }}</button>
+              <button type="button" class="mega-link" [routerLink]="['/solutions', topic.slug]" (click)="closeSolutionsMega()">{{ topic.title }}</button>
               @if (topic.menuSummary) { <p>{{ topic.menuSummary }}</p> }
             }
           </div>
@@ -433,7 +436,7 @@
           <span class="banner-eyebrow">{{ siteMenuSection('solutions').spotlightEyebrow }}</span>
           <h3>{{ siteMenuSection('solutions').spotlightTitle }}</h3>
           <p>{{ siteMenuSection('solutions').spotlightSummary }}</p>
-          <button type="button" class="banner-cta" routerLink="/solutions" [queryParams]="siteMenuSection('solutions').spotlightTopicSlug ? { topic: siteMenuSection('solutions').spotlightTopicSlug } : null" (click)="closeSolutionsMega()">{{ siteMenuSection('solutions').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+          <button type="button" class="banner-cta" [routerLink]="spotlightRoute('solutions')" (click)="closeSolutionsMega()">{{ siteMenuSection('solutions').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -446,7 +449,7 @@
           <div class="mega-column">
             @if (group.showTitle) { <h4>{{ group.title }}</h4> }
             @for (topic of group.topics; track topic.siteMenuTopicId) {
-              <button type="button" class="mega-link" routerLink="/support" [queryParams]="{ topic: topic.slug }" (click)="closeSupportMega()">{{ topic.title }}</button>
+              <button type="button" class="mega-link" [routerLink]="['/support', topic.slug]" (click)="closeSupportMega()">{{ topic.title }}</button>
             }
           </div>
           }
@@ -455,7 +458,7 @@
           <span class="banner-eyebrow">{{ siteMenuSection('support').spotlightEyebrow }}</span>
           <h3>{{ siteMenuSection('support').spotlightTitle }}</h3>
           <p>{{ siteMenuSection('support').spotlightSummary }}</p>
-          <button type="button" class="banner-cta" routerLink="/support" [queryParams]="siteMenuSection('support').spotlightTopicSlug ? { topic: siteMenuSection('support').spotlightTopicSlug } : null" (click)="closeSupportMega()">{{ siteMenuSection('support').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+          <button type="button" class="banner-cta" [routerLink]="spotlightRoute('support')" (click)="closeSupportMega()">{{ siteMenuSection('support').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -468,7 +471,7 @@
           <div class="mega-column">
             @if (group.showTitle) { <h4>{{ group.title }}</h4> }
             @for (topic of group.topics; track topic.siteMenuTopicId) {
-              <button type="button" class="mega-link tech-topic-link" routerLink="/technologies" [queryParams]="{ topic: topic.slug }" (click)="closeTechnologiesMega()">{{ topic.title }}</button>
+              <button type="button" class="mega-link tech-topic-link" [routerLink]="['/technologies', topic.slug]" (click)="closeTechnologiesMega()">{{ topic.title }}</button>
               @if (topic.menuSummary) { <p>{{ topic.menuSummary }}</p> }
             }
           </div>
@@ -478,7 +481,7 @@
           <span class="banner-eyebrow">{{ siteMenuSection('technologies').spotlightEyebrow }}</span>
           <h3>{{ siteMenuSection('technologies').spotlightTitle }}</h3>
           <p>{{ siteMenuSection('technologies').spotlightSummary }}</p>
-          <button type="button" class="banner-cta" routerLink="/technologies" [queryParams]="siteMenuSection('technologies').spotlightTopicSlug ? { topic: siteMenuSection('technologies').spotlightTopicSlug } : null" (click)="closeTechnologiesMega()">{{ siteMenuSection('technologies').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+          <button type="button" class="banner-cta" [routerLink]="spotlightRoute('technologies')" (click)="closeTechnologiesMega()">{{ siteMenuSection('technologies').spotlightCtaLabel }} <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
         </aside>
       </div>
     </div>
@@ -555,21 +558,21 @@
         <button type="button" class="drawer-sub-link" routerLink="/solutions" (click)="closeMobileMenu()">View All Solutions</button>
         @for (group of siteMenuSection('solutions').groups; track group.siteMenuGroupId) {
           @if (group.showTitle) { <div class="drawer-section-title">{{ group.title }}</div> }
-          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" routerLink="/solutions" [queryParams]="{ topic: topic.slug }" (click)="closeMobileMenu()">{{ topic.title }}</button> }
+          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" [routerLink]="['/solutions', topic.slug]" (click)="closeMobileMenu()">{{ topic.title }}</button> }
         }
       }
       @if (mobileDrawerView === 'support') {
         <button type="button" class="drawer-sub-link" routerLink="/support" (click)="closeMobileMenu()">Support Hub</button>
         @for (group of siteMenuSection('support').groups; track group.siteMenuGroupId) {
           @if (group.showTitle) { <div class="drawer-section-title">{{ group.title }}</div> }
-          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" routerLink="/support" [queryParams]="{ topic: topic.slug }" (click)="closeMobileMenu()">{{ topic.title }}</button> }
+          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" [routerLink]="['/support', topic.slug]" (click)="closeMobileMenu()">{{ topic.title }}</button> }
         }
       }
       @if (mobileDrawerView === 'technologies') {
         <button type="button" class="drawer-sub-link" routerLink="/technologies" (click)="closeMobileMenu()">View All Technologies</button>
         @for (group of siteMenuSection('technologies').groups; track group.siteMenuGroupId) {
           <div class="drawer-section-title">{{ group.title }}</div>
-          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" routerLink="/technologies" [queryParams]="{ topic: topic.slug }" (click)="closeMobileMenu()">{{ topic.title }}</button> }
+          @for (topic of group.topics; track topic.siteMenuTopicId) { <button type="button" class="drawer-sub-link" [routerLink]="['/technologies', topic.slug]" (click)="closeMobileMenu()">{{ topic.title }}</button> }
         }
       }
     </nav>
@@ -582,7 +585,9 @@
       [class.route-slide-right-to-left]="productsNavAnimating"
       [class.route-slide-product-view]="productViewAnimating"
       (animationend)="onProductsTransitionDone()">
+      <app-cms-region-host region="before-main" />
       <router-outlet />
+      <app-cms-region-host region="after-main" />
     </section>
   </main>
 
@@ -661,6 +666,9 @@
         <a class="footer-pill" routerLink="/contact">Contact Us</a>
         <a class="footer-pill" href="#">Subscribe Newsletter</a>
       </div>
+      @for (group of cmsFooterGroups(); track group.key) {
+        <div class="footer-col cms-footer-col"><h4>{{ group.key }}</h4><ul>@for(item of group.items;track item.cmsNavigationItemId){<li><a [routerLink]="item.path">{{ item.label }}</a></li>}</ul></div>
+      }
     </div>
 
     <div class="footer-divider" aria-hidden="true"></div>

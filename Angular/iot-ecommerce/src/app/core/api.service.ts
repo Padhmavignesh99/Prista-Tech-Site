@@ -58,6 +58,14 @@ import {
   WorkspaceChatCloudBackup,
   AuthSession,
   WorkspaceChatBusinessProfile,
+  CmsAdminData,
+  CmsBlock,
+  CmsBlockRegion,
+  CmsBlockType,
+  CmsNavigationItem,
+  CmsMedia,
+  CmsPage,
+  CmsPageSummary,
   SiteContentAdminData,
   SiteContentEntry,
   SiteContentPage,
@@ -742,6 +750,57 @@ export class ApiService {
   upsertSiteContentEntry(payload: Omit<SiteContentEntry, 'siteContentEntryId'>): Observable<SiteContentEntry> {
     return this.http.put<SiteContentEntry>(`${appConfigValues.apiBaseUrl}/sitecontent/admin/entries`, payload);
   }
+
+  getCmsPageByKey(routeKey: string): Observable<CmsPage> {
+    return this.http.get<CmsPage>(`${appConfigValues.apiBaseUrl}/cms/pages/by-key/${encodeURIComponent(routeKey)}`);
+  }
+
+  getCmsPageByPath(path: string): Observable<CmsPage> {
+    return this.http.get<CmsPage>(`${appConfigValues.apiBaseUrl}/cms/pages/by-path?path=${encodeURIComponent(path)}`);
+  }
+
+  getCmsNavigation(): Observable<CmsNavigationItem[]> {
+    return this.http.get<CmsNavigationItem[]>(`${appConfigValues.apiBaseUrl}/cms/navigation`);
+  }
+
+  getCmsAdminData(): Observable<CmsAdminData> {
+    return this.http.get<CmsAdminData>(`${appConfigValues.apiBaseUrl}/cms/admin/all`);
+  }
+
+  getCmsAdminPage(id: number, preview = true): Observable<CmsPage> {
+    return this.http.get<CmsPage>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${id}?preview=${preview}`);
+  }
+
+  createCmsPage(payload: { title: string; slug?: string; path?: string; audience: string; renderMode: string }): Observable<CmsPage> {
+    return this.http.post<CmsPage>(`${appConfigValues.apiBaseUrl}/cms/admin/pages`, payload);
+  }
+
+  updateCmsPage(id: number, payload: { title: string; path: string; audience: string; renderMode: string; isPublished: boolean }): Observable<CmsPageSummary> {
+    return this.http.put<CmsPageSummary>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${id}`, payload);
+  }
+
+  deleteCmsPage(id: number): Observable<void> { return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${id}`); }
+  restoreCmsPage(id: number): Observable<void> { return this.http.post<void>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${id}/restore`, {}); }
+  publishCmsPage(id: number): Observable<CmsPage> { return this.http.post<CmsPage>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${id}/publish`, {}); }
+
+  upsertCmsBlock(pageId: number, payload: { cmsBlockId?: number; blockType: CmsBlockType; region: CmsBlockRegion; sortOrder: number; content: Record<string, any> }): Observable<CmsBlock> {
+    return this.http.put<CmsBlock>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${pageId}/blocks`, payload);
+  }
+
+  deleteCmsBlock(pageId: number, blockId: number): Observable<void> { return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${pageId}/blocks/${blockId}`); }
+  reorderCmsBlocks(pageId: number, blockIds: number[], region: CmsBlockRegion): Observable<void> { return this.http.put<void>(`${appConfigValues.apiBaseUrl}/cms/admin/pages/${pageId}/blocks/reorder`, { blockIds, region }); }
+  seedCmsContent(): Observable<void> { return this.http.post<void>(`${appConfigValues.apiBaseUrl}/cms/admin/seed`, {}); }
+
+  upsertCmsNavigation(payload: Omit<CmsNavigationItem, 'cmsNavigationItemId' | 'path'> & { cmsNavigationItemId?: number }): Observable<CmsNavigationItem> {
+    return this.http.post<CmsNavigationItem>(`${appConfigValues.apiBaseUrl}/cms/admin/navigation`, payload);
+  }
+
+  deleteCmsNavigation(id: number): Observable<void> { return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/cms/admin/navigation/${id}`); }
+
+  uploadCmsMedia(payload: { fileName: string; contentType: string; base64Data: string; altText: string }): Observable<CmsMedia> {
+    return this.http.post<CmsMedia>(`${appConfigValues.apiBaseUrl}/cms/admin/media`, payload);
+  }
+  deleteCmsMedia(id: number): Observable<void> { return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/cms/admin/media/${id}`); }
 
   getGroupInviteCandidatesForGroup(groupId: number): Observable<ApiUser[]> {
     return this.http

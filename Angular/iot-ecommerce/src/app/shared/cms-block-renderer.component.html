@@ -1,0 +1,30 @@
+@for (block of visibleBlocks(); track block.cmsBlockId) {
+  @switch (block.blockType) {
+    @case ('hero') {
+      <section class="cms-block cms-hero" [class.has-image]="imageUrl(block)">
+        <div><span class="eyebrow">{{ block.content['eyebrow'] }}</span><h1>{{ block.content['title'] }}</h1><p>{{ block.content['summary'] }}</p>
+          @if (block.content['primaryLabel'] && block.content['primaryUrl']) { <a [routerLink]="block.content['primaryUrl']">{{ block.content['primaryLabel'] }} <span aria-hidden="true">→</span></a> }
+        </div>
+        @if (imageUrl(block)) { <img [src]="imageUrl(block)" [alt]="block.content['imageAlt'] || block.content['title']" /> }
+        @else { <div class="fallback-visual" aria-hidden="true"><b>{{ block.content['visualLabel'] || 'PristaTech' }}</b></div> }
+      </section>
+    }
+    @case ('richText') { <section class="cms-block cms-copy"><h2>{{ block.content['heading'] }}</h2><p>{{ block.content['body'] }}</p></section> }
+    @case ('imageText') {
+      <section class="cms-block cms-image-text" [class.image-right]="block.content['imagePosition'] === 'right'">
+        @if (imageUrl(block)) { <img [src]="imageUrl(block)" [alt]="block.content['imageAlt'] || block.content['heading']" /> }
+        @else { <div class="fallback-panel" aria-hidden="true"></div> }
+        <div><span class="eyebrow">{{ block.content['eyebrow'] }}</span><h2>{{ block.content['heading'] }}</h2><p>{{ block.content['body'] }}</p></div>
+      </section>
+    }
+    @case ('featureCards') {
+      <section class="cms-block cms-section"><header><h2>{{ block.content['heading'] }}</h2><p>{{ block.content['intro'] }}</p></header><div class="card-grid">
+        @for (card of cards(block); track $index) { <article><span>{{ $index + 1 < 10 ? '0' + ($index + 1) : $index + 1 }}</span><h3>{{ card.title }}</h3><p>{{ card.text }}</p>@if(card.url){<a [routerLink]="card.url">Explore →</a>}</article> }
+      </div></section>
+    }
+    @case ('stats') { <section class="cms-block cms-stats"><h2>{{ block.content['heading'] }}</h2><div>@for(item of items(block);track $index){<article><strong>{{ item.value }}</strong><span>{{ item.label }}</span></article>}</div></section> }
+    @case ('faq') { <section class="cms-block cms-section cms-faq"><header><h2>{{ block.content['heading'] }}</h2></header>@for(item of items(block);track $index){<details><summary>{{ item.question }}</summary><p>{{ item.answer }}</p></details>}</section> }
+    @case ('resources') { <section class="cms-block cms-section"><header><h2>{{ block.content['heading'] }}</h2></header><div class="resource-grid">@for(item of items(block);track $index){<a [routerLink]="item.url || '/contact'"><strong>{{ item.title }}</strong><span>{{ item.description }}</span><b aria-hidden="true">↗</b></a>}</div></section> }
+    @case ('cta') { <section class="cms-block cms-cta"><div><h2>{{ block.content['title'] }}</h2><p>{{ block.content['text'] }}</p></div>@if(block.content['primaryUrl']){<a [routerLink]="block.content['primaryUrl']">{{ block.content['primaryLabel'] || 'Learn more' }} →</a>}</section> }
+  }
+}

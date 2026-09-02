@@ -12,6 +12,8 @@ builder.Services
     .AddPresentation(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+var seedSiteContentOnly = args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase);
+var seedAll = args.Contains("--seed", StringComparer.OrdinalIgnoreCase);
 
 // Keep local/Visual Studio databases aligned with the current EF model before
 // any request can query newly added columns. Production migrations remain an
@@ -33,18 +35,22 @@ if (app.Environment.IsDevelopment() || migrateOnly)
     }
 
     if (migrateOnly) return;
+
+    // Local development must always have the protected route registry and the
+    // starter marketing pages. The seed only inserts missing records.
+    if (!seedSiteContentOnly && !seedAll) await DataSeeder.SeedCmsContentAsync(app.Services);
 }
 
 // Seed data is also explicit. Run it after migrations in development or from a
 // controlled deployment job, never on every API revision restart.
-if (args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase))
+if (seedSiteContentOnly)
 {
-    await DataSeeder.SeedSiteContentAsync(app.Services);
+    await DataSeeder.SeedCmsContentAsync(app.Services);
     app.Logger.LogInformation("Site navigation and content seed data completed successfully.");
     return;
 }
 
-if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
+if (seedAll)
 {
     await DataSeeder.SeedRolesAndAdminAsync(app.Services);
     await DataSeeder.SeedAddressCountriesAndStatesAsync(app.Services);
@@ -54,7 +60,7 @@ if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
     await DataSeeder.SeedCatalogMediaAsync(app.Services);
     await DataSeeder.SeedProductPlansAsync(app.Services);
     await DataSeeder.SeedCommerceVariantsAsync(app.Services);
-    await DataSeeder.SeedSiteContentAsync(app.Services);
+    await DataSeeder.SeedCmsContentAsync(app.Services);
     app.Logger.LogInformation("Database seed data completed successfully.");
     return;
 }

@@ -5,7 +5,7 @@ import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, R
 import { Subscription } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { AuthService } from './core/auth.service';
-import { GroupItem, Product, ProductCategory, SiteContentSectionKey, SiteMenuSection, Subscription as UserSubscription } from './core/models';
+import { CmsNavigationItem, GroupItem, Product, ProductCategory, SiteContentSectionKey, SiteMenuSection, Subscription as UserSubscription } from './core/models';
 import { DEFAULT_SITE_NAVIGATION } from './core/site-content.defaults';
 import { ToastComponent } from './shared/toast.component';
 import { ConfirmDialogComponent } from './shared/confirm-dialog.component';
@@ -17,10 +17,11 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from './core/native-push.service';
+import { CmsRegionHostComponent } from './shared/cms-region-host.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, ConfirmDialogComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, ConfirmDialogComponent, CmsRegionHostComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -31,6 +32,8 @@ export class App implements OnDestroy {
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly softwareCategories = signal<ProductCategory[]>([]);
   readonly siteNavigation = signal<SiteMenuSection[]>(DEFAULT_SITE_NAVIGATION);
+  readonly cmsNavigation = signal<CmsNavigationItem[]>([]);
+  readonly cmsNavigationReady = signal(false);
   readonly profileGroups = signal<GroupItem[]>([]);
   readonly whatsappNumber = '919000000000';
   readonly firstMessageTemplate =
@@ -70,8 +73,10 @@ export class App implements OnDestroy {
   private mySubscriptionsSub: Subscription | null = null;
   private profileGroupsSub: Subscription | null = null;
   private siteNavigationSub: Subscription | null = null;
+  private cmsNavigationSub: Subscription | null = null;
   private nativeUrlListener: PluginListenerHandle | null = null;
   private nativeNotificationListener: PluginListenerHandle | null = null;
+  private readonly cmsNavigationRefreshHandler = () => this.loadCmsNavigation();
   readonly hasPaidSoftwareSubscription = signal(false);
   private readonly syncSubscriptionState = effect(() => {
     const isAuthenticated = this.auth.isAuthenticated();
@@ -150,6 +155,7 @@ export class App implements OnDestroy {
       next: (sections) => this.siteNavigation.set(sections?.length ? sections : DEFAULT_SITE_NAVIGATION),
       error: () => this.siteNavigation.set(DEFAULT_SITE_NAVIGATION)
     });
+    this.loadCmsNavigation();
 
     this.updateBodyClasses();
     this.applyMobileFontScale();
@@ -158,6 +164,7 @@ export class App implements OnDestroy {
     }
     if (typeof window !== 'undefined') {
       this.lastScrollY = window.scrollY;
+      window.addEventListener('cms-navigation-updated', this.cmsNavigationRefreshHandler);
     }
     void this.initializeNativeDeepLinks();
   }
@@ -610,8 +617,29 @@ export class App implements OnDestroy {
   }
 
   siteMenuSection(key: SiteContentSectionKey): SiteMenuSection {
-    return this.siteNavigation().find((section) => section.sectionKey === key)
-      ?? DEFAULT_SITE_NAVIGATION.find((section) => section.sectionKey === key)!;
+    const section = this.siteNavigation().find((item) => item.sectionKey === key) ?? DEFAULT_SITE_NAVIGATION.find((item) => item.sectionKey === key)!;
+    const managed = this.cmsNavigation().filter((item) => item.location === 'header' && item.groupKey.startsWith(`${key}-`));
+    if (!this.cmsNavigationReady()) return section;
+    return { ...section, groups: section.groups.map((group) => {
+      const groupKey = `${key}-${group.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}`;
+      const placements = managed.filter((item) => item.groupKey === groupKey);
+      return { ...group, topics: group.topics.map((topic) => {
+        const placement = placements.find((item) => item.path === `/${key}/${topic.slug}`);
+        return placement ? { ...topic, title: placement.label, sortOrder: placement.sortOrder } : null;
+      }).filter((topic): topic is NonNullable<typeof topic> => topic !== null).sort((a,b) => a.sortOrder-b.sortOrder) };
+    }) };
+  }
+  spotlightRoute(key: SiteContentSectionKey): string[] { const slug=this.siteMenuSection(key).spotlightTopicSlug;return slug?[`/${key}`,slug]:[`/${key}`]; }
+
+  cmsHeaderItems(): CmsNavigationItem[] { return this.cmsNavigation().filter((x) => x.location === 'header' && !/^(solutions|support|technologies)-/.test(x.groupKey)); }
+  cmsFooterGroups(): Array<{ key: string; items: CmsNavigationItem[] }> {
+    const items = this.cmsNavigation().filter((x) => x.location === 'footer');
+    return [...new Set(items.map((x) => x.groupKey))].map((key) => ({ key, items: items.filter((x) => x.groupKey === key).sort((a,b) => a.sortOrder-b.sortOrder) }));
+  }
+  private loadCmsNavigation(): void {
+    this.cmsNavigationSub?.unsubscribe();
+    this.cmsNavigationReady.set(false);
+    this.cmsNavigationSub = this.api.getCmsNavigation().subscribe({ next: (items) => { this.cmsNavigation.set(items ?? []); this.cmsNavigationReady.set(true); }, error: () => { this.cmsNavigation.set([]); this.cmsNavigationReady.set(false); } });
   }
 
   private closeAllMegas(): void {
@@ -661,6 +689,9 @@ export class App implements OnDestroy {
       this.siteNavigationSub.unsubscribe();
       this.siteNavigationSub = null;
     }
+    this.cmsNavigationSub?.unsubscribe();
+    this.cmsNavigationSub = null;
+    if (typeof window !== 'undefined') window.removeEventListener('cms-navigation-updated', this.cmsNavigationRefreshHandler);
     void this.nativeUrlListener?.remove();
     this.nativeUrlListener = null;
     void this.nativeNotificationListener?.remove();
