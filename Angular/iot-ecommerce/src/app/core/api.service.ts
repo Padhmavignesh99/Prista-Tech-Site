@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpEvent } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpParams } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError, map, shareReplay, tap } from 'rxjs/operators';
 import { appConfigValues } from './config';
@@ -1686,6 +1686,11 @@ export class ApiService {
 
   getAiTechNews(): Observable<NewsItem[]> {
     return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/news/ai-tech`).pipe(map((res) => mapNews(res)));
+  }
+
+  getLatestNews(region: 'world' | 'india'): Observable<NewsItem[]> {
+    const params = new HttpParams().set('region', region);
+    return this.http.get<unknown>(`${appConfigValues.apiBaseUrl}/news/latest`, { params }).pipe(map((res) => mapNews(res)));
   }
 
   createRazorpayOrder(orderId: number): Observable<RazorpayOrderResponse> {

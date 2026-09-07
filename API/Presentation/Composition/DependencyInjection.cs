@@ -94,6 +94,11 @@ public static class DependencyInjection
         });
         services.AddExceptionHandler<CommerceExceptionHandler>();
         services.AddHealthChecks();
+        // MVC's ResponseCacheAttribute requires this service whenever an
+        // endpoint varies its cache by query string. Keep it registered even
+        // though Latest News no longer uses that attribute, so another cached
+        // endpoint cannot fail the request pipeline in the same way.
+        services.AddResponseCaching();
         services.AddOutputCache(options => options.AddPolicy("public-catalog", policy => policy.Expire(TimeSpan.FromSeconds(30)).SetVaryByQuery("*")));
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService("prista-tech-api"))
@@ -181,6 +186,7 @@ public static class DependencyInjection
 
         app.UseCors("AngularClient");
         app.UseRateLimiter();
+        app.UseResponseCaching();
         app.UseOutputCache();
         app.UseAuthentication();
         app.Use(async (context, next) =>

@@ -673,11 +673,37 @@ public class OrganizationController(
             if (!await CanManageGroupMembersAsync(group, currentTenantUser)) return Forbid();
         }
 
-        var users = await db.TenantUsers.AsNoTracking()
-            .Where(x =>
-                x.TenantId == currentTenantUser.TenantId &&
-                x.IsActive != false &&
-                (!groupId.HasValue || !x.IsAdmin))
+        var usersQuery = db.TenantUsers.AsNoTracking()
+            .Where(x => x.IsActive != false);
+
+        if (requestedGroupId > 0)
+        {
+            // Group invitations can target active PristaTech accounts across tenants.
+            // Only identities belonging to the MyAdmin (ADMIN) tenant are excluded.
+            // IsAdmin is a permission flag, not an account type: normal tenant
+            // administrators are still valid group-chat users.
+            usersQuery = usersQuery.Where(x =>
+                x.UserId != currentTenantUser.UserId &&
+                !x.IsBlocked &&
+                x.DeactivatedAtUtc == null &&
+                x.DeletedAtUtc == null &&
+                db.Tenants.Any(tenant =>
+                    tenant.TenantId == x.TenantId &&
+                    tenant.IsActive != false &&
+                    db.TenantTypes.Any(type =>
+                        type.TenantTypeId == tenant.TenantTypeId &&
+                        type.Code.ToUpper() != "ADMIN")) &&
+                !db.OrganizationGroupMembers.Any(member =>
+                    member.OrganizationGroupId == requestedGroupId &&
+                    member.TenantUserId == x.UserId &&
+                    member.IsActive != false));
+        }
+        else
+        {
+            usersQuery = usersQuery.Where(x => x.TenantId == currentTenantUser.TenantId);
+        }
+
+        var users = await usersQuery
             .OrderBy(x => x.DisplayName)
             .ToListAsync();
 
@@ -701,16 +727,7 @@ public class OrganizationController(
         var currentTenantUser = await GetCurrentTenantUserAsync();
         if (currentTenantUser is null) return Unauthorized();
 
-        var groups = await db.OrganizationGroups.AsNoTracking()
-            .Where(x => x.IsActive != false &&
-                ((x.TenantId == currentTenantUser.TenantId && (x.CreatedByUserId == currentTenantUser.UserId || db.OrganizationGroupMembers.Any(m =>
-                    m.OrganizationGroupId == x.OrganizationGroupId &&
-                    m.TenantUserId == currentTenantUser.UserId &&
-                    m.IsActive != false))) ||
-                 (x.Privacy == "direct" && db.OrganizationGroupMembers.Any(m =>
-                    m.OrganizationGroupId == x.OrganizationGroupId &&
-                    m.TenantUserId == currentTenantUser.UserId &&
-                    m.IsActive != false))))
+        var groups = await OrganizationGroupAccess.ForUser(db, currentTenantUser.UserId)
             .OrderBy(x => x.Name)
             .Select(x => new
             {
@@ -777,7 +794,7 @@ public class OrganizationController(
             .ToListAsync();
         var memberJoinedAtByGroup = groupMemberRows.Where(x => x.TenantUserId == currentTenantUser.UserId)
             .GroupBy(x => x.OrganizationGroupId).ToDictionary(x => x.Key, x => x.Min(item => item.ChatHistoryVisibleFromUtc ?? item.AddedOn));
-        var unreadRows = await db.WorkspaceChatMessages.AsNoTracking().Where(message => groupIds.Contains(message.OrganizationGroupId) && message.SenderUserId != currentTenantUser.UserId && !message.IsTombstoned &&
+        var unreadRows = await db.WorkspaceChatMessages.AsNoTracking().Where(message => groupIds.Contains(message.OrganizationGroupId) && message.SenderUserId != currentTenantUser.UserId && message.MessageType != "system" && !message.IsTombstoned &&
                 (!db.WorkspaceChatReadReceipts.Any(receipt => receipt.WorkspaceChatMessageId == message.WorkspaceChatMessageId && receipt.UserId == currentTenantUser.UserId) ||
                  db.WorkspaceChatPreferences.Any(preference => preference.OrganizationGroupId == message.OrganizationGroupId && preference.UserId == currentTenantUser.UserId && preference.UnreadFromMessageId.HasValue && message.WorkspaceChatMessageId >= preference.UnreadFromMessageId.Value)))
             .Select(message => new { message.OrganizationGroupId, message.SentAtUtc }).ToListAsync();
@@ -1494,14 +1511,33 @@ public class OrganizationController(
         {
             return BadRequest("Invite email is required.");
         }
-        var invitedUser = await db.TenantUsers.FirstOrDefaultAsync(x =>
-            x.TenantId == currentTenantUser.TenantId &&
-            ((request.TenantUserId.GetValueOrDefault() > 0 && x.UserId == request.TenantUserId.GetValueOrDefault()) ||
-             (requestedEmployeeId > 0 && x.EmployeeId == requestedEmployeeId) ||
-             x.UserName == email));
-        invitedUser ??= await db.TenantUsers.FirstOrDefaultAsync(x =>
-            x.UserName == email);
-        var recipientEmail = email;
+        var requestedTenantUserId = request.TenantUserId.GetValueOrDefault();
+        var invitedUser = await db.TenantUsers
+            .Include(x => x.Tenant)
+            .ThenInclude(x => x.TenantType)
+            .FirstOrDefaultAsync(x =>
+                (requestedTenantUserId > 0 && x.UserId == requestedTenantUserId) ||
+                (requestedEmployeeId > 0 && x.EmployeeId == requestedEmployeeId) ||
+                x.UserName == email);
+        if (requestedTenantUserId > 0 && invitedUser?.UserId != requestedTenantUserId)
+        {
+            return BadRequest("The selected PristaTech user account is unavailable.");
+        }
+        if (invitedUser is not null &&
+            string.Equals(invitedUser.Tenant?.TenantType?.Code, "ADMIN", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest("MyAdmin accounts cannot be invited to group chat.");
+        }
+        if (invitedUser is not null &&
+            (invitedUser.IsActive == false ||
+             invitedUser.IsBlocked ||
+             invitedUser.DeactivatedAtUtc != null ||
+             invitedUser.DeletedAtUtc != null ||
+             invitedUser.Tenant?.IsActive == false))
+        {
+            return BadRequest("The selected PristaTech user account is unavailable.");
+        }
+        var recipientEmail = invitedUser?.UserName.Trim().ToLowerInvariant() ?? email;
 
         var group = await db.OrganizationGroups.AsNoTracking()
             .FirstOrDefaultAsync(x =>
@@ -1707,6 +1743,7 @@ public class OrganizationController(
             }
         }
 
+        var joinedAtUtc = DateTime.UtcNow;
         if (existingMember is null)
         {
             db.OrganizationGroupMembers.Add(new OrganizationGroupMember
@@ -1714,23 +1751,52 @@ public class OrganizationController(
                 OrganizationGroupId = group.OrganizationGroupId,
                 TenantUserId = currentTenantUser.UserId,
                 IsAdmin = false,
+                Role = "member",
+                IsExternal = currentTenantUser.TenantId != group.TenantId,
                 IsMuted = group.MuteByDefault,
                 IsActive = true,
                 AddedByUserId = invite.UserId,
-                AddedOn = DateTime.UtcNow,
-                ChatHistoryVisibleFromUtc = DateTime.UtcNow
+                AddedOn = joinedAtUtc,
+                ChatHistoryVisibleFromUtc = joinedAtUtc
             });
         }
         else
         {
             existingMember.IsActive = true;
             existingMember.IsAdmin = false;
+            existingMember.Role = "member";
+            existingMember.IsExternal = currentTenantUser.TenantId != group.TenantId;
             existingMember.IsMuted = group.MuteByDefault;
             existingMember.AddedByUserId = invite.UserId;
-            existingMember.AddedOn = DateTime.UtcNow;
-            existingMember.ChatHistoryVisibleFromUtc = existingMember.AddedOn;
+            existingMember.AddedOn = joinedAtUtc;
+            existingMember.ChatHistoryVisibleFromUtc = joinedAtUtc;
         }
         invite.IsAccepted = true;
+        var systemMessage = new WorkspaceChatMessage
+        {
+            TenantId = group.TenantId,
+            OrganizationGroupId = group.OrganizationGroupId,
+            SenderUserId = currentTenantUser.UserId,
+            Body = $"{currentTenantUser.DisplayName} joined via group invitation.",
+            MessageType = "system",
+            IsSilent = true,
+            SentAtUtc = joinedAtUtc,
+            DeliveredAtUtc = joinedAtUtc,
+            IsRead = false
+        };
+        db.WorkspaceChatMessages.Add(systemMessage);
+        var activeEncryptionEpoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x =>
+            x.OrganizationGroupId == group.OrganizationGroupId && x.RetiredAtUtc == null);
+        if (activeEncryptionEpoch is not null) activeEncryptionEpoch.RetiredAtUtc = joinedAtUtc;
+        db.WorkspaceChatAuditEvents.Add(new WorkspaceChatAuditEvent
+        {
+            TenantId = group.TenantId,
+            OrganizationGroupId = group.OrganizationGroupId,
+            ActorUserId = currentTenantUser.UserId,
+            Action = "member.joined",
+            Details = $"invite:{invite.UserInviteId}",
+            CreatedAtUtc = joinedAtUtc
+        });
         db.UserNotifications.Add(CreateNotification(
             invite.UserId,
             "Invited user join to group",
@@ -1744,6 +1810,10 @@ public class OrganizationController(
             "View Group",
             "/account/groups"));
         await db.SaveChangesAsync();
+
+        await chatHub.Clients.Group(WorkspaceChatHub.GroupName(group.OrganizationGroupId)).SendAsync(
+            "GroupMembershipChanged",
+            new { groupId = group.OrganizationGroupId, userId = currentTenantUser.UserId, action = "joined", requiresKeyRotation = true });
 
         return Ok(new GroupInviteDto(
             invite.UserInviteId,

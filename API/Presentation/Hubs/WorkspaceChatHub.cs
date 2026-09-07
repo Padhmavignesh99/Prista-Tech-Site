@@ -47,12 +47,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         var user = await db.TenantUsers.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId && x.IsActive != false);
         if (user is null) throw new HubException("Invalid user session.");
 
-        var canAccess = await db.OrganizationGroups.AsNoTracking().AnyAsync(group =>
-            group.OrganizationGroupId == groupId &&
-            group.IsActive != false &&
-            (group.Privacy == "direct" || group.TenantId == user.TenantId) &&
-            (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member =>
-                member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)));
+        var canAccess = await OrganizationGroupAccess.CanAccessAsync(db, user.UserId, groupId);
         if (!canAccess) throw new HubException("You cannot access this conversation.");
 
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(groupId));

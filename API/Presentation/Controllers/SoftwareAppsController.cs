@@ -538,14 +538,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             return NotFound("Group not found.");
         }
 
-        var canAccess = group.CreatedByUserId == tenantUser.UserId ||
-            group.OwnerUserId == tenantUser.UserId ||
-            await db.OrganizationGroupMembers
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.OrganizationGroupId == groupId &&
-                    x.TenantUserId == tenantUser.UserId &&
-                    x.IsActive != false);
+        var canAccess = await OrganizationGroupAccess.CanAccessAsync(db, tenantUser.UserId, groupId);
         if (!canAccess)
         {
             return Forbid();

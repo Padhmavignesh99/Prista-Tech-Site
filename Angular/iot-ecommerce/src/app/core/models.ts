@@ -278,6 +278,7 @@ export interface NewsItem {
   url: string;
   publishedAtUtc: string;
   source: string;
+  summary?: string;
 }
 
 export interface RazorpayOrderResponse {
@@ -649,7 +650,7 @@ export interface WorkspaceChatMessage {
   senderName: string;
   senderInitials?: string;
   body: string;
-  messageType: 'text' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'voice' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
+  messageType: 'text' | 'system' | 'image' | 'gif' | 'sticker' | 'emoji' | 'file' | 'audio' | 'voice' | 'video' | 'location' | 'contact' | 'cloud' | 'app' | 'product' | 'order' | 'payment' | 'business' | 'poll' | 'task' | 'call';
   attachmentUrl?: string;
   decryptedAttachmentUrl?: string;
   attachmentName?: string;

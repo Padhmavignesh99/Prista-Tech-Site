@@ -192,7 +192,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var term = query?.Trim() ?? string.Empty;
         if (term.Length is < 1 or > 256) return Ok(Array.Empty<WorkspaceChatDirectoryUserDto>());
         var normalized = term.ToLower();
-        var matches = await db.TenantUsers.AsNoTracking().Where(x => x.UserId != user.UserId && x.IsActive != false && !x.IsBlocked && x.DeactivatedAtUtc == null && x.DeletedAtUtc == null &&
+        var matches = await db.TenantUsers.AsNoTracking().Where(x => x.UserId != user.UserId && !x.IsAdmin && x.IsActive != false && !x.IsBlocked && x.DeactivatedAtUtc == null && x.DeletedAtUtc == null &&
                 (x.DisplayName.ToLower() == normalized || x.UserName.ToLower() == normalized || (x.AlternateEmailId != null && x.AlternateEmailId.ToLower() == normalized)))
             .OrderBy(x => x.DisplayName).ThenBy(x => x.UserId).Take(20).ToListAsync(cancellationToken);
         var matchIds = matches.Select(x => x.UserId).ToArray();
@@ -1835,9 +1835,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     }
 
     private Task<bool> CanAccessGroup(TenantUser user, int groupId, CancellationToken cancellationToken) =>
-        db.OrganizationGroups.AnyAsync(group => group.OrganizationGroupId == groupId && group.IsActive != false &&
-            (group.Privacy == "direct" || group.TenantId == user.TenantId) &&
-            (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsActive != false)), cancellationToken);
+        OrganizationGroupAccess.CanAccessAsync(db, user.UserId, groupId, cancellationToken);
 
     private Task<int?> GroupTenantId(int groupId, CancellationToken cancellationToken) =>
         db.OrganizationGroups.AsNoTracking()
@@ -1859,9 +1857,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     }
 
     private Task<bool> CanManageGroup(TenantUser user, int groupId, CancellationToken cancellationToken) =>
-        db.OrganizationGroups.AnyAsync(group => group.OrganizationGroupId == groupId && group.IsActive != false &&
-            (group.Privacy == "direct" || group.TenantId == user.TenantId) &&
-            (group.CreatedByUserId == user.UserId || db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == groupId && member.TenantUserId == user.UserId && member.IsAdmin && member.IsActive != false)), cancellationToken);
+        OrganizationGroupAccess.CanManageAsync(db, user.UserId, groupId, cancellationToken);
 
     private async Task<bool> CanPostToGroup(TenantUser user, int groupId, CancellationToken cancellationToken)
     {

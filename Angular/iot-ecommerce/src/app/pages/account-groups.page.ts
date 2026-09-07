@@ -18,13 +18,10 @@ type GroupsMenu = 'groups' | 'invites';
   imports: [FormsModule, RouterLink],
   template: `
     <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.header-entry]="!showAccountWorkspace" [class.invite-view]="activeMenu === 'invites'">
-      <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb">
+      <nav class="group-workspace-breadcrumb" aria-label="Group menu controls">
         <button type="button" class="breadcrumb-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleWorkspaceSidebar()">
           <span aria-hidden="true">{{ sidebarCollapsed ? '☰' : '‹' }}</span>
         </button>
-        <a routerLink="/account">Account</a>
-        <span aria-hidden="true">/</span>
-        <strong>{{ activeMenu === 'groups' ? 'Groups' : 'Group Invites' }}</strong>
       </nav>
       @if (sidebarOpen) {
         <button type="button" class="sidebar-backdrop" aria-label="Close menu" (click)="closeSidebar()"></button>
@@ -78,7 +75,7 @@ type GroupsMenu = 'groups' | 'invites';
 
         <section class="clean-actions" [class.hidden-view]="activeMenu !== 'groups'">
           <div class="group-search">
-            <span aria-hidden="true">⌕</span>
+            <span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.4"></circle><path d="m15.6 15.6 4.4 4.4"></path></svg></span>
             <input type="text" name="groupSearch" placeholder="Search groups..." [(ngModel)]="groupSearch" />
           </div>
           @if (canManageGroups) {
@@ -178,7 +175,6 @@ type GroupsMenu = 'groups' | 'invites';
 
         <section class="overview-head">
           <div>
-            <p class="breadcrumb"><a routerLink="/account">Account</a><span>/</span><span>Groups</span></p>
             <nav class="mobile-group-tabs" aria-label="Group pages">
               <button type="button" [class.active]="activeMenu === 'groups'" (click)="showMenu('groups')">Groups</button>
               <button type="button" [class.active]="activeMenu === 'invites'" (click)="showMenu('invites')">Group Invites</button>

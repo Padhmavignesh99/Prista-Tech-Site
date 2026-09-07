@@ -135,9 +135,11 @@ const DESKS: Record<BlogTrack, BlogDesk> = {
 })
 export class BlogPageComponent {
   readonly selectedTrack = signal<BlogTrack>('hardware');
-  readonly pickerOpen = signal(true);
+  // Categories are immediately available in the page toolbar, not a chooser dialog.
+  readonly pickerOpen = signal(false);
   readonly activeChip = signal('All');
   readonly desks = DESKS;
+  readonly softwareDesk = DESKS.software;
 
   get desk(): BlogDesk {
     return this.desks[this.selectedTrack()];
@@ -146,11 +148,6 @@ export class BlogPageComponent {
   selectTrack(track: BlogTrack): void {
     this.selectedTrack.set(track);
     this.activeChip.set('All');
-    this.pickerOpen.set(false);
-  }
-
-  showPicker(): void {
-    this.pickerOpen.set(true);
   }
 
   selectChip(chip: string): void {

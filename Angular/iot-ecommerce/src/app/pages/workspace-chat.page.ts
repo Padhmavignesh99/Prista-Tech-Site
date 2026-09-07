@@ -13,6 +13,7 @@ import { Capacitor } from '@capacitor/core';
 import { WorkspaceChatMessageMenuComponent } from './workspace-chat/workspace-chat-message-menu.component';
 import { WorkspaceChatRequestCenterComponent } from './workspace-chat/workspace-chat-request-center.component';
 import { WorkspaceChatNavigationComponent } from './workspace-chat/workspace-chat-navigation.component';
+import { WorkspaceChatSystemMessageComponent, workspaceChatMessageCountsAsUnread, workspaceChatMessageIsSystem } from './workspace-chat/workspace-chat-system-message.component';
 import { WORKSPACE_CHAT_TEXT_MAX_GRAPHEMES, workspaceChatGraphemes } from './workspace-chat/workspace-chat-message-limits';
 import { suppressLegacyEncryptedPreview, workspaceChatMessageIsReadable } from './workspace-chat/workspace-chat-readable-message';
 import { Contacts } from '@capacitor-community/contacts';
@@ -52,7 +53,7 @@ const CHAT_LIMITS = {
   selector: 'app-workspace-chat-page',
   host: { id: 'workspace-chat-page' },
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent],
+  imports: [FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
   template: `
     <section class="messenger-shell" [class.calls-mode]="activeSection() === 'calls'" [class.groups-mode]="activeSection() === 'groups'" [class.chat-open]="activeSection() === 'chat' && !!selectedGroup() && mobileChatOpen()" [class.request-center-mode]="directChatPanelOpen()" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
       <a class="skip-chat-link" href="#workspace-chat-main">Skip to conversation</a>
@@ -112,7 +113,7 @@ const CHAT_LIMITS = {
             (close)="closeRequestCenter()" (reload)="loadRequestCenter()" (search)="searchFriendDirectory($event)" (message)="openFriendChat($event)" (messageDirectory)="openDirectoryFriendChat($event)" (addFriend)="sendFriendRequest($event)"
             (acceptIndividual)="acceptContactRequest($event)" (declineIndividual)="declineContactRequest($event)" (cancelIndividual)="declineContactRequest($event)" (acceptGroup)="acceptGroupChatInvite($event)" (declineGroup)="declineGroupChatInvite($event)" />
         } @else {
-        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="mobile-list-identity"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></span><nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">Chat</strong></nav><button type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
+        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><a class="mobile-list-identity" routerLink="/chat/settings" aria-label="Open chat settings"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></a><nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">Chat</strong></nav><button type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
         <label class="search-box"><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><input [(ngModel)]="search" placeholder="Search conversations..." /></label>
         <div class="conversation-tabs" aria-label="Conversation filters"><button [class.active]="conversationFilter() === 'all'" type="button" (click)="conversationFilter.set('all')">All</button><button [class.active]="conversationFilter() === 'unread'" type="button" (click)="conversationFilter.set('unread')">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
         <div class="conversation-list">
@@ -222,6 +223,9 @@ const CHAT_LIMITS = {
             @if (chatView() === 'media') { <nav class="media-filter-tabs" aria-label="Media filter"><button type="button" [class.active]="mediaFilter() === 'all'" (click)="mediaFilter.set('all')">All</button><button type="button" [class.active]="mediaFilter() === 'image'" (click)="mediaFilter.set('image')">Photos</button><button type="button" [class.active]="mediaFilter() === 'video'" (click)="mediaFilter.set('video')">Videos</button><button type="button" [class.active]="mediaFilter() === 'audio'" (click)="mediaFilter.set('audio')">Audio</button><button type="button" [class.active]="mediaFilter() === 'file'" (click)="mediaFilter.set('file')">Files</button><button type="button" [class.active]="mediaFilter() === 'fun'" (click)="mediaFilter.set('fun')">GIFs & stickers</button></nav> }
             @for (message of visibleMessages(); track message.id) {
               @if (firstUnreadMessageId() === message.id) { <div class="unread-divider" role="status">Unread messages</div> }
+              @if (message.messageType === 'system') {
+                <app-workspace-chat-system-message [message]="message" />
+              } @else {
               <article class="message-row" [attr.data-message-id]="message.id" [class.mine]="message.isMine" [class.action-open]="selectedMessageId() === message.id">
                 @if (!message.isMine) { <span class="message-avatar">{{ message.senderInitials || initials(message.senderName) }}</span> }
                 <div class="message-content">
@@ -312,6 +316,7 @@ const CHAT_LIMITS = {
                   }
                 </div>
               </article>
+              }
             } @empty {
               @if (isDirectChat()) {
                 <section class="friendship-start" role="status">
@@ -458,7 +463,7 @@ const CHAT_LIMITS = {
            @if (detailsOpen()) {
              <div class="group-info-backdrop" (click)="closeDetails()">
                <section class="group-info-modal" role="dialog" aria-modal="true" aria-labelledby="group-info-title" (click)="$event.stopPropagation()">
-                 <header class="group-info-header"><button type="button" [attr.aria-label]="isDirectChat() ? 'Close contact info' : 'Close group info'" (click)="closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button><h2 id="group-info-title">{{ isDirectChat() ? 'Contact info' : 'Group info' }}</h2></header>
+                 <header class="group-info-header"><button type="button" [attr.aria-label]="routedInfoPage() ? 'Back to conversation' : (isDirectChat() ? 'Close contact info' : 'Close group info')" (click)="closeDetails()"><span class="material-symbols-outlined" aria-hidden="true">{{ routedInfoPage() ? 'arrow_back' : 'close' }}</span></button><h2 id="group-info-title">{{ isDirectChat() ? 'Contact info' : 'Group info' }}</h2></header>
                  <section class="group-whatsapp-profile">
                    <div class="group-photo-editor">
                      <input #groupPhotoInput type="file" accept="image/*" hidden (change)="onGroupInfoPhotoSelected($event)" />
@@ -524,7 +529,7 @@ const CHAT_LIMITS = {
                      <div class="group-section-heading"><strong id="group-invite-heading">Group invite</strong><span class="material-symbols-outlined" aria-hidden="true">mail</span></div>
                      <p>Search a user by name or email, then send an invitation to join this group.</p>
                      <div class="add-member-inline">
-                       <input type="search" name="groupInviteSearch" [(ngModel)]="groupInviteSearch" placeholder="Search user by email" aria-label="Search user by email for a group invitation" autocomplete="off" />
+                       <input type="search" name="groupInviteSearch" [(ngModel)]="groupInviteSearch" placeholder="Search user by name or email" aria-label="Search user by name or email for a group invitation" autocomplete="off" />
                        @if (groupInviteSearch.trim()) {
                          <div class="group-member-list group-invite-results" aria-label="Group invite search results">
                          @for (user of groupInviteSearchResults(group); track user.id) {
@@ -2359,6 +2364,14 @@ const CHAT_LIMITS = {
       :host .video-lightbox-caption {padding:10px 14px max(12px,env(safe-area-inset-bottom));font-size:13px;text-align:left}
     }
 
+    @media(max-width:900px) {
+      :host .mobile-list-identity {color:inherit;text-decoration:none}
+      :host .group-info-backdrop {position:fixed!important;inset:0!important;display:block!important;padding:0!important;background:#f0f2f5!important;backdrop-filter:none!important}
+      :host .group-info-modal {width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0 18px max(24px,env(safe-area-inset-bottom))!important;border:0!important;border-radius:0!important;box-sizing:border-box!important;box-shadow:none!important;background:#f0f2f5!important;overflow-y:auto!important}
+      :host .group-info-header {position:sticky!important;z-index:12!important;top:0!important;height:64px!important;margin:0 -18px!important;padding:0 14px!important;box-sizing:border-box!important;background:#fff!important;border-bottom:1px solid #e9edef!important}
+      :host .group-info-header button {background:transparent!important}
+    }
+
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
@@ -2392,6 +2405,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     readonly requestCenterError = signal('');
     readonly requestCenterBusy = signal<string | null>(null);
    readonly detailsOpen = signal(false);
+   readonly routedInfoPage = signal(false);
    readonly menuOpen = signal(false);
    readonly chatMenuPosition = signal<{ left: number; top: number } | null>(null);
    readonly settingsDialog = signal<'conversation' | 'notifications' | 'retention' | 'privacy' | 'clear' | 'exit' | 'delete' | null>(null);
@@ -2589,6 +2603,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   callTranscript: string[] = [];
 
   ngOnInit(): void {
+    this.routedInfoPage.set(this.route.snapshot.data['mobileInfoPage'] === true);
     try {
       this.darkMode.set(localStorage.getItem('workspace-chat-theme') === 'dark');
       this.interfaceLanguage.set(localStorage.getItem('workspace-chat-language') || document.documentElement.lang || navigator.language || 'en-US');
@@ -2703,7 +2718,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.realtimeSubscriptions.add(this.realtime.groupMembershipChanged.subscribe(event => {
       const currentUserId = this.auth.currentUserId();
       if ((event.action === 'deleted' || ((event.action === 'removed' || event.action === 'left') && event.userId === currentUserId)) && event.groupId === this.selectedGroup()?.groupId) { this.stopLiveLocation(); this.closeChat(); this.loadConversationGroups(true); }
-      else if (event.groupId === this.selectedGroup()?.groupId) this.loadGroupMembers(this.selectedGroup()!);
+      else if (event.groupId === this.selectedGroup()?.groupId) {
+        this.loadGroupMembers(this.selectedGroup()!);
+        if (event.action === 'joined') this.reloadMessages();
+      }
+      if (event.action === 'joined') this.loadConversationGroups(true);
     }));
     this.realtimeSubscriptions.add(this.realtime.inCallMessage.subscribe(message => this.receiveInCallMessage(message)));
     this.realtimeSubscriptions.add(this.realtime.coHostChanged.subscribe(event => {
@@ -3178,7 +3197,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      const groupId = this.routedConversationId;
      if (!groupId || this.selectedGroup()?.groupId === groupId) return;
      const group = groups.find(item => item.groupId === groupId);
-     if (group) this.openGroup(group, false);
+     if (group) {
+       this.openGroup(group, false);
+       if (this.routedInfoPage()) this.openDetails(false);
+     }
      else if (this.usesSeparateMobileConversationPage()) void this.router.navigate(['/chat'], { replaceUrl: true });
    }
 
@@ -3203,10 +3225,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
        this.olderMessagesCursor = page.nextCursor;
        this.hasOlderMessages.set(page.hasMore);
        this.scheduleScheduledCallBoundary();
-        const firstUnread = messages.find(message => !message.isMine && !message.isRead && this.isMessageReadable(message));
+       const firstUnread = messages.find(message => workspaceChatMessageCountsAsUnread(message) && this.isMessageReadable(message));
        this.firstUnreadMessageId.set(firstUnread?.id ?? null);
        messages.filter(message => message.isEndToEndEncrypted).forEach(message => void this.decryptMessage(message));
-       messages.filter(message => !message.isMine && !message.isRead)
+       messages.filter(workspaceChatMessageCountsAsUnread)
          .forEach(message => this.api.markWorkspaceChatMessageRead(message.id).subscribe());
        this.groups.update(items => items.map(item => item.groupId === groupId ? { ...item, unreadCount: 0 } : item));
        setTimeout(() => this.scrollToUnreadOrLatest(firstUnread?.id), 0);
@@ -3268,8 +3290,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
    closeMobileChat(): void { this.mobileChatOpen.set(false); }
    closeChat(): void { const returnToListRoute = !!this.routedConversationId; const groupId = this.selectedGroup()?.groupId; if (groupId) { this.saveCurrentDraft(); void this.realtime.leaveGroup(groupId); } this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.pinnedMessageMenuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; if (returnToListRoute) void this.router.navigate(['/chat']); }
-   openDetails(): void {
+   openDetails(updateMobileRoute = true): void {
      const group = this.selectedGroup();
+     if (updateMobileRoute && group && this.usesSeparateMobileConversationPage() && !this.routedInfoPage()) {
+       void this.router.navigate(['/chat/conversation', group.groupId, 'info']);
+       return;
+     }
      this.groupNameDraft = group?.name || '';
      this.groupAboutDraft = group?.about || '';
      this.groupPhotoDraft = group?.groupPhotoDataUrl || '';
@@ -3287,7 +3313,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      }
      this.detailsOpen.set(true); this.menuOpen.set(false);
    }
-   closeDetails(): void { this.memberActionMenuId.set(null); this.detailsOpen.set(false); }
+   closeDetails(): void {
+     this.memberActionMenuId.set(null);
+     this.detailsOpen.set(false);
+     if (this.routedInfoPage()) {
+       const groupId = this.selectedGroup()?.groupId || this.routedConversationId;
+       void this.router.navigate(groupId ? ['/chat/conversation', groupId] : ['/chat']);
+     }
+   }
    private loadGroupMembers(group: GroupItem): void {
      this.api.getEmployees().subscribe({ next: employees => {
        if (this.selectedGroup()?.groupId !== group.groupId) return;
@@ -3304,7 +3337,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
    private loadGroupInviteCandidates(groupId: number): void {
      this.api.getGroupInviteCandidatesForGroup(groupId).subscribe({
-       next: users => this.groupInviteCandidates.set(users.filter(user => user.isActive && !!user.email && !user.roles.includes('Admin'))),
+       // The API already removes MyAdmin identities. Do not hide an account merely
+       // because it has administrator permissions in its own regular tenant.
+       next: users => this.groupInviteCandidates.set(users.filter(user =>
+         user.isActive && !!user.email)),
        error: () => this.groupInviteCandidates.set([])
      });
    }
@@ -3994,7 +4030,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private handleIncomingNotification(message: WorkspaceChatMessage): void {
     const preference = this.preference();
-    if (!this.isMessageReadable(message) || message.isSilent || preference.isMuted || preference.notificationLevel === 'none') return;
+    if (workspaceChatMessageIsSystem(message) || !this.isMessageReadable(message) || message.isSilent || preference.isMuted || preference.notificationLevel === 'none') return;
     const priority = message.messageType === 'call' || Boolean(message.replyToMessageId) || message.messageType === 'task' || message.messageType === 'poll' || /(^|\s)@\S+/.test(message.body);
     if (preference.notificationLevel === 'priority' && !priority) return;
     this.playNotificationSound();

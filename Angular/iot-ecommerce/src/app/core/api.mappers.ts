@@ -321,7 +321,8 @@ function normalizeNewsItem(raw: unknown): NewsItem {
     title: toStringValue(pick(obj, 'title', 'Title')),
     url: toStringValue(pick(obj, 'url', 'Url')),
     publishedAtUtc: toStringValue(pick(obj, 'publishedAtUtc', 'PublishedAtUtc')),
-    source: toStringValue(pick(obj, 'source', 'Source'))
+    source: toStringValue(pick(obj, 'source', 'Source')),
+    summary: toStringValue(pick(obj, 'summary', 'Summary')) || undefined
   };
 }
 

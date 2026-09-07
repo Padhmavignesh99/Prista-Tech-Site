@@ -31,6 +31,15 @@ describe('App', () => {
     expect(routes.some(route => route.path === 'chat/conversation/:groupId' && !!route.loadComponent)).toBe(true);
   });
 
+  it('links Latest News in the footer to the routable news page', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const link = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.footer-hik a')]
+      .find((anchor) => anchor.textContent?.trim() === 'Latest News');
+    expect(link?.getAttribute('href')).toBe('/latest-news');
+    expect(routes.some(route => route.path === 'latest-news' && !!route.loadComponent)).toBe(true);
+  });
+
   it('uses the PristaTech chrome and marks Blog active on the blog route', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);

@@ -14,6 +14,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'terms', renderMode: RenderMode.Server },
   { path: 'contact', renderMode: RenderMode.Server },
   { path: 'career', renderMode: RenderMode.Server },
+  { path: 'latest-news', renderMode: RenderMode.Server },
   { path: 'products', renderMode: RenderMode.Server },
   { path: 'products/compare', renderMode: RenderMode.Server },
   { path: 'products/:id', renderMode: RenderMode.Server },

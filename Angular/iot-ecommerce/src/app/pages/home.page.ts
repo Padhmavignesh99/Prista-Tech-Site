@@ -199,11 +199,12 @@ import { toImageDataUrl } from '../core/image-data-url';
               (pointermove)="onNewsPointerMove($event)"
               (pointerup)="onNewsPointerUp($event)"
               (pointercancel)="onNewsPointerCancel($event)"
-              (click)="onNewsCardClick($event)">
+              (click)="onNewsCardClick($event, item.url)">
               <img class="news-image" [src]="currentNewsImage()" [alt]="item.title" loading="lazy" draggable="false" />
               <div class="news-content">
                 <p class="news-source">{{ item.source }} | {{ formatNewsDate(item.publishedAtUtc) }}</p>
                 <h4>{{ item.title }}</h4>
+                @if (item.summary) { <p class="news-summary">{{ item.summary }}</p> }
                 <a class="news-link" [href]="item.url" target="_blank" rel="noopener noreferrer">Read full news</a>
               </div>
             </article>
@@ -535,7 +536,8 @@ import { toImageDataUrl } from '../core/image-data-url';
     .news-image { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: .7rem; border: 1px solid rgba(255, 255, 255, .7); }
     .news-content { min-width: 0; }
     .news-source { margin: 0; font-size: .82rem; font-weight: 700; color: #335767; }
-    .news-card h4 { margin: .42rem 0 .75rem; color: #10303a; line-height: 1.42; }
+    .news-card h4 { margin: .42rem 0 .4rem; color: #10303a; line-height: 1.42; }
+    .news-summary { margin: 0 0 .7rem; color: #49616c; font-size: .9rem; line-height: 1.45; }
     .news-link { text-decoration: none; font-weight: 700; color: #027a91; }
     .news-empty { margin: 0; color: #35515e; font-weight: 600; }
     @media (max-width: 980px) {
@@ -758,6 +760,7 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly smallBannerProduct = computed(() => this.smallBannerProducts()[0] ?? null);
 
   private autoSlideTimer: ReturnType<typeof setInterval> | null = null;
+  private newsRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private adSlideTimer: ReturnType<typeof setInterval> | null = null;
   private bannerObserver: IntersectionObserver | null = null;
   private bannerQueryChangeSub: Subscription | null = null;
@@ -791,6 +794,7 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
     this.loadHomeCategories();
     this.loadNews();
     this.autoSlideTimer = setInterval(() => this.nextNews(), 5000);
+    this.newsRefreshTimer = setInterval(() => this.loadNews(), 24 * 60 * 60 * 1000);
     this.adSlideTimer = setInterval(() => this.nextAd(), 4500);
   }
 
@@ -822,6 +826,10 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
     if (this.autoSlideTimer) {
       clearInterval(this.autoSlideTimer);
       this.autoSlideTimer = null;
+    }
+    if (this.newsRefreshTimer) {
+      clearInterval(this.newsRefreshTimer);
+      this.newsRefreshTimer = null;
     }
     if (this.adSlideTimer) {
       clearInterval(this.adSlideTimer);
@@ -1277,14 +1285,15 @@ if (this.bannerObserver) {
     this.resetNewsSwipe(event);
   }
 
-  onNewsCardClick(event: MouseEvent): void {
-    if (!this.newsSuppressClick) {
+  onNewsCardClick(event: MouseEvent, url: string): void {
+    if (this.newsSuppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.newsSuppressClick = false;
       return;
     }
-
-    event.preventDefault();
-    event.stopPropagation();
-    this.newsSuppressClick = false;
+    if ((event.target as HTMLElement).closest('a')) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   private finishAdSwipe(): void {

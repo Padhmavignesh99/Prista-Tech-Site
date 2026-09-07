@@ -28,7 +28,9 @@ public class GlobalFriendDiscoveryTests
         await using var db = CreateContext();
         var blocked = User(3, 3, "Blocked User", "blocked@example.com"); blocked.IsBlocked = true;
         var inactive = User(4, 4, "Inactive User", "inactive@example.com"); inactive.IsActive = false;
-        db.TenantUsers.AddRange(User(1, 1, "Current User", "current@example.com"), User(2, 2, "Anita Rao", "anita@example.com"), blocked, inactive);
+        var admin = User(5, 1, "PristaTech", "admin@pristatech.com"); admin.IsAdmin = true;
+        var pristaTechUser = User(6, 2, "PristaTech", "user@pristatech.com");
+        db.TenantUsers.AddRange(User(1, 1, "Current User", "current@example.com"), User(2, 2, "Anita Rao", "anita@example.com"), blocked, inactive, admin, pristaTechUser);
         await db.SaveChangesAsync();
         var controller = Controller(db, 1);
 
@@ -43,6 +45,9 @@ public class GlobalFriendDiscoveryTests
         Assert.Contains("@example.com", match.MaskedEmail);
         Assert.Empty(Assert.IsAssignableFrom<IEnumerable<WorkspaceChatDirectoryUserDto>>(Assert.IsType<OkObjectResult>((await controller.SearchDirectory("blocked@example.com", default)).Result).Value));
         Assert.Empty(Assert.IsAssignableFrom<IEnumerable<WorkspaceChatDirectoryUserDto>>(Assert.IsType<OkObjectResult>((await controller.SearchDirectory("Inactive User", default)).Result).Value));
+        var pristaTechMatches = Assert.IsAssignableFrom<IEnumerable<WorkspaceChatDirectoryUserDto>>(Assert.IsType<OkObjectResult>((await controller.SearchDirectory("PristaTech", default)).Result).Value);
+        Assert.Equal(6, Assert.Single(pristaTechMatches).UserId);
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<WorkspaceChatDirectoryUserDto>>(Assert.IsType<OkObjectResult>((await controller.SearchDirectory("admin@pristatech.com", default)).Result).Value));
     }
 
     [Fact]
@@ -101,10 +106,11 @@ public class GlobalFriendDiscoveryTests
         Assert.IsType<OkObjectResult>((await recipient.Get(direct.OrganizationGroupId, null, null, cancellationToken: default)).Result);
         Assert.IsType<ForbidResult>((await Controller(db, 3).Get(direct.OrganizationGroupId, null, null, cancellationToken: default)).Result);
 
-        var ordinary = new OrganizationGroup { TenantId = 1, Name = "Tenant one only", Privacy = "closed", CreatedByUserId = 1, IsActive = true, CreatedOn = DateTime.UtcNow };
+        var ordinary = new OrganizationGroup { TenantId = 1, Name = "External members welcome", Privacy = "closed", CreatedByUserId = 1, IsActive = true, CreatedOn = DateTime.UtcNow };
         ordinary.Members.Add(new OrganizationGroupMember { TenantUserId = 2, AddedByUserId = 1, IsExternal = true, IsActive = true, AddedOn = DateTime.UtcNow });
         db.OrganizationGroups.Add(ordinary); await db.SaveChangesAsync();
-        Assert.IsType<ForbidResult>((await recipient.Get(ordinary.OrganizationGroupId, null, null, cancellationToken: default)).Result);
+        Assert.IsType<OkObjectResult>((await recipient.Get(ordinary.OrganizationGroupId, null, null, cancellationToken: default)).Result);
+        Assert.IsType<ForbidResult>((await Controller(db, 3).Get(ordinary.OrganizationGroupId, null, null, cancellationToken: default)).Result);
     }
 
     [Fact]
