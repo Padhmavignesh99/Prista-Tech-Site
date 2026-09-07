@@ -1239,6 +1239,9 @@ export class AccountGroupsPageComponent implements OnInit {
       groupPhotoDataUrl: this.groupPhotoDataUrl || null
     }).subscribe({
       next: (group) => {
+        // Close the modal as soon as the server confirms creation. This keeps the
+        // completed form from remaining visible while the group list is updated.
+        this.createPanelOpen = false;
         this.groups = [...this.groups, group].sort((a, b) => a.name.localeCompare(b.name));
         this.finishGroupCreation(group);
       },

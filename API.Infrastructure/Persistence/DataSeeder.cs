@@ -168,14 +168,6 @@ public static class DataSeeder
         using var scope = serviceProvider.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        // Apps can be seeded before hardware. Only skip the initial hardware catalog
-        // when hardware products already exist; otherwise an app-only database would
-        // permanently leave the Products page empty.
-        if (await dbContext.Products.AnyAsync(p => p.IsApp != true))
-        {
-            return;
-        }
-
         var vibrationWhat = "A compact long-range wireless sensor designed to monitor vibration and temperature for predictive maintenance in industrial environments.";
         var vibrationKey = "3-axis MEMS vibration sensing with FFT, temperature range -40C to 85C, wireless range up to 2 miles with AES encryption, cloud-ready for AWS/Azure/Google IoT/Losant.";
         var vibrationWhere = "Machine health monitoring for motors, pumps, compressors, conveyors, and robots; predictive maintenance to cut downtime; remote access via AWS, Azure, or MQTT.";
@@ -234,13 +226,45 @@ public static class DataSeeder
             new Product { Title = "Industrial IoT Long Range Wireless pH and Temperature Sensor v2", Whatisit = phTempWhat, KeyFeatures = phTempKey, Whereisused = phTempWhere, ProductCategoryId = categoryIds[14], SensorTypes = new[] { "pH", "Temperature" }, InterfaceTypes = new[] { "LoRa" }, IsUpcoming = false, IsActive = true, IsApp = false, ShowUserReviews = false, ShowUserReviewForm = false }
         };
 
-        await dbContext.Products.AddRangeAsync(products);
-        // Pricing now lives in ProductIndividualPlans (duration=0 for products).
-        for (var i = 0; i < products.Length; i++)
+        // Match by title so --seed is safe to run repeatedly and also refreshes an
+        // existing database with changes to the bundled hardware catalog.
+        var existingProducts = await dbContext.Products
+            .Where(product => product.IsApp != true)
+            .ToListAsync();
+        var seededProducts = new List<Product>(products.Length);
+
+        foreach (var product in products)
         {
+            var existing = existingProducts.FirstOrDefault(candidate =>
+                string.Equals(candidate.Title.Trim(), product.Title.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+            {
+                dbContext.Products.Add(product);
+                seededProducts.Add(product);
+                continue;
+            }
+
+            existing.ProductCategoryId = product.ProductCategoryId;
+            existing.Whatisit = product.Whatisit;
+            existing.KeyFeatures = product.KeyFeatures;
+            existing.Whereisused = product.Whereisused;
+            existing.SensorTypes = product.SensorTypes;
+            existing.InterfaceTypes = product.InterfaceTypes;
+            existing.IsUpcoming = product.IsUpcoming;
+            existing.IsActive = true;
+            existing.IsApp = false;
+            existing.ShowUserReviews = product.ShowUserReviews;
+            existing.ShowUserReviewForm = product.ShowUserReviewForm;
+            seededProducts.Add(existing);
+        }
+
+        // Pricing now lives in ProductIndividualPlans (duration=0 for products).
+        for (var i = 0; i < seededProducts.Count; i++)
+        {
+            if (seededProducts[i].ProductId != 0) continue;
             dbContext.ProductIndividualPlans.Add(new ProductIndividualPlan
             {
-                Product = products[i],
+                Product = seededProducts[i],
                 DurationInMonths = 0,
                 Price = prices[i],
                 Discount = 0,
