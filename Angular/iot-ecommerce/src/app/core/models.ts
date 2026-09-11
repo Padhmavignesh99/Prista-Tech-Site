@@ -35,6 +35,7 @@ export interface Order {
   status: number;
   paymentStatus: number;
   razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   createdAtUtc: string;
   updatedAtUtc: string;
   items: OrderItem[];
@@ -52,6 +53,10 @@ export interface OrderItem {
   sku?: string;
   productKind?: string;
   productLogoUrl?: string;
+  discountAmount?: number;
+  gstRate?: number;
+  taxAmount?: number;
+  shippingAmount?: number;
 }
 
 export interface OrderShipment {

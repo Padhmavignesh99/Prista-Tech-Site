@@ -8,6 +8,8 @@ import { routes } from './app.routes';
 
 describe('App', () => {
   beforeEach(async () => {
+    window.localStorage.removeItem('prista-theme');
+    document.documentElement.removeAttribute('data-theme');
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: () => undefined });
     Object.defineProperty(window, 'scrollTo', { configurable: true, value: () => undefined });
     await TestBed.configureTestingModule({
@@ -27,6 +29,21 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand span')?.textContent).toContain('PristaTech');
+  });
+
+  it('toggles the whole-site theme from the responsive header button', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.theme-toggle');
+
+    expect(button).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Switch to dark mode');
+    button?.click();
+    fixture.detectChanges();
+
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(window.localStorage.getItem('prista-theme')).toBe('dark');
+    expect(button?.getAttribute('aria-label')).toBe('Switch to light mode');
   });
 
   it('provides a distinct routable conversation page for mobile chat', () => {

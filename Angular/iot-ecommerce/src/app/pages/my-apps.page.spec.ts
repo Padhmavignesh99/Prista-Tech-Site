@@ -10,8 +10,8 @@ import { SoftwareAppsService } from '../core/software-apps.service';
 import { ToastService } from '../core/toast.service';
 import { MyAppsPageComponent } from './my-apps.page';
 
-describe('MyAppsPageComponent group account', () => {
-  it('renders an assigned app with its Open app button', async () => {
+describe('MyAppsPageComponent account access', () => {
+  it('only renders the Open App button for a group plan in the group account', async () => {
     const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const app = {
       softwareAppId: 300,
@@ -30,7 +30,7 @@ describe('MyAppsPageComponent group account', () => {
     };
     const apps = {
       groupSubscribedApps: signal([app]),
-      subscribedApps: signal([]),
+      subscribedApps: signal([app]),
       mySubscriptions: signal([]),
       groupAppsLoading: signal(false),
       groupAppsError: signal<string | null>(null),
@@ -80,5 +80,15 @@ describe('MyAppsPageComponent group account', () => {
     queryParamMap.next(convertToParamMap({ from: 'account' }));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.breadcrumb')?.textContent?.replace(/\s+/g, '')).toBe('Account/MyApps');
+
+    accountContext.isGroupAccount.set(false);
+    fixture.detectChanges();
+
+    const personalAccountText = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(personalAccountText).toContain('My Applications');
+    expect(personalAccountText).toContain('SPC');
+    expect(personalAccountText).not.toContain('Open App');
+    expect(personalAccountText).not.toContain('All your licensed apps and active subscriptions in one place.');
+    expect(personalAccountText).not.toContain('Part of an enterprise group plan?');
   });
 });

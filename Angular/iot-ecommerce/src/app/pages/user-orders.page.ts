@@ -6,6 +6,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CartService } from '../core/cart.service';
 import { toImageDataUrl } from '../core/image-data-url';
+import { InvoiceService } from '../core/invoice.service';
 import { Order, OrderItem, OrderShipment } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
@@ -37,6 +38,9 @@ export class UserOrdersPageComponent implements OnInit {
   readonly cancelOrderTarget = signal<Order | null>(null);
   readonly cancelReason = signal('');
   readonly actionType = signal<'cancel' | 'return'>('cancel');
+  readonly invoiceBusyId = signal<number | null>(null);
+  readonly exportBusy = signal(false);
+  readonly exportMenuOpen = signal(false);
 
   readonly totalOrderCount = computed(() => this.orders().length);
   readonly inTransitCount = computed(() => this.orders().filter((order) => order.status === 3).length);
@@ -46,6 +50,7 @@ export class UserOrdersPageComponent implements OnInit {
   readonly totalSpend = computed(() => this.orders()
     .filter((order) => order.paymentStatus === 2 && order.status !== 5)
     .reduce((total, order) => total + Number(order.totalAmount || 0), 0));
+  readonly paidOrderCount = computed(() => this.orders().filter((order) => order.paymentStatus === 2).length);
   readonly activeMobileFilterCount = computed(() =>
     Number(this.statusFilter() !== 0) + Number(this.paymentFilter() !== 0) + Number(this.sortBy() !== 'newest'));
 
@@ -92,6 +97,7 @@ export class UserOrdersPageComponent implements OnInit {
     private readonly api: ApiService,
     private readonly auth: AuthService,
     private readonly cart: CartService,
+    private readonly invoices: InvoiceService,
     private readonly toast: ToastService,
     private readonly router: Router
   ) {}
@@ -331,35 +337,53 @@ export class UserOrdersPageComponent implements OnInit {
     void this.router.navigateByUrl('/cart');
   }
 
-  downloadInvoice(order: Order): void {
-    this.downloadFile(`invoice-order-${order.id}.csv`, this.invoiceCsv(order), 'text/csv;charset=utf-8');
+  async downloadInvoice(order: Order): Promise<void> {
+    if (order.paymentStatus !== 2 || this.invoiceBusyId() !== null) return;
+    this.invoiceBusyId.set(order.id);
+    try {
+      await this.invoices.downloadInvoice(order, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.errorMessage(error, 'Unable to download the invoice.'));
+    } finally {
+      this.invoiceBusyId.set(null);
+    }
   }
 
-  private invoiceCsv(order: Order): string {
-    const rows = [
-      ['PristaTech Tax Invoice'], ['Order ID', String(order.id)], ['Date', order.createdAtUtc],
-      ['Payment', this.paymentLabel(order.paymentStatus)], [], ['Product', 'SKU', 'Quantity', 'Unit Price'],
-      ...order.items.map((item) => [this.itemTitle(item), item.sku || '', String(item.quantity), String(item.unitPrice)]),
-      [], ['Subtotal', String(order.subtotalAmount)], ['Shipping', String(order.shippingPrice)],
-      ['Discount', String(order.discountPrice)], ['Total', String(order.totalAmount)]
-    ];
-    return rows.map((row) => row.map(this.csvCell).join(',')).join('\r\n');
+  printInvoice(order: Order): void {
+    if (order.paymentStatus !== 2) return;
+    try {
+      this.invoices.printInvoice(order, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.errorMessage(error, 'Unable to print the invoice.'));
+    }
   }
 
-  private readonly csvCell = (value: string): string => `"${String(value).replace(/"/g, '""')}"`;
-
-  private downloadFile(name: string, content: string, type: string): void {
-    this.downloadBlob(name, new TextEncoder().encode(content), type);
+  toggleExportMenu(): void {
+    if (this.paidOrderCount() === 0 || this.exportBusy()) return;
+    this.exportMenuOpen.update((open) => !open);
   }
 
-  private downloadBlob(name: string, content: Uint8Array, type: string): void {
-    const bytes = content.slice().buffer as ArrayBuffer;
-    const url = URL.createObjectURL(new Blob([bytes], { type }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = name;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  async exportAllInvoices(format: 'xlsx' | 'csv'): Promise<void> {
+    if (this.paidOrderCount() === 0 || this.exportBusy()) return;
+    this.exportMenuOpen.set(false);
+    this.exportBusy.set(true);
+    try {
+      if (format === 'xlsx') await this.invoices.exportExcel(this.orders(), this.invoiceBuyer());
+      else this.invoices.exportCsv(this.orders(), this.invoiceBuyer());
+      this.toast.show(`Total invoices exported as ${format === 'xlsx' ? 'Excel' : 'CSV'}.`);
+    } catch (error) {
+      this.toast.show(this.errorMessage(error, 'Unable to export total invoices.'));
+    } finally {
+      this.exportBusy.set(false);
+    }
+  }
+
+  private invoiceBuyer() {
+    return { name: this.auth.currentUser() || 'Customer', email: this.auth.currentUserEmail() || '' };
+  }
+
+  private errorMessage(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
   }
 
   private loadOrders(): void {

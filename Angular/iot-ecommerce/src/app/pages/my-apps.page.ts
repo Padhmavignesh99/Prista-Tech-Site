@@ -5,6 +5,7 @@ import { finalize } from 'rxjs';
 import { AccountContextService } from '../core/account-context.service';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { toImageDataUrl } from '../core/image-data-url';
 import { SoftwareApp } from '../core/models';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { ToastService } from '../core/toast.service';
@@ -131,6 +132,11 @@ export class MyAppsPageComponent implements OnInit {
   canOpenApp(app: Pick<SoftwareApp, 'softwareAppId' | 'isLicenseExpired' | 'siteUrl' | 'launchUrl' | 'planType' | 'licenseCount'>): boolean {
     const softwareAppId = Number(app.softwareAppId || 0);
     if (softwareAppId <= 0) return false;
+    if (this.isGroupPlan(app) && !this.accountContext.isGroupAccount()) return false;
     return Boolean(this.apps.getActiveSubscriptionForProduct(softwareAppId)) || app.isLicenseExpired !== true;
+  }
+
+  appLogo(app: Pick<SoftwareApp, 'logoFileNameBase64'>): string {
+    return toImageDataUrl(app.logoFileNameBase64);
   }
 }

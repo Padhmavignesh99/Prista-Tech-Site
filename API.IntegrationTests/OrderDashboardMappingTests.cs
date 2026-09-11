@@ -28,7 +28,11 @@ public class OrderDashboardMappingTests
                     Sku = "IOT-GW-42",
                     ProductKind = ProductKind.Physical,
                     Quantity = 2,
-                    UnitPrice = 1225m
+                    UnitPrice = 1225m,
+                    DiscountAmount = 100m,
+                    GstRate = 18m,
+                    TaxAmount = 423m,
+                    ShippingAmount = 75m
                 }
             ],
             Shipments =
@@ -53,6 +57,10 @@ public class OrderDashboardMappingTests
         Assert.Equal("IOT-GW-42", item.Sku);
         Assert.Equal("Physical", item.ProductKind);
         Assert.Equal("/api/products/42/logo", item.ProductLogoUrl);
+        Assert.Equal(100m, item.DiscountAmount);
+        Assert.Equal(18m, item.GstRate);
+        Assert.Equal(423m, item.TaxAmount);
+        Assert.Equal(75m, item.ShippingAmount);
 
         var shipment = Assert.Single(dto.Shipments!);
         Assert.Equal("Blue Dart", shipment.Carrier);

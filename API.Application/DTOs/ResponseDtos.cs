@@ -10,7 +10,11 @@ public record OrderItemResponseDto(
     string? ProductTitle = null,
     string? Sku = null,
     string? ProductKind = null,
-    string? ProductLogoUrl = null
+    string? ProductLogoUrl = null,
+    decimal DiscountAmount = 0,
+    decimal GstRate = 0,
+    decimal TaxAmount = 0,
+    decimal ShippingAmount = 0
 );
 
 public record OrderShipmentResponseDto(

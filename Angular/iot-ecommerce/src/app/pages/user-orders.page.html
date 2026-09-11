@@ -1,7 +1,10 @@
 <section class="orders-shell">
-  <main class="orders-main">
+  <main class="orders-main" [class.empty-orders]="!loading() && !loadError() && orders().length === 0">
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/account">Account</a>
+      @if (!loading() && !loadError() && orders().length === 0) {
+        <span class="desktop-empty-crumb"><span class="sep">&nbsp;/&nbsp;</span>Orders</span>
+      }
       <span class="sep">&nbsp;/&nbsp;</span>
       <span class="active">My Orders</span>
     </nav>
@@ -12,25 +15,48 @@
           <h1>Order History</h1>
           <span class="mobile-total-pill">{{ totalOrderCount() }} total</span>
         </div>
-        <p>Check the status of recent orders, track fulfillment logistics, download GST tax invoices, and manage hardware reorders.</p>
+        @if (!loading() && !loadError() && orders().length === 0) {
+          <p class="desktop-empty-copy">Check the status of recent orders, manage returns, and discover products.</p>
+          <p class="mobile-empty-copy">Track shipments, manage invoices and view returns.</p>
+        } @else {
+          <p>Check the status of recent orders, track fulfillment logistics, download GST tax invoices, and manage hardware reorders.</p>
+        }
       </div>
+      @if (!loading() && !loadError() && orders().length === 0) {
+        <div class="empty-header-actions" aria-label="Unavailable order exports">
+          <button type="button" disabled><span class="material-symbols-outlined">download</span>Export Report</button>
+          <button type="button" disabled><span class="material-symbols-outlined">receipt_long</span>Bulk Invoices (ZIP)</button>
+        </div>
+      } @else {
+        <div class="total-invoices">
+          <button type="button" class="total-invoices-trigger" (click)="toggleExportMenu()" [disabled]="paidOrderCount() === 0 || exportBusy()" aria-haspopup="menu" [attr.aria-expanded]="exportMenuOpen()">
+            <span class="material-symbols-outlined">download</span>{{ exportBusy() ? 'Exporting...' : 'Total Invoices' }}<span class="material-symbols-outlined">expand_more</span>
+          </button>
+          @if (exportMenuOpen()) {
+            <div class="total-invoices-menu" role="menu">
+              <button type="button" role="menuitem" (click)="exportAllInvoices('xlsx')">Download Excel (.xlsx)</button>
+              <button type="button" role="menuitem" (click)="exportAllInvoices('csv')">Download CSV (.csv)</button>
+            </div>
+          }
+        </div>
+      }
     </header>
 
     <section class="summary-grid desktop-summary" aria-label="Order summary">
       <article class="summary-card total-card">
-        <div><span class="summary-label">Total Orders</span><p><strong>{{ totalOrderCount() }}</strong> <small>Orders</small></p><small>{{ totalSpend() | currency: 'INR' : 'symbol' : '1.0-0' }} total spend</small></div>
+        <div><span class="summary-label">Total Orders</span><p><strong>{{ totalOrderCount() }}</strong> <small>Orders</small></p><small>{{ totalSpend() | currency: 'INR' : 'symbol' : (orders().length === 0 ? '1.2-2' : '1.0-0') }} total spend</small></div>
         <span class="summary-icon material-symbols-outlined" aria-hidden="true">inventory_2</span>
       </article>
       <article class="summary-card transit-card">
-        <div><span class="summary-label">In Transit</span><p><strong>{{ inTransitCount() }}</strong> <small>Active</small></p><small>{{ inTransitCount() ? 'Shipment tracking available' : 'No active shipments' }}</small></div>
+        <div><span class="summary-label">In Transit</span><p><strong>{{ inTransitCount() }}</strong> <small>Active</small></p><small>{{ inTransitCount() ? 'Shipment tracking available' : orders().length === 0 ? 'No pending shipments' : 'No active shipments' }}</small></div>
         <span class="summary-icon material-symbols-outlined" aria-hidden="true">local_shipping</span>
       </article>
       <article class="summary-card confirmed-card">
-        <div><span class="summary-label">Confirmed</span><p><strong>{{ confirmedCount() }}</strong> <small>Awaiting</small></p><small>{{ confirmedCount() ? 'Under fulfilment' : 'No orders awaiting' }}</small></div>
+        <div><span class="summary-label">Confirmed</span><p><strong>{{ confirmedCount() }}</strong> <small>Awaiting</small></p><small>{{ confirmedCount() ? 'Under fulfilment' : orders().length === 0 ? '0 in production queue' : 'No orders awaiting' }}</small></div>
         <span class="summary-icon material-symbols-outlined" aria-hidden="true">history</span>
       </article>
       <article class="summary-card completed-card">
-        <div><span class="summary-label">Completed</span><p><strong>{{ completedCount() }}</strong> <small>Delivered</small></p><small>{{ completedCount() }} completed successfully</small></div>
+        <div><span class="summary-label">Completed</span><p><strong>{{ completedCount() }}</strong> <small>Delivered</small></p><small>{{ orders().length === 0 ? 'All dispatches fulfilled' : completedCount() + ' completed successfully' }}</small></div>
         <span class="summary-icon material-symbols-outlined" aria-hidden="true">check_circle</span>
       </article>
     </section>
@@ -45,7 +71,7 @@
       <label class="search-control">
         <span class="material-symbols-outlined" aria-hidden="true">search</span>
         <span class="sr-only">Search orders</span>
-        <input [ngModel]="searchText()" (ngModelChange)="setSearchText($event)" placeholder="Search order ID or product..." />
+        <input [ngModel]="searchText()" (ngModelChange)="setSearchText($event)" [placeholder]="orders().length === 0 ? 'Search by order id, part number, or keyword...' : 'Search order ID or product...'" />
       </label>
       <select class="desktop-filter" [ngModel]="statusFilter()" (ngModelChange)="setStatusFilter($event)" aria-label="Order status">
         <option [ngValue]="0">All Status</option><option [ngValue]="1">Pending</option><option [ngValue]="2">Confirmed</option><option [ngValue]="3">In Transit</option><option [ngValue]="4">Delivered</option><option [ngValue]="5">Cancelled</option><option [ngValue]="6">Returned</option>
@@ -91,7 +117,35 @@
     } @else if (loadError()) {
       <div class="state-card error"><span class="material-symbols-outlined">error</span><p>{{ loadError() }}</p></div>
     } @else if (orders().length === 0) {
-      <div class="state-card"><span class="material-symbols-outlined">shopping_bag</span><h2>No orders yet</h2><p>Your purchases will appear here.</p><a routerLink="/products">Browse Products</a></div>
+      <section class="empty-state-card" aria-labelledby="empty-orders-title">
+        <div class="empty-hero">
+          <div class="empty-package"><span class="material-symbols-outlined" aria-hidden="true">deployed_code</span><b>0</b></div>
+          <h2 id="empty-orders-title"><span class="desktop-empty-only">No Orders Placed Yet</span><span class="mobile-empty-only">No Orders Yet</span></h2>
+          <p class="desktop-empty-only">You haven't placed any hardware or component orders yet. Once your purchase<br />orders or requests are processed, you can track real-time dispatch, download<br />GST tax invoices, and schedule reorders right here.</p>
+          <p class="mobile-empty-only">You have no active or previous orders. Browse our catalog of microcontrollers, IoT gateways, and electronic components to get started.</p>
+          <div class="empty-actions">
+            <a class="empty-primary" routerLink="/products"><span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span><span class="desktop-empty-only">Browse Catalog</span><span class="mobile-empty-only">Explore Products &amp; Catalog</span></a>
+            <a class="empty-secondary" routerLink="/wishlist"><span class="material-symbols-outlined desktop-empty-only" aria-hidden="true">description</span><span class="desktop-empty-only">Upload Purchase Order</span><span class="mobile-empty-only">View Saved Quotations</span></a>
+          </div>
+        </div>
+
+        <div class="empty-desktop-features desktop-empty-only">
+          <article><span class="material-symbols-outlined red">category</span><h3>Popular Hardware Components</h3><p>Explore pre-certified microcontrollers, IoT gateways, and embedded test jigs.</p></article>
+          <article><span class="material-symbols-outlined blue">receipt_long</span><h3>Quick Reorder from Quotation</h3><p>Convert approved vendor RFQs and quotation PDFs directly into batch orders.</p></article>
+          <article><span class="material-symbols-outlined">receipt</span><h3>Procurement &amp; GST Invoicing</h3><p>Learn how enterprise credit terms, automated GST filing, and E-Way bills function.</p></article>
+        </div>
+
+        <div class="empty-mobile-categories mobile-empty-only">
+          <header><h3>Popular Categories</h3><a routerLink="/products">Browse all</a></header>
+          <div class="category-grid">
+            <a routerLink="/products"><span class="material-symbols-outlined">memory</span>Microcontrollers</a>
+            <a routerLink="/products"><span class="material-symbols-outlined">wifi</span>IoT Gateways</a>
+            <a routerLink="/products"><span class="material-symbols-outlined">developer_board</span>Dev Boards</a>
+            <a routerLink="/products"><span class="material-symbols-outlined">bolt</span>Sensors &amp; ICs</a>
+          </div>
+          <p class="procurement-help">Need assistance with bulk B2B orders? <a routerLink="/contact">Contact Procurement Support</a></p>
+        </div>
+      </section>
     } @else if (filteredOrders().length === 0) {
       <div class="state-card"><span class="material-symbols-outlined">search_off</span><h2>No matching orders</h2><p>Try changing or resetting your filters.</p><button type="button" (click)="resetFilters()">Reset Filters</button></div>
     } @else {
@@ -125,10 +179,18 @@
 
             <footer class="order-card-foot">
               <div class="support-copy desktop-support"><span class="material-symbols-outlined">help</span>Need shipment assistance? <a routerLink="/contact">Contact Supplier Support</a></div>
-              <button type="button" class="invoice-link mobile-invoice" (click)="downloadInvoice(order)" [disabled]="order.paymentStatus !== 2"><span class="material-symbols-outlined">download</span>Download Invoice</button>
+              @if (order.paymentStatus === 2) {
+                <div class="mobile-invoice invoice-mobile-group">
+                  <button type="button" class="invoice-link" (click)="downloadInvoice(order)" [disabled]="invoiceBusyId() !== null"><span class="material-symbols-outlined">download</span>Download Invoice</button>
+                  <button type="button" class="invoice-link" (click)="printInvoice(order)"><span class="material-symbols-outlined">print</span>Print Invoice</button>
+                </div>
+              }
               <span class="mobile-delivery">@if (order.status === 4) { Delivered {{ milestoneDate(order) | date: 'mediumDate' }} } @else { Estimated delivery: {{ estimatedDeliveryDate(order) | date: 'mediumDate' }} }</span>
               <div class="order-actions">
-                @if (order.paymentStatus === 2) { <button type="button" class="secondary-action desktop-invoice" (click)="downloadInvoice(order)"><span class="material-symbols-outlined">description</span>Tax Invoice</button> }
+                @if (order.paymentStatus === 2) {
+                  <button type="button" class="secondary-action desktop-invoice" (click)="downloadInvoice(order)" [disabled]="invoiceBusyId() !== null"><span class="material-symbols-outlined">download</span>Download Invoice</button>
+                  <button type="button" class="secondary-action desktop-invoice" (click)="printInvoice(order)"><span class="material-symbols-outlined">print</span>Print Invoice</button>
+                }
                 <button type="button" class="secondary-action" [routerLink]="['/orders', order.id]">{{ order.status === 3 ? 'Track Shipment' : 'View Details' }}</button>
                 @if (canCancelOrder(order)) {
                   <button type="button" class="danger-action" [disabled]="cancellingOrderId() === order.id" (click)="openCancelDialog(order)">{{ cancellingOrderId() === order.id ? 'Cancelling...' : 'Cancel Order' }}</button>

@@ -23,6 +23,8 @@ describe('AccountPageComponent license menu visibility', () => {
   const softwareApps = [{ softwareAppId: 101 }] as SoftwareApp[];
 
   beforeEach(async () => {
+    window.localStorage.removeItem('prista-theme');
+    document.documentElement.removeAttribute('data-theme');
     api.getMySubscriptions.mockReset().mockReturnValue(of([]));
     api.getSoftwareApps.mockReset().mockReturnValue(of(softwareApps));
     api.getMyOrders.mockReset().mockReturnValue(of([]));
@@ -158,6 +160,23 @@ describe('AccountPageComponent license menu visibility', () => {
     expect(root.querySelector('.mobile-section-heading')).toBeNull();
     expect(root.querySelector('.logout-button')).toBeNull();
     expect(root.querySelector('.account-mobile-nav')).toBeNull();
+  });
+
+  it('renders synchronized desktop and mobile theme selectors', () => {
+    const fixture = TestBed.createComponent(AccountPageComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const desktopSelect = root.querySelector<HTMLSelectElement>('.desktop-heading select[aria-label="Theme"]');
+    const mobileSelect = root.querySelector<HTMLSelectElement>('.mobile-theme-setting select[aria-label="Theme"]');
+
+    expect(desktopSelect).not.toBeNull();
+    expect(mobileSelect).not.toBeNull();
+    desktopSelect!.value = 'dark';
+    desktopSelect!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(mobileSelect!.value).toBe('dark');
   });
 
   function subscription(planType: string, licenses: number): Subscription {

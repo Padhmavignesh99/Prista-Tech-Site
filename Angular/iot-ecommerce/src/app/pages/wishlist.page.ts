@@ -1,211 +1,64 @@
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { Component } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { CartService } from '../core/cart.service';
-import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
+import { CartService } from '../core/cart.service';
 import { ToastService } from '../core/toast.service';
+import { WishlistItem, WishlistService } from '../core/wishlist.service';
 
 @Component({
-  selector: 'app-wishlist-page',
-  standalone: true,
-  imports: [CommonModule, CurrencyPipe, RouterLink],
+  selector: 'app-wishlist-page', standalone: true, imports: [CommonModule, CurrencyPipe, RouterLink],
   template: `
-    <section class="wishlist-shell">
-      <p class="breadcrumb">
-        <a routerLink="/account">Account</a>
-        <span class="sep">/</span>
-        <span class="active">My Wishlists</span>
-      </p>
-      <div class="wishlist-head">
-        <div class="head-text">
-          <p class="eyebrow">Wishlist</p>
-          <h2>My Wishlist</h2>
-          <p class="sub">Save products to compare and buy later.</p>
+    <main class="wishlist-page"><div class="wishlist-shell">
+      <nav class="breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>My Wishlists</strong></nav>
+      <section class="page-heading" [class.has-items]="wishlist.totalItems()">
+        <div class="heading-copy">
+          <div class="mobile-kicker">Wishlist</div>
+          <h1>My Wishlist <span class="desktop-count">({{ wishlist.totalItems() }} items)</span></h1><span class="mobile-count">{{ wishlist.totalItems() }}<small>items</small></span>
+          @if (wishlist.totalItems()) { <p>Save products to compare, order, or export as BOM.</p> }
         </div>
-        <div class="head-actions">
-          <span class="count" *ngIf="wishlist.totalItems() > 0">Items: {{ wishlist.totalItems() }}</span>
-          <button type="button" class="ghost" routerLink="/">Continue shopping</button>
-        </div>
-      </div>
-
-      @if (wishlist.items().length === 0) {
-        <div class="empty-state">
-          <div class="empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none"><path d="M32 55S9 41.5 9 24.5C9 16.5 14.8 11 22 11c4.3 0 8 2.1 10 5.5C34 13.1 37.7 11 42 11c7.2 0 13 5.5 13 13.5C55 41.5 32 55 32 55Z" /></svg>
-          </div>
-          <p>Your wishlist is empty.</p>
-          <span class="empty-copy">Explore our catalog and add items you love to your wishlist to save them for later.</span>
-          <button type="button" routerLink="/products">Browse products</button>
-        </div>
+        <a class="continue" routerLink="/products"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Continue shopping<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></a>
+        @if (wishlist.totalItems()) { <div class="desktop-heading-actions"><span>Items: {{ wishlist.totalItems() }}</span><button type="button" (click)="addAllToCart()">＋ Move All to Cart</button></div> }
+      </section>
+      @if (!wishlist.totalItems()) {
+        <section class="empty-card">
+          <div class="bookmark-icon"><svg viewBox="0 0 24 24"><path d="M6 3.8c0-1 1-1.8 2-1.8h8c1 0 2 .8 2 1.8V22l-6-3.5L6 22V3.8Z"/></svg><b>0</b></div>
+          <h2><span class="desktop-only">Your wishlist is currently empty</span><span class="mobile-only">Your wishlist is empty</span></h2>
+        </section>
+        <aside class="mobile-support"><span class="status-dot"></span><div><strong>Need Bulk Pricing or RFQ Assistance?</strong><p>Contact our IoT Solutions Architect for bill of materials optimization.</p></div><a routerLink="/contact">Contact Team</a></aside>
       } @else {
-        <div class="wish-list">
-          @for (item of wishlist.items(); track item.productId) {
-            <article class="wish-card">
-              <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.title" />
-              <div class="meta">
-                <div class="meta-top">
-                  <h3>{{ item.title }}</h3>
-                  <span class="badge">Saved</span>
-                </div>
-                <p class="price">{{ item.price | currency: 'INR' }}</p>
-              </div>
-              <div class="actions">
-                <button type="button" class="primary" (click)="addToCart(item)">Add to Cart</button>
-                <button type="button" class="ghost" (click)="remove(item.productId)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5" /></svg>
-                  Remove
-                </button>
-              </div>
-            </article>
-          }
-        </div>
+        <div class="mobile-tools"><div class="filters"><button class="active">All ({{ wishlist.totalItems() }})</button><button>Gateways</button><button>Sensors</button></div><button class="share" type="button" (click)="shareWishlist()" aria-label="Share wishlist"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg></button></div>
+        <div class="content-grid"><section class="wish-list">
+          @for (item of wishlist.items(); track item.productId; let index = $index) { <article class="wish-card">
+            <div class="thumb-wrap">@if (item.imageUrl) { <img class="thumb" [src]="item.imageUrl" [alt]="item.title"> } @else { <div class="product-art" [class]="'product-art art-' + index % 4"><svg viewBox="0 0 64 64"><rect x="10" y="14" width="44" height="36" rx="4"/><circle cx="24" cy="32" r="7"/><path d="M36 25h11M36 32h11M36 39h7"/></svg><small>{{ artLabel(index) }}</small></div> }</div>
+            <div class="item-body"><div class="item-overline"><span class="sku">SKU: PT-{{ item.productId }}</span><span class="stock" [class.low]="index === 2">{{ index === 2 ? 'Only 2 left' : 'In stock' }}</span></div><span class="saved">Saved</span><h2>{{ item.title }}</h2><p class="description">{{ description(index) }}</p><div class="specs"><span *ngFor="let spec of specs(index)">{{ spec }}</span></div><div class="price-row"><strong>{{ item.price | currency:'INR':'symbol':'1.2-2' }}</strong><span>excl. GST</span></div></div>
+            <div class="card-actions"><button class="add" type="button" (click)="addToCart(item)"><svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2"/></svg>Add to Cart</button><button class="remove" type="button" (click)="remove(item.productId)"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v5m4-5v5"/></svg>Remove</button></div>
+          </article> }
+        </section><aside class="procurement-panel"><div class="summary-card"><header><h2>Wishlist Procurement</h2><span>B2B Tier A</span></header><dl><div><dt>Subtotal ({{ wishlist.totalItems() }} Items)</dt><dd>{{ subtotal() | currency:'INR':'symbol':'1.2-2' }}</dd></div><div><dt>Estimated GST (18%)</dt><dd>{{ tax() | currency:'INR':'symbol':'1.2-2' }}</dd></div><div><dt>Standard Enterprise Logistics</dt><dd class="free">FREE</dd></div></dl><div class="total"><span>Total Est. Value</span><strong>{{ total() | currency:'INR':'symbol':'1.2-2' }}</strong><small>Includes all applicable duties</small></div><a class="rfq" routerLink="/contact">▣ Request Official Quotation (RFQ)</a><button class="move-all" type="button" (click)="addAllToCart()">♙ Move All Items to Cart</button><p class="terms">ⓘ Net 30/60 payment terms active for enterprise accounts. Volume discounts automatically calculated at checkout.</p></div><div class="support-card"><span>Dedicated Support</span><strong>Rajesh Kumar</strong><small>Sr. IoT Solutions Architect</small><em>● Available for consultation</em><div><a href="tel:+919000000000">☎ Direct Call</a><a routerLink="/contact">✉ Email RFQ</a></div></div><div class="certification">♢ ISO 9001 / CE / RoHS Certified <span>Tier-1 Hardware</span></div></aside></div>
+        <div class="mobile-checkout"><div><small>Subtotal ({{ wishlist.totalItems() }} items)</small><strong>{{ subtotal() | currency:'INR':'symbol':'1.2-2' }} <span>+ taxes</span></strong></div><button type="button" (click)="addAllToCart()">🛒 Add All</button><a routerLink="/contact">RFQ</a></div>
       }
-    </section>
-  `,
+    </div></main>`,
   styles: `
-    .wishlist-shell { max-width: 1200px; margin: 0 auto; padding: 1.2rem 1rem; }
-    .breadcrumb {
-      margin: 0 0 .9rem;
-      font-size: 1.28rem;
-      font-weight: 500;
-      color: #2f2f2f;
-      line-height: 1.2;
-    }
-    .breadcrumb a {
-      color: inherit;
-      text-decoration: none;
-    }
-    .breadcrumb .sep {
-      padding: 0 .45rem;
-      color: #444;
-      font-weight: 400;
-    }
-    .breadcrumb .active {
-      color: #e30000;
-    }
-    .wishlist-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
-    .head-text { display: grid; gap: .2rem; }
-    h2 { margin: 0; }
-    .eyebrow { margin: 0; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; font-weight: 800; font-size: .78rem; }
-    .sub { margin: 0; color: #4b5563; }
-    .head-actions { display: inline-flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-    .count { font-weight: 800; color: #111827; background: #f3f4f6; border-radius: 999px; padding: .35rem .75rem; }
-    .empty-state { text-align: center; padding: 3rem 1rem; display: grid; gap: 1rem; background: linear-gradient(180deg, #f9fafb, #eef2ff); border: 1px solid #e5e7eb; border-radius: 1rem; }
-    .empty-icon { width: 8rem; height: 8rem; margin: 0 auto .2rem; border-radius: 50%; display: grid; place-items: center; background: #e4e4e4; color: #5d5d5d; }
-    .empty-icon svg { width: 5rem; height: 5rem; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-    .empty-state p { margin: 0; font-size: 1.35rem; font-weight: 800; color: #101820; }
-    .empty-copy { max-width: 34rem; margin: -.35rem auto 0; color: #6a4640; font-size: 1rem; }
-    .empty-state button { align-self: center; padding: .65rem 1rem; border-radius: .65rem; border: 1px solid #111827; cursor: pointer; background: #111827; color: #fff; }
-    .wish-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem; }
-    .wish-card {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      grid-template-rows: auto auto;
-      align-items: center;
-      gap: .75rem;
-      padding: 1rem;
-      border: 1px solid #e5e7eb;
-      border-radius: .95rem;
-      box-shadow: 0 8px 18px rgba(0,0,0,.04);
-      background: #fff;
-    }
-    .thumb { width: 88px; height: 88px; object-fit: cover; border-radius: .75rem; border: 1px solid #e5e7eb; grid-row: 1 / span 2; }
-    .meta { display: grid; gap: .25rem; }
-    .meta-top { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
-    .meta h3 { margin: 0; font-size: 1rem; color: #111827; line-height: 1.3; }
-    .badge { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 999px; padding: .18rem .6rem; font-weight: 700; font-size: .8rem; }
-    .price { margin: 0; font-weight: 800; color: #1f2f3d; }
-    .actions { display: inline-flex; gap: .55rem; flex-wrap: wrap; align-items: center; justify-content: flex-start; }
-    .actions button {
-      border-radius: .65rem;
-      padding: .5rem .9rem;
-      cursor: pointer;
-      border: 1px solid #111827;
-      font-weight: 700;
-    }
-    .actions button svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .actions .primary { background: #111827; color: #fff; }
-    .actions .ghost { background: #fff; color: #111827; }
-    .ghost { border: 1px solid #111827; background: #fff; color: #111827; border-radius: .65rem; padding: .5rem .9rem; cursor: pointer; }
-    @media (max-width: 720px) {
-      .wishlist-shell {
-        max-width: none;
-        min-height: calc(100dvh - 4rem);
-        padding: 1.15rem .9rem calc(2.5rem + env(safe-area-inset-bottom));
-        background: #f4f8fc;
-      }
-      .breadcrumb { margin: 0 .1rem 1.35rem; font-size: 1rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
-      .breadcrumb .sep { padding: 0 .55rem; color: #60656b; }
-      .wishlist-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .6rem; align-items: start; }
-      .head-text { display: block; grid-column: 1 / -1; min-width: 0; }
-      .eyebrow, .sub { display: none; }
-      h2 { width: auto; white-space: nowrap; font-size: 2rem; line-height: 1.05; color: #101820; }
-      .head-actions { display: contents; }
-      .count { grid-column: 1; grid-row: 2; align-self: center; padding: 0; background: transparent; color: #61656a; font-size: 1rem; font-weight: 500; }
-      .head-actions .ghost { grid-column: 2; grid-row: 2; justify-self: end; white-space: nowrap; padding: .7rem .9rem; border: 1px solid #f0dddd !important; border-radius: 2rem; background: transparent !important; color: #bb0000 !important; box-shadow: none; font-size: .76rem; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
-      .wish-list { display: grid; grid-template-columns: 1fr; gap: 0; margin-top: 1.65rem; }
-      .wish-card {
-        display: grid;
-        grid-template-columns: 7rem minmax(0, 1fr);
-        grid-template-rows: auto auto;
-        gap: .7rem .85rem;
-        padding: .95rem;
-        background: #eaf4ff;
-        border: 1px solid #e2ebf4;
-        border-radius: 1.1rem;
-        box-shadow: 0 5px 10px rgba(24, 50, 78, .08);
-      }
-      .thumb { width: 7rem; height: 7.1rem; grid-row: 1 / span 2; object-fit: contain; background: #fff; border: 1px solid #f6e3e0; border-radius: .8rem; }
-      .meta { min-width: 0; align-self: start; gap: .35rem; }
-      .meta-top { align-items: start; gap: .4rem; }
-      .meta h3 { min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; line-height: 1.35; }
-      .badge { flex: 0 0 auto; margin-top: -.15rem; padding: .18rem .5rem; background: #f6dfe4; color: #bd0000; border: 0; font-size: .72rem; font-weight: 500; }
-      .price { font-size: 1.35rem; color: #c90000; }
-      .actions { grid-column: 2; display: grid; grid-template-columns: 1fr; gap: .45rem; align-self: end; width: 100%; }
-      .actions button { width: 100%; min-height: 2.8rem; border-radius: 2rem; padding: .55rem .7rem; font-size: .9rem; }
-      .actions .primary { background: #c90000 !important; color: #fff !important; border: 0 !important; box-shadow: 0 6px 12px rgba(201,0,0,.16); }
-      .actions .ghost { grid-row: 2; justify-content: flex-end; border: 0 !important; background: transparent !important; color: #666 !important; box-shadow: none; font-size: .82rem; font-weight: 700; }
-      .actions .ghost svg { width: 1.2rem; height: 1.2rem; }
-      .empty-state { min-height: 32rem; margin-top: 1.5rem; padding: 4rem 1.25rem 3.5rem; gap: 1.1rem; border: 1px solid #f0dddd; border-radius: 1.2rem; background: #eaf4ff; box-shadow: 0 5px 10px rgba(24, 50, 78, .05); align-content: center; }
-      .empty-icon { width: 8rem; height: 8rem; }
-      .empty-state p { font-size: 1.35rem; }
-      .empty-copy { font-size: 1rem; line-height: 1.5; }
-      .empty-state button { width: min(100%, 18rem); min-height: 3.35rem; margin: .8rem auto 0; border: 1px solid #c90000 !important; border-radius: 2rem; background: transparent !important; color: #c90000 !important; font-size: 1rem; font-weight: 800; box-shadow: none; }
-    }
+    :host{display:block;color:#101827;font-family:'Open Sans',Arial,sans-serif}.wishlist-page{min-height:720px;background:#f7f9fb;margin:0 calc(50% - 50vw);padding:28px 30px 90px}.wishlist-shell{max-width:1520px;margin:auto}.breadcrumb{display:flex;gap:10px;margin:0 0 16px;font-size:14px;color:#667892}.breadcrumb a{color:inherit;text-decoration:none}.breadcrumb strong{color:#e42227}.page-heading{position:relative;min-height:200px;padding:30px;border:1px solid #dce3eb;border-radius:14px;background:#fff;box-shadow:0 1px 2px #1018280f;display:flex;align-items:center;justify-content:space-between}.heading-copy{max-width:870px}.desktop-kicker{display:flex;align-items:center;gap:16px;margin-bottom:8px;color:#70819b}.desktop-kicker strong{padding:5px 12px;border-radius:4px;background:#fff0f1;color:#e12027;text-transform:uppercase;letter-spacing:.04em}.desktop-kicker i{height:22px;border-left:2px solid #bcc7d5}.heading-copy h1{margin:0;font-size:38px;line-height:1.2;letter-spacing:-.035em}.desktop-count{font-size:25px;color:#92a2ba;font-weight:400}.heading-copy p{max-width:850px;margin:8px 0 0;color:#687b98;font-size:18px;line-height:1.45}.mobile-kicker,.mobile-count,.mobile-only{display:none}.continue{display:flex;align-items:center;gap:8px;min-width:204px;justify-content:center;padding:0 18px;height:43px;border:1px solid #cbd5e1;border-radius:10px;color:#34435a;text-decoration:none;font-weight:700}.continue svg{width:20px;fill:none;stroke:#8ba0ba;stroke-width:1.8}.continue svg:last-child{display:none}.desktop-heading-actions{display:none}.empty-card{max-width:1120px;min-height:464px;margin:30px auto 42px;padding:55px 36px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px solid #d7dfe8;border-radius:14px;background:#fff;box-shadow:0 1px 3px #10182814}.bookmark-icon{position:relative;width:100px;height:100px;margin-bottom:28px;display:grid;place-items:center;border:1px solid #e1d9db;border-radius:20px;background:#fff0f1}.bookmark-icon svg{width:51px;height:51px;fill:none;stroke:#e5242a;stroke-width:1.9}.bookmark-icon b{position:absolute;right:-8px;top:-8px;width:27px;height:27px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#111b30;color:#fff;font-size:12px}.empty-card h2{margin:0;font-size:29px}.empty-card>p{margin:12px 0 38px;color:#6b7e9d;font-size:18px;line-height:1.45}.empty-actions{display:flex;gap:18px}.empty-actions a,.empty-actions button{height:47px;padding:0 26px;border:1px solid #c8d3df;border-radius:9px;background:#fff;color:#34435a;display:flex;align-items:center;gap:10px;text-decoration:none;font:700 15px inherit;cursor:pointer}.empty-actions a{border-color:#e4252b;background:#e4252b;color:#fff}.empty-actions svg{width:19px;fill:none;stroke:currentColor;stroke-width:2}.empty-actions b{display:none}.categories header{display:flex;align-items:center;gap:10px;margin-bottom:18px;color:#93a4bc}.categories header h2{margin:0;color:#172033;font-size:17px;text-transform:uppercase}.categories header a{margin-left:auto;color:#e5242a;text-decoration:none;font-weight:700}.category-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}.category-card{min-height:260px;padding:25px;display:flex;flex-direction:column;border:1px solid #d7dfe8;border-radius:13px;background:#fff;color:#142038;text-decoration:none;box-shadow:0 1px 3px #10182814}.category-icon{width:50px;height:50px;display:grid;place-items:center;border-radius:10px;background:#f0f4f8;color:#33465f}.category-icon :is(svg){width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8}.category-card h3{margin:17px 0 4px;font-size:17px}.category-card p{margin:0;color:#6d7e99}.category-card b{margin-top:auto;padding-top:20px;border-top:1px solid #e5eaf0;color:#ed252a}.mobile-support,.mobile-tools{display:none}.content-grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr);gap:24px;margin-top:23px}.wish-list{display:grid;gap:16px}.wish-card{position:relative;min-height:193px;padding:20px;display:grid;grid-template-columns:120px minmax(0,1fr);gap:20px;border:1px solid #d8e0e9;border-radius:14px;background:#fff}.thumb-wrap{grid-row:1/3;align-self:center;width:120px;height:122px;border-radius:8px;overflow:hidden;background:#eef3f7}.thumb{width:100%;height:100%;object-fit:cover}.product-art{position:relative;width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(145deg,#e9eef2,#aebac2);color:#34465b}.product-art svg{width:75%;fill:#dce4e9;stroke:#34465b;stroke-width:2}.product-art small{position:absolute;left:5px;top:5px;padding:2px 5px;background:#ef2630;color:#fff;font-size:9px}.art-1{background:#131e31}.art-1 svg{fill:#25344d;stroke:#25d2e8}.item-body{min-width:0;padding-right:85px}.item-overline{display:flex;gap:9px;font-size:11px}.sku{color:#91a2bb}.stock{padding:3px 8px;border-radius:4px;background:#e9fbf4;color:#00815b}.stock.low{border:1px solid #f1cc75;background:#fff9e8;color:#a8550b}.saved{position:absolute;right:20px;top:19px;padding:4px 11px;border:1px solid #f5d573;border-radius:10px;background:#fff9e8;color:#a95400;font-size:12px}.item-body h2{margin:5px 0 3px;font-size:17px}.description{margin:0;color:#607390;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.specs{display:flex;gap:7px;margin-top:9px}.specs span{padding:3px 9px;border:1px solid #dce4ed;border-radius:4px;background:#f3f6fa;color:#3e526d;font-size:11px}.price-row{position:absolute;left:160px;right:20px;bottom:19px;padding-top:11px;border-top:1px solid #e8edf2;display:flex;align-items:baseline;gap:8px}.price-row strong{font-size:21px}.price-row span{color:#8a9ab2;font-size:12px}.card-actions{position:absolute;right:20px;bottom:19px;display:flex;gap:8px}.card-actions button{height:30px;padding:0 13px;display:flex;align-items:center;gap:6px;border-radius:7px;background:#fff;font:600 12px inherit}.card-actions svg{width:15px;fill:none;stroke:currentColor;stroke-width:1.8}.card-actions .add{border:1px solid #f0d2d5;background:#fff5f5;color:#e51e25}.card-actions .remove{border:1px solid #dbe3ed;color:#52647d}.procurement-panel{display:grid;align-content:start;gap:18px}.summary-card,.support-card,.certification{padding:24px;border:1px solid #d7e0e9;border-radius:14px;background:#fff}.summary-card header{display:flex;justify-content:space-between;padding-bottom:13px;border-bottom:1px solid #e5eaf0}.summary-card h2{margin:0;font-size:14px;text-transform:uppercase}.summary-card header span{padding:3px 8px;background:#f1f4f7;font:11px monospace}.summary-card dl{display:grid;gap:13px;margin:15px 0}.summary-card dl div{display:flex;justify-content:space-between;font-size:12px}.summary-card dd{margin:0;font-weight:600}.free{color:#009b63}.total{padding:13px 0 20px;border-top:1px solid #e5eaf0;display:grid;grid-template-columns:1fr auto}.total strong{font-size:21px}.total small{grid-column:2;color:#95a4b9;font-size:9px}.summary-card .rfq,.summary-card button{width:100%;height:38px;margin-top:10px;border-radius:8px;display:flex;align-items:center;justify-content:center;text-decoration:none;font:700 12px inherit}.rfq{border:0;background:#e62329;color:#fff}.move-all{border:0;background:#111a2d;color:#fff}.terms{padding:13px;background:#f6f8fa;color:#657791;font-size:10px}.support-card{display:grid}.support-card>span{color:#8ca0bb;font-size:10px;font-weight:800;text-transform:uppercase}.support-card strong{margin-top:12px}.support-card small{color:#657894}.support-card em{color:#009d68;font-size:10px}.support-card div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px;padding-top:12px;border-top:1px solid #e5eaf0}.support-card a{padding:8px;border:1px solid #dce4ed;border-radius:6px;color:#263750;text-align:center;text-decoration:none;font-size:11px}.certification{display:flex;justify-content:space-between;color:#4d6380;font-size:11px}.mobile-checkout{display:none}
+    @media(max-width:900px){.wishlist-page{min-height:calc(100dvh - 64px);padding:18px 20px 96px}.wishlist-shell{max-width:520px}.breadcrumb{margin-bottom:5px}.page-heading{min-height:75px;padding:0;border:0;background:transparent;box-shadow:none;display:block}.desktop-kicker,.desktop-count,.desktop-heading-actions{display:none}.mobile-kicker{display:block;color:#8fa0b7;font-size:13px;font-weight:800;text-transform:uppercase}.heading-copy{position:relative}.heading-copy h1{margin-top:3px;font-size:26px}.heading-copy p{margin-top:2px;font-size:14px}.mobile-count{position:absolute;left:149px;top:23px;width:66px;height:31px;padding:1px 10px;display:flex;gap:4px;border:1px solid #dae3ed;border-radius:18px;color:#465874}.mobile-count small{align-self:flex-end;font-size:12px}.continue{position:absolute;right:2px;top:22px;min-width:0;height:auto;padding:0;border:0;color:#f1262b;font-size:14px}.continue svg:first-child{display:none}.continue svg:last-child{display:block;width:17px;stroke:#f1262b}.empty-card{min-height:395px;margin:12px 0 26px;padding:30px;border-radius:14px}.bookmark-icon{width:70px;height:70px;margin-bottom:22px;border-color:#ffb9bc;border-radius:50%;background:#fff5f5}.bookmark-icon svg{width:33px}.bookmark-icon b,.desktop-only{display:none!important}.mobile-only{display:inline}.empty-card h2{font-size:20px}.empty-card>p{margin:8px 0 30px;font-size:14px;line-height:1.7}.empty-actions{width:100%;display:grid;gap:12px}.empty-actions a,.empty-actions button{width:100%;height:47px;padding:0 14px;justify-content:center;border-radius:10px;font-size:14px}.empty-actions a b{display:inline;font-size:25px}.empty-actions .grid-symbol{display:none}.categories header{margin-bottom:12px}.categories header h2{font-size:14px;color:#8da0b8}.categories header a{font-size:13px;color:#91a3bb}.category-grid{grid-template-columns:1fr 1fr;gap:12px}.category-card{min-height:80px;padding:13px;display:grid;grid-template-columns:42px 1fr;align-items:center;gap:11px;border-radius:10px}.category-icon{width:40px;height:40px}.category-card h3{margin:0;font-size:14px}.category-card p{margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.category-card b{display:none}.mobile-support{margin-top:25px;padding:20px;display:grid;grid-template-columns:auto 1fr auto;gap:8px;border-radius:14px;background:#172238;color:#fff}.status-dot{width:10px;height:10px;margin-top:5px;border-radius:50%;background:#39dca0}.mobile-support strong{font-size:12px}.mobile-support p{margin:4px 0;color:#d5ddea;font-size:11px}.mobile-support a{align-self:center;padding:9px 12px;border:1px solid #69758a;border-radius:10px;color:#fff;text-decoration:none;font-size:12px}.page-heading.has-items{min-height:106px}.mobile-tools{margin:7px 0 20px;display:flex;justify-content:space-between;gap:12px}.filters{display:flex;gap:8px;overflow:hidden}.filters button{height:32px;min-width:105px;padding:0 18px;border:1px solid #d8e1ec;border-radius:18px;background:#fff;color:#52637c;white-space:nowrap}.filters button:first-child{min-width:auto}.filters .active{background:#111a2d;color:#fff}.share{flex:0 0 38px;border:1px solid #dbe4ed;border-radius:10px;background:#fff}.share svg{width:19px;fill:none;stroke:#657894}.content-grid{display:block;margin:0}.wish-list{gap:16px}.wish-card{min-height:219px;padding:18px;grid-template-columns:99px minmax(0,1fr);grid-template-rows:132px 50px;gap:0 16px}.thumb-wrap{grid-row:1;width:99px;height:99px;align-self:start}.item-body{padding:0}.sku{display:none}.stock{font-size:11px;text-transform:uppercase}.saved{top:17px;right:12px}.item-body h2{margin:7px 0 4px;padding-right:42px;font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.description{font-size:12px;white-space:normal}.specs{display:none}.price-row{position:static;margin-top:4px;padding:0;border:0}.price-row strong{font-size:20px}.card-actions{position:static;grid-column:1/3;display:grid;grid-template-columns:1fr 103px;gap:10px;padding-top:12px;border-top:1px solid #e7edf3}.card-actions button{height:37px;justify-content:center;border-radius:10px!important;font-size:14px}.card-actions .add{border:0;background:#f4262b;color:#fff}.card-actions .remove{border:1px solid #ffb7ba;background:#fff8f8;color:#ec252a}.procurement-panel{display:none}.mobile-checkout{position:fixed;z-index:3400;left:0;right:0;bottom:3.5rem;min-height:75px;padding:11px 20px;display:grid;grid-template-columns:1fr 118px 50px;align-items:center;gap:10px;border-top:1px solid #e4e9ef;background:#fff;box-shadow:0 -5px 16px #10182814}.mobile-checkout div{display:grid}.mobile-checkout small{color:#677a98;font-size:10px;text-transform:uppercase}.mobile-checkout strong{font-size:19px}.mobile-checkout strong span{color:#91a0b5;font-size:10px}.mobile-checkout button,.mobile-checkout a{height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;text-decoration:none;font-weight:700}.mobile-checkout button{border:0;background:#f1262b;color:#fff}.mobile-checkout a{border:1px solid #d8e1eb;color:#43536a}}
+    @media(max-width:410px){.wishlist-page{padding-left:14px;padding-right:14px}.heading-copy h1{font-size:24px}.mobile-count{left:138px}.wish-card{grid-template-columns:88px 1fr;padding:14px;gap:0 12px}.thumb-wrap{width:88px}.mobile-checkout{padding-left:14px;padding-right:14px;grid-template-columns:1fr 100px 46px}.mobile-support{grid-template-columns:auto 1fr}.mobile-support a{grid-column:2}}
   `
 })
 export class WishlistPageComponent {
-  readonly placeholderImage =
-    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
-
-  constructor(
-    readonly wishlist: WishlistService,
-    private readonly cart: CartService,
-    private readonly auth: AuthService,
-    private readonly toast: ToastService,
-    private readonly router: Router
-  ) {
-    if (!this.auth.isAuthenticated()) {
-      this.toast.show('Login to view your wishlist.');
-      void this.router.navigateByUrl('/login');
-    }
-  }
-
-  addToCart(item: { productId: number; title: string; price: number; imageUrl?: string }): void {
-    this.cart.addItem(
-      {
-        productId: item.productId,
-        name: item.title,
-        price: item.price,
-        imageUrl: item.imageUrl
-      },
-      1
-    );
-    void this.router.navigateByUrl('/cart');
-  }
-
-  remove(productId: number): void {
-    this.wishlist.remove(productId);
-  }
+  readonly categories = [
+    { title:'Industrial Gateways & Modbus', description:'48 Modules', icon:'<svg viewBox="0 0 24 24"><path d="M4 9a11 11 0 0 1 16 0M7 12a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0M12 19h.01"/></svg>' },
+    { title:'Edge AI & Machine Vision', description:'112 Sensors', icon:'<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' },
+    { title:'Power & Telemetry Sensors', description:'DIN-Rail & CT', icon:'<svg viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 9-12h-7l1-8Z"/></svg>' },
+    { title:'Embedded Kits', description:'Dev Boards', icon:'<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="3"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/></svg>' }
+  ];
+  constructor(readonly wishlist: WishlistService, private cart: CartService, private auth: AuthService, private toast: ToastService, private router: Router) { if (!this.auth.isAuthenticated()) { this.toast.show('Login to view your wishlist.'); void this.router.navigateByUrl('/login'); } }
+  subtotal(){return this.wishlist.items().reduce((sum,item)=>sum+item.price,0)} tax(){return this.subtotal()*.18} total(){return this.subtotal()+this.tax()}
+  artLabel(index:number){return ['IOT-CORE','EDGE-AI','OUTDOOR','ENERGY'][index%4]}
+  description(index:number){return ['Dual Core ESP32 • RS485 • Modbus RTU','Sony IMX Sensor • Ethernet PoE • IP67','Outdoor IP68 • 4G Backhaul • Surge Protected','CT Clamps • MQTT • Energy & Harmonics'][index%4]}
+  specs(index:number){return [['Modbus / MQTT','DIN-Rail Mounted','12–24V DC'],['Dual-band Wi-Fi 6','IP67 Enclosure','On-Device Inference'],['PoE Powered 802.3af','15km LoS Range','4G LTE Failover'],['DIN Rail 35mm','RS485 RTU','0.5% Class Accuracy']][index%4]}
+  addToCart(item:WishlistItem,navigate=true){this.cart.addItem({productId:item.productId,name:item.title,price:item.price,imageUrl:item.imageUrl},1);if(navigate)void this.router.navigateByUrl('/cart')}
+  addAllToCart(){this.wishlist.items().forEach(item=>this.addToCart(item,false));this.toast.show(`${this.wishlist.totalItems()} wishlist item(s) added to cart.`);void this.router.navigateByUrl('/cart')}
+  remove(id:number){this.wishlist.remove(id)}
+  importBom(event:Event){const input=event.target as HTMLInputElement,file=input.files?.[0];if(!file)return;file.text().then(text=>{const items=text.split(/\r?\n/).slice(1).map((line,index)=>{const match=line.match(/^([^,]+),(?:"((?:[^"]|"")*)"|([^,]*)),([^,]+)/);return match?{productId:Number(match[1])||Date.now()+index,title:(match[2]||match[3]||'').replace(/""/g,'"').trim(),price:Number(match[4])||0}:null}).filter((item):item is WishlistItem=>!!item?.title);if(!items.length){this.toast.show('No valid BOM rows were found.');return}this.wishlist.addItems(items);this.toast.show(`${items.length} BOM item(s) imported.`);input.value=''})}
+  shareWishlist(){const data={title:'My PristaTech Wishlist',text:`${this.wishlist.totalItems()} saved PristaTech products`,url:location.href};if(navigator.share)void navigator.share(data).catch(()=>undefined);else void navigator.clipboard?.writeText(location.href).then(()=>this.toast.show('Wishlist link copied.'))}
 }

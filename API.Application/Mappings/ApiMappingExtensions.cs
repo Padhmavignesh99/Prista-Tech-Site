@@ -16,7 +16,11 @@ public static class ApiMappingExtensions
             item.ProductTitle,
             item.Sku,
             item.ProductKind.ToString(),
-            $"/api/products/{item.ProductId}/logo"
+            $"/api/products/{item.ProductId}/logo",
+            item.DiscountAmount,
+            item.GstRate,
+            item.TaxAmount,
+            item.ShippingAmount
         );
 
     public static OrderResponseDto ToDto(this Order order) =>

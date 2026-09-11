@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { toImageDataUrl } from '../core/image-data-url';
+import { InvoiceService } from '../core/invoice.service';
 import { Order, Product } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
@@ -17,6 +18,14 @@ import { ToastService } from '../core/toast.service';
       <div class="head-row">
         <h2>Order Details</h2>
         <div class="head-actions">
+          @if (!returnToAdmin() && order()?.paymentStatus === 2) {
+            <button type="button" class="btn-invoice" [disabled]="invoiceBusy()" (click)="downloadInvoice()">
+              <span class="material-symbols-outlined">download</span>{{ invoiceBusy() ? 'Preparing...' : 'Download Invoice' }}
+            </button>
+            <button type="button" class="btn-invoice" (click)="printInvoice()">
+              <span class="material-symbols-outlined">print</span>Print Invoice
+            </button>
+          }
           @if (!returnToAdmin() && canCancelOrder()) {
             <button type="button" class="btn-cancel" [disabled]="cancelling()" (click)="openCancelDialog()">
               {{ cancelling() ? 'Cancelling...' : 'Cancel Order' }}
@@ -157,6 +166,10 @@ import { ToastService } from '../core/toast.service';
     .details-shell { background: #fff; border: 1px solid #d8e7ee; border-radius: 1rem; padding: 1rem; }
     .head-row { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; margin-bottom: .7rem; }
     .head-actions { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+    .btn-invoice { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 40px; padding: .4rem .7rem; border: 1px solid #9fb8c2; border-radius: .45rem; background: #fff; color: #17414f; font-weight: 700; cursor: pointer; }
+    .btn-invoice:hover:not(:disabled) { background: #eef7fb; }
+    .btn-invoice:disabled { opacity: .65; cursor: wait; }
+    .btn-invoice .material-symbols-outlined { font-size: 18px; }
     h2, h3 { margin: 0; color: #173e4a; }
     h3 { margin: .8rem 0 .5rem; }
     .return-link { text-decoration: none; }
@@ -347,10 +360,11 @@ import { ToastService } from '../core/toast.service';
       .items-and-totals { grid-template-columns: 1fr; }
     }
     @media (max-width: 767px) {
-      .head-actions { width: 100%; justify-content: space-between; flex-wrap: nowrap; }
+      .head-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
       .head-actions .btn-view,
       .head-actions .btn-cancel,
       .head-actions .btn-return { min-width: 0; width: auto; font-size: .85rem; padding: 6px 10px; }
+      .head-actions .btn-invoice { min-width: 0; font-size: .78rem; padding: 6px 8px; }
       .details-body { grid-template-columns: 1fr; }
       .mobile-only { display: flex; }
       th, td { font-size: .92rem; }
@@ -373,6 +387,7 @@ export class OrderDetailsPageComponent implements OnInit {
   readonly returnToAdmin = signal(false);
   readonly orderId = signal<number>(0);
   readonly cancelling = signal(false);
+  readonly invoiceBusy = signal(false);
   readonly cancelDialogOpen = signal(false);
   readonly cancelReason = signal('');
   readonly actionType = signal<'cancel' | 'return'>('cancel');
@@ -407,6 +422,7 @@ export class OrderDetailsPageComponent implements OnInit {
     private readonly route: ActivatedRoute,
     private readonly api: ApiService,
     private readonly auth: AuthService,
+    private readonly invoices: InvoiceService,
     private readonly toast: ToastService,
     private readonly router: Router
   ) {}
@@ -453,6 +469,37 @@ export class OrderDetailsPageComponent implements OnInit {
       4: 'Refunded'
     };
     return map[status] ?? 'Unknown';
+  }
+
+  async downloadInvoice(): Promise<void> {
+    const currentOrder = this.order();
+    if (!currentOrder || currentOrder.paymentStatus !== 2 || this.returnToAdmin() || this.invoiceBusy()) return;
+    this.invoiceBusy.set(true);
+    try {
+      await this.invoices.downloadInvoice(currentOrder, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.invoiceError(error, 'Unable to download the invoice.'));
+    } finally {
+      this.invoiceBusy.set(false);
+    }
+  }
+
+  printInvoice(): void {
+    const currentOrder = this.order();
+    if (!currentOrder || currentOrder.paymentStatus !== 2 || this.returnToAdmin()) return;
+    try {
+      this.invoices.printInvoice(currentOrder, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.invoiceError(error, 'Unable to print the invoice.'));
+    }
+  }
+
+  private invoiceBuyer() {
+    return { name: this.auth.currentUser() || 'Customer', email: this.auth.currentUserEmail() || '' };
+  }
+
+  private invoiceError(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
   }
 
   get returnLink(): string {

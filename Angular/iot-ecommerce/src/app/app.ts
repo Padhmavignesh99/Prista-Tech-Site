@@ -18,6 +18,7 @@ import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from './core/native-push.service';
 import { CmsRegionHostComponent } from './shared/cms-region-host.component';
+import { ThemeService } from './core/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -105,6 +106,7 @@ export class App implements OnDestroy {
     readonly cart: CartService,
     readonly notifications: NotificationsService,
     readonly nativePush: NativePushService,
+    readonly theme: ThemeService,
     private readonly router: Router,
     @Inject(DOCUMENT) private readonly document: Document,
     @Inject(PLATFORM_ID) platformId: object
@@ -508,7 +510,7 @@ export class App implements OnDestroy {
 
   get hideChromeLayout(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
-    return this.isAuthRoute || this.isChatRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
+    return path === '/profile' || this.isAuthRoute || this.isChatRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
   }
 
   get isBlogRoute(): boolean {
@@ -592,6 +594,10 @@ export class App implements OnDestroy {
 
   get isGroupInvitesRoute(): boolean {
     return this.isGroupOverviewRoute && String(this.router.parseUrl(this.router.url).queryParams['view'] ?? '') === 'invites';
+  }
+
+  get isWishlistRoute(): boolean {
+    return this.router.url.split('?')[0].split('#')[0] === '/wishlist';
   }
 
   get isAccountMobileNavActive(): boolean {

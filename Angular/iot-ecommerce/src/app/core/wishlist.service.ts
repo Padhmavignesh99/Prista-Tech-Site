@@ -41,6 +41,15 @@ export class WishlistService {
     this.setItems([]);
   }
 
+  addItems(incoming: WishlistItem[]): void {
+    const items = [...this.itemsSignal()];
+    for (const item of incoming) {
+      if (!item?.productId || !item.title || items.some((current) => current.productId === item.productId)) continue;
+      items.push({ productId: item.productId, title: item.title, price: Number(item.price) || 0, imageUrl: item.imageUrl });
+    }
+    this.setItems(items);
+  }
+
   private setItems(items: WishlistItem[]): void {
     this.itemsSignal.set(items);
     this.persist(items);

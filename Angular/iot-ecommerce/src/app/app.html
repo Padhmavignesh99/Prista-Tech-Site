@@ -95,6 +95,15 @@
         }
       </nav>
       <div class="session">
+        <button
+          type="button"
+          class="theme-toggle"
+          (click)="theme.toggle()"
+          [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+          [attr.title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
+          <span class="material-symbols-outlined" aria-hidden="true">{{ theme.theme() === 'dark' ? 'light_mode' : 'dark_mode' }}</span>
+          <span class="theme-toggle-label">{{ theme.theme() === 'dark' ? 'Light' : 'Dark' }}</span>
+        </button>
         @if (auth.isAuthenticated()) {
           <div class="notification-menu">
             <button
@@ -711,6 +720,28 @@
           Chat
         </a>
       } @else {
+        @if (isWishlistRoute) {
+          <a routerLink="/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3Z"></path></svg>
+            Home
+          </a>
+          <a routerLink="/products">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h9"></path></svg>
+            Products
+          </a>
+          <a routerLink="/wishlist" class="active">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S3 16 3 9.5A4.5 4.5 0 0 1 12 8a4.5 4.5 0 0 1 9 1.5C21 16 12 21 12 21Z"></path></svg>
+            Wishlist
+          </a>
+          <a routerLink="/my-orders">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h10l3 3v15H6Z"></path><path d="M9 11h7M9 15h7"></path></svg>
+            Quotes
+          </a>
+          <a routerLink="/account">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
+            Account
+          </a>
+        } @else {
         <a routerLink="/" [class.active]="isHomeRoute">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3Z"></path></svg>
           Home
@@ -733,6 +764,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
           Account
         </a>
+        }
       }
     </nav>
   }

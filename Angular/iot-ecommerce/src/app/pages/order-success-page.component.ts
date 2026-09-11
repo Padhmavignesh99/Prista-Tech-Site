@@ -4,8 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { appConfigValues } from '../core/config';
 import { toImageDataUrl } from '../core/image-data-url';
+import { InvoiceService } from '../core/invoice.service';
 import { Order, Product, UserAddress } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
@@ -138,6 +140,14 @@ import { ToastService } from '../core/toast.service';
       }
 
       <div class="actions">
+        @if (order()?.paymentStatus === 2) {
+          <button type="button" class="btn-view invoice-action" [disabled]="invoiceBusy()" (click)="downloadInvoice()">
+            <span class="material-symbols-outlined">download</span>{{ invoiceBusy() ? 'Preparing...' : 'Download Invoice' }}
+          </button>
+          <button type="button" class="btn-view invoice-action" (click)="printInvoice()">
+            <span class="material-symbols-outlined">print</span>Print Invoice
+          </button>
+        }
         <button type="button" routerLink="/my-orders" class="btn-view">View My Orders</button>
         <button type="button" routerLink="/" class="btn-view">Continue Shopping</button>
       </div>
@@ -214,11 +224,14 @@ import { ToastService } from '../core/toast.service';
       color: #ffffff;
       background-color: #ff0000;
     }
+    .invoice-action { gap: .35rem; color: #17414f; border: 1px solid #a8c3cf; }
+    .invoice-action .material-symbols-outlined { font-size: 18px; }
+    .invoice-action:disabled { opacity: .65; cursor: wait; }
     @media (max-width: 767px) {
       .item-thumb { width: 54px; height: 54px; }
       .item-stats { gap: .55rem; }
       .btn-view { font-size: 0.85rem; width: 48%; min-height: 44px; padding: 8px 10px; }
-      .actions { justify-content: space-between; flex-wrap: nowrap; }
+      .actions { justify-content: space-between; flex-wrap: wrap; }
       .inline-actions { gap: .5rem; }
     }
   `
@@ -236,6 +249,7 @@ export class OrderSuccessPageComponent implements OnInit {
   readonly addressUpdating = signal(false);
   readonly addressMessage = signal('');
   readonly addressMessageType = signal<'success' | 'error'>('success');
+  readonly invoiceBusy = signal(false);
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
 
   readonly totalItems = computed(() =>
@@ -247,11 +261,8 @@ export class OrderSuccessPageComponent implements OnInit {
   );
 
   readonly gstTotal = computed(() =>
-    (this.order()?.items ?? []).reduce((sum, item) => {
-      const product = this.productsById()[item.productId];
-      const gstRate = Number.isFinite(product?.gstTax) ? Number(product?.gstTax) : 0;
-      return sum + (item.unitPrice * item.quantity * Math.max(gstRate, 0)) / 100;
-    }, 0)
+    Math.max(0, Number(this.order()?.totalAmount || 0) - Number(this.order()?.subtotalAmount || 0)
+      - Number(this.order()?.shippingPrice || 0) + Number(this.order()?.discountPrice || 0))
   );
 
   readonly finalTotal = computed(() => {
@@ -259,13 +270,14 @@ export class OrderSuccessPageComponent implements OnInit {
     if (!currentOrder) {
       return this.total() || 0;
     }
-    const calculated = this.subTotal() + currentOrder.shippingPrice + this.gstTotal() - currentOrder.discountPrice;
-    return Math.max(0, calculated);
+    return Math.max(0, Number(currentOrder.totalAmount));
   });
 
   constructor(
     private readonly route: ActivatedRoute,
     private readonly api: ApiService,
+    private readonly auth: AuthService,
+    private readonly invoices: InvoiceService,
     private readonly toast: ToastService
   ) {
     const orderId = Number(this.route.snapshot.queryParamMap.get('orderId') || 0);
@@ -323,6 +335,37 @@ export class OrderSuccessPageComponent implements OnInit {
     const product = this.productsById()[productId];
     const logo = product?.logoFileNameBase64?.trim();
     return toImageDataUrl(logo, this.placeholderImage);
+  }
+
+  async downloadInvoice(): Promise<void> {
+    const currentOrder = this.order();
+    if (!currentOrder || currentOrder.paymentStatus !== 2 || this.invoiceBusy()) return;
+    this.invoiceBusy.set(true);
+    try {
+      await this.invoices.downloadInvoice(currentOrder, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.invoiceError(error, 'Unable to download the invoice.'));
+    } finally {
+      this.invoiceBusy.set(false);
+    }
+  }
+
+  printInvoice(): void {
+    const currentOrder = this.order();
+    if (!currentOrder || currentOrder.paymentStatus !== 2) return;
+    try {
+      this.invoices.printInvoice(currentOrder, this.invoiceBuyer());
+    } catch (error) {
+      this.toast.show(this.invoiceError(error, 'Unable to print the invoice.'));
+    }
+  }
+
+  private invoiceBuyer() {
+    return { name: this.auth.currentUser() || 'Customer', email: this.auth.currentUserEmail() || '' };
+  }
+
+  private invoiceError(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
   }
 
   openAddressEdit(): void {

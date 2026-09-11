@@ -40,6 +40,10 @@ testem.log
 /typings
 __screenshots__/
 
+# Local browser profiles created by visual checks contain live, locked cache
+# files. They are reproducible diagnostics and must never be indexed by Git.
+/.codex-build/*-visual/
+
 # System files
 .DS_Store
 Thumbs.db

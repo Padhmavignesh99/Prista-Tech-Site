@@ -22,6 +22,73 @@
   --app-mobile-font-scale: 1;
 }
 
+html[data-theme='dark'] {
+  --bg-start: #0b1120;
+  --bg-mid: #101827;
+  --bg-end: #111d2d;
+  --text: #edf3fb;
+  --text-soft: #b5c1d1;
+  --surface: rgba(24, 35, 52, .96);
+  --surface-border: rgba(148, 163, 184, .3);
+  --color-white: #182334;
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] body {
+  color: #edf3fb;
+  background: #0b1120;
+}
+
+html[data-theme='dark'] .app-shell {
+  --shell-bg: linear-gradient(170deg, rgba(17, 27, 43, .97), rgba(10, 18, 31, .96));
+}
+
+html[data-theme='dark'] :is(.content-shell, .page-container) {
+  color: #edf3fb;
+  background-color: #0f1726;
+}
+
+html[data-theme='dark'] body :is(main, section, article, aside, form, dialog, [class$='-page'], [class$='-shell']) {
+  border-color: #344257;
+  background-color: #0f1726 !important;
+}
+
+html[data-theme='dark'] body :is(main, section, article, aside, form, dialog) :is(h1, h2, h3, h4, h5, h6, p, label, li, td, th) {
+  color: inherit !important;
+}
+
+html[data-theme='dark'] :is(.header-shell, .footer-hik, .mobile-drawer, .menu-popover, .notification-popover, .mobile-notification-popover) {
+  border-color: #344257 !important;
+  background-color: #121c2b !important;
+  color: #edf3fb !important;
+}
+
+html[data-theme='dark'] :is(input, textarea, select) {
+  border-color: #45536a !important;
+  background-color: #111c2c !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme='dark'] :is(.panel, .card, [class$='-card'], [class$='-panel'], table) {
+  border-color: #344257 !important;
+  background-color: #182334 !important;
+  color: #edf3fb;
+}
+
+html[data-theme='dark'] app-account-page .account-dashboard {
+  color: #edf3fb !important;
+  background: #0f1726 !important;
+}
+
+html[data-theme='dark'] app-account-page :is(.mobile-titlebar, .account-tile, .tile-action, .theme-setting) {
+  border-color: #344257 !important;
+  background: #182334 !important;
+  color: #edf3fb !important;
+}
+
+html[data-theme='dark'] app-account-page .tile-main h3 { color: #edf3fb !important; }
+html[data-theme='dark'] app-account-page .theme-setting select { background: #0f1726 !important; }
+
 app-workspace-chat-page .unread-divider {
   align-self: stretch;
   display: flex;
@@ -1371,13 +1438,13 @@ a {
 .app-shell.my-apps-route .content-shell {
   min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
   padding-bottom: 0 !important;
-  background: #f7f9fc !important;
+  background: #eef2f7 !important;
 }
 
 .app-shell.my-apps-route .page-container,
 .app-shell.my-apps-route app-my-apps-page {
   min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
-  background: #f7f9fc !important;
+  background: #eef2f7 !important;
 }
 
 .app-shell.my-apps-route .page-container {
@@ -1386,6 +1453,25 @@ a {
   border-radius: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
+}
+
+/* Keep My Apps card surfaces explicit at the route level as well. This avoids
+   layout-shell/global article resets making the cards appear transparent. */
+.app-shell.my-apps-route app-my-apps-page .metric-card,
+.app-shell.my-apps-route app-my-apps-page .app-card {
+  border: 1px solid #d6dee9 !important;
+  background: #fff !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .17), 0 2px 8px rgba(15, 23, 42, .08) !important;
+}
+
+.app-shell.my-apps-route app-my-apps-page .app-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 400px)) !important;
+}
+
+@media (max-width: 700px) {
+  .app-shell.my-apps-route app-my-apps-page .app-list {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
 /* The cart owns the full canvas below the header. The office photograph is

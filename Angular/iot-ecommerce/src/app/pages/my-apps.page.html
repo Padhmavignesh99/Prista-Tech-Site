@@ -15,7 +15,6 @@
     <header class="page-heading">
       <div>
         <h1>{{ pageTitle() }}</h1>
-        <p>All your licensed apps and active subscriptions in one place.</p>
       </div>
       @if (!accountContext.isGroupAccount()) {
         <a class="store-link" routerLink="/software">Browse Apps <span class="desktop-store-word">Store</span><i>arrow_forward</i></a>
@@ -23,9 +22,9 @@
     </header>
 
     <section class="metrics" aria-label="Application summary">
-      <article><div><span>Total Apps</span><strong>{{ installedApps().length }}</strong><small><em></em>All systems operational</small></div><i class="blue">widgets</i></article>
-      <article><div><span>Individual Plans</span><strong>{{ individualApps().length }}</strong><small>Personal subscriptions</small></div><i class="cyan">person</i></article>
-      <article><div><span>Group Plans</span><strong>{{ groupApps().length }}</strong><small>Organization managed</small></div><i class="purple">groups</i></article>
+      <div class="metric-card"><div><span>Total Apps</span><strong>{{ installedApps().length }}</strong><small><em></em>All systems operational</small></div><i class="blue">widgets</i></div>
+      <div class="metric-card"><div><span>Individual Plans</span><strong>{{ individualApps().length }}</strong><small>Personal subscriptions</small></div><i class="cyan">person</i></div>
+      <div class="metric-card"><div><span>Group Plans</span><strong>{{ groupApps().length }}</strong><small>Organization managed</small></div><i class="purple">groups</i></div>
     </section>
 
     <div class="app-controls">
@@ -58,10 +57,14 @@
             </div>
             <div class="app-list">
               @for (app of section.apps; track app.appPlanKey || app.softwareAppId + ':' + $index) {
-                <article class="app-card" [class.group-card]="isGroupPlan(app)">
+                <div class="app-card" [class.group-card]="isGroupPlan(app)">
                   <div class="app-identity">
                     <div class="app-icon" [style.background]="app.iconBackground || (isGroupPlan(app) ? '#fff1f4' : '#f1edff')" aria-hidden="true">
-                      <span>{{ app.iconGlyph || app.name.charAt(0) || 'A' }}</span>
+                      @if (appLogo(app); as logo) {
+                        <img [src]="logo" alt="" />
+                      } @else {
+                        <span>{{ app.iconGlyph || app.name.charAt(0) || 'A' }}</span>
+                      }
                     </div>
                     <div class="app-copy">
                       <h3>{{ app.name }}</h3>
@@ -82,20 +85,13 @@
                       {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open App' }}<i>open_in_new</i>
                     </button>
                   }
-                </article>
+                </div>
               }
             </div>
           </section>
         }
       </div>
 
-      @if (groupApps().length > 0 && !accountContext.isGroupAccount()) {
-        <aside class="enterprise-banner">
-          <div class="banner-icon"><i>domain</i></div>
-          <div><h2>Part of an enterprise group plan?</h2><p>Your organization manages access and seat assignments.</p></div>
-          <a routerLink="/account/groups">View Group Details <i>arrow_forward</i></a>
-        </aside>
-      }
     }
   }
 </section>

@@ -14,6 +14,32 @@
   --sticky-title-top: 0rem;
 }
 
+.theme-toggle {
+  min-height: 2.55rem;
+  padding: .4rem .75rem !important;
+  border: 1px solid rgba(71, 85, 105, .28) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, .82) !important;
+  color: #172033 !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .1) !important;
+  white-space: nowrap;
+}
+
+.theme-toggle .material-symbols-outlined { font-size: 1.25rem; }
+.theme-toggle-label { font-size: .78rem; font-weight: 700; }
+
+.theme-toggle:hover {
+  border-color: #e2232d !important;
+  background: #e2232d !important;
+  color: #fff !important;
+}
+
+:host-context(html[data-theme='dark']) .theme-toggle {
+  border-color: #52617a !important;
+  background: #1d293b !important;
+  color: #f8fafc !important;
+}
+
 
 .app-shell.auth-route {
   position: relative;
@@ -2965,6 +2991,19 @@
     flex: 0 0 auto;
     gap: 0;
   }
+
+  .app-shell .theme-toggle,
+  .app-shell.home-route .theme-toggle,
+  .app-shell.category-route .theme-toggle {
+    width: 2.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    min-height: 2.25rem;
+    margin-right: .35rem;
+    padding: 0 !important;
+  }
+
+  .theme-toggle-label { display: none; }
 
   .app-shell .session .notification-menu,
   .app-shell .session .login-link,

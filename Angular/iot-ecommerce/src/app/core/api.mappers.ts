@@ -184,7 +184,11 @@ function normalizeOrderItem(raw: unknown): OrderItem {
     productTitle: toStringValue(pick(obj, 'productTitle', 'ProductTitle')) || undefined,
     sku: toStringValue(pick(obj, 'sku', 'Sku')) || undefined,
     productKind: toStringValue(pick(obj, 'productKind', 'ProductKind')) || undefined,
-    productLogoUrl: toStringValue(pick(obj, 'productLogoUrl', 'ProductLogoUrl')) || undefined
+    productLogoUrl: toStringValue(pick(obj, 'productLogoUrl', 'ProductLogoUrl')) || undefined,
+    discountAmount: toNumberValue(pick(obj, 'discountAmount', 'DiscountAmount')),
+    gstRate: toNumberValue(pick(obj, 'gstRate', 'GstRate')),
+    taxAmount: toNumberValue(pick(obj, 'taxAmount', 'TaxAmount')),
+    shippingAmount: toNumberValue(pick(obj, 'shippingAmount', 'ShippingAmount'))
   };
 }
 
@@ -218,6 +222,7 @@ function normalizeOrder(raw: unknown): Order {
     status: toOrderStatusValue(pick(obj, 'status', 'Status')),
     paymentStatus: toPaymentStatusValue(pick(obj, 'paymentStatus', 'PaymentStatus')),
     razorpayOrderId: toStringValue(pick(obj, 'razorpayOrderId', 'RazorpayOrderId')) || undefined,
+    razorpayPaymentId: toStringValue(pick(obj, 'razorpayPaymentId', 'RazorpayPaymentId')) || undefined,
     createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
     updatedAtUtc: toStringValue(pick(obj, 'updatedAtUtc', 'UpdatedAtUtc')),
     items,
@@ -440,6 +445,7 @@ function normalizeSoftwareApp(raw: unknown): SoftwareApp {
     planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
     licenseCount: toNumberValue(pick(obj, 'licenseCount', 'LicenseCount')) || undefined,
     appPlanKey: toStringValue(pick(obj, 'appPlanKey', 'AppPlanKey')) || undefined,
+    logoFileNameBase64: toStringValue(pick(obj, 'logoFileNameBase64', 'LogoFileNameBase64')) || undefined,
   };
 }
 
