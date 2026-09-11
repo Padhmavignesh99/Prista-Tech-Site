@@ -1,5 +1,5 @@
-import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild, effect, signal } from '@angular/core';
+import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { Component, ElementRef, HostListener, Inject, OnDestroy, PLATFORM_ID, ViewChild, effect, signal } from '@angular/core';
  
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -106,7 +106,8 @@ export class App implements OnDestroy {
     readonly notifications: NotificationsService,
     readonly nativePush: NativePushService,
     private readonly router: Router,
-    @Inject(DOCUMENT) private readonly document: Document
+    @Inject(DOCUMENT) private readonly document: Document,
+    @Inject(PLATFORM_ID) platformId: object
   ) {
     if (typeof window !== 'undefined' && window.history.scrollRestoration) {
       window.history.scrollRestoration = 'manual';
@@ -130,6 +131,7 @@ export class App implements OnDestroy {
       this.productViewAnimating = /^\/products\/[^/]+$/.test(event.url);
     });
 
+    if (isPlatformBrowser(platformId)) {
     this.footerProductsSub = this.api.getProducts().subscribe({
       next: (products) => {
         this.footerProducts.set(products.slice(0, 4));
@@ -156,6 +158,11 @@ export class App implements OnDestroy {
       error: () => this.siteNavigation.set(DEFAULT_SITE_NAVIGATION)
     });
     this.loadCmsNavigation();
+    } else {
+      // The server-rendered route owns its page data. Header/footer catalogue
+      // refreshes are browser-only so they cannot hold SSR stabilization open.
+      this.cmsNavigationReady.set(true);
+    }
 
     this.updateBodyClasses();
     this.applyMobileFontScale();
@@ -166,7 +173,9 @@ export class App implements OnDestroy {
       this.lastScrollY = window.scrollY;
       window.addEventListener('cms-navigation-updated', this.cmsNavigationRefreshHandler);
     }
-    void this.initializeNativeDeepLinks();
+    if (isPlatformBrowser(platformId)) {
+      void this.initializeNativeDeepLinks();
+    }
   }
 
   logout(): void {
@@ -498,6 +507,7 @@ export class App implements OnDestroy {
   }
 
   get hideChromeLayout(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
     return this.isAuthRoute || this.isChatRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
   }
 

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["angular:styles/component:css;8036f7e0ca2014cd28aff6c3004dd142daf3d4903fc4fc3faa0e7105fabfaf9d;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/shared/toast.component.ts"],
+  "sourcesContent": ["\n    .toast {\n      position: fixed;\n      top: calc(var(--header-height, 5.3rem) + 0.85rem);\n      right: 1rem;\n      background: #0f7589;\n      color: #fff;\n      padding: .65rem .85rem;\n      border-radius: .6rem;\n      z-index: 4100;\n      box-shadow: 0 8px 20px rgba(0, 0, 0, .18);\n      font-weight: 600;\n      max-width: min(92vw, 440px);\n    }\n  "],
+  "mappings": ";AACI,CAAC;AACC,YAAU;AACV,OAAK,KAAK,IAAI,eAAe,EAAE,QAAQ,EAAE;AACzC,SAAO;AACP,cAAY;AACZ,SAAO;AACP,WAAS,OAAO;AAChB,iBAAe;AACf,WAAS;AACT,cAAY,EAAE,IAAI,KAAK,KAAK,CAAC,EAAE,CAAC,EAAE,CAAC,EAAE;AACrC,eAAa;AACb,aAAW,IAAI,IAAI,EAAE;AACvB;",
+  "names": []
+}

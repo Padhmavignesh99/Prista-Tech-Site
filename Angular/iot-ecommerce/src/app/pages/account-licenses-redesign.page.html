@@ -1,0 +1,123 @@
+<main class="licenses-page">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a routerLink="/account">Account</a>
+    <span class="separator" aria-hidden="true">&nbsp;/&nbsp;</span>
+    <span>Purchase Licenses</span>
+  </nav>
+
+  <header class="page-header">
+    <div>
+      <h1>Purchased Licenses</h1>
+      <p>Manage enterprise seat allocations, active subscriptions, and renewal terms across office groups.</p>
+    </div>
+  </header>
+
+  <section class="summary-grid" aria-label="License summary">
+    <article class="summary-card">
+      <div class="summary-heading"><span>ACTIVE <span class="desktop-word">LICENSES</span></span><i class="summary-icon green material-symbols-outlined">check_circle</i></div>
+      <p class="metric"><strong>{{ allocatedSeats() }}</strong><span>/ {{ seatCapacity() }} allocated <span class="desktop-word">seats</span></span></p>
+      <div class="progress"><i [style.width.%]="allocatedSeats() / seatCapacity() * 100"></i></div>
+    </article>
+    <article class="summary-card">
+      <div class="summary-heading"><span>GROUP PLANS</span><i class="summary-icon purple material-symbols-outlined">groups</i></div>
+      <p class="metric"><strong>{{ groupPlanCount() }}</strong><span class="metric-pill purple">{{ groupPlanCount() || 0 }} Teams</span></p>
+      <small>Shared across development &amp; IoT teams</small>
+    </article>
+    <article class="summary-card">
+      <div class="summary-heading"><span><span class="desktop-word">INDIVIDUAL </span>PLANS</span><i class="summary-icon blue material-symbols-outlined">person</i></div>
+      <p class="metric"><strong>{{ individualPlanCount() }}</strong><span class="metric-pill blue">Single User</span></p>
+      <small>Direct workstation node subscriptions</small>
+    </article>
+    <article class="summary-card expiring">
+      <div class="summary-heading"><span>EXPIRING <span class="desktop-word">IN </span>&lt;90<span class="desktop-word"> DAYS</span><span class="mobile-word">D</span></span><i class="summary-icon orange material-symbols-outlined">schedule</i></div>
+      <p class="metric"><strong>{{ expiringCount() }}</strong><span class="metric-pill orange">Action <span class="desktop-word">Recommended</span><span class="mobile-word">req.</span></span></p>
+      <small>Next renewal within 90 days</small>
+    </article>
+  </section>
+
+  <section class="filter-panel">
+    <div class="filter-top">
+      <div class="plan-tabs" role="tablist" aria-label="Plan type">
+        <button type="button" [class.active]="planFilter() === 'all'" (click)="setPlanFilter('all')">All Licenses <b>{{ rows().length }}</b></button>
+        <button type="button" [class.active]="planFilter() === 'group'" (click)="setPlanFilter('group')"><i class="dot purple"></i>Group Plans <b>{{ groupPlanCount() }}</b></button>
+        <button type="button" [class.active]="planFilter() === 'individual'" (click)="setPlanFilter('individual')"><i class="dot blue"></i>Individual Plans <b>{{ individualPlanCount() }}</b></button>
+      </div>
+      <div class="select-filters">
+        <label><span>Group:</span><select [value]="groupFilter()" (change)="setGroupFilter($any($event.target).value)"><option value="all">All groups</option>@for (group of groupOptions(); track group.id) { <option [value]="group.id">{{ group.name }}</option> }</select></label>
+        <label><span>Software:</span><select [value]="softwareFilter()" (change)="setSoftwareFilter($any($event.target).value)"><option value="all">All software</option>@for (software of softwareOptions(); track software.id) { <option [value]="software.id">{{ software.name }}</option> }</select></label>
+        <label><span>Status:</span><select [value]="statusFilter()" (change)="setStatusFilter($any($event.target).value)"><option value="all">All Status</option><option value="active">Active</option><option value="expired">Expired</option></select></label>
+      </div>
+    </div>
+    <div class="search-row">
+      <label class="search-field"><span class="material-symbols-outlined">search</span><input #searchBox type="search" [value]="searchTerm()" (input)="setSearch($any($event.target).value)" placeholder="Search by software name, license ID, or user email..." /></label>
+      <button type="button" class="mobile-filter-button" aria-label="Clear filters" (click)="clearFilters()"><span class="material-symbols-outlined">filter_alt</span></button>
+      <button type="button" class="reset-button" [disabled]="!hasActiveFilters()" (click)="clearFilters()">Reset Filters</button>
+    </div>
+  </section>
+
+  <section class="license-results">
+    @if (loading()) {
+      <div class="state-message">Loading subscriptions...</div>
+    } @else if (error()) {
+      <div class="state-message error">{{ error() }}</div>
+    } @else if (!filteredRows().length) {
+      <div class="state-message">No licenses match the selected filters.</div>
+    } @else {
+      <div class="desktop-table-wrap">
+        <table>
+          <thead><tr><th>USER</th><th>PLAN TYPE</th><th>GROUP / SCOPE</th><th>SOFTWARE</th><th>LICENSE ID</th><th>SEATS</th><th>VALIDITY (START → END)</th><th>STATUS</th><th>ACTION</th></tr></thead>
+          <tbody>
+            @for (row of pagedRows(); track row.viewKey || row.subscriptionId) {
+              <tr>
+                <td><div class="user-cell"><span class="avatar">{{ userInitials() }}</span><span><strong>{{ currentUserLabel() }}</strong><small>{{ currentUserEmail() }}</small></span></div></td>
+                <td><span class="plan-badge" [class.group]="isGroupPlan(row)"><i></i>{{ resolvePlanType(row) }}</span></td>
+                <td><span class="scope-cell"><span class="material-symbols-outlined">apartment</span>{{ isGroupPlan(row) ? (row.groupName || 'Not assigned') : '—' }}</span></td>
+                <td><div class="software-cell"><span class="app-logo">{{ appCode(row) }}</span><span><strong>{{ softwareLabel(row) }}</strong><small>{{ softwareTier(row) }}</small></span></div></td>
+                <td><code>{{ licenseBundleLabel(row) }} <span class="material-symbols-outlined">content_copy</span></code><small>{{ isGroupPlan(row) ? softwareLabel(row) + "'s Licenses" : 'Standalone node' }}</small></td>
+                <td><strong>{{ licenseCount(row) }}</strong> <span class="muted">{{ licenseCount(row) === 1 ? 'License' : 'Licenses' }}</span></td>
+                <td><span>{{ formatDate(row.startOn) }} → {{ formatDate(row.expiredOn) }}</span><small [class.warn-text]="statusClass(row) === 'warning'">{{ renewalNote(row) }}</small></td>
+                <td><span class="status-pill" [class]="statusClass(row)"><i></i>{{ statusLabel(row) }}</span></td>
+                <td>
+                  @if (isExpired(row) || statusClass(row) === 'warning') { <a class="row-action renew" [routerLink]="['/products', row.productId]">Renew</a> }
+                  @else if (canCancel(row)) { <button type="button" class="row-action" (click)="cancel(row)">{{ cancellingSubscriptionId() === row.subscriptionId ? 'Cancelling...' : 'Manage' }}</button> }
+                  @else { <a class="row-action" routerLink="/account/groups">Details</a> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mobile-card-list">
+        @for (row of pagedRows(); track row.viewKey || row.subscriptionId) {
+          <article class="license-card" [class.needs-attention]="statusClass(row) === 'warning'">
+            <header>
+              <div class="software-cell"><span class="app-logo">{{ appCode(row) }}</span><span><strong>{{ softwareLabel(row) }}</strong><small>{{ softwareTier(row) }}</small></span></div>
+              <div class="card-status"><span class="plan-badge" [class.group]="isGroupPlan(row)">{{ resolvePlanType(row) }}</span><span class="status-pill" [class]="statusClass(row)"><i></i>{{ statusLabel(row) }}</span></div>
+            </header>
+            <dl>
+              <div><dt>Assigned User:</dt><dd><span class="tiny-avatar">{{ userInitials() }}</span>{{ currentUserLabel() }} <small>({{ isGroupPlan(row) ? row.groupName || 'Team' : 'Direct node' }})</small></dd></div>
+              <div><dt>License ID:</dt><dd><code>{{ licenseBundleLabel(row) }} <span class="material-symbols-outlined">content_copy</span></code></dd></div>
+              <div><dt>Allocated Seats:</dt><dd><b>{{ licenseCount(row) }} {{ licenseCount(row) === 1 ? 'License' : 'Licenses' }}</b></dd></div>
+              <div><dt>Term:</dt><dd>{{ formatDate(row.startOn) }} → {{ formatDate(row.expiredOn) }}<small [class.warn-text]="statusClass(row) === 'warning'">{{ renewalNote(row) }}</small></dd></div>
+            </dl>
+            <footer>
+              @if (isExpired(row) || statusClass(row) === 'warning') { <a class="card-button renew" [routerLink]="['/products', row.productId]">Renew License</a><a class="card-button" routerLink="/account/groups">Details</a> }
+              @else if (canCancel(row)) { <a class="card-button" routerLink="/account/groups">Manage Seats</a><button type="button" class="card-button cancel" (click)="cancel(row)">Cancel Plan</button> }
+              @else { <a class="card-button" routerLink="/account/groups">Details</a> }
+            </footer>
+          </article>
+        }
+      </div>
+    }
+
+    <footer class="results-footer">
+      <div class="result-count">Showing <b>{{ rangeStart() }} to {{ rangeEnd() }}</b> of <b>{{ filteredRows().length }}</b> <span class="desktop-word">results</span><span class="page-size desktop-word">Page size: <b>{{ pageSize }}</b></span></div>
+      <div class="pagination"><button type="button" [disabled]="currentPage() === 1" (click)="previousPage()">Prev</button>@for (page of pageNumbers(); track page) { <button type="button" [class.active]="currentPage() === page" (click)="goToPage(page)">{{ page }}</button> }<button type="button" [disabled]="currentPage() === totalPages()" (click)="nextPage()">Next</button></div>
+    </footer>
+  </section>
+
+  @if (actionError()) { <p class="action-message error">{{ actionError() }}</p> }
+  @if (actionMessage()) { <p class="action-message success">{{ actionMessage() }}</p> }
+
+</main>

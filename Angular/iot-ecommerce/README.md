@@ -28,10 +28,15 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 To start a local development server, run:
 
 ```bash
-ng serve
+npm start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Use the project start script instead of a global `ng serve` command. It starts the
+Angular/Vite server with the request-header allowance required while older
+localhost authentication cookies are being migrated to their API-only scope.
+Once the server is running, open your browser and navigate to
+`http://localhost:4200/`. The application automatically reloads when source
+files change.
 
 ## Code scaffolding
 

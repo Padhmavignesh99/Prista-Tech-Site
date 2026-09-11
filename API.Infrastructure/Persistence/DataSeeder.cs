@@ -446,8 +446,8 @@ public static class DataSeeder
         // large blobs and the detail endpoint must remain available immediately.
         var products = await db.Products
             .Where(product =>
-                product.LogoFileName == null ||
-                !product.ProductImages.Any(image => image.IsActive != false))
+                product.LogoFileName == null || product.LogoFileName.Length == 0 ||
+                !product.ProductImages.Any(image => image.IsActive != false && image.ImageData.Length > 0))
             .Include(product => product.ProductImages)
             .ToListAsync();
 
@@ -459,22 +459,32 @@ public static class DataSeeder
         var defaultMedia = await db.CatalogDefaultMedia.AsNoTracking()
             .ToDictionaryAsync(media => media.MediaKey, media => media.ImageData);
         var catalogDirectory = Path.Combine(environment.ContentRootPath, "SeedData", "catalog");
-        var sensorPreview = defaultMedia.GetValueOrDefault("hardware-preview") ?? ReadSeedAsset(catalogDirectory, "industrial-iot-sensor-preview.png");
-        var softwarePreview = defaultMedia.GetValueOrDefault("software-preview") ?? ReadSeedAsset(catalogDirectory, "prista-nexus-dashboard-preview.png");
-        var appLogo = defaultMedia.GetValueOrDefault("catalog-logo") ?? ReadSeedAsset(catalogDirectory, "prista-nexus-logo.png");
+        var sensorPreview = ResolveSeedMedia(defaultMedia, catalogDirectory, "hardware-preview", "industrial-iot-sensor-preview.png");
+        var softwarePreview = ResolveSeedMedia(defaultMedia, catalogDirectory, "software-preview", "prista-nexus-dashboard-preview.png");
+        var appLogo = ResolveSeedMedia(defaultMedia, catalogDirectory, "catalog-logo", "prista-nexus-logo.png");
 
         if (sensorPreview.Length == 0 || softwarePreview.Length == 0 || appLogo.Length == 0)
         {
             return;
         }
 
+        // PostgreSQL databases are created from the current model rather than the
+        // SQL Server migration that originally inserted these defaults. Persist the
+        // fallback files as well, so every provider keeps the reusable media in DB.
+        AddDefaultMediaIfMissing(db, defaultMedia, "hardware-preview", sensorPreview);
+        AddDefaultMediaIfMissing(db, defaultMedia, "software-preview", softwarePreview);
+        AddDefaultMediaIfMissing(db, defaultMedia, "catalog-logo", appLogo);
+
         foreach (var product in products)
         {
             // Every seeded catalog record has a card logo and a preview image. The
             // images live in the database so API responses remain self-contained.
-            product.LogoFileName ??= appLogo;
+            if (product.LogoFileName is not { Length: > 0 })
+            {
+                product.LogoFileName = appLogo;
+            }
 
-            if (product.ProductImages.All(image => image.IsActive == false))
+            if (!product.ProductImages.Any(image => image.IsActive != false && image.ImageData.Length > 0))
             {
                 product.ProductImages.Add(new ProductImage
                 {
@@ -486,6 +496,31 @@ public static class DataSeeder
         }
 
         await db.SaveChangesAsync();
+    }
+
+    private static byte[] ResolveSeedMedia(
+        IReadOnlyDictionary<string, byte[]> storedMedia,
+        string directory,
+        string mediaKey,
+        string fileName) =>
+        storedMedia.TryGetValue(mediaKey, out var data) && data.Length > 0
+            ? data
+            : ReadSeedAsset(directory, fileName);
+
+    private static void AddDefaultMediaIfMissing(
+        AppDbContext db,
+        IReadOnlyDictionary<string, byte[]> storedMedia,
+        string mediaKey,
+        byte[] imageData)
+    {
+        if (!storedMedia.ContainsKey(mediaKey))
+        {
+            db.CatalogDefaultMedia.Add(new CatalogDefaultMedia
+            {
+                MediaKey = mediaKey,
+                ImageData = imageData
+            });
+        }
     }
 
     private static byte[] ReadSeedAsset(string directory, string fileName)

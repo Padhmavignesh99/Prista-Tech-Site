@@ -1,6 +1,7 @@
 using API.Application.Composition;
 using API.Data;
 using API.Infrastructure.Composition;
+using API.Infrastructure.Persistence;
 using API.Presentation.Composition;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,11 +26,22 @@ if (app.Environment.IsDevelopment() || migrateOnly)
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     if (db.Database.IsRelational())
     {
-        var pendingMigrations = (await db.Database.GetPendingMigrationsAsync()).ToArray();
-        if (pendingMigrations.Length > 0)
+        if (db.Database.IsNpgsql())
         {
-            app.Logger.LogInformation("Applying {MigrationCount} pending database migration(s): {Migrations}", pendingMigrations.Length, string.Join(", ", pendingMigrations));
-            await db.Database.MigrateAsync();
+            // The checked-in migrations were generated for SQL Server. For a new
+            // PostgreSQL database, create the current provider-specific model;
+            // an existing restored database is left intact.
+            await db.Database.EnsureCreatedAsync();
+            await DatabaseViewInitializer.EnsureRequiredViewsAsync(db);
+        }
+        else
+        {
+            var pendingMigrations = (await db.Database.GetPendingMigrationsAsync()).ToArray();
+            if (pendingMigrations.Length > 0)
+            {
+                app.Logger.LogInformation("Applying {MigrationCount} pending database migration(s): {Migrations}", pendingMigrations.Length, string.Join(", ", pendingMigrations));
+                await db.Database.MigrateAsync();
+            }
         }
         app.Logger.LogInformation("Database schema is current.");
     }

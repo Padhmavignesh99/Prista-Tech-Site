@@ -12,7 +12,11 @@ public static class ApiMappingExtensions
             item.ProductId,
             item.PlanType,
             item.Quantity,
-            item.UnitPrice
+            item.UnitPrice,
+            item.ProductTitle,
+            item.Sku,
+            item.ProductKind.ToString(),
+            $"/api/products/{item.ProductId}/logo"
         );
 
     public static OrderResponseDto ToDto(this Order order) =>
@@ -30,7 +34,19 @@ public static class ApiMappingExtensions
             order.RazorpayPaymentId,
             order.CreatedAtUtc,
             order.UpdatedAtUtc,
-            order.Items.Select(i => i.ToDto()).ToList()
+            order.Items.Select(i => i.ToDto()).ToList(),
+            order.Shipments
+                .OrderByDescending(shipment => shipment.UpdatedAtUtc)
+                .Select(shipment => new OrderShipmentResponseDto(
+                    shipment.Id,
+                    shipment.Carrier,
+                    shipment.TrackingNumber,
+                    shipment.Status.ToString(),
+                    shipment.DispatchedAtUtc,
+                    shipment.DeliveredAtUtc,
+                    shipment.UpdatedAtUtc
+                ))
+                .ToList()
         );
 
     public static CartItemResponseDto ToDto(this CartItem item) =>
@@ -195,6 +211,15 @@ public static class ApiMappingExtensions
                     p.PlanPoints,
                     p.IsActive
                 ))
+                .ToList(),
+            product.LogoFileName is { Length: > 0 }
+                ? $"/api/products/{product.ProductId}/logo"
+                : null,
+            product.ProductImages
+                .Where(i => i.IsActive != false && i.ImageData != null && i.ImageData.Length > 0)
+                .OrderBy(i => i.SortOrder)
+                .ThenBy(i => i.ProductImageId)
+                .Select(i => $"/api/products/{product.ProductId}/preview-images/{i.ProductImageId}")
                 .ToList()
         );
 

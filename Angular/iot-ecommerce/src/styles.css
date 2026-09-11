@@ -1367,24 +1367,17 @@ a {
   body .app-shell .content-shell app-account-groups-page .sync-main{height:auto!important;min-height:calc(100vh - 78px)!important;overflow:visible!important;background:#fff!important}
 }
 
-/* My Apps owns the entire canvas below the fixed header. Keep this override at
-   the end of the global stylesheet so legacy white page surfaces cannot cover
-   the route background. */
+/* My Apps owns the clean dashboard canvas below the fixed header. */
 .app-shell.my-apps-route .content-shell {
   min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
   padding-bottom: 0 !important;
-  background-color: #e8eef3 !important;
-  background-image: url('/my-apps-office-background.jpeg') !important;
-  background-position: center center !important;
-  background-repeat: no-repeat !important;
-  background-size: cover !important;
+  background: #f7f9fc !important;
 }
 
 .app-shell.my-apps-route .page-container,
-.app-shell.my-apps-route app-my-apps-page,
-.app-shell.my-apps-route app-my-apps-page .my-shell {
+.app-shell.my-apps-route app-my-apps-page {
   min-height: calc(100vh - var(--header-height, 5.3rem)) !important;
-  background: transparent !important;
+  background: #f7f9fc !important;
 }
 
 .app-shell.my-apps-route .page-container {
@@ -1393,24 +1386,6 @@ a {
   border-radius: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
-}
-
-/* Purchased apps remain solid cards over the photographic page background. */
-.app-shell.my-apps-route app-my-apps-page .app-library-card {
-  background: #fff !important;
-  background-color: #fff !important;
-  background-image: none !important;
-  border: 1px solid #e1e5ea !important;
-  box-shadow: 0 14px 38px rgba(15, 23, 42, .2) !important;
-  opacity: 1 !important;
-}
-
-/* Once apps are present, use a clean Play Store-style white catalog canvas.
-   The office image remains visible only for the empty My Apps state. */
-.app-shell.my-apps-route app-my-apps-page .my-shell.has-apps {
-  background: #fff !important;
-  background-color: #fff !important;
-  background-image: none !important;
 }
 
 /* The cart owns the full canvas below the header. The office photograph is
@@ -1570,3 +1545,236 @@ app-workspace-chat-page .pinned-message-menu button{display:flex;align-items:cen
 app-workspace-chat-page .pinned-message-menu button:hover,app-workspace-chat-page .pinned-message-menu button:focus-visible{background:#f5f6f6;outline:none}
 app-workspace-chat-page .pinned-message-menu button span{color:#54656f;font-size:21px}
 @media(max-width:900px){app-workspace-chat-page .pinned-message-bar{top:-22px;margin:-22px -16px 8px;padding:0 14px}app-workspace-chat-page .pinned-message-menu{right:8px}}
+
+/* Embedded seat assignment: override legacy standalone-form mobile rules. */
+app-account-assign-licenses-page .metric-grid article{background:#fff!important;border:1px solid #e2e8f0!important;box-shadow:0 10px 24px rgba(15,23,42,.09)!important}
+app-account-assign-licenses-page .modal-backdrop{position:fixed;z-index:5000;inset:0;display:grid;place-items:center;padding:28px;background:rgba(15,23,42,.52);backdrop-filter:blur(3px)}
+app-account-assign-licenses-page .assignment-modal{position:relative;width:min(1500px,calc(100vw - 56px));max-height:calc(100dvh - 56px);overflow:auto;border:1px solid #dbe2ec;border-radius:18px;background:#f7f9fc;box-shadow:0 28px 80px rgba(15,23,42,.3)}
+app-account-assign-licenses-page .modal-close{position:absolute;z-index:4;top:16px;right:16px;display:grid;width:36px;height:36px;padding:0;border:1px solid #dbe2ec;border-radius:50%;place-items:center;background:#fff;color:#64748b;box-shadow:0 3px 12px rgba(15,23,42,.12);cursor:pointer}
+app-account-assign-licenses-page .modal-close i{font-family:'Material Symbols Outlined';font-style:normal;font-size:20px}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .title-row{padding-right:72px!important;background:#fff}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .form-card{background:#f7f9fc}
+@media(max-width:850px){
+  app-account-assign-licenses-page .modal-backdrop{align-items:end;padding:0;background:rgba(15,23,42,.48)}
+  app-account-assign-licenses-page .assignment-modal{width:100vw;max-height:92dvh;border-width:1px 0 0;border-radius:18px 18px 0 0}
+  app-account-assign-licenses-page .modal-close{top:12px;right:12px;width:32px;height:32px}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .title-row{padding-right:54px!important}
+  app-account-assign-licenses-page .license-page{width:calc(100vw - 50px)!important;max-width:calc(100vw - 50px)!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .form-shell{width:100%!important;padding:0!important;background:#fff!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .title-row{display:grid!important;grid-template-columns:minmax(0,1fr) 76px!important;align-items:center!important;padding:18px 17px!important;border:0!important;border-bottom:1px solid #edf1f6!important;border-radius:0!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page h2{margin:0 0 4px!important;font-size:15px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .title-row p{font-size:12px!important;line-height:1.35!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .count-panel{min-width:0!important;margin:0!important;padding:8px!important;border:1px solid #dbe2ec!important;border-radius:9px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .count-panel strong{font-size:18px!important;color:#111b30!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .count-panel span{font-size:9px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .form-card{gap:15px!important;padding:18px 17px!important;border:0!important;border-radius:0!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .assignment-grid{grid-template-columns:1fr!important;gap:15px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .section-label label{font-size:12px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .section-label span{font-size:10px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .group-select,
+  app-account-assign-licenses-page app-account-assign-license-form-page .member-dropdown-toggle{min-height:38px!important;padding:7px 10px!important;border-style:solid!important;border-radius:8px!important;background:#fff!important;font-size:12px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .member-dropdown-toggle span,
+  app-account-assign-licenses-page app-account-assign-license-form-page .member-dropdown-toggle small{font-size:11px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-grid{grid-template-columns:1fr!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-option{grid-template-columns:22px 38px minmax(0,1fr)!important;min-height:0!important;padding:10px!important;border:1px solid #dbe2ec!important;border-radius:11px!important;background:#fff!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-option.checked{border:2px solid #ed1747!important;background:#fffafb!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-option input{width:16px!important;height:16px!important;margin:7px 0 0!important;accent-color:#ed1747!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-logo{width:34px!important;height:34px!important;border-radius:8px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-text{gap:1px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-text strong{font-size:12px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-status{padding:2px 5px!important;border-radius:4px!important;background:#ed1747!important;color:#fff!important;font-size:8px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .app-text small{font-size:10px!important;line-height:1.35!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .seat-notice{padding:10px!important;font-size:11px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .actions{grid-template-columns:1fr 1fr!important;gap:9px!important;padding-top:13px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .actions button{min-width:0!important;min-height:36px!important;border:0!important;border-radius:8px!important;background:#f1f5f9!important;color:#334155!important;font-size:12px!important}
+  app-account-assign-licenses-page app-account-assign-license-form-page .actions button[type=submit]{background:#ed1747!important;color:#fff!important}
+}
+
+/* Authoritative popup surface after the generic transparent content rules. */
+app-account-assign-licenses-page .modal-backdrop{
+  box-sizing:border-box!important;
+  place-items:start center!important;
+  padding:24px 32px!important;
+  overflow:hidden!important;
+  background:rgba(15,23,42,.58)!important;
+  backdrop-filter:blur(4px)!important;
+}
+app-account-assign-licenses-page .assignment-modal{
+  box-sizing:border-box!important;
+  width:min(1180px,calc(100vw - 64px))!important;
+  max-height:calc(100dvh - 150px)!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  border:1px solid #d7dee9!important;
+  border-radius:18px!important;
+  background:#fff!important;
+  box-shadow:0 28px 80px rgba(15,23,42,.34)!important;
+  scrollbar-width:thin;
+  scrollbar-color:#cbd5e1 transparent;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page,
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .form-shell{
+  display:block!important;
+  width:100%!important;
+  max-width:none!important;
+  background:#fff!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .title-row{
+  position:sticky!important;
+  z-index:3!important;
+  top:0!important;
+  padding:22px 76px 18px 28px!important;
+  border:0!important;
+  border-bottom:1px solid #e6ebf2!important;
+  border-radius:18px 18px 0 0!important;
+  background:#fff!important;
+  box-shadow:0 3px 10px rgba(15,23,42,.04)!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .load-error{
+  margin:16px 28px 0!important;
+  padding:11px 14px!important;
+  border:1px solid #f3a7b1!important;
+  border-radius:10px!important;
+  background:#fff3f4!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .form-card{
+  gap:16px!important;
+  padding:18px 28px 24px!important;
+  border:0!important;
+  border-radius:0 0 18px 18px!important;
+  background:#f8fafc!important;
+  box-shadow:none!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .seat-notice{
+  padding:12px 15px!important;
+  border:1px solid #f1cf69!important;
+  border-radius:11px!important;
+  background:#fffaf0!important;
+  box-shadow:none!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .group-select,
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .member-dropdown-toggle{
+  min-height:44px!important;
+  border:1px solid #b9c7d8!important;
+  border-radius:9px!important;
+  background:#fff!important;
+  box-shadow:0 5px 12px rgba(15,23,42,.05)!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .app-option{
+  padding:12px 14px!important;
+  border:1px solid #d7dee9!important;
+  border-radius:11px!important;
+  background:#fff!important;
+  box-shadow:0 4px 12px rgba(15,23,42,.04)!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .app-option.checked{
+  border:2px solid #ed1747!important;
+  background:#fffafb!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .actions{
+  position:sticky!important;
+  z-index:2!important;
+  bottom:-24px!important;
+  margin:0 -28px -24px!important;
+  padding:15px 28px!important;
+  border-top:1px solid #e3e8ef!important;
+  background:#fff!important;
+  box-shadow:0 -8px 22px rgba(15,23,42,.06)!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .actions button{
+  min-width:150px!important;
+  min-height:42px!important;
+  border:1px solid #dbe2ec!important;
+  border-radius:9px!important;
+  background:#fff!important;
+  box-shadow:0 5px 14px rgba(15,23,42,.08)!important;
+}
+app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .actions button[type=submit]{
+  border-color:#ed1747!important;
+  background:#ed1747!important;
+  color:#fff!important;
+}
+app-account-assign-licenses-page .modal-close{
+  position:sticky!important;
+  z-index:6!important;
+  top:14px!important;
+  float:right!important;
+  margin:14px 14px -50px 0!important;
+  border:0!important;
+  background:#ed1747!important;
+  color:#fff!important;
+  box-shadow:0 8px 18px rgba(237,23,71,.28)!important;
+}
+
+@media(max-width:850px){
+  app-account-assign-licenses-page .modal-backdrop{padding:12px!important;place-items:start center!important}
+  app-account-assign-licenses-page .assignment-modal{width:calc(100vw - 24px)!important;max-height:calc(100dvh - 110px)!important;border:1px solid #d7dee9!important;border-radius:16px!important}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .title-row{padding:17px 52px 15px 16px!important;border-radius:16px 16px 0 0!important}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .load-error{margin:12px 16px 0!important;padding:9px 11px!important}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .form-card{padding:14px 16px 18px!important;border-radius:0 0 16px 16px!important}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .actions{bottom:-18px!important;margin:0 -16px -18px!important;padding:12px 16px!important}
+  app-account-assign-licenses-page .assignment-modal app-account-assign-license-form-page .actions button{min-width:0!important;min-height:38px!important}
+  app-account-assign-licenses-page .modal-close{top:10px!important;margin:10px 10px -42px 0!important}
+}
+/* Keep the shared site chrome permanently available around the Account dashboard. */
+.app-shell:has(app-account-page)>.header-shell.header-hidden{
+  transform:none!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+}
+.app-shell:has(app-account-page)>.content-shell{
+  margin-top:calc(var(--header-offset) + var(--header-height))!important;
+  padding:0!important;
+}
+.app-shell:has(app-account-page)>.content-shell>.page-container{width:100%!important;max-width:none!important;padding:0!important}
+body:has(app-account-page){padding:0!important;background:#f7f9fc!important}
+app-account-page .heading-actions button,
+app-account-page .heading-actions button i{color:#344258!important}
+app-account-page .heading-actions a,
+app-account-page .heading-actions a i{color:#fff!important}
+app-account-page .live-pill,
+app-account-page .live-pill span{color:#047857!important}
+app-account-page .role{color:#dc2626!important}
+app-account-page .identity-copy p,
+app-account-page .identity-copy p span{color:#657894!important}
+app-account-page .identity-copy .mono{color:#657894!important}
+app-account-page .desktop-profile-tools>span{color:#72839a!important}
+app-account-page .desktop-profile-tools>span b{color:#144c4c!important}
+app-account-page .account-tile .tile-action,
+app-account-page .account-tile .tile-action span,
+app-account-page .account-tile .tile-action i{color:var(--tone)!important}
+app-account-page .developer-tile h3{color:#fff!important}
+app-account-page .developer-tile .tile-action,
+app-account-page .developer-tile .tile-action span,
+app-account-page .developer-tile .tile-action i{color:#fda4af!important}
+
+/* Purchased Licenses keeps its wide dashboard canvas inside the standard site chrome. */
+body:has(app-account-licenses-redesign-page){padding:0!important;background:#f7f9fc!important}
+.app-shell:has(app-account-licenses-redesign-page)>.content-shell{padding:0!important;background:#f7f9fc!important}
+.app-shell:has(app-account-licenses-redesign-page)>.content-shell>.page-container{width:100%!important;max-width:none!important;min-height:auto!important;border:0!important;border-radius:0!important;background:#f7f9fc!important;padding:0!important;box-shadow:none!important;backdrop-filter:none!important}
+
+/* Keep the mobile order-filter dialog anchored to the viewport, not the 3D page canvas. */
+.app-shell:has(app-user-orders-page)>.content-shell{perspective:none!important}
+.app-shell:has(app-user-orders-page)>.content-shell>.page-container{transform:none!important;perspective:none!important;backdrop-filter:none!important}
+.app-shell:has(app-user-orders-page .mobile-filter-overlay)>.content-shell{z-index:7000!important}
+@media(max-width:700px){
+  app-account-page .mobile-titlebar h1{font-size:29px!important}
+  app-account-page .mobile-titlebar span{font-size:14px!important}
+  app-account-page .identity-name{font-size:19px!important}
+  app-account-page .identity-copy p,app-account-page .identity-copy p span,app-account-page .identity-plan span,app-account-page .switch-org{font-size:14px!important}
+  app-account-page .identity-copy .mono,app-account-page .tile-badge{font-size:12px!important}
+  app-account-page .identity-plan b,app-account-page .account-mobile-nav span{font-size:11px!important}
+  app-account-page .quick-tabs a,app-account-page .logout-button{font-size:14px!important}
+  app-account-page .mobile-section-heading h2{font-size:15px!important}
+  app-account-page .mobile-section-heading span,app-account-page .account-tile.featured .tile-badge{font-size:13px!important}
+  app-account-page .tile-main h3,app-account-page .account-tile.featured h3{font-size:16px!important}
+  app-account-page .identity-name,
+  app-account-page .identity-name span{color:#fff!important}
+  app-account-page .identity-copy p,
+  app-account-page .identity-copy p span{color:#d8e0e9!important}
+  app-account-page .identity-copy .mono{color:#2dd4bf!important}
+  app-account-page .identity-plan span{color:#d6dde5!important}
+  app-account-page .identity-plan b,
+  app-account-page .switch-org,
+  app-account-page .switch-org i{color:#49e5d1!important}
+}

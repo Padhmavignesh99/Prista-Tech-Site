@@ -8,6 +8,8 @@ import { routes } from './app.routes';
 
 describe('App', () => {
   beforeEach(async () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: () => undefined });
+    Object.defineProperty(window, 'scrollTo', { configurable: true, value: () => undefined });
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
@@ -59,5 +61,56 @@ describe('App', () => {
     expect(root.querySelector('.blog-footer')).toBeNull();
     expect(activeBlogLink?.classList.contains('active')).toBe(true);
     expect(activeBlogLink?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps the standard chrome and simplified content on the Purchase Licenses route', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/account/license');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const breadcrumb = root.querySelector('.breadcrumbs')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(fixture.componentInstance.hideChromeLayout).toBe(false);
+    expect(root.querySelector('.header-shell')).toBeTruthy();
+    expect(root.querySelector('.footer-hik')).toBeTruthy();
+    expect(breadcrumb).toBe('Account / Purchase Licenses');
+    expect(root.textContent).not.toContain('Export CSV');
+    expect(root.textContent).not.toContain('Purchase New License');
+    expect(root.textContent).not.toContain('Need to transfer licenses');
+  });
+
+  it('renders the simplified Assign Licenses header and one search control', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/account/user');
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const search = root.querySelector('.assignment-search');
+    expect(root.textContent).not.toContain('Active Tier');
+    expect(root.textContent).not.toContain('Distribute purchased app seats');
+    expect(root.textContent).not.toContain('Export Log');
+    expect(root.textContent).not.toContain('Assign Available Seat');
+    expect(search).toBeTruthy();
+    expect(search?.querySelectorAll('i').length).toBe(1);
+    expect(search?.querySelector('input')).toBeTruthy();
+    expect(search?.querySelector('button')).toBeNull();
+  });
+
+  it('keeps the standard mobile navigation structure on Group pages', () => {
+    const fixture = TestBed.createComponent(App);
+    Object.defineProperty(fixture.componentInstance, 'isMyGroupRoute', { get: () => true });
+    fixture.detectChanges();
+
+    const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.mobile-home-nav > a')]
+      .map(link => link.textContent?.trim());
+    expect(labels).toEqual(['Home', 'Product', 'Software', 'Account']);
+    expect(labels).not.toContain('Requests');
+    expect(labels).not.toContain('Profile');
   });
 });

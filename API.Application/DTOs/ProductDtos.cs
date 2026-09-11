@@ -61,7 +61,9 @@ public record ProductResponseDto(
     bool ShowUserReviewForm,
     bool IsUpcoming,
     bool? IsActive,
-    IReadOnlyList<ProductPlanResponseDto> ProductPlans
+    IReadOnlyList<ProductPlanResponseDto> ProductPlans,
+    string? LogoUrl = null,
+    IReadOnlyList<string>? ProductPreviewImageUrls = null
 );
 
 public class UpsertProductRequest

@@ -38,6 +38,7 @@ export interface Order {
   createdAtUtc: string;
   updatedAtUtc: string;
   items: OrderItem[];
+  shipments: OrderShipment[];
 }
 
 export interface OrderItem {
@@ -47,6 +48,20 @@ export interface OrderItem {
   planType?: string;
   quantity: number;
   unitPrice: number;
+  productTitle?: string;
+  sku?: string;
+  productKind?: string;
+  productLogoUrl?: string;
+}
+
+export interface OrderShipment {
+  id: number;
+  carrier: string;
+  trackingNumber: string;
+  status: string;
+  dispatchedAtUtc?: string;
+  deliveredAtUtc?: string;
+  updatedAtUtc: string;
 }
 
 export interface ProductCategory {
@@ -78,7 +93,9 @@ export interface Product {
   productCategoryName: string;
   subcategoryId?: number;
   logoFileNameBase64?: string;
+  logoUrl?: string;
   productPreviewImagesBase64?: string[];
+  productPreviewImageUrls?: string[];
   smallBannerImageBase64?: string;
   productPdfBase64?: string;
   isApp?: boolean;

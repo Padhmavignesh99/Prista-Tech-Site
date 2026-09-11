@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -35,12 +35,12 @@ type SubscriptionOption = {
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <section class="form-shell">
-      <p class="breadcrumb"><a routerLink="/account">Account</a> / <a routerLink="/account/user">Assign Licenses</a> / <span>{{ isEdit ? 'Update' : 'Add' }}</span></p>
+    <section class="form-shell" [class.embedded]="embedded">
+      @if (!embedded) { <p class="breadcrumb"><a routerLink="/account">Account</a> / <a routerLink="/account/user">Assign Licenses</a> / <span>{{ isEdit ? 'Update' : 'Add' }}</span></p> }
       <div class="title-row">
         <div>
-          <h2>{{ isEdit ? 'Update Assignment' : 'Add Assignment' }}</h2>
-          <p>Select a group, choose group members, then check the app licenses to assign.</p>
+          <h2>{{ isEdit ? 'Update Assignment' : (embedded ? 'Add New Seat Assignment' : 'Add Assignment') }}</h2>
+          <p>{{ embedded ? 'Select a group, pick eligible team members, and check the target app licenses to bind.' : 'Select a group, choose group members, then check the app licenses to assign.' }}</p>
         </div>
         <div class="count-panel" aria-live="polite">
           <strong>{{ selectedMemberIds.length }}</strong>
@@ -51,6 +51,9 @@ type SubscriptionOption = {
       @if (error) { <p class="error load-error" role="alert">{{ error }}</p> }
 
       <form (ngSubmit)="save()" class="form-card">
+        @if (embedded && selectedGroupId && selectableMemberOptions.length === 0) {
+          <div class="seat-notice"><i>warning_amber</i><span><b>Notice for {{ selectedGroupName }}:</b> All members in this group currently have active licenses. Select another group or unassign existing seats to re-allocate.</span></div>
+        }
         <div class="assignment-grid">
           <section class="field-block panel-block">
             <div class="section-label">
@@ -166,22 +169,23 @@ type SubscriptionOption = {
         </div>
 
         <div class="actions">
-          <button type="button" routerLink="/account/user">Cancel</button>
+          <button type="button" (click)="cancel()">Cancel</button>
           <button type="submit" [disabled]="saving || subscriptionOptions.length === 0 || activeGroups.length === 0">
-            {{ saving ? 'Saving...' : (isEdit ? 'Update' : 'Create') }}
+            {{ saving ? 'Saving...' : (isEdit ? 'Update' : (embedded ? 'Create Assignment' : 'Create')) }}
           </button>
         </div>
       </form>
     </section>
   `,
   styles: [`
-    .form-shell{max-width:1180px;margin:0 auto;padding:1.25rem;color:#0f2033}
+    .form-shell{max-width:1180px;margin:0 auto;padding:1.25rem;color:#0f2033}.form-shell.embedded{max-width:none;padding:0}
     .breadcrumb{margin:0 0 1rem;font-size:1rem}.breadcrumb a{color:#007c9f}.breadcrumb span{color:#333}
-    .title-row{display:flex;justify-content:space-between;gap:1rem;align-items:flex-end;margin-bottom:1rem}
+    .title-row{display:flex;justify-content:space-between;gap:1rem;align-items:flex-end;margin-bottom:1rem}.embedded .title-row{padding:26px 30px 18px;margin:0;border-bottom:1px solid #edf1f6}.embedded .title-row h2{position:relative;padding-left:20px;font-size:19px}.embedded .title-row h2:before{content:'';position:absolute;left:0;top:9px;width:9px;height:9px;border-radius:50%;background:#ed1747}.embedded .title-row p{font-size:13px}.embedded .count-panel{min-width:140px;text-align:center}
     h2{margin:.1rem 0;font-size:1.8rem;color:#091d2f}.title-row p{margin:.25rem 0 0;color:#4f6475}
     .count-panel{min-width:140px;border:1px solid #d8dde3;border-radius:.5rem;padding:.65rem .8rem;background:#f8fbff;text-align:right}
     .count-panel strong{display:block;font-size:1.5rem}.count-panel span{font-size:.85rem;color:#526579}
-    .form-card{display:grid;gap:1.2rem;padding:1.15rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff;box-shadow:0 10px 28px rgba(15,32,51,.06)}
+    .form-card{display:grid;gap:1.2rem;padding:1.15rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff;box-shadow:0 10px 28px rgba(15,32,51,.06)}.embedded .form-card{padding:28px 30px;border:0;border-radius:0;box-shadow:none}.embedded .app-option.checked{border:2px solid #ed1747;background:#fffafb}.embedded .app-option input{accent-color:#ed1747}.embedded .actions{padding-top:18px;border-top:1px solid #edf1f6}.embedded .actions button{min-width:140px;border-radius:9px;color:#475569}.embedded .actions button[type=submit]{background:#ed1747;color:#fff;font-weight:700}
+    .seat-notice{display:flex;align-items:center;gap:14px;padding:15px 18px;border:1px solid #f6d976;border-radius:12px;background:#fffaf0;color:#a64a16}.seat-notice i{font-family:'Material Symbols Outlined';font-style:normal;width:38px;height:38px;display:grid;place-items:center;border-radius:9px;background:#fff0bd;color:#c66b13}
     .assignment-grid{display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);gap:1rem}
     .field-block{display:grid;gap:.45rem;position:relative}label{font-weight:600}.required{color:#c20000}
     .panel-block{align-content:start}.section-label{display:flex;justify-content:space-between;gap:.75rem;align-items:center}.section-label span{font-size:.9rem;color:#64748b}
@@ -213,6 +217,9 @@ type SubscriptionOption = {
   `]
 })
 export class AccountAssignLicenseFormPageComponent implements OnInit {
+  @Input() embedded = false;
+  @Output() assignmentSaved = new EventEmitter<void>();
+  @Output() dismissed = new EventEmitter<void>();
   private readonly api = inject(ApiService);
   private readonly softwareApps = inject(SoftwareAppsService);
   private readonly route = inject(ActivatedRoute);
@@ -236,6 +243,7 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
   saving = false;
 
   get isEdit(): boolean { return this.assignLicenseId !== null; }
+  get selectedGroupName(): string { return this.activeGroups.find((group) => group.groupId === this.selectedGroupId)?.name || 'this group'; }
 
   get activeGroups(): GroupItem[] {
     return (this.groups ?? [])
@@ -338,6 +346,14 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
 
   isSubscriptionSelected(subscriptionId: number): boolean {
     return this.selectedSubscriptionIds.includes(subscriptionId);
+  }
+
+  cancel(): void {
+    if (this.embedded) {
+      this.dismissed.emit();
+      return;
+    }
+    void this.router.navigateByUrl('/account/user');
   }
 
   save(): void {
@@ -663,6 +679,14 @@ export class AccountAssignLicenseFormPageComponent implements OnInit {
     await this.softwareApps.refreshMyApps();
     if (this.selectedGroupId > 0) {
       await this.softwareApps.refreshGroupApps(this.selectedGroupId);
+    }
+    if (this.embedded) {
+      this.selectedMemberIds = [];
+      this.selectedSubscriptionIds = [];
+      this.saving = false;
+      this.loadFormData(null);
+      this.assignmentSaved.emit();
+      return;
     }
     await this.router.navigateByUrl('/account/user');
   }

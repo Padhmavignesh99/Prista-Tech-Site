@@ -30,7 +30,6 @@ import { WishlistPageComponent } from './pages/wishlist.page';
 import { CategoriesPageComponent } from './pages/categories.page';
 import { SiteContentPageComponent } from './pages/site-content.page';
 import { SoftwarePageComponent } from './pages/software.page';
-import { MyAppsPageComponent } from './pages/my-apps.page';
 import { AccountPageComponent } from './pages/account.page';
 import { AccountSecurityPageComponent } from './pages/account-security.page';
 import { NotificationsPageComponent } from './pages/notifications.page';
@@ -49,7 +48,7 @@ export const routes: Routes = [
   { path: 'technologies/:slug', component: SiteContentPageComponent, data: { section: 'technologies' } },
   { path: 'pages/:slug', loadComponent: () => import('./pages/cms-custom.page').then((m) => m.CmsCustomPageComponent) },
   { path: 'software', component: SoftwarePageComponent },
-  { path: 'my-apps', component: MyAppsPageComponent },
+  { path: 'my-apps', loadComponent: () => import('./pages/my-apps.page').then((m) => m.MyAppsPageComponent) },
   { path: 'cart', component: CartPageComponent },
   { path: 'wishlist', component: WishlistPageComponent },
   { path: 'checkout', component: CheckoutPageComponent },
@@ -70,7 +69,7 @@ export const routes: Routes = [
   { path: 'account/security', component: AccountSecurityPageComponent },
   {
     path: 'account/license',
-    loadComponent: () => import('./pages/account-licenses.page').then((m) => m.AccountLicensesPageComponent)
+    loadComponent: () => import('./pages/account-licenses-redesign.page').then((m) => m.AccountLicensesRedesignPageComponent)
   },
   {
     path: 'account/location',

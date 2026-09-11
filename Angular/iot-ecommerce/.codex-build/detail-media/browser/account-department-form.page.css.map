@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["angular:styles/component:css;c86743ade58ccc57e3ae8e7a82f1436494fa7acea9efe76d4769846c859c9ab5;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/account-department-form.page.ts"],
+  "sourcesContent": [".form-shell{max-width:760px;margin:0 auto;padding:1rem}.form-card{display:grid;gap:.8rem;padding:1rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff}label{display:grid;gap:.35rem}input{padding:.45rem;border:1px solid #c7ced8;border-radius:.3rem}.actions{display:flex;gap:.6rem}.actions button{padding:.45rem .8rem}.error{color:#b00020}"],
+  "mappings": ";AAAA,CAAC;AAAW,aAAU;AAAM,UAAO,EAAE;AAAK,WAAQ;AAAI;AAAC,CAAC;AAAU,WAAQ;AAAK,OAAI;AAAM,WAAQ;AAAK,UAAO,IAAI,MAAM;AAAQ,iBAAc;AAAM,cAAW;AAAI;AAAC;AAAM,WAAQ;AAAK,OAAI;AAAM;AAAC;AAAM,WAAQ;AAAO,UAAO,IAAI,MAAM;AAAQ,iBAAc;AAAK;AAAC,CAAC;AAAQ,WAAQ;AAAK,OAAI;AAAK;AAAC,CAA/B,QAAwC;AAAO,WAAQ,OAAO;AAAK;AAAC,CAAC;AAAM,SAAM;AAAO;",
+  "names": []
+}

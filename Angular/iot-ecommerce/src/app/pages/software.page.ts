@@ -7,7 +7,7 @@ import { Product, SoftwareApp } from '../core/models';
 import { CartService } from '../core/cart.service';
 import { ToastService } from '../core/toast.service';
 import { ApiService } from '../core/api.service';
-import { toImageDataUrl } from '../core/image-data-url';
+import { productLogoImageSrc } from '../core/image-data-url';
 
 @Component({
   selector: 'app-software-page',
@@ -607,8 +607,7 @@ export class SoftwarePageComponent implements OnInit {
 
   appLogoSrc(app: SoftwareApp): string {
     const product = this.softwareProductById().get(app.softwareAppId);
-    const logoBase64 = product?.logoFileNameBase64?.trim();
-    return toImageDataUrl(logoBase64, this.placeholderImage);
+    return productLogoImageSrc(product, this.placeholderImage);
   }
 
   scrollRelease(direction: -1 | 1): void {

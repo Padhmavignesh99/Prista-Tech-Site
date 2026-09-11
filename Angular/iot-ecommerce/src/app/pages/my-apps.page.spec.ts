@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
@@ -11,6 +12,7 @@ import { MyAppsPageComponent } from './my-apps.page';
 
 describe('MyAppsPageComponent group account', () => {
   it('renders an assigned app with its Open app button', async () => {
+    const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const app = {
       softwareAppId: 300,
       code: 'SPC',
@@ -59,7 +61,7 @@ describe('MyAppsPageComponent group account', () => {
         { provide: ToastService, useValue: { show: vi.fn() } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } }
+          useValue: { queryParamMap }
         }
       ]
     }).compileComponents();
@@ -72,6 +74,11 @@ describe('MyAppsPageComponent group account', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Developer Team Applications');
     expect(text).toContain('SPC');
-    expect(text).toContain('Open app');
+    expect(text).toContain('Open App');
+    expect(fixture.nativeElement.querySelector('.breadcrumb')).toBeNull();
+
+    queryParamMap.next(convertToParamMap({ from: 'account' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.breadcrumb')?.textContent?.replace(/\s+/g, '')).toBe('Account/MyApps');
   });
 });

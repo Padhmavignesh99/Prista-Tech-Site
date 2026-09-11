@@ -6,7 +6,21 @@ public record OrderItemResponseDto(
     int ProductId,
     string? PlanType,
     int Quantity,
-    decimal UnitPrice
+    decimal UnitPrice,
+    string? ProductTitle = null,
+    string? Sku = null,
+    string? ProductKind = null,
+    string? ProductLogoUrl = null
+);
+
+public record OrderShipmentResponseDto(
+    long Id,
+    string Carrier,
+    string TrackingNumber,
+    string Status,
+    DateTime? DispatchedAtUtc,
+    DateTime? DeliveredAtUtc,
+    DateTime UpdatedAtUtc
 );
 
 public record OrderResponseDto(
@@ -23,7 +37,8 @@ public record OrderResponseDto(
     string? RazorpayPaymentId,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    IReadOnlyList<OrderItemResponseDto> Items
+    IReadOnlyList<OrderItemResponseDto> Items,
+    IReadOnlyList<OrderShipmentResponseDto>? Shipments = null
 );
 
 public record CartItemResponseDto(

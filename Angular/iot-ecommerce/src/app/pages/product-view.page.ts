@@ -11,7 +11,7 @@ import { SoftwareAppsService } from '../core/software-apps.service';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
-import { toImageDataUrl } from '../core/image-data-url';
+import { productLogoImageSrc, productPreviewImageSources, toImageDataUrl } from '../core/image-data-url';
 
 type SoftwarePlanCard = {
   productPlanId?: number;
@@ -1351,7 +1351,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   logoSrc(product: Product): string {
-    return toImageDataUrl(product.logoFileNameBase64, this.placeholderImage);
+    return productLogoImageSrc(product, this.placeholderImage);
   }
 
   hasText(value: string | null | undefined): value is string {
@@ -1370,9 +1370,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   previewImages(product: Product): string[] {
-    return (product.productPreviewImagesBase64 ?? [])
-      .map((item) => (item || '').trim())
-      .filter((item) => item.length > 0);
+    return productPreviewImageSources(product);
   }
 
   previewImageSrc(product: Product): string {

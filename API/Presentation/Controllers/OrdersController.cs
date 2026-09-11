@@ -100,7 +100,12 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
                 ProductId = item.ProductId,
                 PlanType = item.IsGroupPlan ? "Group Plan" : "Individual Plan",
                 Quantity = item.Quantity,
-                UnitPrice = unitPrice
+                UnitPrice = unitPrice,
+                ProductTitle = products[item.ProductId].Title,
+                Sku = $"PRISTA-{item.ProductId}",
+                ProductKind = products[item.ProductId].IsApp == true
+                    ? ProductKind.Software
+                    : ProductKind.Physical
             });
         }
 
@@ -200,6 +205,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         var orders = await dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.Shipments)
             .Where(o => o.UserId == userId)
             .OrderByDescending(o => o.CreatedAtUtc)
             .ToListAsync();
@@ -220,6 +226,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         var order = await dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.Shipments)
             .FirstOrDefaultAsync(o => o.Id == id);
 
         if (order is null)
@@ -242,6 +249,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         var orders = await dbContext.Orders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.Shipments)
             .OrderByDescending(o => o.CreatedAtUtc)
             .ToListAsync();
         return Ok(orders.Select(o => o.ToDto()));

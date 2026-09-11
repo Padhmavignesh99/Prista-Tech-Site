@@ -20,4 +20,9 @@
     <ProjectReference Include="..\API\API.csproj" />
     <ProjectReference Include="..\API.Infrastructure\API.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\API\SeedData\catalog\*.png" Link="SeedData\catalog\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

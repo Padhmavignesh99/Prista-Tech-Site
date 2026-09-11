@@ -90,6 +90,9 @@ public static class DependencyInjection
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            // Keep the private antiforgery cookie off Angular/Vite document,
+            // asset, and HMR requests. All protected API routes live below /api.
+            options.Cookie.Path = "/api";
             options.HeaderName = "X-XSRF-TOKEN";
         });
         services.AddExceptionHandler<CommerceExceptionHandler>();

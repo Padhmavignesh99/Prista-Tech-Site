@@ -42,8 +42,8 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         if (isApp.HasValue)
         {
             query = isApp.Value
-                ? query.Where(p => p.IsApp == true || p.ProductCategory.Type == "Software")
-                : query.Where(p => p.IsApp != true && p.ProductCategory.Type != "Software");
+                ? query.Where(p => p.IsApp == true)
+                : query.Where(p => p.IsApp != true);
         }
 
         if (upcoming.HasValue)
@@ -231,7 +231,20 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             return NotFound();
         }
 
-        return Ok(product.ToDto());
+        var response = product.ToDto();
+        if (!canViewInactive)
+        {
+            // Public detail pages consume dedicated media URLs. Avoid embedding
+            // multi-megabyte Base64 blobs in the JSON response; admin edit still
+            // requests includeInactive=true and receives the original values.
+            response = response with
+            {
+                LogoFileNameBase64 = null,
+                ProductPreviewImagesBase64 = Array.Empty<string>()
+            };
+        }
+
+        return Ok(response);
     }
 
     [HttpGet("{id:int}/logo")]
@@ -255,6 +268,36 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         }
 
         return File(product.LogoFileName, DetectImageContentType(product.LogoFileName));
+    }
+
+    [HttpGet("{id:int}/preview-images/{imageId:int}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetProductPreviewImage(int id, int imageId)
+    {
+        var image = await dbContext.ProductImages
+            .AsNoTracking()
+            .Where(item => item.ProductId == id && item.ProductImageId == imageId)
+            .Select(item => new
+            {
+                item.ImageData,
+                item.IsActive,
+                ProductIsActive = item.Product.IsActive
+            })
+            .FirstOrDefaultAsync();
+
+        if (image is null
+            || image.IsActive == false
+            || (image.ProductIsActive != true && !User.IsInRole("Admin")))
+        {
+            return NotFound();
+        }
+
+        if (image.ImageData.Length == 0)
+        {
+            return NotFound("Product preview image not found.");
+        }
+
+        return File(image.ImageData, DetectImageContentType(image.ImageData));
     }
 
     [HttpGet("{id:int}/pdf")]

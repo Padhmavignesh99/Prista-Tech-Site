@@ -1,21 +1,21 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { AccountContextService } from '../core/account-context.service';
 import { Order, SoftwareApp, Subscription } from '../core/models';
 
 type AccountTile = {
   title: string;
   icon: string;
-  tint: string;
-  imageUrl?: string;
-  route?: string;
-  queryParams?: Record<string, string | number | boolean>;
-  adminOnly?: boolean;
-  requiresPurchasedSubscription?: boolean;
-  requiresBusinessSubscription?: boolean;
+  tone: string;
+  mobileTone?: string;
+  route: string;
+  queryParams?: Record<string, string>;
+  action: string;
+  featured?: boolean;
+  requiresPurchasedPlan?: boolean;
+  requiresGroupPlan?: boolean;
 };
 
 @Component({
@@ -23,428 +23,128 @@ type AccountTile = {
   standalone: true,
   imports: [RouterLink],
   template: `
-    <section class="account-shell">
-      <div class="account-head">
-        <h2>Account</h2>
-        <a class="create-group-btn" routerLink="/account/groups/create">
-          <span aria-hidden="true">+</span>
-          Create Group
-        </a>
+    <main class="account-dashboard">
+      <header class="mobile-titlebar">
+        <h1>Account Settings</h1>
+        <a class="mobile-create-group" routerLink="/account/groups/create"><i class="material-symbols-outlined">add</i>Create Group</a>
+      </header>
+
+      <div class="desktop-heading">
+        <div class="heading-row">
+          <h1>Account Settings</h1>
+          <div class="heading-actions"><a routerLink="/account/groups/create"><i class="material-symbols-outlined">add</i>Create Group</a></div>
+        </div>
       </div>
 
       <div class="tiles-grid">
         @for (tile of tiles(); track tile.title) {
-          @if (tile.route) {
-            <a class="tile" [routerLink]="tile.route" [queryParams]="tile.queryParams">
-              <div class="tile-media">
-                @if (tile.title === 'Group') {
-                  <span class="tile-icon material-symbols-outlined material-groups-icon" [style.color]="tile.tint" aria-hidden="true">groups</span>
-                } @else if (tile.imageUrl) {
-                  <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
-                } @else {
-                  <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
-                }
-              </div>
-              <div class="tile-copy">
-                <p>{{ tile.title }}</p>
-              </div>
-            </a>
-          } @else {
-            <div class="tile tile-disabled">
-              <div class="tile-media">
-                @if (tile.title === 'Group') {
-                  <span class="tile-icon material-symbols-outlined material-groups-icon" [style.color]="tile.tint" aria-hidden="true">groups</span>
-                } @else if (tile.imageUrl) {
-                  <img class="tile-image" [src]="tile.imageUrl" [alt]="tile.title" />
-                } @else {
-                  <span class="tile-icon" [style.color]="tile.tint" [innerHTML]="tile.icon" aria-hidden="true"></span>
-                }
-              </div>
-              <div class="tile-copy">
-                <p>{{ tile.title }}</p>
-              </div>
-            </div>
-          }
+          <a class="account-tile" [class.featured]="tile.featured" [style.--tone]="tile.tone" [style.--mobile-tone]="tile.mobileTone || tile.tone" [routerLink]="tile.route" [queryParams]="tile.queryParams">
+            <div class="tile-main"><span class="icon-box"><i class="material-symbols-outlined">{{ tile.icon }}</i></span>@if (!tile.featured) { <i class="mobile-chevron material-symbols-outlined">chevron_right</i> }<h3>{{ tile.title }}</h3></div>
+            <div class="tile-action"><span>{{ tile.action }}</span><i class="material-symbols-outlined">chevron_right</i></div>
+          </a>
         }
       </div>
-    </section>
+
+    </main>
   `,
   styles: `
-    .account-shell {
-      max-width: 1680px;
-      margin: 0 auto;
-      padding: 1.2rem 1rem 2rem;
-      color: #2f2f2f;
-    }
-    .account-shell h2 {
-      margin: 0;
-      font-size: 2rem;
-      font-weight: 500;
-    }
-    .account-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin: 0 0 1rem;
-    }
-    .create-group-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: .45rem;
-      border: 1px solid #0d9488;
-      border-radius: .45rem;
-      background: #0d9488;
-      color: #fff;
-      padding: .7rem 1rem;
-      text-decoration: none;
-      font-size: 1rem;
-      font-weight: 700;
-      line-height: 1;
-      white-space: nowrap;
-      transition: background .12s ease, border-color .12s ease, transform .12s ease;
-    }
-    .create-group-btn:hover {
-      background: #0f766e;
-      border-color: #0f766e;
-      transform: translateY(-1px);
-    }
-    .create-group-btn span {
-      display: grid;
-      place-items: center;
-      width: 1.25rem;
-      height: 1.25rem;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, .18);
-      font-size: 1.2rem;
-      line-height: 1;
-    }
-    .tiles-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: .8rem;
-    }
-    .tile {
-      position: relative;
-      border: 1px solid #d7d7d7;
-      border-radius: .85rem;
-      background: #f5f5f5;
-      padding: .95rem;
-      text-decoration: none;
-      color: inherit;
-      display: grid;
-      gap: .75rem;
-      min-height: 234px;
-    }
-    .tile-disabled {
-      opacity: .94;
-    }
-    .tile-media {
-      border-radius: .5rem;
-      background: #ececec;
-      display: grid;
-      place-items: center;
-      min-height: 170px;
-    }
-    .tile-icon {
-      display: inline-flex;
-      width: 88px;
-      height: 88px;
-      align-items: center;
-      justify-content: center;
-      font-size: 3rem;
-      line-height: 1;
-    }
-    .tile-icon :is(svg) {
-      width: 100%;
-      height: 100%;
-      fill: currentColor;
-    }
-    .tile-image {
-      width: 158px;
-      height: 132px;
-      object-fit: contain;
-      object-position: center;
-      display: block;
-      mix-blend-mode: multiply;
-      border-radius: .45rem;
-      filter: saturate(1.04);
-    }
-    .account-shell .tile-icon,
-    .account-shell .tile-icon:hover,
-    .account-shell .tile-image,
-    .account-shell .tile-image:hover {
-      transform: none !important;
-      box-shadow: none !important;
-      transition: none !important;
-    }
-    .account-shell .tile-image:hover {
-      filter: saturate(1.04) !important;
-    }
-    .tile-image[src="/account-my-orders.png"] {
-      width: 150px;
-      height: 150px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-my-orders.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-wishlist-icon.png"] {
-      width: 150px;
-      height: 150px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-wishlist-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-my-apps-laptop-icon.png"] {
-      width: 185px;
-      height: 150px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-my-apps-laptop-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-notifications-bell-icon.png"] {
-      width: 150px;
-      height: 158px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-notifications-bell-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-security-icon.png"] {
-      width: 150px;
-      height: 160px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-security-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-address-icon.png"] {
-      width: 170px;
-      height: 160px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-address-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile-image[src="/account-groups-icon.png"] {
-      width: 145px;
-      height: 160px;
-      border-radius: 0;
-      filter: none !important;
-      mix-blend-mode: normal;
-    }
-    .tile-image[src="/account-groups-icon.png"]:hover {
-      filter: none !important;
-    }
-    .tile p {
-      margin: 0;
-      font-size: 1.05rem;
-      font-weight: 500;
-      color: #242424;
-    }
-    .material-groups-icon { font-size: 5.5rem; }
-    .tile-subtitle { color: #64748b; font-size: .78rem; line-height: 1.25; }
-    .group-menu-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .15rem; }
-    .group-menu-links a { border: 1px solid #b7cbe3; border-radius: 999px; background: #fff; color: #175a97; padding: .3rem .58rem; font-size: .72rem; font-weight: 700; line-height: 1; text-decoration: none; }
-    .group-menu-links a:hover, .group-menu-links a:focus-visible { border-color: #1769b0; background: #1769b0; color: #fff; }
-    @media (max-width: 1200px) {
-      .tiles-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
-    @media (max-width: 900px) {
-      .tiles-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .tile { min-height: 212px; }
-      .tile-media { min-height: 148px; }
-      .tile-icon { width: 76px; height: 76px; }
-      .tile-image { width: 136px; height: 114px; }
-    }
-    @media (max-width: 560px) {
-      .account-shell { padding: 1.15rem .65rem 7rem; background: #f8f8ff; min-height: calc(100vh - 4rem); }
-      .account-head { align-items: center; margin: 0 .25rem 1rem; }
-      .account-shell h2 { font-size: 1.35rem; color: #111827; }
-      .create-group-btn { justify-content: center; padding: .45rem .7rem; border-radius: .3rem; font-size: .62rem; }
-      .create-group-btn span { display: none; }
-      .tiles-grid { grid-template-columns: 1fr; gap: .5rem; }
-      .tile { grid-template-columns: 3rem minmax(0, 1fr); align-items: center; min-height: 56px; gap: .65rem; padding: .45rem .6rem; border: 1px solid #cbd5e1; border-radius: .45rem; background: #fff; box-shadow: none; }
-      .tile-media { width: 3rem; min-height: 3rem; height: 3rem; border-radius: .25rem; background: #f1f5f9; }
-      .tile-icon {
-        width: 2.35rem;
-        height: 2.35rem;
-        max-width: 2.35rem;
-        max-height: 2.35rem;
-        overflow: hidden;
-        font-size: 1.45rem;
-        line-height: 1;
-      }
-      .tile-icon :is(svg) { width: 100%; height: 100%; }
-      .tile-image, .tile-image[src="/account-my-orders.png"], .tile-image[src="/account-wishlist-icon.png"], .tile-image[src="/account-my-apps-laptop-icon.png"], .tile-image[src="/account-notifications-bell-icon.png"], .tile-image[src="/account-security-icon.png"], .tile-image[src="/account-address-icon.png"], .tile-image[src="/account-groups-icon.png"] { width: 2.35rem; height: 2.35rem; object-fit: contain; border-radius: .15rem; }
-      .tile-copy { min-width: 0; }
-      .tile p { font-size: .72rem; line-height: 1.1; color: #111827; }
-    }
+    :host{display:block;color:#111a2e;font-family:Inter,Arial,sans-serif}*{box-sizing:border-box}a{color:inherit;text-decoration:none}button,input{font:inherit}.account-dashboard{min-height:100vh;padding:58px 40px 40px;background:#f7f9fc}.mobile-titlebar,.mobile-search,.quick-tabs,.mobile-section-heading,.logout-button,.account-mobile-nav,.mobile-only,.mobile-badge,.mobile-status{display:none}.desktop-heading{margin:0 auto 38px;max-width:1520px}.desktop-heading nav{display:flex;align-items:center;gap:11px;margin-bottom:18px;color:#8ca0ba;font-size:15px;font-weight:600}.desktop-heading nav b{height:28px;max-width:116px;padding:5px 11px;border:1px solid #fecaca;border-radius:8px;color:#dc2626;background:#fff1f2;font-weight:600;line-height:1.05}.heading-row{display:flex;align-items:center;justify-content:space-between;gap:28px}.title-line{display:flex;align-items:center;gap:14px}h1{margin:0;font-size:38px;letter-spacing:-1.7px;line-height:1.05}.heading-row p{margin:8px 0 0;color:#667a96;font-size:18px}.live-pill{display:inline-flex;align-items:center;gap:8px;min-width:109px;padding:6px 13px;border:1px solid #9debcf;border-radius:999px;color:#047857;background:#ecfdf5;font-size:14px;line-height:1}.live-pill b{width:8px;height:8px;border-radius:50%;background:#34d399}.heading-actions{display:flex;gap:15px}.heading-actions button,.heading-actions a{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;border:1px solid #d8e0eb;border-radius:10px;background:#fff;color:#344258;padding:0 20px;font-weight:600;box-shadow:0 2px 4px #0f172a14}.heading-actions a{min-width:188px;border-color:#c81925;color:#fff;background:#df1f2a;font-size:17px}.heading-actions i{font-size:20px}
+    .identity-card{position:relative;display:flex;align-items:center;gap:20px;max-width:1520px;min-height:122px;margin:0 auto 40px;padding:25px;border:1px solid #dce5ef;border-radius:20px;background:linear-gradient(105deg,#fff 76%,#f2fcfb);box-shadow:0 2px 4px #0f172a14}.avatar-wrap{position:relative;flex:0 0 auto}.identity-avatar{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;color:#fff;background:linear-gradient(145deg,#07564f,#091729);font-size:24px;font-weight:800}.presence{position:absolute;right:-1px;bottom:0;width:21px;height:21px;border:3px solid #fff;border-radius:50%;background:#10b981}.identity-copy{min-width:0}.identity-name{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:750}.verified{display:none}.role{padding:5px 10px;border:1px solid #fecaca;border-radius:6px;color:#dc2626;background:#fff1f2;font-size:13px;font-weight:500}.identity-copy p{display:flex;align-items:center;gap:10px;margin:5px 0 0;color:#657894;font-size:15px}.identity-copy p b{color:#c9d3df}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}.edit-profile,.identity-plan,.switch-org{display:none}.desktop-profile-tools{display:flex;align-items:center;gap:16px;margin-left:auto}.desktop-profile-tools>span{display:flex;align-items:center;gap:7px;width:226px;height:36px;padding:0 15px;border:1px solid #e1e7ef;border-radius:9px;color:#72839a;background:#f5f7fa;font-size:14px}.desktop-profile-tools>span b{color:#144c4c}.desktop-profile-tools>span i{margin-left:auto;color:#f59e0b;font-size:18px}.desktop-profile-tools label{display:flex;align-items:center;width:275px;height:36px;padding:0 12px;border:1px solid #d5deea;border-radius:9px;background:#fff}.desktop-profile-tools label i{color:#91a4bd;font-size:20px}.desktop-profile-tools input{width:100%;border:0;outline:0;color:#344258;background:transparent;padding:0 9px}
+    .tiles-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:25px;max-width:1520px;margin:0 auto 40px}.account-tile,.developer-tile{overflow:hidden;min-height:234px;border:1px solid #dce5ef;border-radius:20px;background:#fff;box-shadow:0 2px 3px #0f172a12}.tile-main{position:relative;min-height:175px;padding:30px}.icon-box{display:grid;place-items:center;width:61px;height:61px;border:1px solid color-mix(in srgb,var(--tone) 20%,white);border-radius:15px;color:var(--tone);background:color-mix(in srgb,var(--tone) 8%,white);box-shadow:0 2px 3px #0f172a0d}.icon-box i{font-size:31px;font-variation-settings:'wght' 400}.tile-main h3{margin:27px 0 0;font-size:21px;line-height:1.15}.tile-badge{position:absolute;top:44px;right:30px;min-width:82px;padding:6px 13px;border:1px solid color-mix(in srgb,var(--tone) 25%,white);border-radius:999px;color:var(--tone);background:color-mix(in srgb,var(--tone) 7%,white);font-size:13px;text-align:center}.tile-action{display:flex;align-items:center;justify-content:space-between;min-height:59px;padding:0 30px;border-top:1px solid #e8edf3;color:var(--tone);background:#fbfcfe;font-size:15px;font-weight:600}.tile-action i{font-size:23px}.mobile-chevron{display:none}.developer-tile{--tone:#ff8e96;color:#fff;border-color:#8d1d22;background:linear-gradient(140deg,#8b1c20,#270e1c)}.developer-tile .icon-box{border-color:#ffffff40;color:#74efe5;background:#ffffff1f}.developer-tile .tile-badge{border-color:#a61d25;color:#fda4af;background:#25060d40}.developer-tile .tile-action{border-color:#ffffff14;color:#fda4af;background:#100f1d94}.desktop-status{display:flex;align-items:center;justify-content:space-between;gap:20px;max-width:1520px;min-height:72px;margin:0 auto;padding:0 25px;border:1px solid #dce5ef;border-radius:20px;background:#fff;color:#667a96;box-shadow:0 2px 3px #0f172a0f;font-size:14px}.desktop-status p{display:flex;align-items:center;gap:7px;margin:0}.desktop-status p i{width:13px;height:13px;margin-right:7px;border-radius:50%;background:#10b981}.desktop-status nav{display:flex;gap:35px}@media(max-width:1100px) and (min-width:701px){.tiles-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.desktop-profile-tools label{display:none}}
+    @media(max-width:700px){:host{font-family:Inter,Arial,sans-serif}.account-dashboard{width:100vw;min-height:100dvh;overflow-x:hidden;padding:0 21px 118px;background:#f8fafc}.desktop-heading,.desktop-status,.desktop-profile-tools,.desktop-only,.developer-tile,.desktop-badge{display:none}.mobile-only{display:inline}.mobile-titlebar{display:flex;align-items:center;justify-content:space-between;height:99px;margin:0 -21px;padding:21px 26px 15px;border-bottom:1px solid #dfe6ee;background:#f8fafc}.mobile-titlebar span{color:#e71f4b;font-size:14px;font-weight:800;letter-spacing:.2px}.mobile-titlebar h1{margin-top:8px;font-size:29px;letter-spacing:-.5px}.mobile-title-actions{display:flex;align-items:center;gap:17px}.round-action,.mini-avatar{position:relative;display:grid;place-items:center;width:46px;height:46px;border:1px solid #dce4ed;border-radius:50%;background:#fff;box-shadow:0 2px 4px #0f172a14}.round-action i{color:#526277;font-size:23px}.round-action b{position:absolute;top:7px;right:7px;width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#10b981}.mini-avatar{border:2px solid #164e50;color:#fff;background:#101a2d;font-size:16px;font-weight:700}.identity-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;width:100%;min-width:0;align-items:center;gap:0 16px;min-height:164px;margin:20px 0;padding:20px;border:0;border-radius:20px;color:#fff;background:linear-gradient(125deg,#111b31,#0b4d4b);box-shadow:0 10px 18px #0f172a29}.identity-avatar{width:61px;height:61px;border:1px solid #147c7a;border-radius:20px;color:#55e0cc;background:#123b48;font-size:22px}.presence{right:-11px;bottom:-11px;width:36px;height:36px;border:5px solid #0c4145;background:#24d0a7;box-shadow:inset 0 0 0 4px #0c6460}.identity-copy{overflow:hidden}.identity-name{gap:5px;color:#fff;font-size:19px;white-space:nowrap}.verified{display:inline;color:#2dd4bf;font-size:17px}.role{display:none}.identity-copy p{gap:7px;margin-top:5px;color:#d8e0e9;font-size:14px;white-space:nowrap}.identity-copy p .mono{color:#2dd4bf;font-size:12px}.edit-profile{display:grid;place-items:center;justify-self:end;width:42px;height:42px;border:1px solid #ffffff24;border-radius:13px;color:#d9e6eb;background:#ffffff1f}.edit-profile i{font-size:20px}.identity-plan,.switch-org{align-self:end;display:flex;align-items:center;height:43px;border-top:1px solid #ffffff1f;padding-top:13px}.identity-plan{grid-column:1/3;gap:12px}.identity-plan b{width:131px;padding:5px 11px;border:1px solid #187d7b;border-radius:999px;color:#5eead4;background:#11686561;font-size:11px}.identity-plan span{color:#d6dde5;font-size:14px}.switch-org{grid-column:3;color:#49e5d1;font-size:14px;font-weight:600;white-space:nowrap}.switch-org i{font-size:20px}
+    .mobile-search{display:flex;align-items:center;height:52px;margin:0 0 20px;padding:0 16px;border:1px solid #d8e1eb;border-radius:15px;background:#fff;box-shadow:0 2px 4px #0f172a12}.mobile-search i{color:#8ea2bc;font-size:21px}.mobile-search input{width:100%;border:0;outline:0;padding:0 12px;color:#263246;background:transparent;font-size:16px}.quick-tabs{display:flex;gap:10px;margin:0 -21px 26px;padding:0 21px;overflow:hidden}.quick-tabs a{display:flex;flex:0 0 auto;align-items:center;justify-content:center;gap:8px;height:37px;min-width:118px;padding:0 16px;border:1px solid #d6e0eb;border-radius:999px;color:#334158;background:#fff;font-size:14px}.quick-tabs a.active{border-color:#ed1b4b;color:#fff;background:#ed1b4b;font-weight:700}.quick-tabs i{font-size:17px}.mobile-section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 3px 13px}.mobile-section-heading h2{margin:0;color:#68778d;font-size:15px;letter-spacing:.5px}.mobile-section-heading span{color:#e91d4b;font:13px ui-monospace,SFMono-Regular,Consolas,monospace}.tiles-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:0}.account-tile{--tone:var(--mobile-tone)!important;min-height:126px;border-radius:17px}.tile-main{min-height:124px;padding:18px}.icon-box{width:51px;height:51px;border-radius:14px}.icon-box i{font-size:27px}.tile-main h3{position:absolute;left:18px;right:8px;bottom:17px;margin:0;color:#243047;font-size:16px;font-weight:500;white-space:nowrap}.mobile-badge{display:block}.tile-badge{top:19px;right:16px;min-width:0;padding:5px 8px;border:0;color:var(--tone);font-size:12px;font-weight:700}.mobile-status{position:absolute;top:20px;right:17px;display:block;width:13px;height:13px;border-radius:50%;background:#10b981}.mobile-status.alert{background:#f59e0b}.mobile-chevron{position:absolute;top:19px;right:15px;display:block;color:#ccd8e5;font-size:23px}.tile-action{display:none}.account-tile.featured{grid-column:1/-1;min-height:90px;border:0;border-radius:18px;background:linear-gradient(100deg,#e8174c,#11182c)}.account-tile.featured .tile-main{display:flex;align-items:center;min-height:90px;padding:17px 18px}.account-tile.featured .icon-box{flex:0 0 auto;border-color:#ffffff4d;color:#fff;background:#ffffff2e}.account-tile.featured h3{position:static;margin-left:18px;color:#fff;font-size:16px;font-weight:600}.account-tile.featured .desktop-badge{display:none}.account-tile.featured .mobile-badge{position:static;display:flex;align-items:center;gap:4px;margin-left:auto;padding:10px 13px;border:1px solid #ffffff40;color:#fff;background:#ffffff29;font-size:13px}.account-tile.featured .mobile-badge:after{content:'›';font-size:22px;line-height:12px}.logout-button{display:flex;align-items:center;justify-content:center;gap:11px;width:100%;height:53px;margin:30px 0 0;border:1px solid #fecdd3;border-radius:15px;color:#e61e4d;background:#fff1f2;box-shadow:0 2px 4px #0f172a0f;font-size:14px;letter-spacing:.2px}.logout-button i{font-size:18px}.account-mobile-nav{position:fixed;z-index:50;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(4,1fr);height:80px;border-top:1px solid #dbe3ec;background:#fff}.account-mobile-nav a{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;color:#91a4bd;font-size:11px}.account-mobile-nav i{font-size:25px}.account-mobile-nav a.active{color:#ed1748;font-weight:700}.account-mobile-nav a b{position:absolute;top:13px;left:calc(50% + 10px);width:8px;height:8px;border:2px solid #fff;border-radius:50%;background:#ed1748}}
+    .account-tile.featured h3{order:2}.account-tile.featured .tile-badge{order:3}
+    @media(max-width:390px){.account-dashboard{padding-inline:15px}.mobile-titlebar{margin-inline:-15px;padding-inline:20px}.identity-card{padding:16px;gap:0 11px}.identity-name{font-size:16px}.identity-plan b{width:auto}.quick-tabs{margin-inline:-15px;padding-inline:15px}.tile-main h3{font-size:14px}}
+    @media(max-width:700px){.mobile-titlebar{margin-bottom:20px}.mobile-titlebar h1{margin:0;font-size:25px}.mobile-create-group{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:120px;height:42px;padding:0 12px;border-radius:11px;color:#fff;background:#df1f2a;box-shadow:0 2px 4px #0f172a14;font-size:13px;font-weight:700;white-space:nowrap}.mobile-create-group i{font-size:19px}}
+    @media(max-width:390px){.mobile-titlebar h1{font-size:22px}.mobile-create-group{min-width:108px;padding-inline:8px;font-size:12px}}
+    @media(max-width:700px){.account-dashboard{padding-bottom:80px}}
   `
 })
 export class AccountPageComponent implements OnInit {
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthService);
-  readonly accountContext = inject(AccountContextService);
-
-  private readonly hasPurchasedSoftwareAccess = signal(false);
-  private readonly hasBusinessLicenseAccess = signal(false);
-  private readonly standardUserTiles = new Set([
-    'My Orders',
-    'My Apps',
-    'My Wishlist',
-    'Account Profile',
-    'Chat',
-    'Notifications',
-    'Security',
-    'Purchased Licenses',
-    'Addresses',
-    'Group',
-  ]);
+  readonly auth = inject(AuthService);
+  private hasPurchasedPlan = false;
+  private hasGroupPlan = false;
 
   private readonly allTiles: AccountTile[] = [
-    { title: 'My Orders', tint: '#1f9d83', icon: '', imageUrl: '/account-my-orders.png', route: '/my-orders' },
-    { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
-    { title: 'My Wishlist', tint: '#c64232', icon: '', imageUrl: '/account-wishlist-icon.png', route: '/wishlist' },
-    { title: 'Account Profile', tint: '#0f7589', icon: '&#128100;', route: '/profile', queryParams: { from: 'account' } },
-    { title: 'Notifications', tint: '#ef0000', icon: '', imageUrl: '/account-notifications-bell-icon.png', route: '/notifications' },
-    { title: 'Security', tint: '#0f7589', icon: '', imageUrl: '/account-security-icon.png', route: '/account/security' },
-    { title: 'Admin', tint: '#5d6d7e', icon: '&#9881;', route: '/admin', adminOnly: true },
-    { title: 'Addresses', tint: '#69cf61', icon: '', imageUrl: '/account-address-icon.png', route: '/account/address' },
-    { title: 'Group', tint: '#1769b0', icon: '', route: '/account/groups', queryParams: { from: 'account' } },
-    { title: 'Chat', tint: '#c90018', icon: '&#128172;', route: '/chat' },
-    { title: 'Purchased Licenses', tint: '#f2be1a', icon: '&#127915;', route: '/account/license' },
-    { title: 'Sites', tint: '#c96f46', icon: '&#128205;', route: '/account/location', requiresBusinessSubscription: true },
-    { title: 'Departments', tint: '#ec3b76', icon: '&#127970;', route: '/account/department', requiresBusinessSubscription: true },
-    { title: 'Designations', tint: '#b8449a', icon: '&#127991;', route: '/account/designation', requiresBusinessSubscription: true },
-    { title: 'Employees', tint: '#3b19c7', icon: '&#128101;', route: '/account/employee', requiresBusinessSubscription: true },
-    { title: 'Assign Licenses', tint: '#2f8ce6', icon: '&#128273;', route: '/account/user', requiresPurchasedSubscription: true }
+    { title:'My Orders', icon:'shopping_bag', tone:'#087f76', mobileTone:'#d91b64', route:'/my-orders', action:'Manage shipments' },
+    { title:'My Apps', icon:'desktop_windows', tone:'#0079b5', mobileTone:'#1769e0', route:'/my-apps', queryParams:{from:'account'}, action:'Configure gateways' },
+    { title:'My Wishlist', icon:'favorite', tone:'#e41467', mobileTone:'#8d31ff', route:'/wishlist', action:'Review quote drafts' },
+    { title:'Account Profile', icon:'person', tone:'#4738e8', route:'/profile', queryParams:{from:'account'}, action:'Edit personal record' },
+    { title:'Notifications', icon:'notifications', tone:'#d96f00', route:'/notifications', action:'Alert dispatch log' },
+    { title:'Security', icon:'verified_user', tone:'#008a70', route:'/account/security', action:'Review authentication' },
+    { title:'Addresses', icon:'location_on', tone:'#ec174c', route:'/account/address', action:'Manage hubs & sites' },
+    { title:'Group', icon:'groups', tone:'#1455e8', mobileTone:'#0096b8', route:'/account/groups', queryParams:{from:'account'}, action:'Manage teams' },
+    { title:'Chat', icon:'chat_bubble', tone:'#7133ff', route:'/chat', action:'Open concierge chat' },
+    { title:'Purchased Licenses', icon:'confirmation_number', tone:'#a64606', route:'/account/license', action:'License inventory pool', requiresPurchasedPlan:true },
+    { title:'Assign Licenses', icon:'key', tone:'#d83c00', route:'/account/user', action:'Provision seats now', featured:true, requiresGroupPlan:true }
   ];
 
-  readonly tiles = computed(() => {
-    const selectedGroupId = this.accountContext.selectedGroupId();
-    if (selectedGroupId > 0) {
-      return [
-        { title: 'My Apps', tint: '#2f8ce6', icon: '', imageUrl: '/account-my-apps-laptop-icon.png', route: '/my-apps', queryParams: { from: 'account' } },
-        { title: 'Group', tint: '#1769b0', icon: '', route: '/account/groups', queryParams: { from: 'account' } },
-        { title: 'Chat', tint: '#c90018', icon: '&#128172;', route: '/chat' },
-      ] satisfies AccountTile[];
-    }
-
-    return this.allTiles.filter((tile) => {
-    if (this.standardUserTiles.has(tile.title)) {
-      return true;
-    }
-
-    if (tile.requiresPurchasedSubscription) {
-      return this.hasPurchasedSoftwareAccess();
-    }
-
-    const isNormalUser = !this.auth.isAdmin() && !this.hasBusinessLicenseAccess();
-    if (isNormalUser) {
-      return false;
-    }
-
-    return (!tile.adminOnly || this.auth.isAdmin())
-      && (!tile.requiresBusinessSubscription || this.hasBusinessLicenseAccess());
-    });
-  });
+  readonly tiles = signal<AccountTile[]>(this.visibleTiles());
 
   ngOnInit(): void {
-    if (!this.auth.isAuthenticated()) {
-      this.hasPurchasedSoftwareAccess.set(false);
-      this.hasBusinessLicenseAccess.set(false);
-      return;
-    }
+    if (!this.auth.isAuthenticated()) return;
 
     forkJoin({
       subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      myApps: this.api.getMySoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
-      allApps: this.api.getSoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
+      softwareApps: this.api.getSoftwareApps().pipe(catchError(() => of([] as SoftwareApp[]))),
       orders: this.api.getMyOrders().pipe(catchError(() => of([] as Order[])))
-    }).subscribe({
-      next: (res) => {
-        const ownedSubscriptions = this.ownedSubscriptions(res.subscriptions ?? []);
-        const hasSoftwarePurchase = this.hasSoftwarePurchaseByOwnership(ownedSubscriptions, res.allApps ?? [], res.orders ?? []);
-        this.hasPurchasedSoftwareAccess.set(hasSoftwarePurchase);
-        this.hasBusinessLicenseAccess.set(hasSoftwarePurchase && this.hasBusinessLicensePlan(ownedSubscriptions));
-      },
-      error: () => {
-        this.hasPurchasedSoftwareAccess.set(false);
-        this.hasBusinessLicenseAccess.set(false);
-      }
+    }).subscribe(({ subscriptions, softwareApps, orders }) => {
+      const ownedSubscriptions = this.ownedActiveSubscriptions(subscriptions);
+      const paidSoftwareOrders = this.paidSoftwareOrders(orders, softwareApps);
+      this.hasPurchasedPlan = ownedSubscriptions.length > 0 || paidSoftwareOrders.length > 0;
+      this.hasGroupPlan =
+        ownedSubscriptions.some(subscription => this.isGroupPlan(subscription)) ||
+        paidSoftwareOrders.some(order => order.items.some(item => this.isGroupPlanType(item.planType)));
+      this.tiles.set(this.visibleTiles());
     });
   }
 
-  private containsSoftwarePurchase(items: Subscription[]): boolean {
-    const now = Date.now();
-    return items.some((item) => {
-      const endMs = Date.parse(item.expiredOn);
-      const notExpired = !Number.isFinite(endMs) || endMs >= now;
-      const isPaid = !!item.paymentId || !!(item.razorPayPaymentId || '').trim();
-      if (!notExpired || item.isExpired) {
-        return false;
-      }
-      if (item.isActive !== false) {
-        return true;
-      }
-      return isPaid;
-    });
-  }
-
-  private ownedSubscriptions(subscriptions: Subscription[]): Subscription[] {
-    const currentUserId = this.auth.currentUserId();
-    return (subscriptions ?? []).filter((x) => {
-      const createdBy = Number(x.createdBy || 0);
-      return currentUserId > 0 && createdBy > 0 && createdBy === currentUserId;
-    });
-  }
-
-  private hasSoftwarePurchaseByOwnership(
-    ownedSubscriptions: Subscription[],
-    allApps: SoftwareApp[],
-    orders: Order[]
-  ): boolean {
-    if (this.containsSoftwarePurchase(ownedSubscriptions)) {
-      return true;
-    }
-
-    const softwareIds = new Set((allApps ?? []).map((x) => x.softwareAppId).filter((x) => x > 0));
-    if (softwareIds.size === 0) {
-      return false;
-    }
-
-    return (orders ?? []).some((order) =>
-      order.status === 2 &&
-      order.paymentStatus === 2 &&
-      (order.items ?? []).some((item) => softwareIds.has(item.productId))
+  private visibleTiles(): AccountTile[] {
+    return this.allTiles.filter(tile =>
+      (!tile.requiresPurchasedPlan || this.hasPurchasedPlan) &&
+      (!tile.requiresGroupPlan || this.hasGroupPlan)
     );
   }
 
-  private hasBusinessLicensePlan(subscriptions: Subscription[]): boolean {
+  private ownedActiveSubscriptions(subscriptions: Subscription[]): Subscription[] {
     const now = Date.now();
-    return subscriptions.some((item) => {
-      const endMs = Date.parse(item.expiredOn);
-      const notExpired = !Number.isFinite(endMs) || endMs >= now;
-      if (!notExpired || item.isExpired || item.isActive === false) {
-        return false;
-      }
-      return Math.max(Number(item.noOfLicensesAssigned || 0), Number(item.noOfLicenses || 0)) > 1;
+    return subscriptions.filter(subscription => {
+      const expiresAt = Date.parse(subscription.expiredOn);
+      // /subscriptions/mine is already scoped to the signed-in tenant user.
+      // `createdBy` contains a tenant-user id, while AuthService exposes the
+      // identity-user id, so comparing those values hides valid purchases.
+      return subscription.isActive !== false &&
+        !subscription.isExpired &&
+        (!Number.isFinite(expiresAt) || expiresAt >= now);
     });
+  }
+
+  private paidSoftwareOrders(orders: Order[], softwareApps: SoftwareApp[]): Order[] {
+    const softwareIds = new Set(softwareApps.map(app => Number(app.softwareAppId)).filter(id => id > 0));
+    return orders.filter(order =>
+      order.paymentStatus === 2 &&
+      order.status !== 5 &&
+      order.status !== 6 &&
+      order.items.some(item => {
+        const productKind = (item.productKind || '').trim().toLowerCase();
+        // Older group-plan checkouts persisted the default `Physical` kind.
+        // Group plans are app-only, so PlanType is authoritative for those rows.
+        return softwareIds.has(Number(item.productId)) ||
+          productKind.includes('software') ||
+          productKind.includes('app') ||
+          this.isGroupPlanType(item.planType);
+      })
+    );
+  }
+
+  private isGroupPlan(subscription: Subscription): boolean {
+    if (this.isGroupPlanType(subscription.planType)) return true;
+    if (subscription.planType?.trim()) return false;
+    return Math.max(Number(subscription.noOfLicensesAssigned || 0), Number(subscription.noOfLicenses || 0)) > 1;
+  }
+
+  private isGroupPlanType(planType?: string): boolean {
+    return (planType || '').trim().toLowerCase().includes('group');
   }
 }

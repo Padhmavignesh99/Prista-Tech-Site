@@ -2,6 +2,7 @@ using API.Data;
 using API.Models;
 using API.Security;
 using API.Services;
+using API.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public static class DependencyInjection
         services.Configure<WorkspacePushGatewayOptions>(configuration.GetSection(WorkspacePushGatewayOptions.SectionName));
 
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
+            DatabaseProviderConfiguration.Configure(options, configuration));
         services.AddDataProtection().SetApplicationName("PristaTech");
 
         var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;

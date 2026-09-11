@@ -1,0 +1,101 @@
+<section class="my-apps-page">
+  @if (showAccountBreadcrumb()) {
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/account">Account</a><span>/</span><strong>My Apps</strong>
+    </nav>
+  }
+
+  @if (!isLoggedIn()) {
+    <div class="empty login-gate" aria-live="polite">
+      <h2>Login to view your apps</h2>
+      <p>Sign in to see your assigned apps, group apps, and license details here.</p>
+      <a class="primary-button" routerLink="/login" [queryParams]="{ returnUrl: '/my-apps' }">Go to Login</a>
+    </div>
+  } @else {
+    <header class="page-heading">
+      <div>
+        <h1>{{ pageTitle() }}</h1>
+        <p>All your licensed apps and active subscriptions in one place.</p>
+      </div>
+      @if (!accountContext.isGroupAccount()) {
+        <a class="store-link" routerLink="/software">Browse Apps <span class="desktop-store-word">Store</span><i>arrow_forward</i></a>
+      }
+    </header>
+
+    <section class="metrics" aria-label="Application summary">
+      <article><div><span>Total Apps</span><strong>{{ installedApps().length }}</strong><small><em></em>All systems operational</small></div><i class="blue">widgets</i></article>
+      <article><div><span>Individual Plans</span><strong>{{ individualApps().length }}</strong><small>Personal subscriptions</small></div><i class="cyan">person</i></article>
+      <article><div><span>Group Plans</span><strong>{{ groupApps().length }}</strong><small>Organization managed</small></div><i class="purple">groups</i></article>
+    </section>
+
+    <div class="app-controls">
+      <label class="search-box">
+        <i>search</i>
+        <input type="search" aria-label="Search your apps" placeholder="Search your apps..." [value]="searchTerm()" (input)="setSearch($event)" />
+      </label>
+      <div class="filter-tabs" role="group" aria-label="Filter applications">
+        <button type="button" [class.active]="activeFilter() === 'all'" (click)="activeFilter.set('all')">All <b>{{ installedApps().length }}</b></button>
+        <button type="button" [class.active]="activeFilter() === 'individual'" (click)="activeFilter.set('individual')">Individual Plan <b>{{ individualApps().length }}</b></button>
+        <button type="button" [class.active]="activeFilter() === 'group'" (click)="activeFilter.set('group')">Group Plan <b>{{ groupApps().length }}</b></button>
+      </div>
+    </div>
+
+    @if (accountContext.isGroupAccount() && apps.groupAppsLoading()) {
+      <div class="empty" aria-live="polite"><h2>Loading group apps...</h2><p>Checking the licenses assigned to your account.</p></div>
+    } @else if (accountContext.isGroupAccount() && apps.groupAppsError()) {
+      <div class="empty" role="alert"><h2>Unable to load group apps</h2><p>{{ apps.groupAppsError() }}</p><button type="button" class="primary-button" (click)="reloadGroupApps()">Try again</button></div>
+    } @else if (installedApps().length === 0) {
+      <div class="empty"><h2>{{ emptyTitle() }}</h2><p>{{ emptyMessage() }}</p><a class="primary-button" routerLink="/software">Go to Prista Apps</a></div>
+    } @else if (filteredApps().length === 0) {
+      <div class="empty"><h2>No matching apps</h2><p>Try another search or plan filter.</p><button type="button" class="primary-button" (click)="resetFilters()">Clear filters</button></div>
+    } @else {
+      <div class="plans-stack" aria-label="Installed apps">
+        @for (section of filteredPlanSections(); track section.key) {
+          <section class="plan-section" [attr.aria-label]="section.title">
+            <div class="section-heading">
+              <h2>{{ section.title }}</h2>
+              @if (section.key === 'group') { <span>Managed by your organization</span> }
+            </div>
+            <div class="app-list">
+              @for (app of section.apps; track app.appPlanKey || app.softwareAppId + ':' + $index) {
+                <article class="app-card" [class.group-card]="isGroupPlan(app)">
+                  <div class="app-identity">
+                    <div class="app-icon" [style.background]="app.iconBackground || (isGroupPlan(app) ? '#fff1f4' : '#f1edff')" aria-hidden="true">
+                      <span>{{ app.iconGlyph || app.name.charAt(0) || 'A' }}</span>
+                    </div>
+                    <div class="app-copy">
+                      <h3>{{ app.name }}</h3>
+                      <p>{{ app.subtitle }}</p>
+                      <div class="app-meta">
+                        <span class="plan-pill" [class.group]="isGroupPlan(app)">{{ resolvePlanType(app) }}</span>
+                        <span class="status-pill" [class.expired]="app.isLicenseExpired"><em></em>{{ app.isLicenseExpired ? 'Expired' : 'Active' }}</span>
+                        @if (isGroupPlan(app) && app.licenseCount) { <span class="seat-count"><i>group</i>{{ app.licenseCount }} seats</span> }
+                      </div>
+                    </div>
+                  </div>
+                  <div class="license-details">
+                    @if (app.licenseStartOn) { <span>Activated <b>{{ formatDate(app.licenseStartOn) }}</b></span> }
+                    @if (app.licenseEndOn) { <span>Renews <b>{{ formatDate(app.licenseEndOn) }}</b></span> }
+                  </div>
+                  @if (canOpenApp(app)) {
+                    <button type="button" class="open-button" [disabled]="launchingAppId() === app.softwareAppId" (click)="openApp(app.softwareAppId)">
+                      {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open App' }}<i>open_in_new</i>
+                    </button>
+                  }
+                </article>
+              }
+            </div>
+          </section>
+        }
+      </div>
+
+      @if (groupApps().length > 0 && !accountContext.isGroupAccount()) {
+        <aside class="enterprise-banner">
+          <div class="banner-icon"><i>domain</i></div>
+          <div><h2>Part of an enterprise group plan?</h2><p>Your organization manages access and seat assignments.</p></div>
+          <a routerLink="/account/groups">View Group Details <i>arrow_forward</i></a>
+        </aside>
+      }
+    }
+  }
+</section>

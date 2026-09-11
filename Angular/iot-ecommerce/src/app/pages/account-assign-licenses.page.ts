@@ -1,315 +1,98 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import { AssignLicenseItem, EmployeeItem, GroupItem, Subscription } from '../core/models';
+import { AccountAssignLicenseFormPageComponent } from './account-assign-license-form.page';
 
 @Component({
   selector: 'app-account-assign-licenses-page',
   standalone: true,
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, AccountAssignLicenseFormPageComponent],
   template: `
-    <section class="assign-shell">
-      <p class="breadcrumb"><a routerLink="/account">Account</a><span class="sep">/</span><span class="active">Assign Licenses</span></p>
-      <div class="assign-card">
-        <div class="assign-head">
-          <h2>Assign Licenses</h2>
-          <div class="head-actions">
-            @if (!loading && totalApps > 0 && remainingLicenses > 0) {
-              <button type="button" class="add-btn" routerLink="/account/user/add">Add Licenses</button>
-            }
-            <select class="filter-select" aria-label="Filter by group" [(ngModel)]="groupFilter">
-              <option [ngValue]="0">All Groups</option>
-              @for (group of groups; track group.groupId) { <option [ngValue]="group.groupId">{{ group.name }}</option> }
-            </select>
-            <select class="filter-select" aria-label="Filter by license" [(ngModel)]="licenseFilter">
-              <option [ngValue]="0">All Licenses</option>
-              @for (sub of subscribedAppWiseSubscriptions(); track sub.subscriptionId) { <option [ngValue]="sub.subscriptionId">{{ getSubscriptionFilterLabel(sub) }}</option> }
-            </select>
-            <div class="search-wrap"><input type="text" placeholder="Search" [(ngModel)]="search" /><button type="button" class="search-btn" aria-label="Search assignments"><span class="material-symbols-outlined" aria-hidden="true">search</span></button></div>
-          </div>
-        </div>
-        @if (!loading) {
-          <p class="license-summary">
-            Total Licenses: {{ totalAllowedLicenses }} | Apps: {{ totalApps }} | Assigned: {{ totalAssignedLicenses }} | Remaining: {{ remainingLicenses }}
-          </p>
+    <main class="license-page">
+      <nav class="breadcrumb"><a routerLink="/account">Account</a><i>chevron_right</i><b>Assign Licenses</b></nav>
+      <header class="page-header">
+        <div class="title-line"><h1><span class="desktop-title">License Allocation &amp; Assignments</span><span class="mobile-title">License Allocation</span></h1></div>
+        <div class="header-actions"><button type="button" class="primary" (click)="openAssignmentModal()"><i>add</i>Add Assignment</button></div>
+      </header>
+      <section class="metric-grid" aria-label="License summary">
+        <article><div><label>Total Licenses</label><strong>{{ totalAllowedLicenses }}</strong><span>seats pool</span><small>Group Plan Allocation</small></div><i class="metric-icon neutral">description</i></article>
+        <article><div><label>Assigned Seats</label><strong class="red">{{ totalAssignedLicenses }}</strong><span class="usage">{{ usagePercent }}% used</span><small>Active across {{ assignedGroupCount }} {{ assignedGroupCount === 1 ? 'group' : 'groups' }}</small></div><i class="metric-icon red-bg">person</i></article>
+        <article><div><label>Remaining</label><strong class="green">{{ remainingLicenses }}</strong><span>seats left</span><small class="green-copy">✓&nbsp; Ready to assign</small></div><i class="metric-icon green-bg">check</i></article>
+        <article><div><label>Group Plan Apps</label><strong>{{ totalGroupPlanApps }}</strong><span>apps purchased</span><small>Active group-plan products</small></div><i class="metric-icon purple-bg">apps</i></article>
+      </section>
+      <section class="toolbar">
+        <label class="assignment-search"><i>search</i><input type="search" placeholder="Search by name, ID, role or group..." [(ngModel)]="search"/></label>
+        <select aria-label="Filter by group" [(ngModel)]="groupFilter"><option [ngValue]="0">All Groups</option>@for(group of groups;track group.groupId){<option [ngValue]="group.groupId">{{ group.name }}</option>}</select>
+        <select aria-label="Filter by license" [(ngModel)]="licenseFilter"><option [ngValue]="0">All Licenses</option>@for(sub of subscribedAppWiseSubscriptions();track sub.subscriptionId){<option [ngValue]="sub.subscriptionId">{{ getSubscriptionAppName(sub) }}</option>}</select>
+        <button type="button" class="refresh" (click)="ngOnInit()" aria-label="Refresh">refresh</button>
+      </section>
+      <section class="allocation-list">
+        @for (section of appSections; track section.subscriptionId) {
+          <article class="allocation-card">
+            <header class="app-header">
+              <div class="app-summary"><span class="app-logo">⚡</span><div><div class="app-title"><h2>{{ section.name }}</h2><span>Active</span></div><p>{{ section.bundle }} <b>•</b> {{ section.assigned }} assigned <b>•</b> <strong>{{ section.remaining }} remaining</strong> <b>•</b> {{ section.total }} total licenses</p></div></div>
+              <div class="quota"><div><span>{{ section.groupCount }} {{ section.groupCount === 1 ? 'group' : 'groups' }} assigned</span><small>• &nbsp; Renews {{ section.expiry }}</small></div><progress [value]="section.assigned" [max]="section.total || 1"></progress></div>
+            </header>
+            <div class="members-head"><b>Allocated Team Members ({{ section.assigned }} of {{ section.total }})</b><span>showing active seats</span></div>
+            <div class="member-grid">
+              @for(item of section.items;track item.assignLicenseId){
+                <article class="member-card"><div class="person-icon"><i>person</i><em></em></div><div class="person-copy"><div><code>{{ employeeCode(item) }}</code><strong>{{ employeeName(item) }}</strong></div><p>Team member <b>•</b> {{ getGroupLabel(item) }}</p></div><div class="member-actions"><button type="button" (click)="editAssign(item)" aria-label="Edit"><i>edit</i></button><button type="button" (click)="deleteAssign(item)" aria-label="Delete"><i>delete</i></button></div><div class="license-row"><span><em></em>{{ getLicenseBundleName(item) }}</span><small>Assigned</small></div></article>
+              }
+            </div>
+          </article>
         }
-
-        <div class="assign-body">
-          @for (section of appSections; track section.subscriptionId) {
-            <section class="app-section">
-              <div class="app-section-head">
-                <div><h3>{{ section.name }}</h3><p>{{ section.bundle }} · {{ section.assigned }} assigned · {{ section.remaining }} remaining · {{ section.total }} total</p></div>
-                <span>{{ section.groupCount }} {{ section.groupCount === 1 ? 'group' : 'groups' }}</span>
-              </div>
-              <div class="app-section-list">
-                @for (item of section.items; track item.assignLicenseId) {
-                  <article class="user-item">
-                    <div class="avatar" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="18" stroke="#222" stroke-width="1.5"/><circle cx="20" cy="15" r="7" stroke="#222" stroke-width="1.5"/><path d="M7 33c2.5-6.5 8-10 13-10s10.5 3.5 13 10" stroke="#222" stroke-width="1.5" stroke-linecap="round"/></svg></div>
-                    <div class="user-text"><h4>{{ getEmployeeLabel(item) }}</h4><p>Group: {{ getGroupLabel(item) }}</p><p class="bundle-line">{{ getLicenseBundleName(item) }}</p></div>
-                    <div class="user-actions"><button type="button" (click)="editAssign(item)" aria-label="Edit assignment"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button><button type="button" (click)="deleteAssign(item)" aria-label="Delete assignment"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button></div>
-                  </article>
-                }
-                @if (section.items.length === 0) {
-                  <p class="empty-section">No licenses from this app have been assigned yet.</p>
-                }
-              </div>
-            </section>
-          }
-          @if (!loading && !error && appSections.length === 0) { <p class="status">No apps or license assignments match the selected filters.</p> }
-          @if (loading) { <p class="status">Loading assignments...</p> }
-          @if (error) { <p class="status error">{{ error }}</p> }
+        @if(loading){<p class="status">Loading assignments…</p>} @if(error){<p class="status error">{{ error }}</p>}
+      </section>
+      @if (assignmentModalOpen) {
+        <div class="modal-backdrop" (click)="closeAssignmentModal()" role="presentation">
+          <section class="assignment-modal" role="dialog" aria-modal="true" aria-label="Add new seat assignment" (click)="$event.stopPropagation()">
+            <button type="button" class="modal-close" (click)="closeAssignmentModal()" aria-label="Close assignment dialog"><i>close</i></button>
+            <app-account-assign-license-form-page [embedded]="true" (assignmentSaved)="assignmentCreated()" (dismissed)="closeAssignmentModal()" />
+          </section>
         </div>
-      </div>
-    </section>
+      }
+    </main>
   `,
-  styles: [`:host{display:block}.assign-shell{max-width:1680px;margin:0 auto;padding:.9rem .75rem 1.2rem;color:#2f2f2f;min-height:calc(100vh - 110px)}.breadcrumb{margin:0 0 .75rem;font-size:1.24rem;font-weight:500}.breadcrumb a{color:inherit;text-decoration:none}.sep{padding:0 .45rem;color:#444}.active{color:#e30000}.assign-card{border:1px solid #e5e8ec;border-radius:.45rem;background:#f7f8fa;min-height:calc(100vh - 250px);display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}.assign-head{display:flex;justify-content:space-between;align-items:center;gap:.7rem;border-bottom:1px solid #e5e8ec;background:#f5f6f8;padding:.62rem .8rem}.head-actions{display:flex;align-items:center;gap:.55rem;width:min(1050px,100%)}.filter-select{height:2.35rem;border:1px solid #d8dde3;border-radius:.3rem;background:#fff;padding:0 .55rem;color:#27364a;min-width:125px}.search-wrap{display:grid;grid-template-columns:1fr 56px;border:1px solid #d8dde3;background:#fff;border-radius:.3rem;overflow:hidden;flex:1}.search-wrap input{border:none;outline:none;font-size:.95rem;padding:.45rem .65rem}.search-btn{border:none;border-left:1px solid #d8dde3;background:#fff}.add-btn{border:none;border-radius:.3rem;min-width:120px;padding:.6rem .65rem;background:#e30000;color:#fff}.license-summary{margin:0;padding:.5rem .8rem;border-bottom:1px solid #e5e8ec;background:#fff;font-size:.92rem;color:#223}.assign-body{padding:1rem;display:grid;gap:1.2rem;align-content:start}.app-section{border:1px solid #d8dde3;border-radius:.5rem;background:#fff;overflow:hidden}.app-section-head{display:flex;justify-content:space-between;align-items:center;padding:.7rem .9rem;border-bottom:1px solid #e5e8ec;background:#f5f6f8}.app-section-head h3{margin:0;color:#172b45;font-size:1.08rem}.app-section-head p{margin:.2rem 0 0;color:#53657a;font-size:.87rem}.app-section-head>span{color:#e30000;font-weight:700}.app-section-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;padding:.8rem}.user-item{border:1px solid #d8dde3;border-radius:.35rem;background:#f9fafb;display:grid;grid-template-columns:auto 1fr auto;gap:.55rem;align-items:center;padding:.5rem .55rem}.avatar{width:50px;height:50px;border:1px solid #222;border-radius:.35rem;display:grid;place-items:center;background:#fff}.avatar svg{width:38px;height:38px}.user-text h4{margin:0 0 .1rem;font-size:1rem;font-weight:500;color:#111}.user-text p{margin:0;font-size:.82rem}.bundle-line{font-size:.82rem;color:#4b5563}.user-actions{display:flex;gap:.45rem}.user-actions button{border:none;background:#fff;color:#e30000;font-size:.95rem;cursor:pointer}.status{margin:.4rem}.error{color:#b00020}@media(max-width:1000px){.head-actions{flex-wrap:wrap}.search-wrap{min-width:220px}.app-section-list{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.assign-shell{padding:.8rem .6rem 1rem}.breadcrumb{font-size:1rem}.assign-head{align-items:flex-start;flex-direction:column}.head-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.add-btn,.search-wrap{grid-column:1/-1}.filter-select{width:100%}.assign-body{padding:.65rem}.app-section-list{grid-template-columns:1fr}.user-item{grid-template-columns:auto 1fr auto}.assign-card{min-height:0}}`]
+  styles: [`
+    :host{display:block;max-width:100%;overflow:hidden;background:#f7f9fc;color:#111b30}.license-page{max-width:1540px;margin:auto;padding:0 40px 36px;font:14px/1.35 Arial,sans-serif}.mobile-title{display:none}.breadcrumb{height:48px;display:flex;align-items:center;gap:10px;color:#94a3b8}.breadcrumb a{color:#64748b;text-decoration:none}.breadcrumb b{color:#ef1745}.breadcrumb i,.toolbar i,.header-actions i,.metric-icon,.member-actions i,.person-icon i,.available-seat>i,.refresh{font-family:'Material Symbols Outlined';font-style:normal}.page-header{display:flex;justify-content:space-between;align-items:center;padding:38px 0 28px}.title-line{display:flex;align-items:center;gap:14px}.title-line h1{margin:0;font-size:30px;letter-spacing:-.7px}.tier{display:flex;align-items:center;gap:7px;padding:4px 13px;border:1px solid #a7eed4;border-radius:20px;background:#eafff6;color:#008d66;font-weight:700}.tier em{width:7px;height:7px;border-radius:50%;background:#11bd88}.page-header p{max-width:790px;margin:5px 0 0;color:#64748b;font-size:16px}.header-actions{display:flex;gap:14px}.header-actions button{height:42px;border-radius:9px;padding:0 22px;font-weight:700}.header-actions i{font-size:19px}.export{display:flex;align-items:center;gap:10px;border:1px solid #d7deea;background:#fff;color:#475569}.primary{display:flex;align-items:center;gap:9px;border:0;background:#ed1747;color:#fff}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}.metric-grid article{min-width:0;min-height:112px;display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border:1px solid #dbe2ec;border-radius:14px;background:#fff}.metric-grid label{display:block;margin-bottom:5px;color:#94a3b8;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}.metric-grid strong{font-size:25px}.metric-grid span{margin-left:7px;color:#8fa0b8;font-size:12px}.metric-grid small{display:block;margin-top:7px;color:#64748b}.metric-grid .usage{padding:4px 9px;border-radius:5px;background:#fff0f3;color:#f43f5e}.metric-grid .red{color:#ed1747}.metric-grid .green,.green-copy{color:#009b6f!important}.metric-grid .app-name{font-size:16px}.metric-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;font-size:23px}.neutral{background:#f0f4f8;color:#52657a}.red-bg{background:#fff0f2;color:#ed1747}.green-bg{background:#eafff6;color:#009b6f}.purple-bg{background:#eef1ff;color:#5146ff}.toolbar{display:grid;grid-template-columns:minmax(300px,1fr) 260px 220px 34px;gap:12px;margin:30px 0;padding:16px;border:1px solid #dbe2ec;border-radius:14px;background:#fff}.search-wrap{min-width:0;height:42px;display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;border:1px solid #dbe2ec;border-radius:9px;overflow:hidden}.search-wrap>i{padding-left:13px;color:#8fa0b8}.search-wrap input{min-width:0;height:100%;border:0;outline:0;font-size:14px}.search-wrap button{height:34px;margin-right:4px;padding:0 14px;border:0;border-radius:7px;background:#ed1747;color:#fff;font-weight:700;text-transform:uppercase}.toolbar select{min-width:0;height:42px;padding:0 14px;border:1px solid #dbe2ec;border-radius:9px;background:#fff;color:#334155}.refresh{border:0;background:transparent;color:#8fa0b8;font-size:20px}.allocation-list{display:grid;gap:20px}.allocation-card,.embedded-form{border:1px solid #dbe2ec;border-radius:17px;background:#fff;box-shadow:0 2px 4px #0f172a0a;overflow:hidden}.app-header{display:flex;justify-content:space-between;align-items:center;padding:25px 30px;border-bottom:1px solid #edf1f6}.app-summary{display:flex;align-items:center;gap:18px}.app-logo{width:58px;height:58px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(135deg,#0877b8,#168ee5);color:#fff;font-size:24px}.app-title{display:flex;align-items:center;gap:12px}.app-title h2{margin:0;font-size:20px}.app-title span{padding:4px 10px;border:1px solid #abe7cf;border-radius:4px;background:#dff9ef;color:#008560;font-size:11px;font-weight:800;text-transform:uppercase}.app-summary p{margin:5px 0 0;color:#64748b}.app-summary p strong{color:#009b6f}.quota{width:315px}.quota>div{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.quota span{padding:4px 10px;border-radius:4px;background:#fff0f2;color:#ed1747;font-weight:700}.quota small{color:#64748b}.quota progress{width:100%;height:9px;accent-color:#ed1747}.members-head{display:flex;justify-content:space-between;padding:28px 30px 18px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px}.member-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:0 30px 30px}.member-card{min-width:0;display:grid;grid-template-columns:60px minmax(0,1fr) auto;align-items:center;padding:18px 20px;border:1px solid #dbe2ec;border-radius:13px}.person-icon{position:relative;width:56px;height:56px;display:grid;place-items:center;border:1px solid #dbe2ec;border-radius:12px;background:#f3f6fa;color:#52657a}.person-icon i{font-size:28px}.person-icon em{position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:#11b981}.person-copy>div{display:flex;align-items:center;gap:8px}.person-copy code{padding:3px 7px;border-radius:4px;background:#edf2f7;color:#52657a;font-size:10px}.person-copy strong{font-size:16px}.person-copy p{margin:4px 0;color:#64748b;font-size:12px}.member-actions{display:flex;gap:10px}.member-actions button{border:0;background:transparent;color:#8fa0b8}.license-row{grid-column:1/-1;display:flex;justify-content:space-between;margin-top:15px;padding-top:13px;border-top:1px solid #edf1f6;color:#475569;font-size:12px}.license-row em{display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:#ed1747}.license-row small{color:#8fa0b8}.available-seat{min-height:130px;display:flex;align-items:center;justify-content:center;gap:12px;border:2px dashed #dbe2ec;border-radius:13px;background:#fff;color:#334155}.available-seat>i{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:#f1f5f9;color:#64748b}.available-seat span{display:grid;text-align:left}.available-seat small{color:#8fa0b8}.embedded-form{margin-top:28px}.status{padding:25px}.error{color:#b00020}
+    @media(max-width:850px){.license-page{box-sizing:border-box;width:100%;padding:0 13px 24px;overflow:hidden}.breadcrumb{height:39px;font-size:12px;white-space:nowrap}.page-header{display:grid;gap:17px;padding:18px 0}.title-line{gap:8px}.desktop-title{display:none}.mobile-title{display:inline}.title-line h1{font-size:21px}.header-actions{min-width:0;display:flex}.header-actions button{box-sizing:border-box;width:100%;min-width:0;height:36px;padding:0 6px;font-size:12px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.metric-grid article{min-height:112px;padding:13px}.metric-grid article>div{min-width:0}.metric-grid label{font-size:11px}.metric-grid strong{font-size:21px}.metric-grid .app-name{font-size:15px}.metric-icon{flex:0 0 32px;width:32px;height:32px;border-radius:9px;font-size:17px}.toolbar{box-sizing:border-box;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:17px 0;padding:13px}.toolbar select{width:100%;font-size:12px}.refresh{display:none}.app-header{display:grid;gap:18px;padding:17px}.app-logo{width:43px;height:43px;border-radius:11px;font-size:18px}.app-summary{gap:12px}.app-title h2{font-size:17px}.app-summary p{font-size:12px}.quota{width:100%}.quota>div{font-size:11px}.members-head{padding:16px;font-size:11px}.member-grid{grid-template-columns:minmax(0,1fr);gap:11px;padding:0 16px 16px}.member-card{grid-template-columns:48px minmax(0,1fr) auto;padding:12px}.person-icon{width:40px;height:40px;border-radius:9px}.person-icon i{font-size:21px}.person-copy strong{font-size:13px}.member-actions{gap:4px}.member-actions i{font-size:17px}.allocation-card,.embedded-form{border-radius:13px}.embedded-form{margin-top:17px}}
+    .toolbar{grid-template-columns:repeat(2,minmax(0,1fr)) 42px}
+    .assignment-search{box-sizing:border-box;grid-column:1/-1;min-width:0;width:auto;height:52px;display:flex;align-items:center;gap:12px;border:1px solid #c6d3e3;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 2px 7px rgb(15 23 42 / 6%)}
+    .assignment-search>i{flex:0 0 auto;padding-left:15px;color:#8fa0b8}
+    .assignment-search input{min-width:0;width:100%;height:100%;margin:0;padding:0 15px 0 0;border:0!important;border-radius:0!important;outline:0;background:transparent!important;box-shadow:none!important;font-size:14px}
+    @media(max-width:850px){.toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.assignment-search{grid-column:1/-1;height:46px}}
+  `]
 })
-export class AccountAssignLicensesPageComponent implements OnInit {
-  private readonly api = inject(ApiService);
-  private readonly router = inject(Router);
-  private readonly confirm = inject(ConfirmDialogService);
-  private readonly cdr = inject(ChangeDetectorRef);
-  items: AssignLicenseItem[] = [];
-  employees: EmployeeItem[] = [];
-  subscriptions: Subscription[] = [];
-  groups: GroupItem[] = [];
-  search = '';
-  groupFilter = 0;
-  licenseFilter = 0;
-  loading = false;
-  error = '';
-
-  get filtered(): AssignLicenseItem[] {
-    const q = this.search.trim().toLowerCase();
-    const visibleItems = this.groupPlanItems().filter((item) =>
-      (!this.groupFilter || Number(item.groupId) === Number(this.groupFilter)) &&
-      (!this.licenseFilter || Number(item.subscriptionId) === Number(this.licenseFilter))
-    );
-    return q
-      ? visibleItems.filter((x) =>
-          (`${x.assignLicenseId} ${x.tenantUserId} ${x.empId || ''} ${x.subscriptionId} ${this.getEmployeeLabel(x)} ${this.getAssignedAppName(x)} ${this.getLicenseBundleName(x)} ${this.getSubscriptionLabel(x)}`)
-            .toLowerCase()
-            .includes(q))
-      : visibleItems;
-  }
-
-  get appSections(): Array<{ subscriptionId: number; name: string; bundle: string; total: number; assigned: number; remaining: number; groupCount: number; items: AssignLicenseItem[] }> {
-    const q = this.search.trim().toLowerCase();
-    return this.subscribedAppWiseSubscriptions()
-      .filter((sub) => !this.licenseFilter || Number(sub.subscriptionId) === Number(this.licenseFilter))
-      .map((sub) => {
-        const name = this.getSubscriptionAppName(sub);
-        const subscriptionItems = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId));
-        const items = subscriptionItems.filter((item) => {
-          if (this.groupFilter && Number(item.groupId) !== Number(this.groupFilter)) return false;
-          if (!q || name.toLowerCase().includes(q)) return true;
-          return (`${this.getEmployeeLabel(item)} ${this.getGroupLabel(item)} ${this.getLicenseBundleName(item)}`).toLowerCase().includes(q);
-        });
-        return {
-          subscriptionId: sub.subscriptionId,
-          name,
-          bundle: sub.licenseBundleName?.trim() || this.planTypeLabel(sub),
-          total: this.subscriptionTotalLicenses(sub),
-          assigned: this.subscriptionAssignedLicenses(sub, subscriptionItems.length),
-          remaining: this.subscriptionRemainingLicenses(sub, subscriptionItems.length),
-          groupCount: new Set(subscriptionItems.map((item) => Number(item.groupId)).filter((id) => id > 0)).size,
-          items
-        };
-      })
-      .filter((section) => {
-        if (this.groupFilter && section.items.length === 0) return false;
-        return !q || section.name.toLowerCase().includes(q) || section.items.length > 0;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  get totalAllowedLicenses(): number {
-    return this.subscribedAppWiseSubscriptions().reduce((sum, sub) => sum + this.subscriptionTotalLicenses(sub), 0);
-  }
-
-  get totalAssignedLicenses(): number {
-    return this.subscribedAppWiseSubscriptions().reduce((sum, sub) => {
-      const itemCount = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId)).length;
-      return sum + this.subscriptionAssignedLicenses(sub, itemCount);
-    }, 0);
-  }
-
-  get totalApps(): number {
-    return new Set(this.subscribedAppWiseSubscriptions().map((sub) => Number(sub.productId))).size;
-  }
-
-  get remainingLicenses(): number {
-    return this.subscribedAppWiseSubscriptions().reduce((sum, sub) => {
-      const itemCount = this.groupPlanItems().filter((item) => Number(item.subscriptionId) === Number(sub.subscriptionId)).length;
-      return sum + this.subscriptionRemainingLicenses(sub, itemCount);
-    }, 0);
-  }
-
-  private groupPlanItems(): AssignLicenseItem[] {
-    const groupSubscriptionIds = new Set(this.subscribedAppWiseSubscriptions().map((sub) => Number(sub.subscriptionId)));
-    return this.items.filter((item) =>
-      item.isActive !== false &&
-      (groupSubscriptionIds.has(Number(item.subscriptionId)) || (item.planType || '').trim().toLowerCase() === 'group plan')
-    );
-  }
-
-  subscribedAppWiseSubscriptions(): Subscription[] {
-    const now = Date.now();
-    const active = this.subscriptions.filter((sub) => {
-      if (sub.isActive === false || sub.isExpired) {
-        return false;
-      }
-      const end = Date.parse(sub.expiredOn);
-      return (Number.isFinite(end) ? end > now : true) && this.isGroupPlanSubscription(sub);
-    });
-
-    // Each active subscription is a distinct license pool. Collapsing by app
-    // hides additional purchases of the same app and produces incorrect totals.
-    return active.sort((a, b) => Date.parse(b.startOn) - Date.parse(a.startOn));
-  }
-
-  ngOnInit(): void {
-    this.loading = true;
-    this.error = '';
-    this.api.getAssignLicensePageData()
-      .subscribe({
-        next: (pageData) => {
-          this.employees = pageData.members ?? [];
-          this.subscriptions = this.filterActiveSubscriptions(pageData.licenses ?? []);
-          this.items = pageData.assignments ?? [];
-          this.groups = pageData.groups ?? [];
-          this.loading = false;
-          if (this.subscriptions.length === 0) {
-            this.error = 'No purchased group-plan app licenses are available for assignment.';
-          }
-          // Angular's zoneless runtime does not schedule a render for plain
-          // component fields changed inside an HttpClient subscription.
-          this.cdr.detectChanges();
-        },
-        error: (error) => {
-          this.error = Number(error?.status || 0) === 401
-            ? 'Your session expired. Please sign in again, then reopen Assign Licenses.'
-            : 'Unable to load purchased apps, groups, and licenses. Confirm the API is running and reload the page.';
-          this.loading = false;
-          this.cdr.detectChanges();
-        }
-      });
-  }
-
-  editAssign(item: AssignLicenseItem): void { this.router.navigateByUrl(`/account/user/${item.assignLicenseId}/edit`); }
-
-  getEmployeeLabel(item: AssignLicenseItem): string {
-    const apiName = item.employeeName?.trim();
-    if (apiName) {
-      return item.empCode?.trim() ? `${item.empCode.trim()} - ${apiName}` : apiName;
-    }
-    const emp = this.employees.find((x) => x.empId === item.empId);
-    if (!emp) return item.employeeName || item.employeeEmail || `Tenant User #${item.tenantUserId}`;
-    const fullName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim();
-    const base = fullName || emp.primaryEmail || item.employeeName || `Tenant User #${item.tenantUserId}`;
-    return `${emp.empCode || `EMP-${emp.empId}`} - ${base}`;
-  }
-
-  getAssignedAppName(item: AssignLicenseItem): string {
-    const apiTitle = item.productTitle?.trim();
-    if (apiTitle) return apiTitle;
-    const sub = this.subscriptions.find((x) => x.subscriptionId === item.subscriptionId);
-    const subscriptionTitle = sub?.productTitle?.trim();
-    if (subscriptionTitle) return subscriptionTitle;
-    if (this.subscriptions.length === 1) {
-      const onlySub = this.subscriptions[0];
-      const onlyTitle = onlySub.productTitle?.trim();
-      if (onlyTitle) return onlyTitle;
-    }
-    return `App subscription #${item.subscriptionId}`;
-  }
-
-  getSubscriptionAppName(sub: Subscription): string {
-    return sub.productTitle?.trim() || `License #${sub.subscriptionId}`;
-  }
-
-  getSubscriptionFilterLabel(sub: Subscription): string {
-    const total = this.subscriptionTotalLicenses(sub);
-    const remaining = Math.max(0, Number(sub.noOfLicenses || 0));
-    const bundle = sub.licenseBundleName?.trim() || this.planTypeLabel(sub);
-    return `${this.getSubscriptionAppName(sub)} — ${bundle} (${remaining}/${total} remaining)`;
-  }
-
-  getGroupLabel(item: AssignLicenseItem): string {
-    return this.groups.find((group) => Number(group.groupId) === Number(item.groupId))?.name
-      || (item.groupId ? `Group #${item.groupId}` : 'No group');
-  }
-
-  getSubscriptionLabel(item: AssignLicenseItem): string {
-    const sub = this.subscriptions.find((x) => x.subscriptionId === item.subscriptionId);
-    const sameSubscription = this.items
-      .filter((x) => x.subscriptionId === item.subscriptionId)
-      .sort((a, b) => a.assignLicenseId - b.assignLicenseId);
-    const position = sameSubscription.findIndex((x) => x.assignLicenseId === item.assignLicenseId) + 1;
-    const planType = item.planType?.trim() || (sub ? this.planTypeLabel(sub) : 'License Plan');
-    return `${planType} - License ${Math.max(1, position)}`;
-  }
-
-  getLicenseBundleName(item: AssignLicenseItem): string {
-    const apiValue = item.licenseBundleName?.trim();
-    if (apiValue) {
-      return apiValue;
-    }
-    const sub = this.subscriptions.find((x) => x.subscriptionId === item.subscriptionId);
-    const subscriptionValue = sub?.licenseBundleName?.trim();
-    if (subscriptionValue) {
-      return subscriptionValue;
-    }
-    const fallback = this.getAssignedAppName(item).trim();
-    return fallback ? `${fallback}'s Licenses` : `Subscription #${item.subscriptionId}`;
-  }
-
-  async deleteAssign(item: AssignLicenseItem): Promise<void> {
-    const ok = await this.confirm.confirm({ title: 'Delete Assignment', message: `Delete assignment #${item.assignLicenseId}?`, confirmText: 'Delete', cancelText: 'Cancel', destructive: true });
-    if (!ok) return;
-    this.api.deleteAssignLicense(item.assignLicenseId, item.groupId).subscribe({
-      next: () => {
-        this.items = this.items.filter((x) => x.assignLicenseId !== item.assignLicenseId);
-        this.ngOnInit();
-      }
-    });
-  }
-
-  private filterActiveSubscriptions(items: Subscription[]): Subscription[] {
-    const now = Date.now();
-    return (items ?? []).filter((sub) => {
-      if (sub.isActive === false || sub.isExpired) return false;
-      const end = Date.parse(sub.expiredOn);
-      return (Number.isFinite(end) ? end > now : true) && this.isGroupPlanSubscription(sub);
-    });
-  }
-
-  private isGroupPlanSubscription(sub: Subscription): boolean {
-    const planType = (sub.planType || '').trim().toLowerCase();
-    if (planType === 'group plan') return true;
-    if (planType === 'individual plan') return false;
-    return Math.max(Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0)) > 1;
-  }
-
-  private planTypeLabel(sub: { noOfLicenses?: number; noOfLicensesAssigned?: number }): string {
-    const licenseCount = Math.max(1, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
-    return licenseCount > 1 ? 'Group Plan' : 'Individual Plan';
-  }
-
-  private subscriptionTotalLicenses(sub: Subscription): number {
-    return Math.max(0, Number(sub.noOfLicensesAssigned || 0), Number(sub.noOfLicenses || 0));
-  }
-
-  private subscriptionAssignedLicenses(sub: Subscription, assignmentCount: number): number {
-    const total = this.subscriptionTotalLicenses(sub);
-    const remaining = Math.max(0, Number(sub.noOfLicenses || 0));
-    return Math.min(total, Math.max(assignmentCount, total - remaining));
-  }
-
-  private subscriptionRemainingLicenses(sub: Subscription, assignmentCount: number): number {
-    return Math.max(0, this.subscriptionTotalLicenses(sub) - this.subscriptionAssignedLicenses(sub, assignmentCount));
-  }
-
+export class AccountAssignLicensesPageComponent implements OnInit, OnDestroy {
+  private readonly api=inject(ApiService);private readonly router=inject(Router);private readonly confirm=inject(ConfirmDialogService);private readonly cdr=inject(ChangeDetectorRef);
+  items:AssignLicenseItem[]=[];employees:EmployeeItem[]=[];subscriptions:Subscription[]=[];groups:GroupItem[]=[];search='';groupFilter=0;licenseFilter=0;loading=false;error='';assignmentModalOpen=false;
+  get appSections(){const q=this.search.trim().toLowerCase();return this.subscribedAppWiseSubscriptions().filter(s=>!this.licenseFilter||s.subscriptionId===this.licenseFilter).map(s=>{const all=this.activeItems().filter(i=>i.subscriptionId===s.subscriptionId);const items=all.filter(i=>(!this.groupFilter||Number(i.groupId)===Number(this.groupFilter))&&(!q||`${this.employeeName(i)} ${this.employeeCode(i)} ${this.getGroupLabel(i)} ${this.getLicenseBundleName(i)} ${s.productTitle}`.toLowerCase().includes(q)));return{subscriptionId:s.subscriptionId,name:this.getSubscriptionAppName(s),bundle:s.licenseBundleName?.trim()||'Group Plan',total:this.total(s),assigned:this.assigned(s,all.length),remaining:this.remaining(s,all.length),groupCount:new Set(all.map(i=>i.groupId).filter(Boolean)).size,items,expiry:this.formatDate(s.expiredOn)}}).filter(s=>(!this.groupFilter||s.items.length>0)&&(!q||s.items.length>0||s.name.toLowerCase().includes(q)))}
+  get totalAllowedLicenses(){return this.subscribedAppWiseSubscriptions().reduce((n,s)=>n+this.total(s),0)}
+  get totalAssignedLicenses(){return this.subscribedAppWiseSubscriptions().reduce((n,s)=>n+this.assigned(s,this.activeItems().filter(i=>i.subscriptionId===s.subscriptionId).length),0)}
+  get remainingLicenses(){return Math.max(0,this.totalAllowedLicenses-this.totalAssignedLicenses)}
+  get totalGroupPlanApps(){return new Set(this.subscribedAppWiseSubscriptions().map(s=>Number(s.productId)).filter(id=>id>0)).size}
+  get usagePercent(){return this.totalAllowedLicenses?Math.round(this.totalAssignedLicenses/this.totalAllowedLicenses*100):0}
+  get assignedGroupCount(){return new Set(this.activeItems().map(i=>i.groupId).filter(Boolean)).size}
+  ngOnInit(){this.loading=true;this.error='';this.api.getAssignLicensePageData().subscribe({next:d=>{this.employees=d.members??[];this.subscriptions=d.licenses??[];this.items=d.assignments??[];this.groups=d.groups??[];this.loading=false;this.cdr.detectChanges()},error:e=>{this.error=Number(e?.status)===401?'Your session expired. Please sign in again.':'Unable to load license allocations.';this.loading=false;this.cdr.detectChanges()}})}
+  subscribedAppWiseSubscriptions(){const now=Date.now();return this.subscriptions.filter(s=>s.isActive!==false&&!s.isExpired&&(!Number.isFinite(Date.parse(s.expiredOn))||Date.parse(s.expiredOn)>now)&&((s.planType||'').toLowerCase().includes('group')||Math.max(+s.noOfLicensesAssigned||0,+s.noOfLicenses||0)>1)).sort((a,b)=>Date.parse(b.startOn)-Date.parse(a.startOn))}
+  getSubscriptionAppName(s:Subscription){return s.productTitle?.trim()||`License #${s.subscriptionId}`}
+  getGroupLabel(i:AssignLicenseItem){return this.groups.find(g=>Number(g.groupId)===Number(i.groupId))?.name||(i.groupId?`Group #${i.groupId}`:'No group')}
+  employeeCode(i:AssignLicenseItem){return i.empCode?.trim()||this.employees.find(e=>e.empId===i.empId)?.empCode||`EMP-${i.empId||i.tenantUserId}`}
+  employeeName(i:AssignLicenseItem){return i.employeeName?.trim()||(()=>{const e=this.employees.find(x=>x.empId===i.empId);return e?`${e.firstName||''} ${e.lastName||''}`.trim():i.employeeEmail||`User ${i.tenantUserId}`})()}
+  getLicenseBundleName(i:AssignLicenseItem){const app=i.productTitle?.trim()||this.subscriptions.find(s=>s.subscriptionId===i.subscriptionId)?.productTitle?.trim()||'App';return i.licenseBundleName?.trim()||this.subscriptions.find(s=>s.subscriptionId===i.subscriptionId)?.licenseBundleName?.trim()||`${app}'s Licenses`}
+  editAssign(i:AssignLicenseItem){this.router.navigateByUrl(`/account/user/${i.assignLicenseId}/edit`)}
+  async deleteAssign(i:AssignLicenseItem){if(!await this.confirm.confirm({title:'Delete Assignment',message:`Delete the license assigned to ${this.employeeName(i)}?`,confirmText:'Delete',cancelText:'Cancel',destructive:true}))return;this.api.deleteAssignLicense(i.assignLicenseId,i.groupId).subscribe({next:()=>this.ngOnInit()})}
+  openAssignmentModal(){this.assignmentModalOpen=true;document.body.style.overflow='hidden'}
+  closeAssignmentModal(){this.assignmentModalOpen=false;document.body.style.overflow=''}
+  assignmentCreated(){this.closeAssignmentModal();this.ngOnInit()}
+  @HostListener('document:keydown.escape') onEscape(){if(this.assignmentModalOpen)this.closeAssignmentModal()}
+  ngOnDestroy(){document.body.style.overflow=''}
+  private activeItems(){return this.items.filter(i=>i.isActive!==false)}
+  private total(s:Subscription){return Math.max(0,+s.noOfLicensesAssigned||0,+s.noOfLicenses||0)}
+  private assigned(s:Subscription,count:number){return Math.min(this.total(s),Math.max(count,this.total(s)-Math.max(0,+s.noOfLicenses||0)))}
+  private remaining(s:Subscription,count:number){return Math.max(0,this.total(s)-this.assigned(s,count))}
+  private formatDate(v:string){const d=new Date(v);return Number.isNaN(d.getTime())?'N/A':d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
 }

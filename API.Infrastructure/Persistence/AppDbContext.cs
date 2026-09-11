@@ -794,7 +794,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(x => x.EmployeeId);
             entity.ToTable(t => t.HasCheckConstraint(
                 "CK_TenantUsers_UserName_AlternateEmailId_Different",
-                "[AlternateEmailId] IS NULL OR LOWER([UserName]) <> LOWER([AlternateEmailId])"));
+                Database.IsNpgsql()
+                    ? "\"AlternateEmailId\" IS NULL OR LOWER(\"UserName\") <> LOWER(\"AlternateEmailId\")"
+                    : "[AlternateEmailId] IS NULL OR LOWER([UserName]) <> LOWER([AlternateEmailId])"));
 
             entity.HasOne(x => x.Tenant)
                 .WithMany(t => t.TenantUsers)
@@ -1660,6 +1662,42 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasIndex(t => t.OrderId);
             entity.HasIndex(t => t.ProviderOrderId);
         });
+
+        ApplyProviderSpecificMappings(builder);
+    }
+
+    private void ApplyProviderSpecificMappings(ModelBuilder builder)
+    {
+        if (!Database.IsNpgsql())
+        {
+            return;
+        }
+
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
+        {
+            property.SetColumnType(property.GetColumnType() switch
+            {
+                "nvarchar(max)" => "text",
+                "varbinary(max)" => "bytea",
+                var columnType => columnType
+            });
+
+            property.SetDefaultValueSql(property.GetDefaultValueSql() switch
+            {
+                "GETUTCDATE()" => "CURRENT_TIMESTAMP",
+                "NEWID()" => "gen_random_uuid()",
+                var defaultValueSql => defaultValueSql
+            });
+        }
+
+        foreach (var index in builder.Model.GetEntityTypes().SelectMany(entity => entity.GetIndexes()))
+        {
+            var filter = index.GetFilter();
+            if (!string.IsNullOrWhiteSpace(filter))
+            {
+                index.SetFilter(filter.Replace("[", "\"").Replace("]", "\""));
+            }
+        }
     }
 
     private static string SerializeStringArray(string[]? values) =>

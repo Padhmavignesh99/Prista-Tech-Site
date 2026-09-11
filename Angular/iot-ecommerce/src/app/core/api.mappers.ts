@@ -180,7 +180,24 @@ function normalizeOrderItem(raw: unknown): OrderItem {
     productId: toNumberValue(pick(obj, 'productId', 'ProductId')),
     planType: toStringValue(pick(obj, 'planType', 'PlanType')) || undefined,
     quantity: toNumberValue(pick(obj, 'quantity', 'Quantity')),
-    unitPrice: toNumberValue(pick(obj, 'unitPrice', 'UnitPrice'))
+    unitPrice: toNumberValue(pick(obj, 'unitPrice', 'UnitPrice')),
+    productTitle: toStringValue(pick(obj, 'productTitle', 'ProductTitle')) || undefined,
+    sku: toStringValue(pick(obj, 'sku', 'Sku')) || undefined,
+    productKind: toStringValue(pick(obj, 'productKind', 'ProductKind')) || undefined,
+    productLogoUrl: toStringValue(pick(obj, 'productLogoUrl', 'ProductLogoUrl')) || undefined
+  };
+}
+
+function normalizeOrderShipment(raw: unknown) {
+  const obj = asObject(raw);
+  return {
+    id: toNumberValue(pick(obj, 'id', 'Id')),
+    carrier: toStringValue(pick(obj, 'carrier', 'Carrier')),
+    trackingNumber: toStringValue(pick(obj, 'trackingNumber', 'TrackingNumber')),
+    status: toStringValue(pick(obj, 'status', 'Status')),
+    dispatchedAtUtc: toStringValue(pick(obj, 'dispatchedAtUtc', 'DispatchedAtUtc')) || undefined,
+    deliveredAtUtc: toStringValue(pick(obj, 'deliveredAtUtc', 'DeliveredAtUtc')) || undefined,
+    updatedAtUtc: toStringValue(pick(obj, 'updatedAtUtc', 'UpdatedAtUtc'))
   };
 }
 
@@ -188,6 +205,8 @@ function normalizeOrder(raw: unknown): Order {
   const obj = asObject(raw);
   const itemsRaw = pick(obj, 'items', 'Items');
   const items = Array.isArray(itemsRaw) ? itemsRaw.map((item) => normalizeOrderItem(item)) : [];
+  const shipmentsRaw = pick(obj, 'shipments', 'Shipments');
+  const shipments = Array.isArray(shipmentsRaw) ? shipmentsRaw.map((item) => normalizeOrderShipment(item)) : [];
   return {
     id: toNumberValue(pick(obj, 'id', 'Id')),
     userId: toStringValue(pick(obj, 'userId', 'UserId')),
@@ -201,7 +220,8 @@ function normalizeOrder(raw: unknown): Order {
     razorpayOrderId: toStringValue(pick(obj, 'razorpayOrderId', 'RazorpayOrderId')) || undefined,
     createdAtUtc: toStringValue(pick(obj, 'createdAtUtc', 'CreatedAtUtc')),
     updatedAtUtc: toStringValue(pick(obj, 'updatedAtUtc', 'UpdatedAtUtc')),
-    items
+    items,
+    shipments
   };
 }
 
@@ -218,7 +238,9 @@ function normalizeProduct(raw: unknown): Product {
     productCategoryName: toStringValue(pick(obj, 'productCategoryName', 'ProductCategoryName')),
     subcategoryId: toNumberValue(pick(obj, 'subcategoryId', 'SubcategoryId')) || undefined,
     logoFileNameBase64: toStringValue(pick(obj, 'logoFileNameBase64', 'LogoFileNameBase64')) || undefined,
+    logoUrl: toStringValue(pick(obj, 'logoUrl', 'LogoUrl')) || undefined,
     productPreviewImagesBase64: toStringArray(pick(obj, 'productPreviewImagesBase64', 'ProductPreviewImagesBase64')),
+    productPreviewImageUrls: toStringArray(pick(obj, 'productPreviewImageUrls', 'ProductPreviewImageUrls')),
     productPdfBase64: toStringValue(pick(obj, 'productPdfBase64', 'ProductPdfBase64')) || undefined,
     isApp: toBooleanValue(pick(obj, 'isApp', 'IsApp'), false),
     siteUrl: toStringValue(pick(obj, 'siteUrl', 'SiteUrl')) || undefined,

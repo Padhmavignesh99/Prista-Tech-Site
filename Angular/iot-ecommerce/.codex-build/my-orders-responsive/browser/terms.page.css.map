@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["angular:styles/component:css;9600c1fe89641714a95b36b5d7bd9c4c0bc45d7d32b9d284665826a9f10079eb;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/terms.page.ts"],
+  "sourcesContent": ["\n    .page-shell { background: #fff; border: 1px solid #d8e7ee; border-radius: 1rem; padding: 1rem; color: #214b57; }\n    h2 { margin: .2rem 0 .7rem; color: #173e4a; }\n    p { margin: .45rem 0; }\n  "],
+  "mappings": ";AACI,CAAC;AAAa,cAAY;AAAM,UAAQ,IAAI,MAAM;AAAS,iBAAe;AAAM,WAAS;AAAM,SAAO;AAAS;AAC/G;AAAK,UAAQ,MAAM,EAAE;AAAO,SAAO;AAAS;AAC5C;AAAI,UAAQ,OAAO;AAAG;",
+  "names": []
+}

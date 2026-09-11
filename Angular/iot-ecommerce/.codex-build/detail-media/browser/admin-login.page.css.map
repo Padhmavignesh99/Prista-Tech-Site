@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["angular:styles/component:css;ad138af6ef2c599de64103a36c196206927817ef4060a7d9b55fd528ebeb1c15;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/admin-login.page.ts"],
+  "sourcesContent": ["\n    .login-card { width: min(460px, 100%); margin: 1.2rem auto; background: #fff; border: 1px solid #d8e7ee; border-radius: 1rem; padding: 1rem; display: grid; gap: .45rem; }\n    h2 { margin: 0; color: #173e4a; }\n    p { margin: 0 0 .5rem; color: #55727d; }\n    label { font-weight: 600; color: #2d5763; }\n    input { border: 1px solid #bcd1da; border-radius: .55rem; padding: .5rem; }\n    button { margin-top: .6rem; background: #0f7589; color: #fff; border: none; border-radius: .55rem; padding: .55rem; cursor: pointer; }\n    .message { color: #0f5563; font-weight: 600; }\n\n    @media (max-width: 767px) {\n      .login-card { margin: .75rem auto; padding: .85rem; }\n    }\n  "],
+  "mappings": ";AACI,CAAC;AAAa,SAAO,IAAI,KAAK,EAAE;AAAO,UAAQ,OAAO;AAAM,cAAY;AAAM,UAAQ,IAAI,MAAM;AAAS,iBAAe;AAAM,WAAS;AAAM,WAAS;AAAM,OAAK;AAAQ;AACzK;AAAK,UAAQ;AAAG,SAAO;AAAS;AAChC;AAAI,UAAQ,EAAE,EAAE;AAAO,SAAO;AAAS;AACvC;AAAQ,eAAa;AAAK,SAAO;AAAS;AAC1C;AAAQ,UAAQ,IAAI,MAAM;AAAS,iBAAe;AAAQ,WAAS;AAAO;AAC1E;AAAS,cAAY;AAAO,cAAY;AAAS,SAAO;AAAM,UAAQ;AAAM,iBAAe;AAAQ,WAAS;AAAQ,UAAQ;AAAS;AACrI,CAAC;AAAU,SAAO;AAAS,eAAa;AAAK;AAE7C,QAAO,WAAY;AACjB,GATD;AASe,YAAQ,OAAO;AAAM,aAAS;AAAQ;AACtD;",
+  "names": []
+}

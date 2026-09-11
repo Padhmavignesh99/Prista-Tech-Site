@@ -1,0 +1,167 @@
+<section class="orders-shell">
+  <main class="orders-main">
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a routerLink="/account">Account</a>
+      <span class="sep">&nbsp;/&nbsp;</span>
+      <span class="active">My Orders</span>
+    </nav>
+
+    <header class="page-header">
+      <div>
+        <div class="title-line">
+          <h1>Order History</h1>
+          <span class="mobile-total-pill">{{ totalOrderCount() }} total</span>
+        </div>
+        <p>Check the status of recent orders, track fulfillment logistics, download GST tax invoices, and manage hardware reorders.</p>
+      </div>
+    </header>
+
+    <section class="summary-grid desktop-summary" aria-label="Order summary">
+      <article class="summary-card total-card">
+        <div><span class="summary-label">Total Orders</span><p><strong>{{ totalOrderCount() }}</strong> <small>Orders</small></p><small>{{ totalSpend() | currency: 'INR' : 'symbol' : '1.0-0' }} total spend</small></div>
+        <span class="summary-icon material-symbols-outlined" aria-hidden="true">inventory_2</span>
+      </article>
+      <article class="summary-card transit-card">
+        <div><span class="summary-label">In Transit</span><p><strong>{{ inTransitCount() }}</strong> <small>Active</small></p><small>{{ inTransitCount() ? 'Shipment tracking available' : 'No active shipments' }}</small></div>
+        <span class="summary-icon material-symbols-outlined" aria-hidden="true">local_shipping</span>
+      </article>
+      <article class="summary-card confirmed-card">
+        <div><span class="summary-label">Confirmed</span><p><strong>{{ confirmedCount() }}</strong> <small>Awaiting</small></p><small>{{ confirmedCount() ? 'Under fulfilment' : 'No orders awaiting' }}</small></div>
+        <span class="summary-icon material-symbols-outlined" aria-hidden="true">history</span>
+      </article>
+      <article class="summary-card completed-card">
+        <div><span class="summary-label">Completed</span><p><strong>{{ completedCount() }}</strong> <small>Delivered</small></p><small>{{ completedCount() }} completed successfully</small></div>
+        <span class="summary-icon material-symbols-outlined" aria-hidden="true">check_circle</span>
+      </article>
+    </section>
+
+    <section class="mobile-summary" aria-label="Order summary">
+      <article class="mobile-summary-card"><span class="summary-dot blue"></span><span>Total:</span><strong>{{ totalOrderCount() }} Orders</strong></article>
+      <article class="mobile-summary-card active"><span class="summary-dot amber"></span><span>Active:</span><strong>{{ activeCount() }} In Progress</strong></article>
+      <article class="mobile-summary-card"><span class="summary-dot green"></span><span>Spent:</span><strong>{{ totalSpend() | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></article>
+    </section>
+
+    <section class="filter-panel" aria-label="Order filters">
+      <label class="search-control">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <span class="sr-only">Search orders</span>
+        <input [ngModel]="searchText()" (ngModelChange)="setSearchText($event)" placeholder="Search order ID or product..." />
+      </label>
+      <select class="desktop-filter" [ngModel]="statusFilter()" (ngModelChange)="setStatusFilter($event)" aria-label="Order status">
+        <option [ngValue]="0">All Status</option><option [ngValue]="1">Pending</option><option [ngValue]="2">Confirmed</option><option [ngValue]="3">In Transit</option><option [ngValue]="4">Delivered</option><option [ngValue]="5">Cancelled</option><option [ngValue]="6">Returned</option>
+      </select>
+      <select class="desktop-filter" [ngModel]="paymentFilter()" (ngModelChange)="setPaymentFilter($event)" aria-label="Payment status">
+        <option [ngValue]="0">All Payments</option><option [ngValue]="1">Unpaid</option><option [ngValue]="2">Paid</option><option [ngValue]="3">Failed</option><option [ngValue]="4">Refunded</option>
+      </select>
+      <select class="desktop-filter" [ngModel]="sortBy()" (ngModelChange)="setSortBy($event)" aria-label="Sort orders">
+        <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="amount-asc">Amount Low-High</option><option value="amount-desc">Amount High-Low</option>
+      </select>
+      <button type="button" class="reset-button desktop-filter" (click)="resetFilters()"><span class="material-symbols-outlined" aria-hidden="true">undo</span>Reset Filters</button>
+    </section>
+
+    <div class="mobile-filter-row">
+      <button type="button" class="mobile-filter-toggle" [class.active]="mobileFiltersOpen() || activeMobileFilterCount() > 0" (click)="toggleMobileFilters()" aria-haspopup="dialog" [attr.aria-expanded]="mobileFiltersOpen()">
+        <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+        <span>Filters</span>
+        @if (activeMobileFilterCount() > 0) { <b>{{ activeMobileFilterCount() }}</b> }
+      </button>
+    </div>
+    @if (mobileFiltersOpen()) {
+      <div class="mobile-filter-overlay" role="presentation" (click)="closeMobileFilters()">
+        <section class="mobile-filter-modal" role="dialog" aria-modal="true" aria-labelledby="mobile-filter-title" (click)="$event.stopPropagation()">
+          <header>
+            <div><span class="material-symbols-outlined" aria-hidden="true">tune</span><h2 id="mobile-filter-title">Filter Orders</h2></div>
+            <button type="button" class="mobile-filter-close" (click)="closeMobileFilters()" aria-label="Close filters"><span class="material-symbols-outlined">close</span></button>
+          </header>
+          <div class="mobile-filter-fields">
+            <label><span>Status</span><select [ngModel]="mobileStatusDraft()" (ngModelChange)="setMobileStatusDraft($event)"><option [ngValue]="0">All Status</option><option [ngValue]="1">Pending</option><option [ngValue]="2">Confirmed</option><option [ngValue]="3">In Transit</option><option [ngValue]="4">Delivered</option><option [ngValue]="5">Cancelled</option><option [ngValue]="6">Returned</option></select></label>
+            <label><span>Payment</span><select [ngModel]="mobilePaymentDraft()" (ngModelChange)="setMobilePaymentDraft($event)"><option [ngValue]="0">All Payments</option><option [ngValue]="1">Unpaid</option><option [ngValue]="2">Paid</option><option [ngValue]="3">Failed</option><option [ngValue]="4">Refunded</option></select></label>
+            <label><span>Sort by</span><select [ngModel]="mobileSortDraft()" (ngModelChange)="setMobileSortDraft($event)"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="amount-asc">Amount: low to high</option><option value="amount-desc">Amount: high to low</option></select></label>
+          </div>
+          <footer>
+            <button type="button" class="mobile-filter-reset" (click)="resetMobileFilterDrafts()">Reset</button>
+            <button type="button" class="mobile-filter-apply" (click)="applyMobileFilters()">Apply Filters</button>
+          </footer>
+        </section>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="state-card"><span class="spinner"></span><p>Loading your orders...</p></div>
+    } @else if (loadError()) {
+      <div class="state-card error"><span class="material-symbols-outlined">error</span><p>{{ loadError() }}</p></div>
+    } @else if (orders().length === 0) {
+      <div class="state-card"><span class="material-symbols-outlined">shopping_bag</span><h2>No orders yet</h2><p>Your purchases will appear here.</p><a routerLink="/products">Browse Products</a></div>
+    } @else if (filteredOrders().length === 0) {
+      <div class="state-card"><span class="material-symbols-outlined">search_off</span><h2>No matching orders</h2><p>Try changing or resetting your filters.</p><button type="button" (click)="resetFilters()">Reset Filters</button></div>
+    } @else {
+      <section class="order-list" aria-label="Orders">
+        @for (order of pagedOrders(); track order.id) {
+          <article class="order-card">
+            <header class="order-card-head">
+              <div class="order-meta id-meta"><span>Order ID</span><strong>Order #{{ order.id }}</strong><small class="mobile-date">Placed on {{ order.createdAtUtc | date: 'mediumDate' }}</small></div>
+              <div class="order-meta desktop-order-meta"><span>Date Placed</span><strong>{{ order.createdAtUtc | date: 'mediumDate' }}</strong></div>
+              <div class="order-meta desktop-order-meta"><span>{{ milestoneLabel(order) }}</span><strong>{{ milestoneDate(order) | date: 'mediumDate' }}</strong></div>
+              <div class="order-total"><span class="status-pill" [class]="statusClass(order.status)"><i></i>{{ statusLabel(order.status) }}</span><strong>{{ order.totalAmount | currency: 'INR' : 'symbol' : '1.2-2' }}</strong><small class="mobile-item-total">{{ totalItems(order) }} Items</small></div>
+            </header>
+
+            @if (firstItem(order); as item) {
+              <div class="order-body">
+                <img class="product-image" [src]="itemImage(item)" [alt]="itemTitle(item)" />
+                <div class="product-copy">
+                  <span class="product-category">{{ itemCategory(item) }}</span>
+                  <strong>{{ itemTitle(item) }}</strong>
+                  @if (order.items.length > 1) { <small>+ {{ order.items.length - 1 }} additional item{{ order.items.length === 2 ? '' : 's' }}</small> }
+                  <div class="item-notes">
+                    <b>{{ totalItems(order) }} {{ totalItems(order) === 1 ? 'item' : 'items' }} in this order</b><i>&bull;</i>
+                    <span class="payment-chip" [class.paid]="order.paymentStatus === 2">{{ paymentLabel(order.paymentStatus) }}</span>
+                    @if (shipmentSummary(order)) { <i>&bull;</i><span>Tracking: {{ shipmentSummary(order) }}</span> }
+                  </div>
+                  @if (order.status === 4) { <span class="delivered-note"><span class="material-symbols-outlined">done</span> Signed &amp; delivered {{ milestoneDate(order) | date: 'mediumDate' }}</span> }
+                </div>
+                <div class="unit-price"><span>Unit Price</span><strong>{{ item.unitPrice | currency: 'INR' : 'symbol' : '1.2-2' }} &times; {{ item.quantity }}</strong></div>
+              </div>
+            }
+
+            <footer class="order-card-foot">
+              <div class="support-copy desktop-support"><span class="material-symbols-outlined">help</span>Need shipment assistance? <a routerLink="/contact">Contact Supplier Support</a></div>
+              <button type="button" class="invoice-link mobile-invoice" (click)="downloadInvoice(order)" [disabled]="order.paymentStatus !== 2"><span class="material-symbols-outlined">download</span>Download Invoice</button>
+              <span class="mobile-delivery">@if (order.status === 4) { Delivered {{ milestoneDate(order) | date: 'mediumDate' }} } @else { Estimated delivery: {{ estimatedDeliveryDate(order) | date: 'mediumDate' }} }</span>
+              <div class="order-actions">
+                @if (order.paymentStatus === 2) { <button type="button" class="secondary-action desktop-invoice" (click)="downloadInvoice(order)"><span class="material-symbols-outlined">description</span>Tax Invoice</button> }
+                <button type="button" class="secondary-action" [routerLink]="['/orders', order.id]">{{ order.status === 3 ? 'Track Shipment' : 'View Details' }}</button>
+                @if (canCancelOrder(order)) {
+                  <button type="button" class="danger-action" [disabled]="cancellingOrderId() === order.id" (click)="openCancelDialog(order)">{{ cancellingOrderId() === order.id ? 'Cancelling...' : 'Cancel Order' }}</button>
+                } @else if (canReturnOrder(order)) {
+                  <button type="button" class="primary-action" [disabled]="cancellingOrderId() === order.id" (click)="openReturnDialog(order)">{{ cancellingOrderId() === order.id ? 'Processing...' : 'Return Items' }}</button>
+                } @else if (order.status === 4) {
+                  <button type="button" class="primary-action" (click)="buyAgain(order)"><span class="desktop-button-label">Buy Again</span><span class="mobile-button-label">Reorder Items</span></button>
+                }
+              </div>
+            </footer>
+          </article>
+        }
+      </section>
+
+      <footer class="pagination-footer">
+        <p>Showing {{ rangeStart() }} to {{ rangeEnd() }} of {{ filteredOrders().length }} orders</p>
+        <nav class="pagination" aria-label="Orders pagination">
+          <button type="button" class="page-control" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">Previous</button>
+          @for (page of pageNumbers(); track page) { <button type="button" class="page-number" [class.active]="page === currentPage()" [attr.aria-current]="page === currentPage() ? 'page' : null" (click)="goToPage(page)">{{ page }}</button> }
+          <button type="button" class="page-control" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next</button>
+        </nav>
+      </footer>
+    }
+  </main>
+
+  @if (cancelOrderTarget()) {
+    <div class="dialog-overlay" (click)="closeCancelDialog()">
+      <div class="dialog-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <h2>{{ actionType() === 'return' ? 'Return Order' : 'Cancel Order' }} #{{ cancelOrderTarget()!.id }}</h2>
+        <p>Please enter a {{ actionType() === 'return' ? 'return' : 'cancellation' }} reason.</p>
+        <textarea [ngModel]="cancelReason()" (ngModelChange)="cancelReason.set(($event || '').toString())" placeholder="Enter reason"></textarea>
+        <div class="dialog-actions"><button type="button" class="secondary-action" (click)="closeCancelDialog()">Back</button><button type="button" class="danger-action" (click)="confirmCancelOrder()">Confirm</button></div>
+      </div>
+    </div>
+  }
+</section>

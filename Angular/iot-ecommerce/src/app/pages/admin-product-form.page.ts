@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
+import { ProductSubcategory } from '../core/models';
 import { ToastService } from '../core/toast.service';
 
 type AdminPlanRow = {
@@ -59,8 +60,17 @@ type AdminPlanRow = {
         </label>
 
         <label class="field">
-          <span>Subcategory ID</span>
-          <input type="number" [(ngModel)]="subcategoryId" placeholder="Enter subcategory id (optional)" />
+          <span>Subcategory</span>
+          <select [(ngModel)]="subcategoryId" [disabled]="!productCategoryId">
+            <option [ngValue]="null">
+              {{ productCategoryId ? (subcategoriesForSelectedCategory().length ? 'Select subcategory' : 'No subcategories available') : 'Select category first' }}
+            </option>
+            @for (subcategory of subcategoriesForSelectedCategory(); track subcategory.productSubcategoryId) {
+              <option [ngValue]="subcategory.productSubcategoryId">
+                {{ subcategory.title }}{{ subcategory.isActive === false ? ' (Inactive)' : '' }}
+              </option>
+            }
+          </select>
         </label>
 
         <div class="section-title full">{{ isApp() ? 'Software Plans' : 'Product Price' }}</div>
@@ -72,9 +82,6 @@ type AdminPlanRow = {
                   <h4>{{ isApp() ? 'Individual Plans' : 'Price' }}</h4>
                   @if (isApp()) { <small>One license is fixed for every individual plan.</small> }
                 </div>
-                @if (isApp()) {
-                  <button type="button" class="secondary add-plan" (click)="addPlan('Individual')" [disabled]="individualPlans().length >= 3">+ Add Individual Plan</button>
-                }
               </div>
               <div class="plans-list">
                 @for (plan of individualPlans(); track plan._key) {
@@ -119,6 +126,11 @@ type AdminPlanRow = {
                     <button type="button" class="remove-btn" (click)="removePlan(plan)" [disabled]="individualPlans().length <= 1 && !isApp()">Remove Plan</button>
                   </div>
                 }
+                @if (isApp()) {
+                  <div class="plan-add-footer">
+                    <button type="button" class="secondary add-plan" (click)="addPlan('Individual')" [disabled]="individualPlans().length >= 3">+ Add Individual Plan</button>
+                  </div>
+                }
               </div>
             </section>
 
@@ -129,7 +141,6 @@ type AdminPlanRow = {
                     <h4>Group Plans</h4>
                     <small>Set the duration, price, licenses, free plan, and points for each group plan.</small>
                   </div>
-                  <button type="button" class="secondary add-plan" (click)="addPlan('Group')" [disabled]="groupPlans().length >= 3">+ Add Group Plan</button>
                 </div>
                 <div class="plans-list">
                   @for (plan of groupPlans(); track plan._key) {
@@ -148,6 +159,9 @@ type AdminPlanRow = {
                       <button type="button" class="remove-btn" (click)="removePlan(plan)">Remove Plan</button>
                     </div>
                   }
+                  <div class="plan-add-footer">
+                    <button type="button" class="secondary add-plan" (click)="addPlan('Group')" [disabled]="groupPlans().length >= 3">+ Add Group Plan</button>
+                  </div>
                 </div>
               </section>
             }
@@ -575,7 +589,8 @@ type AdminPlanRow = {
     .plan-row { display: grid; grid-template-columns: repeat(4, 1fr) auto; gap: .45rem; align-items: end; }
     .mini { display: grid; gap: .25rem; font-weight: 700; color: #3b4048; }
     .mini span { font-size: .82rem; }
-    .add-plan { justify-self: start; }
+    .plan-add-footer { display: flex; justify-content: flex-end; padding-top: .15rem; }
+    .add-plan:disabled { opacity: .55; cursor: not-allowed; }
     .hint { color: #787d88; font-size: .8rem; font-weight: 500; }
     .admin-flags { display: flex; flex-wrap: wrap; gap: .75rem 1rem; padding: .25rem 0; }
     .logo-preview-image { margin: .2rem 0; width: 100%; max-width: 100%; height: 130px; max-height: 130px; object-fit: cover; border: 1px solid #dce2ea; border-radius: .3rem; background: #fff; }
@@ -614,6 +629,7 @@ type AdminPlanRow = {
       .actions button { width: 100%; }
       .plan-row { grid-template-columns: 1fr; }
       .software-plan-sections { grid-template-columns: 1fr; }
+      .plan-add-footer .add-plan { width: 100%; }
       .form-shell { padding: 1rem .75rem 1.4rem; }
       .form-card { padding: .9rem .8rem; }
       .breadcrumb { font-size: 1.05rem; }
@@ -640,6 +656,7 @@ export class AdminProductFormPageComponent implements OnInit {
     'Custom (Make Your Own Solution)'
   ] as const;
   productCategories: Array<{ productCategoryId: number; title: string }> = [];
+  productSubcategories: ProductSubcategory[] = [];
   isAppValue = false;
   isApp(): boolean {
     return this.isAppValue === true;
@@ -704,6 +721,7 @@ export class AdminProductFormPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadCategories();
+    this.loadSubcategories();
     this.route.paramMap.subscribe((params) => {
       const idRaw = params.get('id');
       if (!idRaw) {
@@ -1291,8 +1309,27 @@ export class AdminProductFormPageComponent implements OnInit {
     });
   }
 
+  private loadSubcategories(): void {
+    this.api.getProductSubcategories(undefined, true).subscribe({
+      next: (subcategories) => {
+        this.productSubcategories = [...subcategories].sort((a, b) => a.title.localeCompare(b.title));
+      },
+      error: () => {
+        this.toast.show('Unable to load product subcategories.');
+      }
+    });
+  }
+
+  subcategoriesForSelectedCategory(): ProductSubcategory[] {
+    return this.productSubcategories.filter((subcategory) =>
+      subcategory.productCategoryId === this.productCategoryId
+      && (subcategory.isActive !== false || subcategory.productSubcategoryId === this.subcategoryId)
+    );
+  }
+
   onCategoryChange(value: number): void {
     this.productCategoryId = Number(value);
+    this.subcategoryId = null;
   }
 
   private async fileToDataUrl(file: File): Promise<string> {

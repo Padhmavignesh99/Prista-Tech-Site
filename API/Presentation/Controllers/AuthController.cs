@@ -438,9 +438,11 @@ public class AuthController(
                 await dbContext.SaveChangesAsync();
             }
         }
-        Response.Cookies.Delete("prista_access");
+        DeleteBrowserCookie("prista_access", "/api");
+        DeleteBrowserCookie("prista_access", "/");
         Response.Cookies.Delete("XSRF-TOKEN");
-        Response.Cookies.Delete("prista_antiforgery");
+        DeleteBrowserCookie("prista_antiforgery", "/api");
+        DeleteBrowserCookie("prista_antiforgery", "/");
         return NoContent();
     }
 
@@ -1094,12 +1096,17 @@ public class AuthController(
         var nativeClient = string.Equals(Request.Headers["X-Prista-Client"], "capacitor", StringComparison.OrdinalIgnoreCase);
         if (nativeClient) return response;
 
+        // Remove cookies issued by older builds at the site root. Root-scoped
+        // JWT/antiforgery cookies were sent to every Vite asset and HMR request
+        // on localhost and could eventually trigger HTTP 431 responses.
+        DeleteBrowserCookie("prista_access", "/");
+        DeleteBrowserCookie("prista_antiforgery", "/");
         Response.Cookies.Append("prista_access", response.Token, new CookieOptions
         {
             HttpOnly = true,
             Secure = !environment.IsDevelopment(),
             SameSite = SameSiteMode.Strict,
-            Path = "/",
+            Path = "/api",
             Expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(5, jwtOptions.Value.AccessTokenMinutes))
         });
         var tokens = antiforgery.GetAndStoreTokens(HttpContext);
@@ -1115,6 +1122,16 @@ public class AuthController(
             });
         }
         return response with { Token = string.Empty };
+    }
+
+    private void DeleteBrowserCookie(string name, string path)
+    {
+        Response.Cookies.Delete(name, new CookieOptions
+        {
+            Secure = !environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = path
+        });
     }
 
     private string? ResolveClientIpAddress()
