@@ -129,14 +129,31 @@ main { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 18px 0 74
 }
 @media (prefers-reduced-motion: reduce) { .track-option { transition: none; } }
 
-/* Solutions, Support, and Technology use this shared page and black text palette. */
-:host,
-:host * {
-  color: #000 !important;
+/* Keep the CMS pages readable when the application theme changes. */
+:host-context(html[data-theme='dark']) {
+  --ink: #edf3fb;
+  --muted: #b5c1d1;
+  --line: #344257;
+  --paper: #0f1726;
+  --blue: #7dd3fc;
 }
 
-:host input::placeholder,
-:host textarea::placeholder {
-  color: #000 !important;
-  opacity: 1;
+:host-context(html[data-theme='dark']) .software-content,
+:host-context(html[data-theme='dark']) .software-content-grid > div,
+:host-context(html[data-theme='dark']) .card-grid article,
+:host-context(html[data-theme='dark']) .track-picker,
+:host-context(html[data-theme='dark']) .track-option {
+  border-color: var(--line);
+  background: #182334;
+}
+
+:host-context(html[data-theme='dark']) .track-options-inline button {
+  border-color: #45536a;
+  background: #182334;
+  color: var(--ink);
+}
+
+:host-context(html[data-theme='dark']) .hero-visual,
+:host-context(html[data-theme='dark']) .hero-visual * {
+  color: #15354f !important;
 }

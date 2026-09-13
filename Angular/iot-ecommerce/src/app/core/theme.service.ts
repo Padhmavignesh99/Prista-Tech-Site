@@ -28,10 +28,15 @@ export class ThemeService {
 
   private apply(theme: AppTheme, persist: boolean): void {
     this.theme.set(theme);
+
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+
     this.document.documentElement.dataset['theme'] = theme;
     this.document.documentElement.style.colorScheme = theme;
 
-    if (persist && isPlatformBrowser(this.platformId)) {
+    if (persist) {
       window.localStorage.setItem(this.storageKey, theme);
     }
   }

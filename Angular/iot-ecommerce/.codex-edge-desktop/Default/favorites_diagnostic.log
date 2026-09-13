@@ -1,0 +1,18 @@
+2026-09-11 16:22:20.615: [INFO] CurrentProfilePath: D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-desktop\Default
+2026-09-11 16:22:20.615: [INFO] Profiles total count: 1
+2026-09-11 16:22:20.615: [INFO] Profile: name=Profile 1 path=D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-desktop\Default lastActive=2026-09-11T16:22:20.599Z
+2026-09-11 16:22:20.615: [INFO] LastUsedProfileDir: D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-desktop\Default
+2026-09-11 16:22:20.615: [INFO] MostRecentlyActiveProfile: name=Profile 1 path=D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-desktop\Default lastActive=2026-09-11T16:22:20.599Z
+2026-09-11 16:22:20.615: [INFO] OnDoneLoading sync enabled: 0
+2026-09-11 16:22:20.615: [INFO] BookmarkModelLoaded, ids_reassigned: 0
+2026-09-11 16:22:20.615: [INFO] BookmarksLoadDropped droppedNodes=0
+2026-09-11 16:22:20.615: [INFO] BookmarksSnapshot Startup total=5 bar=5 other=0 mobile=0 showBar=0 showBarNTP=1
+2026-09-11 16:22:20.628: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 0
+2026-09-11 16:22:20.780: [INFO] VisibilityChanged: 0
+2026-09-11 16:22:22.912: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 0
+2026-09-11 16:22:22.915: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 3
+2026-09-11 16:22:22.918: [INFO] Primary account changed.
+2026-09-11 16:22:22.918: [INFO] OnPrimaryAccountChanged PrimaryAccountChangeEvent::Type::kSet
+2026-09-11 16:22:22.925: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 3
+2026-09-11 16:22:22.944: [INFO] RecordSyncInitDuration has_sync_been_enabled: 0 state: 3
+2026-09-11 16:22:30.562: [INFO] BookmarksSnapshot Shutdown total=5 bar=5 other=0 mobile=0 showBar=0 showBarNTP=1

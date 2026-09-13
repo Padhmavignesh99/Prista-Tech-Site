@@ -1,0 +1,5 @@
+2026/09/11-21:55:31.722 4c7c Creating DB D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-cms-4300\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/09/11-21:55:31.767 4c7c Reusing MANIFEST D:\AI\CodeX\E-Commerence\Prista-Tech-Site\Angular\iot-ecommerce\.codex-edge-cms-4300\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/09/11-21:55:32.069 1b68 Level-0 table #5: started
+2026/09/11-21:55:32.072 1b68 Level-0 table #5: 683273 bytes OK
+2026/09/11-21:55:32.073 1b68 Delete type=0 #3
