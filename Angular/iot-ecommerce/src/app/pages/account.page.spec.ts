@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
+import { AccountContextService } from '../core/account-context.service';
 import { AuthService } from '../core/auth.service';
 import { Order, SoftwareApp, Subscription } from '../core/models';
 import { AccountPageComponent } from './account.page';
@@ -19,6 +20,8 @@ describe('AccountPageComponent license menu visibility', () => {
     getSoftwareApps: vi.fn(),
     getMyOrders: vi.fn()
   };
+  const groupAccountActive = signal(false);
+  const accountContext = { isGroupAccount: groupAccountActive };
 
   const softwareApps = [{ softwareAppId: 101 }] as SoftwareApp[];
 
@@ -29,12 +32,14 @@ describe('AccountPageComponent license menu visibility', () => {
     auth.logout.mockReset();
     auth.isAuthenticated.set(true);
     auth.currentUserId.set(42);
+    groupAccountActive.set(false);
 
     await TestBed.configureTestingModule({
       imports: [AccountPageComponent],
       providers: [
         provideRouter([]),
         { provide: ApiService, useValue: api },
+        { provide: AccountContextService, useValue: accountContext },
         { provide: AuthService, useValue: auth }
       ]
     }).compileComponents();
@@ -119,6 +124,20 @@ describe('AccountPageComponent license menu visibility', () => {
     expect(root.querySelector<HTMLAnchorElement>('a[href="/account/user"]')).not.toBeNull();
   });
 
+  it('renders Assign Licenses as a standard tile like Purchased Licenses', () => {
+    api.getMySubscriptions.mockReturnValue(of([subscription('Group Plan', 10)]));
+    const fixture = TestBed.createComponent(AccountPageComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const purchasedTile = root.querySelector<HTMLAnchorElement>('a[href="/account/license"]');
+    const assignTile = root.querySelector<HTMLAnchorElement>('a[href="/account/user"]');
+
+    expect(purchasedTile?.classList.contains('account-tile')).toBe(true);
+    expect(assignTile?.classList.contains('account-tile')).toBe(true);
+    expect(assignTile?.classList.contains('featured')).toBe(false);
+    expect(assignTile?.querySelector('.mobile-chevron')).not.toBeNull();
+  });
+
   it('updates the rendered menus when purchase data arrives asynchronously', async () => {
     const subscriptions = new Subject<Subscription[]>();
     api.getMySubscriptions.mockReturnValue(subscriptions.asObservable());
@@ -159,6 +178,26 @@ describe('AccountPageComponent license menu visibility', () => {
     expect(root.querySelector('.logout-button')).toBeNull();
     expect(root.querySelector('.account-mobile-nav')).toBeNull();
     expect(root.querySelector('[aria-label="Theme"]')).toBeNull();
+  });
+
+  it('shows only My Apps, Groups, and Chat when a group account is active', () => {
+    groupAccountActive.set(true);
+    api.getMySubscriptions.mockReturnValue(of([subscription('Group Plan', 10)]));
+    const fixture = TestBed.createComponent(AccountPageComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const tiles = Array.from(root.querySelectorAll<HTMLAnchorElement>('.account-tile'));
+
+    expect(tiles.map(tile => tile.textContent?.trim())).toEqual([
+      expect.stringContaining('My Apps'),
+      expect.stringContaining('Groups'),
+      expect.stringContaining('Chat')
+    ]);
+    expect(tiles.map(tile => tile.getAttribute('href'))).toEqual([
+      '/my-apps?from=account',
+      '/account/groups?from=account',
+      '/chat?from=account'
+    ]);
   });
 
   function subscription(planType: string, licenses: number): Subscription {

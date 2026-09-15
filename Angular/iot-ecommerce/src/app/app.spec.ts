@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { GroupItem } from './core/models';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -33,6 +35,19 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand span')?.textContent).toContain('PristaTech');
+  });
+
+  it('routes the company brand to My Group while a group account is active', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.componentInstance.accountContext.selectGroup({ groupId: 7, isActive: true } as GroupItem);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const headerBrandLink = fixture.debugElement.query(By.css('.header-shell .brand')).injector.get(RouterLink);
+
+    expect(headerBrandLink.urlTree?.toString()).toBe('/account/groups');
+    expect(root.querySelector<HTMLAnchorElement>('.footer-brand-link')?.getAttribute('href')).toBe('/account/groups');
+
+    fixture.componentInstance.accountContext.clearGroup();
   });
 
   it('provides a distinct routable conversation page for mobile chat', () => {

@@ -56,7 +56,7 @@ const CHAT_LIMITS = {
   standalone: true,
   imports: [FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
   template: `
-    <section class="messenger-shell" [class.calls-mode]="activeSection() === 'calls'" [class.groups-mode]="activeSection() === 'groups'" [class.chat-open]="activeSection() === 'chat' && !!selectedGroup() && mobileChatOpen()" [class.request-center-mode]="directChatPanelOpen()" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
+    <section class="messenger-shell royal-blue-theme" [class.calls-mode]="activeSection() === 'calls'" [class.groups-mode]="activeSection() === 'groups'" [class.chat-open]="activeSection() === 'chat' && !!selectedGroup() && mobileChatOpen()" [class.request-center-mode]="directChatPanelOpen()" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
       <a class="skip-chat-link" href="#workspace-chat-main">Skip to conversation</a>
       @if (chatLocked()) { <div class="chat-lock-screen" role="dialog" aria-modal="true" aria-labelledby="chat-lock-title"><form (ngSubmit)="unlockChat()"><span>&#128274;</span><h1 id="chat-lock-title">Chat is locked</h1><p>Use your passcode or this device's fingerprint, face, or screen-lock verification.</p><input type="password" name="unlockPasscode" [(ngModel)]="unlockPasscode" inputmode="numeric" autocomplete="off" minlength="4" maxlength="32" placeholder="Passcode" aria-label="Chat passcode" /><button type="submit" [disabled]="unlockPasscode.length < 4">Unlock</button>@if (biometricAvailable()) { <button type="button" class="biometric-unlock" (click)="unlockWithBiometrics()">Use biometric or device unlock</button> }@if (unlockError()) { <small role="alert">{{ unlockError() }}</small> }</form></div> }
       <app-workspace-chat-navigation [active]="directChatPanelOpen() ? 'friends' : activeSection()" [profileImage]="userProfileImage()" [initials]="currentUserInitials()" />
@@ -64,7 +64,7 @@ const CHAT_LIMITS = {
       @if (activeSection() === 'calls') {
         <main id="workspace-chat-main" class="calls-history-page" tabindex="-1">
           <header class="calls-history-header">
-            <div><nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Calls</strong></nav><h1>Call history</h1><p>Group and individual calls from all your conversations</p></div>
+            <div>@if (showAccountNavigation()) { <nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Calls</strong></nav> }<h1>Call history</h1><p>Group and individual calls from all your conversations</p></div>
             <button type="button" (click)="loadAllCallHistory()" [disabled]="callHistoryLoading()" aria-label="Refresh call history"><span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh</button>
           </header>
           <section class="calls-history-toolbar" aria-label="Call history filters">
@@ -114,7 +114,7 @@ const CHAT_LIMITS = {
             (close)="closeRequestCenter()" (reload)="loadRequestCenter()" (search)="searchFriendDirectory($event)" (message)="openFriendChat($event)" (messageDirectory)="openDirectoryFriendChat($event)" (addFriend)="sendFriendRequest($event)"
             (acceptIndividual)="acceptContactRequest($event)" (declineIndividual)="declineContactRequest($event)" (cancelIndividual)="declineContactRequest($event)" (acceptGroup)="acceptGroupChatInvite($event)" (declineGroup)="declineGroupChatInvite($event)" />
         } @else {
-        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><a class="mobile-list-identity" routerLink="/chat/settings" aria-label="Open chat settings"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></a><nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">{{ isGroupAccount() ? 'Group Chat' : 'Chat' }}</strong></nav><button [hidden]="isGroupAccount()" type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button [hidden]="isGroupAccount()" class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1 1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
+        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><a class="mobile-list-identity" [routerLink]="brandRoute" [attr.aria-label]="isGroupAccount() ? 'Open My Group' : 'Open home page'"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></a>@if (showAccountNavigation()) { <nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">{{ isGroupAccount() ? 'Group Chat' : 'Chat' }}</strong></nav> }<button [hidden]="isGroupAccount()" type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button [hidden]="isGroupAccount()" class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1 1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
         <label class="search-box"><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><input [(ngModel)]="search" placeholder="Search conversations..." /></label>
         <div [hidden]="isGroupAccount()" class="conversation-tabs" aria-label="Conversation filters"><button [class.active]="conversationFilter() === 'all'" type="button" (click)="conversationFilter.set('all')">All</button><button [class.active]="conversationFilter() === 'unread'" type="button" (click)="conversationFilter.set('unread')">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
         <div class="conversation-list">
@@ -2381,6 +2381,238 @@ const CHAT_LIMITS = {
       :host .group-info-header button {background:transparent!important}
     }
 
+    /* Chat-only Royal Blue theme. This layer is scoped to the messenger shell so
+       none of the storefront, account, header or footer palettes are affected. */
+    :host .royal-blue-theme {
+      --chat-royal:#4169e1;
+      --chat-royal-strong:#8eafff;
+      --chat-royal-deep:#111;
+      --chat-royal-soft:#dfe8ff;
+      --chat-royal-pale:#f3f6ff;
+      --chat-royal-line:#b8c9f7;
+      --chat-royal-muted:#111;
+      --chat-rail-bg:#dfe8ff;
+      --chat-rail-text:#111;
+      --chat-rail-active:#111;
+      --chat-rail-hover:#cbd9ff;
+      --chat-request-bg:#f3f6ff;
+      --chat-request-accent:#111;
+      --chat-request-deep:#111;
+      --chat-request-line:#b8c9f7;
+      --chat-request-header-bg:#dfe8ff;
+      --chat-request-header-text:#111;
+      --chat-system-bg:#e8eeff;
+      --chat-system-line:#b8c9f7;
+      --chat-system-text:#111;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) {
+      background:var(--chat-royal-pale)!important;
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) * {
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(button,.button) {
+      color:#111!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast)>.app-rail {
+      background:var(--chat-rail-bg)!important;
+      border-color:var(--chat-royal-strong)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .conversation-pane {
+      border-color:var(--chat-royal-line)!important;
+      background:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-header {
+      border-color:var(--chat-royal-line)!important;
+      background:var(--chat-royal-soft)!important;
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-title-breadcrumb,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-title-breadcrumb a,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-title-breadcrumb span,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-title-breadcrumb strong,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .mobile-list-identity,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .pane-header button {
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .mobile-list-avatar {
+      border-color:rgba(255,255,255,.7)!important;
+      background:var(--chat-royal-soft)!important;
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .search-box {
+      border:1px solid var(--chat-royal-line)!important;
+      background:var(--chat-royal-soft)!important;
+      color:var(--chat-royal-strong)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .conversation:hover {
+      background:var(--chat-royal-pale)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .conversation.selected {
+      border-left-color:var(--chat-royal)!important;
+      background:var(--chat-royal-soft)!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.unread-badge,.request-count) {
+      background:var(--chat-royal)!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-pane,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .message-scroll {
+      background:var(--chat-royal-pale)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-header {
+      position:sticky!important;
+      top:0!important;
+      z-index:10!important;
+      border-color:var(--chat-royal-line)!important;
+      background:var(--chat-royal-soft)!important;
+      color:#111!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-title {
+      position:static!important;
+      align-self:center!important;
+      min-width:0!important;
+      max-width:100%!important;
+      margin:0 auto 0 0!important;
+      padding:0!important;
+      border:0!important;
+      border-radius:0!important;
+      background:transparent!important;
+      color:#111!important;
+      box-shadow:none!important;
+      transform:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-title :is(strong,small),
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-actions :is(button,.call-action,.menu-trigger),
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .back-button {
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-open .chat-actions > :is(button,.call-action,.menu-trigger) {
+      background:transparent!important;
+      color:#111!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-actions .chat-menu button {
+      background:#fff!important;
+      color:#111!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-actions .chat-menu button:hover {
+      background:var(--chat-royal-soft)!important;
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .today-pill {
+      border:1px solid var(--chat-royal-line)!important;
+      background:var(--chat-royal-soft)!important;
+      color:var(--chat-royal-strong)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-open .bubble {
+      border-color:var(--chat-royal-line)!important;
+      background:#fff!important;
+      color:var(--chat-royal-deep)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-open .message-row.mine .bubble {
+      border-color:var(--chat-royal)!important;
+      background:var(--chat-royal)!important;
+      color:#fff!important;
+      box-shadow:0 5px 16px rgba(39,71,181,.22)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-open .message-row.mine .bubble * {
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-open .message-row.mine :is(.inline-image-card,.video-message-card,.audio-message-card,.media-load-card) {
+      border-color:var(--chat-royal)!important;
+      background:var(--chat-royal-soft)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.audio-play-button,.media-load-card>.material-symbols-outlined,.video-play-button) {
+      background:#111!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .audio-waveform i.played {
+      background:var(--chat-royal)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .composer {
+      border-color:var(--chat-royal-line)!important;
+      background:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .input-wrap {
+      border-color:var(--chat-royal-line)!important;
+      background:#fff!important;
+      box-shadow:0 0 0 3px rgba(65,105,225,.06)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .input-wrap:focus-within {
+      border-color:var(--chat-royal)!important;
+      box-shadow:0 0 0 3px rgba(65,105,225,.16)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.composer-plus-button,.input-tools button) {
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.send-button,.send-button:disabled),
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .chat-pane.mobile-open :is(.send-button,.send-button:disabled) {
+      background:#111!important;
+      color:#fff!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.mobile-chat-nav,.mobile-thread-nav,.calls-mobile-nav) {
+      border-color:var(--chat-royal-line)!important;
+      background:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.mobile-chat-nav,.mobile-thread-nav,.calls-mobile-nav) .active {
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.mobile-chat-nav,.mobile-thread-nav) .active::before {
+      background:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.groups-workspace-page,.calls-history-page) {
+      background:var(--chat-royal-pale)!important;
+      color:var(--chat-royal-deep)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.groups-hub-header>a,.calls-history-toolbar>div button.active,.call-history-actions .redial) {
+      border-color:#111!important;
+      background:#111!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.groups-hub-section>header b,.groups-hub-avatar.individual,.call-kind) {
+      background:var(--chat-royal-soft)!important;
+      color:#111!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.groups-hub-section,.groups-hub-grid>button,.calls-history-list,.call-history-row) {
+      border-color:var(--chat-royal-line)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.chat-settings-dialog,.global-search-panel,.group-info-modal,.attachment-preview-modal,.contact-qr-modal) {
+      border-color:var(--chat-royal-line)!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.dialog-primary,.global-search-form button,.save-button,.add-member-button,.contact-qr-modal>button:not(.contact-qr-close)) {
+      border-color:#111!important;
+      background:#111!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.call-card button,.group-photo-actions button,.field-save,.photo-field-editor button,.library-tile,.media-picker button) {
+      border-color:#111!important;
+      background:#fff!important;
+      color:#111!important;
+      box-shadow:none!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.call-card button,.group-photo-actions button:first-child,.field-save) {
+      background:#111!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .whatsapp-attach-menu .attach-icon {
+      background:#111!important;
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.send-button,.dialog-primary,.global-search-form button,.save-button,.add-member-button,.groups-hub-header>a,.calls-history-toolbar>div button.active,.call-history-actions .redial,.contact-qr-modal>button:not(.contact-qr-close)) *,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(.unread-badge,.request-count) {
+      color:#fff!important;
+    }
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) :is(button,a,input,textarea,select):focus-visible {
+      outline-color:var(--chat-royal)!important;
+    }
+
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
@@ -2397,6 +2629,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   readonly groups = signal<GroupItem[]>([]);
   readonly selectedGroup = signal<GroupItem | null>(null);
   readonly activeSection = signal<'chat' | 'groups' | 'calls'>('chat');
+  readonly showAccountNavigation = signal(false);
+
+  get brandRoute(): string {
+    return this.accountContext.isGroupAccount() ? '/account/groups' : '/';
+  }
   readonly allCallSessions = signal<WorkspaceCallHistoryEntry[]>([]);
   readonly callHistoryLoading = signal(false);
   readonly callHistoryError = signal('');
@@ -2632,6 +2869,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const routeGroupId = Number(this.route.snapshot.paramMap.get('groupId'));
     this.routedConversationId = Number.isInteger(routeGroupId) && routeGroupId > 0 ? routeGroupId : undefined;
     this.route.queryParamMap.subscribe(params => {
+      this.showAccountNavigation.set(params.get('from') === 'account');
       if (this.isGroupAccount()) {
         this.activeSection.set('chat');
         this.directChatPanelOpen.set(false);

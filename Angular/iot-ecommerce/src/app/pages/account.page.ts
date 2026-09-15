@@ -1,7 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { AccountContextService } from '../core/account-context.service';
 import { AuthService } from '../core/auth.service';
 import { Order, SoftwareApp, Subscription } from '../core/models';
 
@@ -64,9 +65,10 @@ type AccountTile = {
 })
 export class AccountPageComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly accountContext = inject(AccountContextService);
   readonly auth = inject(AuthService);
-  private hasPurchasedPlan = false;
-  private hasGroupPlan = false;
+  private readonly hasPurchasedPlan = signal(false);
+  private readonly hasGroupPlan = signal(false);
 
   private readonly allTiles: AccountTile[] = [
     { title:'My Orders', icon:'shopping_bag', tone:'#087f76', mobileTone:'#d91b64', route:'/my-orders', action:'Manage shipments' },
@@ -76,13 +78,13 @@ export class AccountPageComponent implements OnInit {
     { title:'Notifications', icon:'notifications', tone:'#d96f00', route:'/notifications', action:'Alert dispatch log' },
     { title:'Security', icon:'verified_user', tone:'#008a70', route:'/account/security', action:'Review authentication' },
     { title:'Addresses', icon:'location_on', tone:'#ec174c', route:'/account/address', action:'Manage hubs & sites' },
-    { title:'Group', icon:'groups', tone:'#1455e8', mobileTone:'#0096b8', route:'/account/groups', queryParams:{from:'account'}, action:'Manage teams' },
-    { title:'Chat', icon:'chat_bubble', tone:'#7133ff', route:'/chat', action:'Open concierge chat' },
+    { title:'Groups', icon:'groups', tone:'#1455e8', mobileTone:'#0096b8', route:'/account/groups', queryParams:{from:'account'}, action:'Manage teams' },
+    { title:'Chat', icon:'chat_bubble', tone:'#7133ff', route:'/chat', queryParams:{from:'account'}, action:'Open concierge chat' },
     { title:'Purchased Licenses', icon:'confirmation_number', tone:'#a64606', route:'/account/license', action:'License inventory pool', requiresPurchasedPlan:true },
-    { title:'Assign Licenses', icon:'key', tone:'#d83c00', route:'/account/user', action:'Provision seats now', featured:true, requiresGroupPlan:true }
+    { title:'Assign Licenses', icon:'key', tone:'#d83c00', route:'/account/user', action:'Provision seats now', requiresGroupPlan:true }
   ];
 
-  readonly tiles = signal<AccountTile[]>(this.visibleTiles());
+  readonly tiles = computed(() => this.visibleTiles());
 
   ngOnInit(): void {
     if (!this.auth.isAuthenticated()) return;
@@ -94,18 +96,22 @@ export class AccountPageComponent implements OnInit {
     }).subscribe(({ subscriptions, softwareApps, orders }) => {
       const ownedSubscriptions = this.ownedActiveSubscriptions(subscriptions);
       const paidSoftwareOrders = this.paidSoftwareOrders(orders, softwareApps);
-      this.hasPurchasedPlan = ownedSubscriptions.length > 0 || paidSoftwareOrders.length > 0;
-      this.hasGroupPlan =
+      this.hasPurchasedPlan.set(ownedSubscriptions.length > 0 || paidSoftwareOrders.length > 0);
+      this.hasGroupPlan.set(
         ownedSubscriptions.some(subscription => this.isGroupPlan(subscription)) ||
-        paidSoftwareOrders.some(order => order.items.some(item => this.isGroupPlanType(item.planType)));
-      this.tiles.set(this.visibleTiles());
+        paidSoftwareOrders.some(order => order.items.some(item => this.isGroupPlanType(item.planType)))
+      );
     });
   }
 
   private visibleTiles(): AccountTile[] {
+    if (this.accountContext.isGroupAccount()) {
+      return this.allTiles.filter(tile => tile.title === 'My Apps' || tile.title === 'Groups' || tile.title === 'Chat');
+    }
+
     return this.allTiles.filter(tile =>
-      (!tile.requiresPurchasedPlan || this.hasPurchasedPlan) &&
-      (!tile.requiresGroupPlan || this.hasGroupPlan)
+      (!tile.requiresPurchasedPlan || this.hasPurchasedPlan()) &&
+      (!tile.requiresGroupPlan || this.hasGroupPlan())
     );
   }
 

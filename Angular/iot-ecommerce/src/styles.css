@@ -1809,7 +1809,7 @@ body:has(app-account-licenses-redesign-page){padding:0!important;background:#f7f
   --app-button-shadow: 0 6px 16px rgba(15, 23, 42, 0.13);
 }
 
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity) {
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity) {
   border-color: var(--app-button-orange) !important;
   background-color: #ffffff !important;
   color: var(--app-button-orange) !important;
@@ -1822,7 +1822,7 @@ html body .app-shell .content-shell .page-container :is(button, .button):not(#_a
     transform 0.2s ease !important;
 }
 
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity) :is(
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity) :is(
   .material-symbols-outlined,
   svg,
   i
@@ -1830,7 +1830,7 @@ html body .app-shell .content-shell .page-container :is(button, .button):not(#_a
   color: inherit !important;
 }
 
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):is(
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity):is(
   :hover,
   :focus-visible,
   :active
@@ -1841,13 +1841,13 @@ html body .app-shell .content-shell .page-container :is(button, .button):not(#_a
   box-shadow: var(--app-button-shadow) !important;
 }
 
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):focus-visible {
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity):focus-visible {
   outline: 3px solid rgba(255, 90, 31, 0.25) !important;
   outline-offset: 2px;
 }
 
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):disabled,
-html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity)[aria-disabled='true'] {
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity):disabled,
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity)[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -1975,14 +1975,8 @@ body .app-shell .content-shell .page-container app-account-groups-page .sync-mai
     background: #f7f9fc !important;
   }
 
-  body:has(app-account-groups-page) .header-shell,
-  body:has(app-account-groups-page) .footer-hik,
-  body:has(app-account-groups-page) .mobile-home-nav {
-    display: none !important;
-  }
-
   body .app-shell:has(app-account-groups-page) > .content-shell {
-    margin-top: 0 !important;
+    margin-top: var(--header-height, 4rem) !important;
   }
 }
 
@@ -2061,4 +2055,88 @@ html body .app-shell .content-shell .page-container app-account-groups-page .inv
   html body .app-shell .content-shell .page-container app-account-groups-page .invite-metrics article > span > strong {
     font-size: 42px !important;
   }
+}
+
+/* Keep both Group Overview and Group Invited flush to the mobile viewport. */
+@media (max-width: 700px) {
+  body:has(app-account-groups-page) {
+    padding: 0 !important;
+  }
+
+  body .app-shell:has(app-account-groups-page),
+  body .app-shell:has(app-account-groups-page) > .content-shell,
+  body .app-shell:has(app-account-groups-page) > .content-shell > .page-container,
+  body .app-shell .content-shell .page-container app-account-groups-page {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.sidebar-collapsed,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .group-workspace-breadcrumb,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-main {
+    position: static !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+  }
+
+  body .app-shell:has(app-account-groups-page) {
+    padding-bottom: calc(3.65rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body:has(app-account-groups-page) .header-shell {
+    display: block !important;
+  }
+
+  body:has(app-account-groups-page) .footer-hik,
+  body:has(app-account-groups-page) .mobile-home-nav {
+    display: grid !important;
+  }
+
+  body .app-shell:has(app-account-groups-page) > .content-shell {
+    margin-top: var(--header-height, 4rem) !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .mobile-sync-footer {
+    display: none !important;
+  }
+}
+
+/* Header-origin Group routes do not show Account workspace navigation text. */
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry.sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry > .group-workspace-breadcrumb,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry > .sync-sidebar,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry > .sidebar-backdrop,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry > .sidebar-open-button {
+  display: none !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry > .sync-main {
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  width: 100% !important;
+  margin: 0 !important;
 }

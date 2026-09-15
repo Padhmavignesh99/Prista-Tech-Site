@@ -17,7 +17,7 @@ type GroupsMenu = 'groups' | 'invites';
   standalone: true,
   imports: [FormsModule, RouterLink],
   template: `
-    <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.header-entry]="!showAccountWorkspace" [class.invite-view]="activeMenu === 'invites'">
+    <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.group-rail-layout-collapsed]="sidebarCollapsed" [attr.data-sidebar-state]="sidebarCollapsed ? 'collapsed' : 'expanded'" [class.header-entry]="!showAccountWorkspace" [class.invite-view]="activeMenu === 'invites'">
       <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb and group menu controls">
         <button type="button" class="breadcrumb-sidebar-toggle" [attr.aria-label]="sidebarMenuExpanded ? 'Hide group menu' : 'Open group menu'" [attr.aria-expanded]="sidebarMenuExpanded" (click)="toggleWorkspaceSidebar()">
           <span aria-hidden="true">{{ sidebarMenuExpanded ? '‹' : '☰' }}</span>
@@ -31,31 +31,26 @@ type GroupsMenu = 'groups' | 'invites';
         <button type="button" class="sidebar-backdrop" aria-label="Close menu" (click)="closeSidebar()"></button>
       }
 
-      <aside class="sync-sidebar" [class.open]="sidebarOpen" [class.collapsed]="sidebarCollapsed" aria-label="Group navigation">
+      <aside class="sync-sidebar group-rail" [class.open]="sidebarOpen" [class.collapsed]="sidebarCollapsed" [class.group-rail--collapsed]="sidebarCollapsed" aria-label="Group navigation">
         <button type="button" class="sidebar-close" aria-label="Hide group menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
 
         <div class="hub-brand">
           <span class="hub-avatar" aria-hidden="true">{{ userInitial() }}</span>
           <span class="hub-copy"><strong>{{ userGroupTitle() }}</strong><small><i></i>Master Workspace</small></span>
-          <button type="button" class="sidebar-collapse-button" aria-label="Hide group menu" title="Hide menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
         </div>
 
         <nav class="clean-side-nav">
           @if (groups.length === 0) {
-            <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span class="material-symbols-outlined" aria-hidden="true">add</span>Create New Group</button>
+            <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span class="material-symbols-outlined" aria-hidden="true">add</span><span class="group-rail__label">Create New Group</span></button>
           } @else {
-            <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span>All Groups<span class="side-count">{{ groups.length }}</span></button>
+            <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span><span class="group-rail__label">All Groups</span><span class="side-count">{{ groups.length }}</span></button>
           }
           <button type="button" [class.active]="activeMenu === 'invites'" aria-label="Group Invited" title="Group Invited" (click)="showMenu('invites')">
             <span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg></span>
-            Group Invited
+            <span class="group-rail__label">Group Invited</span>
             <span class="invite-count-badge" aria-label="Pending group invite count">{{ pendingGroupInviteCount }}</span>
           </button>
         </nav>
-
-        <aside class="sidebar-help">
-          <strong><span class="material-symbols-outlined" aria-hidden="true">info</span>Need more groups?</strong>
-        </aside>
 
         <nav class="side-nav">
           <button type="button" class="active" (click)="showMenu('groups')"><span aria-hidden="true">👥</span>All Groups</button>
@@ -533,80 +528,12 @@ type GroupsMenu = 'groups' | 'invites';
           }
         </section>
 
-        <section class="group-invite-phone" [class.hidden-view]="activeMenu !== 'groups'" aria-label="Group invites list">
-          <div class="invite-section-head">
-            <div>
-              <h2>Invitations & Connections</h2>
-              <p>Review group invitations and connection requests.</p>
-            </div>
-            <span>{{ pendingGroupInvites.length + pendingConnectionRequests.length }} pending</span>
-          </div>
-
-          @if (pendingConnectionRequests.length > 0) {
-            <div class="phone-request-list">
-              @for (request of pendingConnectionRequests; track request.id) {
-                <article class="phone-request-card">
-                  <span class="phone-request-avatar" aria-hidden="true">{{ initialsFromName(request.requesterName) }}<i></i></span>
-                  <div class="phone-request-main"><div class="phone-request-copy"><h3>{{ request.requesterName }}</h3><small>{{ request.requesterEmail }}</small><p>Wants to connect with you and start a private PristaTech chat.</p></div><div class="phone-request-actions"><button type="button" class="delete-request" (click)="declineConnectionRequest(request)" [disabled]="respondingConnectionRequestId === request.id">Decline</button><button type="button" class="confirm-request" (click)="acceptConnectionRequest(request)" [disabled]="respondingConnectionRequestId === request.id">{{ respondingConnectionRequestId === request.id ? 'Approving...' : 'Approve' }}</button></div></div>
-                </article>
-              }
-            </div>
-          }
-
-          <div class="phone-request-list">
-            @for (invite of visiblePendingGroupInvites; track invite.userInviteId) {
-              <article class="phone-request-card">
-                <span class="phone-request-avatar" [style.background]="groupFallbackColor(invite.groupId)" aria-hidden="true">
-                  {{ initialsFromName(invite.groupName) }}
-                  <i></i>
-                </span>
-                <div class="phone-request-main">
-                  <div class="phone-request-copy">
-                    <h3>{{ invite.groupName }}</h3>
-                    <small>Group invitation</small>
-                    <p><span aria-hidden="true">&#8221;</span>“{{ invite.invitedBy || 'Business admin' }} invited you to join {{ invite.groupName }}. Connect with the team and take part in group conversations.”</p>
-                  </div>
-                  <div class="phone-request-actions">
-                    <button
-                      type="button"
-                      class="delete-request"
-                      (click)="deleteInvite(invite)"
-                      [disabled]="acceptingInviteId === invite.userInviteId || deletingInviteId === invite.userInviteId">
-                      {{ deletingInviteId === invite.userInviteId ? 'Declining...' : 'Decline' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="confirm-request"
-                      (click)="acceptInvite(invite)"
-                      [disabled]="acceptingInviteId === invite.userInviteId || deletingInviteId === invite.userInviteId">
-                      {{ acceptingInviteId === invite.userInviteId ? 'Approving...' : 'Approve' }}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            }
-
-            @if (!loading && pendingGroupInvites.length === 0) {
-              <div class="phone-empty-state">
-                <h3>No group invite requests</h3>
-                <p>Requests from group admins will appear here.</p>
-              </div>
-            }
-          </div>
-          @if (pendingGroupInvites.length > invitePreviewLimit) {
-            <button type="button" class="view-more-invites" (click)="invitesExpanded = !invitesExpanded">
-              {{ invitesExpanded ? 'Show fewer requests' : 'View ' + (pendingGroupInvites.length - invitePreviewLimit) + ' more requests' }}
-              <span aria-hidden="true">{{ invitesExpanded ? '&#8963;' : '&#8964;' }}</span>
-            </button>
-          }
-        </section>
-
         @if (activeMenu === 'invites') {
           <section class="invited-dashboard" aria-labelledby="group-invited-dashboard-title">
             <header class="invited-header">
               <div><h1 id="group-invited-dashboard-title">Group Invited</h1><p>Review and respond to received invitations.</p></div>
               <label class="invite-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" name="inviteSearch" placeholder="Search invitations by group or sender..." [(ngModel)]="inviteSearch" /></label>
-              <a class="invite-member-button" routerLink="/account/groups/add-member"><span aria-hidden="true">+</span>Invite Member</a>
+              <button type="button" class="invite-member-button" (click)="openInvitePanel()"><span aria-hidden="true">+</span>Invite New</button>
             </header>
             <nav class="invite-mobile-tabs" aria-label="Group sections">
               <button type="button" (click)="showMenu('groups')"><span class="material-symbols-outlined" aria-hidden="true">groups</span>All Groups <i>{{ groups.length }}</i></button>
@@ -620,7 +547,6 @@ type GroupsMenu = 'groups' | 'invites';
             </section>
             <div class="invite-toolbar">
               <div class="invite-view-tabs"><button type="button" class="active">Incoming Invites ({{ pendingGroupInviteCount }})</button><button type="button">Sent by Me (0)</button><button type="button">History & Archived</button></div>
-              <div class="invite-filters"><span>Filter:</span><button type="button">All invitations⌄</button><button type="button">Newest first⌄</button></div>
             </div>
             <div class="incoming-heading"><strong>Incoming Requests ({{ pendingGroupInviteCount }})</strong><span>Sorted by newest</span></div>
             <section class="incoming-invites" aria-label="Incoming group invitations">
@@ -640,6 +566,43 @@ type GroupsMenu = 'groups' | 'invites';
               <section class="invite-history"><header><div><h2>Past Invitations History</h2><p>Review previously accepted team invitations.</p></div><span>Showing {{ acceptedGroupInvites.length }} records</span></header>@for (invite of acceptedGroupInvites; track invite.userInviteId) {<article><span class="history-avatar">{{ initialsFromName(invite.groupName) }}</span><div><strong>{{ invite.groupName }}</strong><small>Invited by {{ invite.invitedBy || 'Workspace Owner' }}</small></div><em>Accepted</em></article>}</section>
             }
           </section>
+
+          @if (invitePanelOpen) {
+            <section class="invite-new-backdrop" aria-label="Invite new member popup" (click)="closeInvitePanel()" (keydown.escape)="closeInvitePanel()">
+              <form class="invite-new-modal" role="dialog" aria-modal="true" aria-labelledby="invite-new-title" (click)="$event.stopPropagation()" (ngSubmit)="sendInviteFromPopup()">
+                <header class="invite-new-head">
+                  <div><h2 id="invite-new-title">Invite New Member</h2><p>Send an invitation to join one of your groups.</p></div>
+                  <button type="button" class="invite-new-close" aria-label="Close invite new popup" (click)="closeInvitePanel()">&times;</button>
+                </header>
+                <div class="invite-new-body">
+                  <label class="invite-new-field">
+                    <span>Group</span>
+                    <select name="inviteGroupId" [(ngModel)]="inviteGroupId" [disabled]="manageableGroupAccounts.length === 0">
+                      @for (group of manageableGroupAccounts; track group.groupId) { <option [ngValue]="group.groupId">{{ group.name }}</option> }
+                    </select>
+                  </label>
+                  <label class="invite-new-field">
+                    <span>Add person</span>
+                    <div class="invite-new-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="text" name="inviteEmployeeSearch" placeholder="Search by employee name or email" [(ngModel)]="employeeSearch" (input)="clearInviteEmployeeSelection()" autocomplete="off" /></div>
+                  </label>
+                  @if (employeePickerOpen && employeeSearch.trim()) {
+                    <div class="invite-new-results" aria-label="Matching employees">
+                      @for (employee of filteredEmployeeOptions; track employee.empId) {
+                        <button type="button" (click)="selectEmployee(employee)"><span class="member-avatar" aria-hidden="true">{{ initials(employee) }}</span><span><strong>{{ employee.firstName }} {{ employee.lastName ?? '' }}</strong><small>{{ employee.primaryEmail }}</small></span><i>Add</i></button>
+                      }
+                      @if (filteredEmployeeOptions.length === 0) { <p>No matching employees found.</p> }
+                    </div>
+                  }
+                  @if (selectedEmployee) {
+                    <div class="invite-new-selection"><span class="member-avatar" aria-hidden="true">{{ initials(selectedEmployee) }}</span><span><strong>{{ selectedEmployee.firstName }} {{ selectedEmployee.lastName ?? '' }}</strong><small>{{ selectedEmployee.primaryEmail }}</small></span><button type="button" aria-label="Remove selected employee" (click)="clearSelectedEmployee()">&times;</button></div>
+                  }
+                  @if (manageableGroupAccounts.length === 0) { <p class="invite-new-error">You must be a group administrator to invite members.</p> }
+                  @if (invitePanelError) { <p class="invite-new-error">{{ invitePanelError }}</p> }
+                </div>
+                <footer class="invite-new-actions"><button type="button" class="invite-new-cancel" (click)="closeInvitePanel()">Cancel</button><button type="submit" class="invite-new-send" [disabled]="sendingInvite || !selectedEmployee || !inviteGroupId">{{ sendingInvite ? 'Sending...' : 'Send Invitation' }}</button></footer>
+              </form>
+            </section>
+          }
           <section class="invite-reference-page" aria-labelledby="group-invited-title">
             <p class="invite-reference-breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">›</span><strong>Group Invites</strong></p>
             <nav class="mobile-group-tabs invite-tabs" aria-label="Group pages">
@@ -1040,6 +1003,83 @@ type GroupsMenu = 'groups' | 'invites';
     .create-modal-backdrop{place-items:start center!important;overflow-y:auto!important}
     .create-modal{max-height:calc(100dvh - 48px)!important}
     @media(max-width:760px){.create-modal{max-height:calc(100dvh - 20px)!important}}
+
+    /* Reference-style group rail: high contrast, compact and easy to scan. */
+    .sync-sidebar,.sync-sidebar.collapsed{background:#121827!important;border:1px solid rgba(255,255,255,.06)!important;border-radius:18px!important;box-shadow:0 16px 34px rgba(15,23,42,.18)!important}
+    .hub-brand{grid-template-columns:46px minmax(0,1fr) 34px!important;gap:12px!important;padding-bottom:24px!important}
+    .hub-avatar{width:46px!important;height:46px!important;border-radius:50%!important;background:linear-gradient(145deg,#45c8ff,#2868e8)!important;box-shadow:0 0 0 3px rgba(255,255,255,.08)!important}
+    .sidebar-collapse-button{display:grid!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;padding:0!important;border:0!important;border-radius:8px!important;background:#fff!important;color:#172033!important;place-items:center!important;box-shadow:none!important}
+    .sidebar-collapse-button span{font-size:19px!important}
+    .clean-side-nav{gap:8px!important}
+    .clean-side-nav button,.clean-side-nav .side-link{min-height:50px!important;border:0!important;border-radius:10px!important;color:#e1e7f0!important;font-size:15px!important;font-weight:500!important;transition:background .16s ease,color .16s ease,transform .16s ease!important}
+    .clean-side-nav button:hover,.clean-side-nav .side-link:hover{background:rgba(255,255,255,.1)!important;color:#fff!important;transform:translateX(2px)!important}
+    .clean-side-nav button.active,.sync-sidebar.collapsed .clean-side-nav button.active{border:0!important;background:#fff!important;color:#111827!important;box-shadow:0 5px 15px rgba(0,0,0,.18)!important}
+    .clean-side-nav button.active .rail-nav-icon,.clean-side-nav button.active>.material-symbols-outlined{color:#111827!important}
+    .clean-side-nav button.active .side-count,.clean-side-nav button.active .invite-count-badge{background:#e8edf4!important;color:#263348!important}
+
+    @media(min-width:701px){
+      .sync-sidebar.collapsed{overflow:visible!important}
+      .sync-sidebar.collapsed .hub-brand{position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;min-height:62px!important;margin:0 0 22px!important;padding:0 0 20px!important;border-bottom:1px solid rgba(255,255,255,.1)!important;visibility:visible!important;pointer-events:auto!important}
+      .sync-sidebar.collapsed .hub-avatar{display:grid!important;width:40px!important;height:40px!important;font-size:16px!important}
+      .sync-sidebar.collapsed .hub-copy{display:none!important}
+      .sync-sidebar.collapsed .sidebar-collapse-button{display:grid!important;position:absolute!important;right:-22px!important;top:3px!important;width:27px!important;height:32px!important;min-width:27px!important;min-height:32px!important;border-radius:0 8px 8px 0!important}
+      .sync-sidebar.collapsed .clean-side-nav{margin-top:0!important}
+      .sync-sidebar.collapsed .clean-side-nav button,.sync-sidebar.collapsed .clean-side-nav .side-link{position:relative!important;overflow:visible!important}
+      .sync-sidebar.collapsed .clean-side-nav button::after,.sync-sidebar.collapsed .clean-side-nav .side-link::after{content:attr(aria-label);position:absolute;z-index:90;left:calc(100% + 14px);top:50%;padding:9px 12px;border-radius:8px;background:#fff;color:#172033;box-shadow:0 8px 24px rgba(15,23,42,.2);font-size:13px;font-weight:600;line-height:1;white-space:nowrap;opacity:0;pointer-events:none;transform:translate(-5px,-50%);transition:opacity .15s ease,transform .15s ease}
+      .sync-sidebar.collapsed .clean-side-nav button:hover::after,.sync-sidebar.collapsed .clean-side-nav button:focus-visible::after,.sync-sidebar.collapsed .clean-side-nav .side-link:hover::after,.sync-sidebar.collapsed .clean-side-nav .side-link:focus-visible::after{opacity:1;transform:translate(0,-50%)}
+      .sync-sidebar.collapsed .clean-side-nav button:hover,.sync-sidebar.collapsed .clean-side-nav .side-link:hover{transform:none!important}
+      .sync-sidebar.collapsed .clean-side-nav button.active .rail-nav-icon{color:#111827!important}
+    }
+    @media(max-width:700px){
+      .sync-sidebar,.sync-sidebar.collapsed{border-radius:0 18px 18px 0!important}
+      .sync-sidebar .sidebar-collapse-button,.sync-sidebar.collapsed .sidebar-collapse-button{display:none!important}
+      .sync-sidebar .clean-side-nav button:hover,.sync-sidebar.collapsed .clean-side-nav button:hover{transform:none!important}
+    }
+
+    /* Dedicated rail selectors prevent legacy sync-sidebar rules from keeping the shell wide. */
+    @media(min-width:701px){
+      .sync-shell.group-rail-layout-collapsed.group-rail-layout-collapsed{grid-template-columns:134px minmax(0,1fr)!important}
+      .sync-shell>.group-rail.group-rail--collapsed.group-rail--collapsed{box-sizing:border-box!important;justify-self:start!important;width:84px!important;min-width:84px!important;max-width:84px!important;margin-left:50px!important;padding:18px 12px!important;overflow:visible!important}
+      .group-rail.group-rail--collapsed .hub-brand{display:flex!important;width:100%!important;min-height:58px!important;margin:0 0 20px!important;padding:0 0 18px!important;justify-content:center!important}
+      .group-rail.group-rail--collapsed .hub-avatar{width:38px!important;height:38px!important;min-width:38px!important;font-size:15px!important}
+      .group-rail.group-rail--collapsed .hub-copy,.group-rail.group-rail--collapsed .group-rail__label,.group-rail.group-rail--collapsed .side-count,.group-rail.group-rail--collapsed .invite-count-badge,.group-rail.group-rail--collapsed .sidebar-collapse-button{display:none!important}
+      .group-rail.group-rail--collapsed .clean-side-nav{display:grid!important;width:100%!important;margin:0!important;gap:9px!important;justify-items:center!important}
+      .group-rail.group-rail--collapsed .clean-side-nav button,.group-rail.group-rail--collapsed .clean-side-nav .side-link{position:relative!important;display:grid!important;place-items:center!important;width:50px!important;min-width:50px!important;max-width:50px!important;height:50px!important;min-height:50px!important;padding:0!important;border-radius:9px!important;background:transparent!important;color:#f4f7fb!important;font-size:0!important;overflow:visible!important}
+      .group-rail.group-rail--collapsed .clean-side-nav button.active,.group-rail.group-rail--collapsed .clean-side-nav .side-link.active{background:#fff!important;color:#121827!important;box-shadow:0 5px 14px rgba(0,0,0,.22)!important}
+      .group-rail.group-rail--collapsed .clean-side-nav button .rail-nav-icon,.group-rail.group-rail--collapsed .clean-side-nav .side-link>.material-symbols-outlined{display:grid!important;place-items:center!important;width:23px!important;height:23px!important;min-width:23px!important;color:inherit!important}
+      .group-rail.group-rail--collapsed .clean-side-nav button::after,.group-rail.group-rail--collapsed .clean-side-nav .side-link::after{content:attr(aria-label)!important;position:absolute!important;z-index:100!important;left:calc(100% + 13px)!important;top:50%!important;display:block!important;padding:9px 12px!important;border-radius:7px!important;background:#fff!important;color:#172033!important;box-shadow:0 7px 20px rgba(15,23,42,.22)!important;font-size:13px!important;font-weight:500!important;line-height:1!important;white-space:nowrap!important;opacity:0!important;pointer-events:none!important;transform:translate(-4px,-50%)!important;transition:opacity .15s ease,transform .15s ease!important}
+      .group-rail.group-rail--collapsed .clean-side-nav button:hover::after,.group-rail.group-rail--collapsed .clean-side-nav button:focus-visible::after,.group-rail.group-rail--collapsed .clean-side-nav .side-link:hover::after,.group-rail.group-rail--collapsed .clean-side-nav .side-link:focus-visible::after{opacity:1!important;transform:translate(0,-50%)!important}
+    }
+    @media(max-width:1100px) and (min-width:701px){
+      .sync-shell.group-rail-layout-collapsed.group-rail-layout-collapsed{grid-template-columns:108px minmax(0,1fr)!important}
+      .sync-shell>.group-rail.group-rail--collapsed.group-rail--collapsed{margin-left:24px!important}
+    }
+    @media(max-width:700px){
+      .group-rail .group-rail__label,.group-rail.group-rail--collapsed .group-rail__label{display:inline!important}
+    }
+
+    /* State-attribute fallback also controls the grid track, eliminating the closed-menu gap. */
+    @media(min-width:701px){
+      .sync-shell[data-sidebar-state='collapsed'],.sync-shell:has(>.group-rail.group-rail--collapsed){grid-template-columns:134px minmax(0,1fr)!important}
+      .sync-shell[data-sidebar-state='collapsed']>.sync-main,.sync-shell:has(>.group-rail.group-rail--collapsed)>.sync-main{grid-column:1/-1!important;width:auto!important;margin:0 0 0 134px!important;padding-left:30px!important}
+      aside.group-rail nav.clean-side-nav>button.active,aside.group-rail nav.clean-side-nav>.side-link.active{border-color:#fff!important;background-color:#fff!important;color:#121827!important;box-shadow:0 5px 14px rgba(0,0,0,.2)!important}
+      aside.group-rail nav.clean-side-nav>button.active .rail-nav-icon,aside.group-rail nav.clean-side-nav>.side-link.active>.material-symbols-outlined{color:#121827!important}
+    }
+    @media(max-width:1100px) and (min-width:701px){
+      .sync-shell[data-sidebar-state='collapsed'],.sync-shell:has(>.group-rail.group-rail--collapsed){grid-template-columns:108px minmax(0,1fr)!important}
+      .sync-shell[data-sidebar-state='collapsed']>.sync-main,.sync-shell:has(>.group-rail.group-rail--collapsed)>.sync-main{margin-left:108px!important}
+    }
+
+    /* Invite New stays on the Group Invites page and closes without navigation. */
+    .invite-member-button{border:0!important;cursor:pointer!important}
+    .invite-new-backdrop{position:fixed!important;z-index:1200!important;inset:0!important;display:grid!important;place-items:start center!important;padding:32px 20px!important;background:rgba(15,23,42,.58)!important;backdrop-filter:blur(2px)!important;overflow:auto!important}
+    .invite-new-modal{width:min(620px,100%)!important;max-height:calc(100dvh - 64px)!important;border:1px solid #d7e0eb!important;border-radius:16px!important;background:#fff!important;box-shadow:0 24px 70px rgba(15,23,42,.3)!important;overflow:auto!important}
+    .invite-new-head{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:20px!important;padding:24px 26px!important;border-bottom:1px solid #e2e8f0!important}.invite-new-head h2{margin:0!important;color:#121a2d!important;font-size:24px!important}.invite-new-head p{margin:6px 0 0!important;color:#71829e!important;font-size:14px!important}.invite-new-close{display:grid!important;place-items:center!important;width:40px!important;height:40px!important;min-width:40px!important;padding:0 0 3px!important;border:1px solid #d7e0eb!important;border-radius:10px!important;background:#fff!important;color:#ef451f!important;font-size:27px!important;line-height:1!important;cursor:pointer!important}
+    .invite-new-body{display:grid!important;gap:18px!important;padding:24px 26px!important}.invite-new-field{display:grid!important;gap:8px!important}.invite-new-field>span{color:#344258!important;font-size:13px!important;font-weight:700!important}.invite-new-field select,.invite-new-search{width:100%!important;min-height:50px!important;border:1px solid #cbd5e1!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}.invite-new-field select{padding:0 13px!important;color:#263348!important;font-size:14px!important}.invite-new-search{display:flex!important;align-items:center!important;padding:0 13px!important;color:#8ba0bb!important}.invite-new-search input{width:100%!important;height:48px!important;margin-left:9px!important;border:0!important;outline:0!important;background:transparent!important;color:#263348!important;font-size:14px!important}
+    .invite-new-results{max-height:220px!important;margin-top:-10px!important;border:1px solid #d7e0eb!important;border-radius:10px!important;background:#fff!important;box-shadow:0 12px 28px rgba(15,23,42,.12)!important;overflow:auto!important}.invite-new-results>button{display:grid!important;grid-template-columns:38px minmax(0,1fr) auto!important;align-items:center!important;gap:11px!important;width:100%!important;min-height:60px!important;padding:10px 13px!important;border:0!important;border-bottom:1px solid #edf1f5!important;background:#fff!important;color:#263348!important;text-align:left!important;cursor:pointer!important}.invite-new-results>button:hover{background:#f5f8fc!important}.invite-new-results strong,.invite-new-results small,.invite-new-selection strong,.invite-new-selection small{display:block!important}.invite-new-results small,.invite-new-selection small{margin-top:3px!important;color:#71829e!important;font-size:12px!important}.invite-new-results i{color:#176cff!important;font-size:12px!important;font-style:normal!important;font-weight:700!important}.invite-new-results>p{margin:0!important;padding:18px!important;color:#71829e!important;text-align:center!important}
+    .invite-new-selection{display:grid!important;grid-template-columns:38px minmax(0,1fr) 32px!important;align-items:center!important;gap:11px!important;padding:12px!important;border:1px solid #9fd8c2!important;border-radius:10px!important;background:#f3fff9!important}.invite-new-selection>button{width:32px!important;height:32px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#b42318!important;font-size:22px!important;cursor:pointer!important}.invite-new-error{margin:0!important;padding:11px 13px!important;border-radius:8px!important;background:#fff1f2!important;color:#b42318!important;font-size:13px!important}
+    .invite-new-actions{display:flex!important;justify-content:flex-end!important;gap:12px!important;padding:18px 26px!important;border-top:1px solid #e2e8f0!important;background:#f8fafc!important}.invite-new-actions button{min-width:128px!important;height:44px!important;border-radius:9px!important;font-size:14px!important;font-weight:700!important;cursor:pointer!important}.invite-new-cancel{border:1px solid #cbd5e1!important;background:#fff!important;color:#344258!important}.invite-new-send{border:0!important;background:#ff510b!important;color:#fff!important}.invite-new-send:disabled{background:#94a3b8!important;cursor:not-allowed!important}
+    @media(max-width:700px){.invite-member-button{display:flex!important;width:100%!important}.invite-new-backdrop{padding:12px!important}.invite-new-modal{max-height:calc(100dvh - 24px)!important;border-radius:13px!important}.invite-new-head,.invite-new-body{padding:20px!important}.invite-new-actions{display:grid!important;grid-template-columns:1fr 1fr!important;padding:16px 20px!important}.invite-new-actions button{min-width:0!important;width:100%!important}}
   `]
 })
 export class AccountGroupsPageComponent implements OnInit {
@@ -1077,6 +1117,10 @@ export class AccountGroupsPageComponent implements OnInit {
   memberSearch = '';
   employeePickerOpen = false;
   selectedEmployee: EmployeeItem | null = null;
+  invitePanelOpen = false;
+  inviteGroupId = 0;
+  sendingInvite = false;
+  invitePanelError = '';
   createPanelOpen = false;
   newGroupName = '';
   newGroupAbout = '';
@@ -1134,6 +1178,10 @@ export class AccountGroupsPageComponent implements OnInit {
 
   get activeGroupAccounts(): GroupItem[] {
     return this.groups.filter((group) => group.isActive !== false);
+  }
+
+  get manageableGroupAccounts(): GroupItem[] {
+    return this.activeGroupAccounts.filter((group) => group.canManageMembers);
   }
 
   get filteredGroups(): GroupItem[] {
@@ -1253,7 +1301,7 @@ export class AccountGroupsPageComponent implements OnInit {
       this.sidebarCollapsed = false;
     }
     this.route.queryParamMap.subscribe((params) => {
-      this.showAccountWorkspace = true;
+      this.showAccountWorkspace = params.get('from') === 'account';
       this.activeMenu = params.get('view') === 'invites' ? 'invites' : 'groups';
     });
     this.load();
@@ -1309,6 +1357,7 @@ export class AccountGroupsPageComponent implements OnInit {
   showMenu(menu: GroupsMenu): void {
     this.activeMenu = menu;
     this.closeSidebar();
+    if (menu !== 'invites') this.closeInvitePanel();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { view: menu === 'invites' ? 'invites' : null },
@@ -1437,6 +1486,60 @@ export class AccountGroupsPageComponent implements OnInit {
       },
       error: (err) => {
         this.error = this.formatApiError(err?.error) || 'Failed to send invite.';
+      }
+    });
+  }
+
+  openInvitePanel(): void {
+    this.ensurePeopleLoaded();
+    this.inviteGroupId = this.manageableGroupAccounts[0]?.groupId ?? 0;
+    this.employeeSearch = '';
+    this.selectedEmployee = null;
+    this.employeePickerOpen = false;
+    this.invitePanelError = '';
+    this.invitePanelOpen = true;
+  }
+
+  closeInvitePanel(): void {
+    this.invitePanelOpen = false;
+    this.employeeSearch = '';
+    this.selectedEmployee = null;
+    this.employeePickerOpen = false;
+    this.invitePanelError = '';
+  }
+
+  clearInviteEmployeeSelection(): void {
+    this.selectedEmployee = null;
+    this.employeePickerOpen = true;
+    this.invitePanelError = '';
+  }
+
+  sendInviteFromPopup(): void {
+    const group = this.manageableGroupAccounts.find((item) => item.groupId === Number(this.inviteGroupId));
+    const employee = this.selectedEmployee;
+    const email = employee?.primaryEmail.trim() ?? '';
+    if (!group || !employee || !email || this.sendingInvite) {
+      this.invitePanelError = !group ? 'Select a group you administer.' : 'Select a person to invite.';
+      return;
+    }
+
+    this.sendingInvite = true;
+    this.invitePanelError = '';
+    this.api.sendGroupInvite(group.groupId, email, employee.empId).subscribe({
+      next: (invite) => {
+        this.sendingInvite = false;
+        this.invites = [invite, ...this.invites.filter((item) => item.userInviteId !== invite.userInviteId)];
+        this.groups = this.groups.map((item) => item.groupId === group.groupId
+          ? { ...item, pendingInvites: item.pendingInvites + 1 }
+          : item);
+        this.closeInvitePanel();
+        this.message = `Invite sent to ${invite.email}.`;
+        this.error = '';
+        this.notifications.refresh();
+      },
+      error: (err) => {
+        this.sendingInvite = false;
+        this.invitePanelError = this.formatApiError(err?.error) || 'Failed to send invitation.';
       }
     });
   }

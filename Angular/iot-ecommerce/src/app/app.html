@@ -14,7 +14,7 @@
         <span class="mobile-menu-icon" aria-hidden="true"></span>
       </button>
 
-      <button type="button" class="brand" routerLink="/">
+      <button type="button" class="brand" [routerLink]="brandRoute" [attr.aria-label]="accountContext.isGroupAccount() ? 'Open My Group' : 'Open home page'">
         <img class="brand-logo" src="/nav-logo.svg" alt="Prista logo" />
         <span>{{ title }}</span>
       </button>
@@ -602,7 +602,7 @@
   @if (!hideChromeLayout) {
   <footer class="footer-hik" aria-label="Footer">
     <div class="footer-topbar">
-      <a class="footer-brand-link" routerLink="/" aria-label="PristaTech Home">
+      <a class="footer-brand-link" [routerLink]="brandRoute" [attr.aria-label]="accountContext.isGroupAccount() ? 'Open My Group' : 'PristaTech Home'">
         <img class="footer-brand-logo" src="/nav-logo.svg" alt="Prista logo" />
         <span class="footer-brand-text">{{ title }}</span>
       </a>

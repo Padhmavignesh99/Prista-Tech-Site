@@ -49,6 +49,10 @@ export class App implements OnDestroy {
     `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(this.supportEmail)}`
     + `&su=${encodeURIComponent(this.supportEmailSubject)}`
     + `&body=${encodeURIComponent(this.firstMessageTemplate)}`;
+
+  get brandRoute(): string {
+    return this.accountContext.isGroupAccount() ? '/account/groups' : '/';
+  }
   menuOpen = false;
   profileFlyoutOpen: 'groups' | null = null;
   notificationOpen = false;

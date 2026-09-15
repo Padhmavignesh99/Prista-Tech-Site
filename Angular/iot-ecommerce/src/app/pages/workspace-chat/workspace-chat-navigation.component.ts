@@ -1,5 +1,6 @@
-import { Component, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AccountContextService } from '../../core/account-context.service';
 
 @Component({
   selector: 'app-workspace-chat-navigation',
@@ -10,7 +11,7 @@ import { RouterLink } from '@angular/router';
     'aria-label': 'Chat navigation'
   },
   template: `
-    <a class="rail-brand" routerLink="/" aria-label="Go to PristaTech home" title="PristaTech home">
+    <a class="rail-brand" [routerLink]="brandRoute" [attr.aria-label]="accountContext.isGroupAccount() ? 'Open My Group' : 'Go to PristaTech home'" [attr.title]="accountContext.isGroupAccount() ? 'My Group' : 'PristaTech home'">
       <img src="/nav-logo.svg" alt="" />
     </a>
     <a class="rail-item" routerLink="/chat" [class.active]="active() === 'chat'" [attr.aria-current]="active() === 'chat' ? 'page' : null">
@@ -30,16 +31,21 @@ import { RouterLink } from '@angular/router';
     </a>
   `,
   styles: [`
-    :host{display:flex;flex-direction:column;align-items:center;width:100px;height:100dvh;min-height:0;box-sizing:border-box;background:#e7edf1;border-right:1px solid #cbd7df;overflow:hidden}
-    a{text-decoration:none}.rail-brand{display:grid;place-items:center;width:100%;height:100px;flex:0 0 100px}.rail-brand img{display:block;width:58px;height:58px;object-fit:contain}
-    .rail-item{position:relative;display:grid;place-items:center;align-content:center;gap:8px;width:100%;min-height:105px;color:#355d76;font:inherit;box-sizing:border-box}.rail-item .material-symbols-outlined{font-size:30px}.rail-item small{font-size:15px}.rail-item:hover,.rail-item:focus-visible{background:#f4f7f9}.rail-item.active{color:#1f4f6d;background:#fff;box-shadow:0 5px 14px rgba(23,43,58,.09)}.rail-item.active::before{content:"";position:absolute;left:9px;top:18px;bottom:18px;width:5px;border-radius:4px;background:#1f4f6d}
-    .rail-avatar{display:grid;place-items:center;width:58px;height:58px;margin:auto 0 28px;overflow:hidden;border:2px solid #fff;border-radius:50%;background:#dce8ef;color:#1f4f6d;font-size:13px;font-weight:800;box-shadow:0 1px 5px rgba(23,43,58,.25)}.rail-avatar img{width:100%;height:100%;object-fit:cover}.rail-avatar.active{outline:3px solid #1f4f6d;outline-offset:2px}
-    a:focus-visible{outline:3px solid #86a3b5;outline-offset:-3px}
+    :host{display:flex;flex-direction:column;align-items:center;width:100px;height:100dvh;min-height:0;box-sizing:border-box;background:var(--chat-rail-bg,#e7edf1);border-right:1px solid var(--chat-royal-strong,#cbd7df);overflow:hidden}
+    a{text-decoration:none}.rail-brand{display:grid;place-items:center;width:100%;height:100px;flex:0 0 100px;background:#fff;border-bottom:1px solid var(--chat-royal-line,#cbd7df)}.rail-brand img{display:block;width:58px;height:58px;object-fit:contain}
+    .rail-item{position:relative;display:grid;place-items:center;align-content:center;gap:8px;width:100%;min-height:105px;color:var(--chat-rail-text,#355d76);font:inherit;box-sizing:border-box}.rail-item .material-symbols-outlined{font-size:30px}.rail-item small{font-size:15px}.rail-item:hover,.rail-item:focus-visible{background:var(--chat-rail-hover,#f4f7f9)}.rail-item.active{color:var(--chat-rail-active,#1f4f6d);background:#fff;box-shadow:none}.rail-item.active::before{content:"";position:absolute;left:9px;top:18px;bottom:18px;width:5px;border-radius:4px;background:var(--chat-rail-active,#1f4f6d)}
+    .rail-avatar{display:grid;place-items:center;width:58px;height:58px;margin:auto 0 28px;overflow:hidden;border:2px solid #fff;border-radius:50%;background:var(--chat-royal-soft,#dce8ef);color:var(--chat-royal-strong,#1f4f6d);font-size:13px;font-weight:800;box-shadow:0 1px 5px rgba(23,43,58,.25)}.rail-avatar img{width:100%;height:100%;object-fit:cover}.rail-avatar.active{outline:3px solid #fff;outline-offset:2px}
+    a:focus-visible{outline:3px solid #fff;outline-offset:-3px}
     @media(max-width:900px){:host{display:none}}
   `]
 })
 export class WorkspaceChatNavigationComponent {
+  readonly accountContext = inject(AccountContextService);
   readonly active = input<'chat' | 'groups' | 'calls' | 'friends' | 'settings'>('chat');
   readonly profileImage = input('');
   readonly initials = input('ME');
+
+  get brandRoute(): string {
+    return this.accountContext.isGroupAccount() ? '/account/groups' : '/';
+  }
 }
