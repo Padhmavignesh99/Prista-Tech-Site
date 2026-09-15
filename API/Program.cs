@@ -14,6 +14,7 @@ builder.Services
 
 var app = builder.Build();
 var seedSiteContentOnly = args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase);
+var seedAddressesOnly = args.Contains("--seed-addresses", StringComparer.OrdinalIgnoreCase);
 var seedAll = args.Contains("--seed", StringComparer.OrdinalIgnoreCase);
 
 // Keep local/Visual Studio databases aligned with the current EF model before
@@ -32,6 +33,14 @@ if (app.Environment.IsDevelopment() || migrateOnly)
             // PostgreSQL database, create the current provider-specific model;
             // an existing restored database is left intact.
             await db.Database.EnsureCreatedAsync();
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "CountryName" character varying(120) NOT NULL DEFAULT '';
+                ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "StateName" character varying(120) NOT NULL DEFAULT '';
+                UPDATE "UserAddresses" AS address
+                SET "CountryName" = country."Name", "StateName" = state."Name"
+                FROM "AddressCountries" AS country, "AddressStates" AS state
+                WHERE country."Id" = address."CountryId" AND state."Id" = address."StateId";
+                """);
             await DatabaseViewInitializer.EnsureRequiredViewsAsync(db);
         }
         else
@@ -50,7 +59,7 @@ if (app.Environment.IsDevelopment() || migrateOnly)
 
     // Local development must always have the protected route registry and the
     // starter marketing pages. The seed only inserts missing records.
-    if (!seedSiteContentOnly && !seedAll) await DataSeeder.SeedCmsContentAsync(app.Services);
+    if (!seedSiteContentOnly && !seedAddressesOnly && !seedAll) await DataSeeder.SeedCmsContentAsync(app.Services);
 }
 
 // Seed data is also explicit. Run it after migrations in development or from a
@@ -59,6 +68,13 @@ if (seedSiteContentOnly)
 {
     await DataSeeder.SeedCmsContentAsync(app.Services);
     app.Logger.LogInformation("Site navigation and content seed data completed successfully.");
+    return;
+}
+
+if (seedAddressesOnly)
+{
+    await DataSeeder.SeedAddressCountriesAndStatesAsync(app.Services);
+    app.Logger.LogInformation("Worldwide address country and state seed data completed successfully.");
     return;
 }
 

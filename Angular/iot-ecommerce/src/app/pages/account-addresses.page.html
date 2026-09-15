@@ -1,0 +1,68 @@
+<section class="address-book">
+  <div class="mobile-titlebar">
+    <a routerLink="/account" aria-label="Back to account settings"><span class="material-symbols-outlined">arrow_back_ios</span></a>
+    <div><span>ACCOUNT</span><h1>Addresses</h1></div>
+    <button type="button" (click)="goToAddAddress()"><span class="material-symbols-outlined">add</span>Add</button>
+  </div>
+
+  <div class="desktop-intro">
+    <div class="breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Addresses</strong></div>
+    <div class="heading-row">
+      <div><h1>Save Addresses</h1></div>
+      <button type="button" class="primary-add" (click)="goToAddAddress()"><span class="material-symbols-outlined">add</span>Add New Address</button>
+    </div>
+  </div>
+
+  <div class="address-content">
+    <div class="address-toolbar">
+      <label class="search-field">
+        <span class="material-symbols-outlined" aria-hidden="true">search</span>
+        <input type="search" [value]="query()" (input)="setQuery($event)" placeholder="Search by recipient, city, PIN code, or facility..." aria-label="Search addresses" />
+      </label>
+    </div>
+
+    @if (loading()) {
+      <div class="page-state"><span class="material-symbols-outlined spin">progress_activity</span><p>Loading addresses...</p></div>
+    } @else if (pageMessage()) {
+      <div class="page-state error"><span class="material-symbols-outlined">error</span><p>{{ pageMessage() }}</p></div>
+    } @else if (filteredAddresses().length === 0) {
+      <div class="page-state"><span class="material-symbols-outlined">location_off</span><p>No addresses match your search.</p></div>
+    } @else {
+      <div class="address-grid">
+        @for (address of filteredAddresses(); track address.id; let index = $index) {
+          <article class="address-card" [class.default-card]="address.isDefault" [attr.data-category]="addressCategory(address, index)">
+            <div class="desktop-card">
+              <header>
+                <span class="type-pill" [class.default]="address.isDefault">@if (address.isDefault) {<span class="material-symbols-outlined">check</span>}{{ addressType(address, index) }}</span>
+                @if (address.isDefault) {<span class="site-label">Corporate HQ</span>}
+                <code>ID: {{ addressCode(address) }}</code>
+              </header>
+              <div class="card-main">
+                <div class="name-row"><h2>{{ addressTitle(address, index) }}</h2>@if (address.isDefault) {<span><span class="material-symbols-outlined">location_on</span>Verified GSTIN</span>}</div>
+                <address>{{ address.addressLine }}<br />{{ address.area }}@if (address.landmark) {, {{ address.landmark }}}<br /><b>{{ address.stateName }}, {{ address.countryName }} - {{ address.pincode }}</b></address>
+                <div class="contacts"><span><span class="material-symbols-outlined">call</span>{{ addressPhone(address) }}</span>@if (displayEmail()) {<span><span class="material-symbols-outlined">mail</span>{{ displayEmail() }}</span>}</div>
+              </div>
+              <footer>
+                <div><button type="button" (click)="goToEditAddress(address.id)"><span class="material-symbols-outlined">edit_square</span>Edit</button>@if (address.isDefault) {<button type="button" (click)="copyAddress(address)"><span class="material-symbols-outlined">content_copy</span>Copy</button>} @else {<button type="button" class="make-default" (click)="makeDefault(address)">Make Default</button>}</div>
+                @if (address.isDefault) {<em>Primary Address</em>} @else {<button type="button" class="delete" aria-label="Delete address" (click)="deleteAddress(address)"><span class="material-symbols-outlined">delete</span></button>}
+              </footer>
+            </div>
+
+            <div class="mobile-card">
+              <header><span class="avatar">{{ addressInitial(address, index) }}</span><div><h2>{{ addressTitle(address, index) }}</h2><p>{{ address.isDefault ? '+91 98401 23456' : (address.landmark || address.area) }}</p></div><span class="type-pill" [class.default]="address.isDefault">{{ mobileAddressType(address, index) }}</span><button type="button" class="more" aria-label="Address options" (click)="address.isDefault ? copyAddress(address) : goToEditAddress(address.id)"><span class="material-symbols-outlined">{{ address.isDefault ? 'content_copy' : 'more_vert' }}</span></button></header>
+              <address>{{ address.addressLine }}<br />{{ address.area }}@if (address.landmark) {, {{ address.landmark }}}<br />{{ address.stateName }}, {{ address.countryName }} - {{ address.pincode }}</address>
+              <footer>
+                @if (address.isDefault) {<span class="active-hub"><i></i>Active Delivery Hub</span>} @else {<button type="button" class="make-default" (click)="makeDefault(address)">Make Default</button>}
+                <div>@if (address.isDefault) {<button type="button" class="edit-primary" (click)="goToEditAddress(address.id)"><span class="material-symbols-outlined">edit_square</span>Edit</button>} @else {<button type="button" aria-label="Edit address" (click)="goToEditAddress(address.id)"><span class="material-symbols-outlined">edit_square</span></button>}<button type="button" aria-label="Delete address" (click)="deleteAddress(address)"><span class="material-symbols-outlined">delete</span></button></div>
+              </footer>
+            </div>
+          </article>
+        }
+
+        <button type="button" class="new-address-card" (click)="goToAddAddress()"><span class="material-symbols-outlined">add</span><strong>Add New Shipping / Billing Address</strong><small>Link new facility locations,<br />warehouses, or customer<br />endpoints.</small></button>
+      </div>
+    }
+
+    <button type="button" class="mobile-bottom-add" (click)="goToAddAddress()"><span class="material-symbols-outlined">add</span>Add New Address</button>
+  </div>
+</section>

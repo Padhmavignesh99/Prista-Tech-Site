@@ -1,33 +1,21 @@
 <main class="profile-page">
   <header class="desktop-page-header">
-    <nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>My Profile</strong></nav>
+    <nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Account Profile</strong></nav>
     <div class="page-heading-row">
-      <div><h1>Account Profile &amp; Preferences</h1><p>Manage personal credentials and registered hardware shipping destinations.</p></div>
-      <a class="dashboard-link" routerLink="/account"><i class="material-symbols-outlined">home</i><span>Return to<br />Dashboard</span></a>
+      <h1>Account Profile &amp; Preferences</h1>
     </div>
   </header>
 
-  <section class="mobile-identity">
-    <div class="mobile-avatar-shell">
-      @if (profilePreviewSrc()) { <img [src]="profilePreviewSrc()" alt="Profile picture" /> } @else { <span>{{ initials() }}</span> }
-      <label for="profile-photo-mobile" class="camera-badge" aria-label="Change profile picture"><i class="material-symbols-outlined">photo_camera</i></label>
-    </div>
-    <div class="mobile-identity-copy">
-      <div><h2>{{ fullName || auth.currentUser() || 'Padma Vignesh' }}</h2><span>Verified</span></div>
-      <p>{{ email() || 'padmavignesh99@gmail.com' }}</p><b><i></i>IoT Senior Engineer</b>
-    </div>
-  </section>
   <nav class="mobile-tabs" aria-label="Profile sections"><a href="#personal" [class.active]="activeSection() === 'personal'" (click)="scrollToSection($event, 'personal')">General Info</a><a href="#addresses" [class.active]="activeSection() === 'addresses'" (click)="scrollToSection($event, 'addresses')">Addresses</a><a href="#danger" [class.active]="activeSection() === 'danger'" (click)="scrollToSection($event, 'danger')">Delete Zone</a></nav>
 
   <div class="profile-layout">
     <aside class="profile-rail">
       <nav><a href="#personal" [class.active]="activeSection() === 'personal'" (click)="scrollToSection($event, 'personal')"><i class="material-symbols-outlined">person</i>Personal Details</a><a href="#addresses" [class.active]="activeSection() === 'addresses'" (click)="scrollToSection($event, 'addresses')"><i class="material-symbols-outlined">location_on</i>Shipping Addresses</a><a href="#danger" class="danger" [class.active]="activeSection() === 'danger'" (click)="scrollToSection($event, 'danger')"><i class="material-symbols-outlined">delete</i>Delete Zone</a></nav>
-      <section class="gateway-note"><h3><i></i>IoT Gateway Status</h3><p>All registered edge devices and MQTT brokers are synced with this profile.</p><a routerLink="/my-apps">Diagnostics &amp; Logs →</a></section>
     </aside>
 
     <div class="profile-content">
       <section class="panel personal-panel" id="personal">
-        <header class="panel-header"><div><h2>Personal Information</h2><p>Update personal details and public IoT collaborator identity.</p></div><span class="verified-badge">Verified<br /><b>Developer</b></span></header>
+        <header class="panel-header"><h2>Personal Information</h2></header>
         <div class="panel-body">
           <div class="desktop-photo-row"><span class="field-kicker">PROFILE PICTURE</span><div class="photo-controls"><div class="profile-avatar">@if (profilePreviewSrc()) { <img [src]="profilePreviewSrc()" alt="Profile picture" /> } @else { <span>{{ initials() }}</span> }</div><label for="profile-photo-desktop" class="choose-file">Choose<br />File</label><button type="button" class="link-button" (click)="profileImageDataUrl = ''">Remove</button><small>Allowed formats: PNG, JPG, or SVG up to 5MB. 400x400 recommended.</small></div></div>
           <input id="profile-photo-desktop" class="file-input" type="file" accept="image/png,image/jpeg,image/svg+xml" (change)="onImageSelected($event)" /><input id="profile-photo-mobile" class="file-input" type="file" accept="image/png,image/jpeg,image/svg+xml" (change)="onImageSelected($event)" />
@@ -45,12 +33,19 @@
       </section>
 
       <section class="panel addresses-panel" id="addresses">
-        <header class="panel-header"><div><h2>Shipping Addresses</h2><p>Corporate logistics destinations for hardware kits, sensors, and dev-boards.</p></div><a class="add-address" routerLink="/shipping-address" [queryParams]="{ returnUrl: '/profile' }"><i class="material-symbols-outlined">add</i>Add Address</a></header>
+        <header class="panel-header"><h2>Shipping Addresses</h2><a class="add-address" routerLink="/shipping-address" [queryParams]="{ returnUrl: '/profile' }"><i class="material-symbols-outlined">add</i>Add Address</a></header>
         <div class="address-grid">
           @if (addresses().length === 0) {
-            <article class="address-card"><div class="address-title"><b>DEFAULT SHIPPING</b><span>Corporate HQ</span></div><h3><span class="desktop-label">PristaTech Hardware Lab - Dept 4A</span><span class="mobile-label">Bangalore IoT Tech Hub</span></h3><p><span class="desktop-label">Tech Park Silicon Valley, Tower C, 4th Floor<br />Electronics City Phase 1<br />Bangalore, Karnataka 560100, India</span><span class="mobile-label">PristaTech Center, 4th Floor, Electronic City Phase 1,<br />Bangalore, Karnataka - 560100</span></p><small><span class="desktop-label">Attn: Padma Vignesh (+91 98400 12345)</span><span class="mobile-label">Phone: +91 98400 12345</span></small><footer><a routerLink="/shipping-address"><span class="desktop-label">Edit Details</span><span class="mobile-label">Edit</span></a><span></span><button type="button"><span class="desktop-label">Delivery Instructions</span><span class="mobile-label">Remove</span></button></footer></article>
+            <p class="address-empty">No shipping addresses added yet.</p>
           } @else {
-            @for (address of addresses().slice(0, 1); track address.id) { <article class="address-card" [class.selected]="selectedShippingAddressId() === address.id" (click)="selectShippingAddress(address.id)"><div class="address-title"><b>{{ address.isDefault ? 'DEFAULT SHIPPING' : 'SHIPPING ADDRESS' }}</b><span>Corporate HQ</span></div><h3>{{ address.addressLine || 'Bangalore IoT Tech Hub' }}</h3><p>{{ formatAddress(address) }}</p><small>Phone: +91 98400 12345</small><footer><a [routerLink]="['/shipping-address', address.id]" [queryParams]="{ returnUrl: '/profile' }">Edit Details</a><span></span><button type="button" (click)="$event.stopPropagation(); deleteAddress(address)">Remove</button></footer></article> }
+            @for (address of addresses(); track address.id) {
+              <article class="address-card" [class.selected]="selectedShippingAddressId() === address.id" (click)="selectShippingAddress(address.id)">
+                <div class="address-title"><b>{{ address.isDefault ? 'DEFAULT SHIPPING' : 'SHIPPING ADDRESS' }}</b></div>
+                <h3>{{ address.addressLine }}</h3>
+                <p>{{ formatAddress(address) }}</p>
+                <footer><a [routerLink]="['/shipping-address', address.id]" [queryParams]="{ returnUrl: '/profile' }">Edit Details</a><span></span><button type="button" (click)="$event.stopPropagation(); deleteAddress(address)">Remove</button></footer>
+              </article>
+            }
           }
           <a class="new-address-card desktop-only" routerLink="/shipping-address" [queryParams]="{ returnUrl: '/profile' }"><i class="material-symbols-outlined">add_location_alt</i><b>Add New Warehouse or Branch Address</b><span>Specify regional distribution nodes for batch dispatches.</span></a>
         </div>

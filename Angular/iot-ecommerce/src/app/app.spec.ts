@@ -8,8 +8,6 @@ import { routes } from './app.routes';
 
 describe('App', () => {
   beforeEach(async () => {
-    window.localStorage.removeItem('prista-theme');
-    document.documentElement.removeAttribute('data-theme');
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: () => undefined });
     Object.defineProperty(window, 'scrollTo', { configurable: true, value: () => undefined });
     await TestBed.configureTestingModule({
@@ -24,26 +22,17 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('does not render a site theme toggle', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.theme-toggle')).toBeNull();
+  });
+
   it('should render the application name', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand span')?.textContent).toContain('PristaTech');
-  });
-
-  it('toggles the whole-site theme from the responsive header button', () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.theme-toggle');
-
-    expect(button).not.toBeNull();
-    expect(button?.getAttribute('aria-label')).toBe('Switch to dark mode');
-    button?.click();
-    fixture.detectChanges();
-
-    expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(window.localStorage.getItem('prista-theme')).toBe('dark');
-    expect(button?.getAttribute('aria-label')).toBe('Switch to light mode');
   });
 
   it('provides a distinct routable conversation page for mobile chat', () => {
@@ -98,6 +87,27 @@ describe('App', () => {
     expect(root.textContent).not.toContain('Export CSV');
     expect(root.textContent).not.toContain('Purchase New License');
     expect(root.textContent).not.toContain('Need to transfer licenses');
+  });
+
+  it('shows the standard header and footer on account detail routes', () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const url = vi.spyOn(router, 'url', 'get');
+    const root = fixture.nativeElement as HTMLElement;
+
+    for (const route of [
+      '/profile?from=account',
+      '/shipping-address',
+      '/shipping-address/12',
+      '/account/groups?from=account',
+      '/account/groups?from=account&view=invites'
+    ]) {
+      url.mockReturnValue(route);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.hideChromeLayout).toBe(false);
+      expect(root.querySelector('.header-shell')).toBeTruthy();
+      expect(root.querySelector('.footer-hik')).toBeTruthy();
+    }
   });
 
   it('renders the simplified Assign Licenses header and one search control', async () => {

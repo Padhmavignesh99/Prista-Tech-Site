@@ -37,3 +37,18 @@
 }
 .profile-rail{position:sticky;top:24px;align-self:start}
 @media(max-width:700px){.profile-rail{position:static}.mobile-tabs{position:sticky;top:0;z-index:20;padding-top:8px;padding-bottom:8px;background:#fff}}
+
+/* The profile keeps the shared site chrome and uses a compact breadcrumb on mobile. */
+@media(max-width:700px){
+  .profile-page{width:auto;margin:0;padding:0 21px 20px}
+  .desktop-page-header{display:block!important;margin:0 -21px;padding:16px 21px 0;border-bottom:0}
+  .desktop-page-header nav{margin:0}
+  .page-heading-row{display:none}
+  .mobile-tabs{margin-top:18px}
+  .personal-panel .panel-header h2:after,.addresses-panel .panel-header h2:after{content:none}
+}
+@media(max-width:420px){
+  .profile-page{padding-inline:16px}
+  .desktop-page-header{margin-inline:-16px;padding-inline:16px}
+}
+.address-empty{grid-column:1/-1;margin:0;padding:24px;color:#71839b;font-size:13px}

@@ -8,6 +8,8 @@ import { CartService } from '../core/cart.service';
 import { ToastService } from '../core/toast.service';
 import { ApiService } from '../core/api.service';
 import { productLogoImageSrc } from '../core/image-data-url';
+import { WishlistService } from '../core/wishlist.service';
+import { AuthService } from '../core/auth.service';
 
 @Component({
   selector: 'app-software-page',
@@ -32,6 +34,15 @@ import { productLogoImageSrc } from '../core/image-data-url';
         <div class="release-track" #releaseTrack>
           @for (app of newReleases(); track app.softwareAppId) {
             <article class="release-card" [style.background]="app.heroBackground || fallbackHero" tabindex="0">
+              <button
+                type="button"
+                class="software-wishlist release-wishlist"
+                [class.active]="isInWishlist(app.softwareAppId)"
+                (click)="toggleWishlist($event, app)"
+                [attr.aria-pressed]="isInWishlist(app.softwareAppId)"
+                [attr.aria-label]="isInWishlist(app.softwareAppId) ? 'Remove ' + app.name + ' from wishlist' : 'Add ' + app.name + ' to wishlist'">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+              </button>
               <div class="release-left">
                 <div class="release-kicker">{{ app.heroKicker || 'New tools for your workflow' }}</div>
                 <div class="release-title">{{ app.name }}</div>
@@ -100,6 +111,15 @@ import { productLogoImageSrc } from '../core/image-data-url';
             <section class="apps-grid row-grid" aria-label="Active products row">
               @for (app of activeProductRow(); track app.softwareAppId) {
                 <article class="app-card">
+                  <button
+                    type="button"
+                    class="software-wishlist"
+                    [class.active]="isInWishlist(app.softwareAppId)"
+                    (click)="toggleWishlist($event, app)"
+                    [attr.aria-pressed]="isInWishlist(app.softwareAppId)"
+                    [attr.aria-label]="isInWishlist(app.softwareAppId) ? 'Remove ' + app.name + ' from wishlist' : 'Add ' + app.name + ' to wishlist'">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+                  </button>
                   <div class="app-icon" aria-hidden="true">
                     <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
                   </div>
@@ -133,6 +153,15 @@ import { productLogoImageSrc } from '../core/image-data-url';
             <section class="apps-grid row-grid" aria-label="Upcoming products row">
               @for (app of upcomingProductRow(); track app.softwareAppId) {
                 <article class="app-card">
+                  <button
+                    type="button"
+                    class="software-wishlist"
+                    [class.active]="isInWishlist(app.softwareAppId)"
+                    (click)="toggleWishlist($event, app)"
+                    [attr.aria-pressed]="isInWishlist(app.softwareAppId)"
+                    [attr.aria-label]="isInWishlist(app.softwareAppId) ? 'Remove ' + app.name + ' from wishlist' : 'Add ' + app.name + ' to wishlist'">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+                  </button>
                   <div class="app-icon" aria-hidden="true">
                     <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
                   </div>
@@ -223,6 +252,29 @@ import { productLogoImageSrc } from '../core/image-data-url';
       overflow: hidden;
       position: relative;
     }
+    .software-wishlist {
+      position: absolute;
+      top: .8rem;
+      right: .8rem;
+      z-index: 3;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid #d7e6ed;
+      border-radius: .7rem;
+      background: #fff;
+      color: #c0392b;
+      cursor: pointer;
+      box-shadow: 0 10px 22px rgba(15, 23, 42, .1);
+      transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease, color .15s ease, border-color .15s ease;
+    }
+    .software-wishlist svg { width: 21px; height: 21px; fill: transparent; stroke: currentColor; stroke-width: 1.9; }
+    .software-wishlist:hover { transform: translateY(-1px); border-color: #c7685e; box-shadow: 0 14px 26px rgba(15, 23, 42, .16); }
+    .software-wishlist.active { background: #c0392b; border-color: #c0392b; color: #fff; }
+    .software-wishlist.active svg { fill: currentColor; }
+    .release-wishlist { background: rgba(255, 255, 255, .94); }
     .release-card::after {
       content: '';
       position: absolute;
@@ -382,6 +434,7 @@ import { productLogoImageSrc } from '../core/image-data-url';
       margin-top: 0;
     }
     .app-card {
+      position: relative;
       border: 1px solid rgba(15, 23, 42, 0.16);
       border-radius: 1.1rem;
       padding: 1.1rem 1rem 1.2rem;
@@ -498,6 +551,8 @@ export class SoftwarePageComponent implements OnInit {
     private readonly api: ApiService,
     private readonly cart: CartService,
     private readonly toast: ToastService,
+    private readonly wishlist: WishlistService,
+    private readonly auth: AuthService,
     private readonly router: Router
   ) {}
 
@@ -608,6 +663,38 @@ export class SoftwarePageComponent implements OnInit {
   appLogoSrc(app: SoftwareApp): string {
     const product = this.softwareProductById().get(app.softwareAppId);
     return productLogoImageSrc(product, this.placeholderImage);
+  }
+
+  isInWishlist(productId: number): boolean {
+    return this.wishlist.items().some((item) => item.productId === productId);
+  }
+
+  toggleWishlist(event: Event, app: SoftwareApp): void {
+    event.stopPropagation();
+    if (!this.auth.isAuthenticated()) {
+      this.toast.show('Login to add items to wishlist.');
+      void this.router.navigateByUrl('/login');
+      return;
+    }
+
+    if (this.isInWishlist(app.softwareAppId)) {
+      this.wishlist.remove(app.softwareAppId);
+      this.toast.show('Removed from wishlist.');
+      return;
+    }
+
+    const product = this.softwareProductById().get(app.softwareAppId);
+    if (product) {
+      this.wishlist.addItem(product);
+    } else {
+      this.wishlist.addItems([{
+        productId: app.softwareAppId,
+        title: app.name,
+        price: Number(app.price) || 0,
+        imageUrl: this.appLogoSrc(app)
+      }]);
+    }
+    this.toast.show(`${app.name} saved to wishlist.`);
   }
 
   scrollRelease(direction: -1 | 1): void {

@@ -390,6 +390,17 @@ type ProductSectionId =
                           (click)="onProductCardClick($event, product)"
                           (keydown.enter)="onProductCardKeyboard($event, product)"
                           (keydown.space)="onProductCardKeyboard($event, product)">
+                          <button
+                            type="button"
+                            class="card-wishlist-btn"
+                            [class.active]="isInWishlist(product.productId)"
+                            (click)="toggleWishlist($event, product)"
+                            [attr.aria-pressed]="isInWishlist(product.productId)"
+                            [attr.aria-label]="isInWishlist(product.productId) ? 'Remove ' + product.title + ' from wishlist' : 'Add ' + product.title + ' to wishlist'">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+                            </svg>
+                          </button>
                           @if (compareEnabled()) {
                             <label class="compare-check">
                               <input
@@ -565,6 +576,17 @@ type ProductSectionId =
                             (click)="onProductCardClick($event, product)"
                             (keydown.enter)="onProductCardKeyboard($event, product)"
                             (keydown.space)="onProductCardKeyboard($event, product)">
+                            <button
+                              type="button"
+                              class="card-wishlist-btn"
+                              [class.active]="isInWishlist(product.productId)"
+                              (click)="toggleWishlist($event, product)"
+                              [attr.aria-pressed]="isInWishlist(product.productId)"
+                              [attr.aria-label]="isInWishlist(product.productId) ? 'Remove ' + product.title + ' from wishlist' : 'Add ' + product.title + ' to wishlist'">
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+                              </svg>
+                            </button>
                             @if (compareEnabled()) {
                               <label class="compare-check">
                                 <input
@@ -1545,8 +1567,10 @@ type ProductSectionId =
       transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease, color .15s ease, border-color .15s ease;
       z-index: 2;
     }
+    .card-wishlist-btn svg { width: 21px; height: 21px; fill: transparent; stroke: currentColor; stroke-width: 1.9; transition: fill .15s ease; }
     .card-wishlist-btn:hover { transform: translateY(-1px); border-color: #c7685e; box-shadow: 0 14px 26px rgba(18, 70, 90, .12); }
     .card-wishlist-btn.active { background: #c0392b; border-color: #c0392b; color: #fff; box-shadow: 0 14px 26px rgba(192, 57, 43, .24); }
+    .card-wishlist-btn.active svg { fill: currentColor; }
     .compare-check {
       display: inline-flex;
       align-items: center;

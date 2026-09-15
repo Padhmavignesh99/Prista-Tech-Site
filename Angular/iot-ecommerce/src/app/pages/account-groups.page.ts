@@ -18,10 +18,14 @@ type GroupsMenu = 'groups' | 'invites';
   imports: [FormsModule, RouterLink],
   template: `
     <section class="sync-shell" [class.sidebar-collapsed]="sidebarCollapsed" [class.header-entry]="!showAccountWorkspace" [class.invite-view]="activeMenu === 'invites'">
-      <nav class="group-workspace-breadcrumb" aria-label="Group menu controls">
-        <button type="button" class="breadcrumb-sidebar-toggle" [attr.aria-label]="sidebarCollapsed ? 'Open group menu' : 'Hide group menu'" (click)="toggleWorkspaceSidebar()">
-          <span aria-hidden="true">{{ sidebarCollapsed ? '☰' : '‹' }}</span>
+      <nav class="group-workspace-breadcrumb" aria-label="Breadcrumb and group menu controls">
+        <button type="button" class="breadcrumb-sidebar-toggle" [attr.aria-label]="sidebarMenuExpanded ? 'Hide group menu' : 'Open group menu'" [attr.aria-expanded]="sidebarMenuExpanded" (click)="toggleWorkspaceSidebar()">
+          <span aria-hidden="true">{{ sidebarMenuExpanded ? '‹' : '☰' }}</span>
         </button>
+        <a routerLink="/account">Account</a>
+        <span class="breadcrumb-separator" aria-hidden="true">/</span>
+        <strong>Groups</strong>
+        <span class="mobile-page-bell material-symbols-outlined" aria-hidden="true">notifications</span>
       </nav>
       @if (sidebarOpen) {
         <button type="button" class="sidebar-backdrop" aria-label="Close menu" (click)="closeSidebar()"></button>
@@ -31,7 +35,8 @@ type GroupsMenu = 'groups' | 'invites';
         <button type="button" class="sidebar-close" aria-label="Hide group menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
 
         <div class="hub-brand">
-          <strong>{{ userGroupTitle() }}</strong>
+          <span class="hub-avatar" aria-hidden="true">{{ userInitial() }}</span>
+          <span class="hub-copy"><strong>{{ userGroupTitle() }}</strong><small><i></i>Master Workspace</small></span>
           <button type="button" class="sidebar-collapse-button" aria-label="Hide group menu" title="Hide menu" (click)="hideSidebar()"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
         </div>
 
@@ -39,14 +44,18 @@ type GroupsMenu = 'groups' | 'invites';
           @if (groups.length === 0) {
             <button type="button" class="side-link" aria-label="Create New Group" title="Create New Group" (click)="openCreatePanel()"><span class="material-symbols-outlined" aria-hidden="true">add</span>Create New Group</button>
           } @else {
-            <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span>All Groups</button>
+            <button type="button" [class.active]="activeMenu === 'groups'" aria-label="All Groups" title="All Groups" (click)="showMenu('groups')"><span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.8a3.2 3.2 0 0 0-3.2-3.2H6.2A3.2 3.2 0 0 0 3 18.2V20M9.5 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 11a3 3 0 1 0 0-6M17 15c2.4 0 4 1.4 4 3.5V20"/></svg></span>All Groups<span class="side-count">{{ groups.length }}</span></button>
           }
           <button type="button" [class.active]="activeMenu === 'invites'" aria-label="Group Invited" title="Group Invited" (click)="showMenu('invites')">
-            <span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg></span>
+            <span class="rail-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg></span>
             Group Invited
             <span class="invite-count-badge" aria-label="Pending group invite count">{{ pendingGroupInviteCount }}</span>
           </button>
         </nav>
+
+        <aside class="sidebar-help">
+          <strong><span class="material-symbols-outlined" aria-hidden="true">info</span>Need more groups?</strong>
+        </aside>
 
         <nav class="side-nav">
           <button type="button" class="active" (click)="showMenu('groups')"><span aria-hidden="true">👥</span>All Groups</button>
@@ -89,7 +98,18 @@ type GroupsMenu = 'groups' | 'invites';
         <section class="group-summary-grid" [class.hidden-view]="activeMenu !== 'groups'" aria-label="Group summary">
           <article class="group-summary-card">
             <small>Total Groups</small>
-            <strong>{{ groups.length }}</strong>
+            <span class="summary-value"><strong>{{ groups.length }}</strong><em>Active</em></span>
+            <span class="summary-icon blue material-symbols-outlined" aria-hidden="true">groups</span>
+          </article>
+          <article class="group-summary-card total-members-card">
+            <small>Total Members</small>
+            <span class="summary-value"><strong>{{ totalMembers }}</strong><em>across teams</em></span>
+            <span class="summary-icon teal material-symbols-outlined" aria-hidden="true">group</span>
+          </article>
+          <article class="group-summary-card invitations-summary-card">
+            <small><span class="desktop-summary-label">Invitations</span><span class="mobile-summary-label">Pending Invites</span></small>
+            <span class="summary-value"><strong>{{ pendingGroupInviteCount }}</strong><em><span class="desktop-summary-label">Pending</span><span class="mobile-summary-label">Up to date</span></em></span>
+            <span class="summary-icon violet material-symbols-outlined" aria-hidden="true">mail</span>
           </article>
         </section>
 
@@ -143,7 +163,7 @@ type GroupsMenu = 'groups' | 'invites';
 
         @if (activeMenu === 'groups') {
           <div class="groups-section-heading">
-            <h2 class="groups-section-title">All Groups</h2>
+            <h2 class="groups-section-title">All Groups <span class="groups-heading-count">{{ groups.length }}</span></h2>
             <label class="filter-box">
               <span aria-hidden="true">&#9776;</span>
               <span>Filter</span>
@@ -165,7 +185,7 @@ type GroupsMenu = 'groups' | 'invites';
           @if (activeMenu === 'groups') {
             <label class="overview-search">
               <span aria-hidden="true">&#128269;</span>
-              <input type="search" name="headerGroupSearch" placeholder="Search groups..." [(ngModel)]="groupSearch" />
+              <input type="search" name="headerGroupSearch" placeholder="Search groups or members..." [(ngModel)]="groupSearch" />
             </label>
             @if (canManageGroups) {
               <button type="button" class="overview-create-btn" (click)="openCreatePanel()"><span aria-hidden="true">+</span>Create New Group</button>
@@ -176,8 +196,8 @@ type GroupsMenu = 'groups' | 'invites';
         <section class="overview-head">
           <div>
             <nav class="mobile-group-tabs" aria-label="Group pages">
-              <button type="button" [class.active]="activeMenu === 'groups'" (click)="showMenu('groups')">Groups</button>
-              <button type="button" [class.active]="activeMenu === 'invites'" (click)="showMenu('invites')">Group Invites</button>
+              <button type="button" [class.active]="activeMenu === 'groups'" (click)="showMenu('groups')"><span class="material-symbols-outlined" aria-hidden="true">groups</span>All Groups <i>{{ groups.length }}</i></button>
+              <button type="button" [class.active]="activeMenu === 'invites'" (click)="showMenu('invites')"><span class="material-symbols-outlined" aria-hidden="true">mail</span>Group Invited <i>{{ pendingGroupInviteCount }}</i></button>
             </nav>
             <h2>{{ userGroupTitle() }}</h2>
             <p>Manage and synchronize teams across your organization.</p>
@@ -482,15 +502,24 @@ type GroupsMenu = 'groups' | 'invites';
                 <span class="activity-pill" [class.idle]="groupStatusLabel(group) === 'Idle'" [class.away]="groupStatusLabel(group) === 'Away'">{{ groupStatusLabel(group) }}</span>
               </div>
               <h3>{{ group.name }}</h3>
+              <p class="group-desc">{{ group.about || 'Core engineering workspace for device configurations and IoT firmware.' }}</p>
               <div class="member-line">
                 <span>&#9823; {{ group.employeeCount }} {{ group.employeeCount === 1 ? 'Member' : 'Members' }}</span>
                 <span>&#9719; {{ groupLastUsedLabel(group) }}</span>
               </div>
               <div class="mobile-card-actions">
-                <button type="button" (click)="$event.stopPropagation()">Details</button>
-                <button type="button" (click)="$event.stopPropagation(); switchToGroupAccount(group)">Switch</button>
+                <button type="button" (click)="openManageGroupFromCard($event, group)">Manage</button>
+                <a [routerLink]="['/chat']" [queryParams]="{ groupId: group.groupId }" (click)="$event.stopPropagation()">Open Workspace</a>
               </div>
             </article>
+          }
+
+          @if (canManageGroups) {
+            <button type="button" class="add-workspace-card" (click)="openCreatePanel()">
+              <span class="material-symbols-outlined" aria-hidden="true">add</span>
+              <strong>Add Workspace Group</strong>
+              <small>Isolate projects, IoT telemetry, and billing members into a distinct group.</small>
+            </button>
           }
 
           @if (!loading && filteredGroups.length === 0) {
@@ -504,7 +533,7 @@ type GroupsMenu = 'groups' | 'invites';
           }
         </section>
 
-        <section class="group-invite-phone" [class.hidden-view]="activeMenu !== 'invites'" aria-label="Group invites list">
+        <section class="group-invite-phone" [class.hidden-view]="activeMenu !== 'groups'" aria-label="Group invites list">
           <div class="invite-section-head">
             <div>
               <h2>Invitations & Connections</h2>
@@ -573,6 +602,44 @@ type GroupsMenu = 'groups' | 'invites';
         </section>
 
         @if (activeMenu === 'invites') {
+          <section class="invited-dashboard" aria-labelledby="group-invited-dashboard-title">
+            <header class="invited-header">
+              <div><h1 id="group-invited-dashboard-title">Group Invited</h1><p>Review and respond to received invitations.</p></div>
+              <label class="invite-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" name="inviteSearch" placeholder="Search invitations by group or sender..." [(ngModel)]="inviteSearch" /></label>
+              <a class="invite-member-button" routerLink="/account/groups/add-member"><span aria-hidden="true">+</span>Invite Member</a>
+            </header>
+            <nav class="invite-mobile-tabs" aria-label="Group sections">
+              <button type="button" (click)="showMenu('groups')"><span class="material-symbols-outlined" aria-hidden="true">groups</span>All Groups <i>{{ groups.length }}</i></button>
+              <button type="button" class="active"><span class="material-symbols-outlined" aria-hidden="true">mail</span>Group Invited <i>{{ pendingGroupInviteCount }}</i></button>
+              <button type="button"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span>Roles & Access</button>
+            </nav>
+            <section class="invite-metrics" aria-label="Invitation summary">
+              <article><small>Pending Invites</small><span><strong>{{ pendingGroupInviteCount }}</strong><em>Needs action</em></span><i class="material-symbols-outlined amber" aria-hidden="true">schedule</i></article>
+              <article><small>Accepted Joined</small><span><strong>{{ acceptedGroupInvites.length }}</strong><em>Joined</em></span><i class="material-symbols-outlined green" aria-hidden="true">check_circle</i></article>
+              <article class="total-records"><small>Total Records</small><span><strong>{{ invites.length }}</strong><em>All Time</em></span><i class="material-symbols-outlined blue" aria-hidden="true">mail</i></article>
+            </section>
+            <div class="invite-toolbar">
+              <div class="invite-view-tabs"><button type="button" class="active">Incoming Invites ({{ pendingGroupInviteCount }})</button><button type="button">Sent by Me (0)</button><button type="button">History & Archived</button></div>
+              <div class="invite-filters"><span>Filter:</span><button type="button">All invitations⌄</button><button type="button">Newest first⌄</button></div>
+            </div>
+            <div class="incoming-heading"><strong>Incoming Requests ({{ pendingGroupInviteCount }})</strong><span>Sorted by newest</span></div>
+            <section class="incoming-invites" aria-label="Incoming group invitations">
+              @for (invite of filteredPendingGroupInvites; track invite.userInviteId) {
+                <article class="incoming-invite-card">
+                  <span class="incoming-avatar" [style.background]="groupFallbackColor(invite.groupId)">{{ initialsFromName(invite.groupName) }}</span>
+                  <div class="incoming-copy"><div class="incoming-title"><h2>{{ invite.groupName }}</h2><em>Pending Response</em></div><p>Invited by <strong>{{ invite.invitedBy || 'Workspace Owner' }}</strong> <span>•</span> Recently</p><div class="assigned-role"><span>Assigned Role:</span><strong>Team Member</strong></div></div>
+                  <div class="incoming-actions"><button type="button" class="decline" (click)="deleteInvite(invite)" [disabled]="deletingInviteId === invite.userInviteId">{{ deletingInviteId === invite.userInviteId ? 'Declining...' : 'Decline' }}</button><button type="button" class="accept" (click)="acceptInvite(invite)" [disabled]="acceptingInviteId === invite.userInviteId">{{ acceptingInviteId === invite.userInviteId ? 'Joining...' : 'Accept Invite' }}</button></div>
+                </article>
+              }
+              @if (!loading && filteredPendingGroupInvites.length === 0) {
+                <div class="incoming-empty"><span class="material-symbols-outlined" aria-hidden="true">mail</span><h2>No pending invitations</h2><p>New group invitations will appear here.</p></div>
+              }
+            </section>
+            <aside class="access-policy"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span><div><strong>Workspace Access Policy</strong><p>Accepting an invite grants authorized permissions to organization telemetry data and devices under strict compliance.</p></div></aside>
+            @if (acceptedGroupInvites.length > 0) {
+              <section class="invite-history"><header><div><h2>Past Invitations History</h2><p>Review previously accepted team invitations.</p></div><span>Showing {{ acceptedGroupInvites.length }} records</span></header>@for (invite of acceptedGroupInvites; track invite.userInviteId) {<article><span class="history-avatar">{{ initialsFromName(invite.groupName) }}</span><div><strong>{{ invite.groupName }}</strong><small>Invited by {{ invite.invitedBy || 'Workspace Owner' }}</small></div><em>Accepted</em></article>}</section>
+            }
+          </section>
           <section class="invite-reference-page" aria-labelledby="group-invited-title">
             <p class="invite-reference-breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">›</span><strong>Group Invites</strong></p>
             <nav class="mobile-group-tabs invite-tabs" aria-label="Group pages">
@@ -667,6 +734,7 @@ type GroupsMenu = 'groups' | 'invites';
         @if (message) { <p class="status success">{{ message }}</p> }
         @if (error) { <p class="status error">{{ error }}</p> }
       </main>
+      <footer class="mobile-sync-footer"><span><i></i>{{ userAccountName() }} (Active)</span><button type="button">Sync Now</button></footer>
     </section>
   `,
   styles: [`
@@ -887,6 +955,91 @@ type GroupsMenu = 'groups' | 'invites';
       .invite-reference-empty{min-height:405px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:25px 18px!important;border:1px solid #bac3d0!important;border-radius:11px!important;background:#fff!important;box-shadow:0 2px 4px rgba(33,49,79,.08)!important;text-align:center!important}.invite-reference-envelope{width:93px!important;height:93px!important;display:grid!important;place-items:center!important;border-radius:18px!important;background:#edf3ff!important;color:#071c4d!important}.invite-reference-envelope svg{width:42px!important;height:42px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linejoin:round!important;stroke-linecap:round!important}.invite-reference-empty h3{margin:39px 0 10px!important;font-size:26px!important;line-height:1.15!important;font-weight:700!important;letter-spacing:-.02em!important}.invite-reference-empty p{margin:0!important;color:#303743!important;font-size:20px!important;line-height:1.4!important}.discover-groups-button{display:flex!important;align-items:center!important;justify-content:center!important;gap:13px!important;width:252px!important;height:57px!important;margin-top:25px!important;border:1px solid #020f2d!important;border-radius:16px!important;background:#031c4b!important;color:#fff!important;font-size:17px!important;font-weight:600!important;letter-spacing:.02em!important;cursor:pointer!important}.discover-groups-button svg{width:21px!important;height:21px!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important}
       .invite-reference-help{margin-top:34px!important;padding:33px 35px 34px!important;border-radius:11px!important;background:#193662!important;color:#fff!important}.help-title{display:flex!important;align-items:center!important;gap:18px!important}.help-title span{width:28px!important;height:28px!important;display:grid!important;place-items:center!important;border:3px solid #f00012!important;border-radius:50%!important;color:#f00012!important;font-size:19px!important;font-weight:700!important}.help-title h3{margin:0!important;font-size:27px!important;font-weight:700!important}.invite-reference-help p{margin:21px 0 19px!important;color:#91a9d2!important;font-size:20px!important;line-height:1.7!important}.invite-reference-help a{color:#f00012!important;font-size:19px!important;font-weight:600!important;text-decoration:none!important}.invite-reference-help a span{font-size:24px!important;margin-left:5px!important}.invite-reference-list{display:grid!important;gap:12px!important}.invite-reference-request{display:grid!important;grid-template-columns:54px minmax(0,1fr)!important;gap:14px!important;padding:18px!important;border:1px solid #bac3d0!important;border-radius:11px!important;background:#fff!important}.invite-reference-avatar{width:54px!important;height:54px!important;display:grid!important;place-items:center!important;border-radius:14px!important;color:#fff!important;font-weight:700!important}.invite-reference-request strong{font-size:18px!important}.invite-reference-request p{margin:5px 0 0!important;color:#4c5668!important}.invite-reference-actions{grid-column:1/-1!important;display:flex!important;justify-content:flex-end!important;gap:9px!important}.invite-reference-actions button{border:1px solid #031c4b!important;border-radius:8px!important;padding:9px 14px!important;background:#fff!important;color:#031c4b!important;font-weight:600!important}.invite-reference-actions button:last-child{background:#031c4b!important;color:#fff!important}
     }
+    /* Keep breadcrumb text and rail icons visible regardless of inherited button/icon styles. */
+    .group-workspace-breadcrumb .breadcrumb-separator{width:auto!important;color:#94a3b8!important}
+    .clean-side-nav .rail-nav-icon{flex:0 0 24px!important;width:24px!important;height:24px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;background:transparent!important;color:inherit!important;opacity:1!important}
+    .clean-side-nav .rail-nav-icon svg{width:23px!important;height:23px!important;display:block!important;fill:none!important;stroke:currentColor!important;opacity:1!important}
+    .sync-sidebar.collapsed .clean-side-nav button{background:transparent!important;color:#fff!important}
+    .sync-sidebar.collapsed .clean-side-nav button:hover,.sync-sidebar.collapsed .clean-side-nav button.active{background:#315597!important;color:#fff!important}
+    .sync-sidebar.collapsed .clean-side-nav .rail-nav-icon{background:transparent!important;color:#fff!important}
+
+    /* Corporate Group Overview — final desktop and responsive reference layout. */
+    :host{--group-bg:#f7f9fc;--group-card:#fff;--group-navy:#162d4d;--group-text:#121a2d;--group-muted:#71829e;--group-line:#dce5ef;--group-orange:#ff7908;display:block!important;height:auto!important;min-height:0!important;background:var(--group-bg)!important}
+    .sync-shell,.sync-shell.sidebar-collapsed{display:grid!important;grid-template-columns:352px minmax(0,1fr)!important;grid-template-rows:70px auto!important;width:100%!important;height:auto!important;min-height:1120px!important;overflow:visible!important;background:var(--group-bg)!important}
+    .group-workspace-breadcrumb{grid-column:1/-1!important;grid-row:1!important;height:70px!important;padding:0 50px!important;border:0!important;background:var(--group-bg)!important;font-size:17px!important;color:#64748b!important}
+    .group-workspace-breadcrumb>a{color:#64748b!important}.group-workspace-breadcrumb>strong{color:#0074ba!important;font-weight:700!important}.breadcrumb-sidebar-toggle{width:40px!important;height:40px!important;min-width:40px!important;margin-right:7px!important;border:1px solid #d9e2ed!important;border-radius:10px!important;background:#fff!important;color:#64748b!important;box-shadow:0 2px 4px rgba(15,23,42,.08)!important}.breadcrumb-sidebar-toggle span{font-size:25px!important}
+    .sync-sidebar,.sync-sidebar.collapsed{position:sticky!important;grid-column:1!important;grid-row:2!important;top:18px!important;align-self:start!important;display:flex!important;width:auto!important;height:800px!important;min-height:800px!important;max-height:calc(100vh - 36px)!important;margin:0 0 40px 50px!important;padding:30px 25px 26px!important;border:0!important;border-radius:20px!important;background:var(--group-navy)!important;color:#fff!important;transform:none!important;visibility:visible!important;overflow:auto!important;box-shadow:0 18px 32px rgba(15,23,42,.13)!important}
+    .hub-brand,.sync-sidebar.collapsed .hub-brand{display:grid!important;grid-template-columns:52px minmax(0,1fr)!important;gap:15px!important;align-items:center!important;margin:0 0 30px!important;padding:0 0 28px!important;border-bottom:1px solid rgba(255,255,255,.12)!important;visibility:visible!important}.hub-brand:before,.hub-brand:after{display:none!important}.hub-avatar{display:grid!important;place-items:center!important;width:52px!important;height:52px!important;border-radius:15px!important;background:linear-gradient(145deg,#25c8e7,#06a6dd)!important;color:#fff!important;font-size:20px!important;font-weight:800!important}.hub-copy{min-width:0!important}.hub-copy strong{display:block!important;color:#fff!important;font-size:20px!important;font-weight:800!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.hub-copy small{display:flex!important;align-items:center!important;gap:8px!important;margin-top:7px!important;color:#8fa4c2!important;font-size:13px!important}.hub-copy small i{width:7px!important;height:7px!important;border-radius:50%!important;background:#16a085!important}.sidebar-collapse-button,.sidebar-close,.sidebar-open-button{display:none!important}
+    .clean-side-nav,.sync-sidebar.collapsed .clean-side-nav{display:grid!important;gap:7px!important;width:100%!important;visibility:visible!important}.clean-side-nav:before{display:none!important}.clean-side-nav button,.clean-side-nav .side-link,.sync-sidebar.collapsed .clean-side-nav button{display:flex!important;justify-content:flex-start!important;min-height:55px!important;padding:0 16px!important;border:1px solid transparent!important;border-radius:13px!important;background:transparent!important;color:#c8d4e6!important;font-size:17px!important;font-weight:600!important;box-shadow:none!important}.clean-side-nav button.active,.sync-sidebar.collapsed .clean-side-nav button.active{border-color:#466995!important;background:#294c7f!important;color:#fff!important}.clean-side-nav button:hover{background:#213d66!important;color:#fff!important}.clean-side-nav .rail-nav-icon,.clean-side-nav button>.material-symbols-outlined{flex:0 0 26px!important;width:26px!important;color:#91a8c8!important;font-size:23px!important}.clean-side-nav button.active .rail-nav-icon{color:#14b9f1!important}.invite-count-badge,.side-count{display:grid!important;place-items:center!important;width:28px!important;height:28px!important;margin-left:auto!important;border:0!important;border-radius:10px!important;background:rgba(255,255,255,.13)!important;color:#b9c7d9!important;font-size:13px!important}.clean-side-nav button.active .side-count{background:#58739a!important;color:#fff!important}.sidebar-help{display:block!important;margin-top:auto!important;padding:18px 18px 16px!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:15px!important;background:rgba(255,255,255,.05)!important}.sidebar-help strong{display:flex!important;align-items:center!important;gap:9px!important;color:#fff!important;font-size:13px!important}.sidebar-help strong span{color:#2bbcf0!important;font-size:17px!important}.sidebar-help p{margin:12px 0 0!important;color:#91a4c0!important;font-size:13px!important;line-height:1.65!important}.side-nav,.side-footer{display:none!important}
+    .sync-main{grid-column:2!important;grid-row:2!important;display:flex!important;flex-direction:column!important;width:auto!important;height:auto!important;min-height:0!important;padding:0 50px 50px 30px!important;background:var(--group-bg)!important;overflow:visible!important}
+    .sync-topbar{order:1!important;display:grid!important;grid-template-columns:minmax(360px,1fr) 320px 228px!important;gap:16px!important;align-items:center!important;width:100%!important;height:auto!important;min-height:84px!important;padding:0!important;border:0!important;background:transparent!important}.overview-title-copy h1{margin:0!important;color:var(--group-text)!important;font-size:39px!important;line-height:1.05!important;font-weight:800!important;letter-spacing:-1.7px!important}.overview-title-copy p{margin:8px 0 0!important;color:var(--group-muted)!important;font-size:15px!important}.overview-search{display:flex!important;align-items:center!important;width:100%!important;height:48px!important;padding:0 15px!important;border:1px solid var(--group-line)!important;border-radius:12px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.08)!important;color:#8aa0bc!important}.overview-search input{width:100%!important;height:100%!important;padding:0 0 0 10px!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#243047!important;font-size:15px!important}.overview-create-btn{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;height:48px!important;border:0!important;border-radius:13px!important;background:var(--group-orange)!important;color:#fff!important;font-size:16px!important;font-weight:700!important;box-shadow:0 7px 13px rgba(255,121,8,.25)!important}.overview-create-btn span{margin-right:8px!important;font-size:25px!important;font-weight:300!important}
+    .clean-title-row,.clean-actions,.overview-head{display:none!important}
+    .group-summary-grid{order:2!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:20px!important;width:100%!important;margin:20px 0 30px!important}.group-summary-grid:after{display:none!important}.group-summary-card{position:relative!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;min-height:152px!important;padding:25px!important;border:1px solid var(--group-line)!important;border-radius:17px!important;background:#fff!important;box-shadow:0 2px 4px rgba(15,23,42,.08)!important}.group-summary-card>small{order:0!important;color:#91a2bb!important;font-size:13px!important;font-weight:800!important;text-transform:uppercase!important}.summary-value{order:1!important;display:flex!important;align-items:flex-end!important;gap:10px!important;margin-top:25px!important}.summary-value strong{order:0!important;color:var(--group-text)!important;font-size:37px!important;font-weight:700!important;line-height:.8!important}.summary-value em{order:1!important;padding:5px 10px!important;border-radius:7px!important;background:#e9f9f2!important;color:#079568!important;font-size:12px!important;font-style:normal!important;line-height:1!important}.mobile-summary-label{display:none!important}.desktop-summary-label{display:inline!important}.total-members-card .summary-value em{padding:0!important;background:transparent!important;color:#71829e!important}.invitations-summary-card .summary-value em{background:#edf2f8!important;color:#9bacbf!important}.summary-icon{position:absolute!important;right:23px!important;top:24px!important;display:grid!important;place-items:center!important;width:42px!important;height:42px!important;border-radius:12px!important;font-size:21px!important}.summary-icon.blue{background:#edf8ff!important;color:#008ed6!important}.summary-icon.teal{background:#eafbf7!important;color:#009e90!important}.summary-icon.violet{background:#eff1ff!important;color:#535bff!important}
+    .switch-group-section{order:3!important;width:100%!important;margin:0 0 38px!important;padding:28px 30px!important;border:1px solid var(--group-line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.07)!important}.switch-group-heading{margin-bottom:20px!important}.switch-group-heading h2{font-size:21px!important}.switch-group-heading p{display:block!important;font-size:13px!important}.switch-group-heading>span{min-width:122px!important;text-align:center!important;background:#f0f4f8!important}.account-switch-list{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:20px!important}.account-switch-card{min-height:104px!important;padding:17px 20px!important;border:1px solid var(--group-line)!important;border-radius:14px!important}.account-switch-card.selected{border:2px solid #ff7c34!important;background:#fff!important;box-shadow:none!important}.account-switch-avatar,.account-switch-avatar.user-avatar{width:61px!important;height:61px!important;border-radius:15px!important;background:#111c33!important;color:#20d8b3!important}.account-switch-card:not(.selected) .account-switch-avatar{background:#11998e!important;color:#fff!important}.current-account-badge{background:#e6fff4!important;color:#07835e!important;border:1px solid #85edc2!important}.switch-account-action{padding:10px 17px!important;border:1px solid #d8e1ec!important;border-radius:9px!important;background:#f8fafc!important;color:#344258!important}
+    .groups-section-heading{order:4!important;width:100%!important;margin:0 0 18px!important}.groups-section-heading .groups-section-title{font-size:25px!important}.groups-section-title:after{display:none!important}.filter-box{height:39px!important;min-width:205px!important;border-color:var(--group-line)!important;border-radius:12px!important;font-weight:400!important}.filter-box select{background:transparent!important}
+    .groups-grid{order:5!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:25px!important;width:100%!important;padding:0!important;margin:0 0 30px!important}.group-card-link{min-height:285px!important;padding:25px!important;border:1px solid var(--group-line)!important;border-radius:17px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.07)!important}.group-card-link .card-top{margin-bottom:24px!important}.group-card-link .group-card-photo,.group-card-link .group-icon{width:70px!important;height:70px!important;border-radius:16px!important}.group-card-link h3{margin:0 0 8px!important;font-size:19px!important}.group-card-link .group-desc{display:-webkit-box!important;min-height:40px!important;margin:0!important;color:#71829e!important;font-size:13px!important;line-height:1.45!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important}.group-card-link .member-line{display:flex!important;margin-top:auto!important;padding:20px 0 0!important;border-top:1px solid #edf1f5!important;color:#71829e!important;font-size:13px!important}.mobile-card-actions{display:none!important}.add-workspace-card{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-height:285px!important;padding:25px!important;border:2px dashed #dce5ef!important;border-radius:17px!important;background:transparent!important;color:var(--group-text)!important;box-shadow:none!important;text-align:center!important}.add-workspace-card>span{display:grid!important;place-items:center!important;width:58px!important;height:58px!important;margin-bottom:20px!important;border:1px solid var(--group-line)!important;border-radius:14px!important;background:#fff!important;color:#9aabc0!important;font-size:30px!important;box-shadow:0 2px 4px rgba(15,23,42,.08)!important}.add-workspace-card strong{font-size:18px!important}.add-workspace-card small{max-width:260px!important;margin-top:8px!important;color:#91a2bb!important;font-size:13px!important;line-height:1.4!important}
+    .group-invite-phone{order:6!important;display:block!important;width:100%!important;margin:0!important;padding:30px!important;border:1px solid var(--group-line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.07)!important}.invite-section-head{margin:0 0 20px!important}.invite-section-head h2{font-size:19px!important}.invite-section-head p{font-size:13px!important}.invite-section-head>span{background:#edf2f8!important;color:#71829e!important}.phone-empty-state{min-height:265px!important;border:1px dashed var(--group-line)!important;border-radius:14px!important;background:#fbfcfe!important}.activity-section,.invites-panel,.invite-request-panel,.mobile-group-nav{display:none!important}
+
+    @media(max-width:1100px) and (min-width:701px){.sync-shell,.sync-shell.sidebar-collapsed{grid-template-columns:270px minmax(0,1fr)!important}.sync-sidebar,.sync-sidebar.collapsed{margin-left:24px!important;padding-inline:18px!important}.group-workspace-breadcrumb{padding-inline:24px!important}.sync-main{padding-right:24px!important;padding-left:24px!important}.sync-topbar{grid-template-columns:minmax(280px,1fr) 250px 190px!important}.group-summary-grid{gap:14px!important}.groups-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+    @media(max-width:700px){
+      :host{--mobile-bg:#f7f9fc!important;margin:0!important;background:var(--mobile-bg)!important}
+      .sync-shell,.sync-shell.sidebar-collapsed{display:flex!important;flex-direction:column!important;width:100%!important;min-height:0!important;background:var(--mobile-bg)!important}
+      .group-workspace-breadcrumb{order:1!important;display:flex!important;width:100%!important;height:70px!important;padding:0 20px!important;border-bottom:1px solid var(--group-line)!important;background:#fff!important;gap:9px!important}.group-workspace-breadcrumb>*{display:inline-flex!important}.breadcrumb-sidebar-toggle{background:#ff532b!important;color:#fff!important;border-color:#ff532b!important}.group-workspace-breadcrumb>strong{color:#1452d1!important}
+      .sync-sidebar,.sync-sidebar.collapsed,.sidebar-backdrop,.sidebar-open-button{display:none!important}
+      .sync-main{order:2!important;display:flex!important;flex-direction:column!important;width:100%!important;min-height:0!important;padding:0 20px 34px!important;background:var(--mobile-bg)!important;overflow:visible!important}
+      .sync-topbar{order:1!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:15px!important;width:100%!important;padding:24px 0 0!important}.overview-title-copy{order:1!important}.overview-title-copy h1{font-size:29px!important;letter-spacing:-1px!important}.overview-title-copy p{margin-top:3px!important;font-size:13px!important}.overview-create-btn{order:2!important;height:58px!important;border:2px dashed #ff9eaa!important;border-radius:18px!important;background:#fff!important;color:#ef3e45!important;box-shadow:none!important;font-size:17px!important}.overview-create-btn span{display:grid!important;place-items:center!important;width:31px!important;height:31px!important;margin-right:10px!important;border-radius:50%!important;background:#ffe7e8!important}.overview-search{order:3!important;height:55px!important;border-radius:13px!important}.overview-search input{font-size:16px!important}.overview-search input::placeholder{color:transparent!important}.overview-search input:placeholder-shown:after{content:''}
+      .overview-head{order:2!important;display:block!important;width:calc(100% + 40px)!important;margin:10px -20px 0!important;padding:15px 20px 0!important;overflow:hidden!important}.overview-head>div>h2,.overview-head>div>p:last-child,.overview-head>.create-btn{display:none!important}.mobile-group-tabs{display:flex!important;width:max-content!important;min-width:620px!important;gap:10px!important;margin:0!important;border:0!important}.mobile-group-tabs button{flex:0 0 176px!important;min-height:46px!important;border:1px solid var(--group-line)!important;border-radius:999px!important;background:#fff!important;color:#344258!important}.mobile-group-tabs button.active{border-color:#173f5f!important;background:#173f5f!important;color:#fff!important}
+      .group-summary-grid{order:3!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important;width:100%!important;margin:26px 0!important}.group-summary-card{min-height:115px!important;height:115px!important;padding:20px!important;border-radius:16px!important}.group-summary-card>small{font-size:12px!important}.summary-value{margin-top:19px!important}.summary-value strong{font-size:34px!important}.summary-value em{position:absolute!important;right:16px!important;bottom:20px!important}.summary-icon,.total-members-card{display:none!important}.mobile-summary-label{display:inline!important}.desktop-summary-label{display:none!important}.invitations-summary-card .summary-value strong{color:#94a6bd!important}.invitations-summary-card .summary-value em{background:#f0f4f8!important;color:#71829e!important;font-size:11px!important}
+      .switch-group-section{order:4!important;margin:0 0 28px!important;padding:20px!important;border-radius:17px!important}.switch-group-heading{align-items:flex-start!important;margin-bottom:18px!important}.switch-group-heading h2{font-size:20px!important}.switch-group-heading p{font-size:13px!important}.switch-group-heading>span{min-width:auto!important}.account-switch-list{grid-template-columns:1fr!important;gap:12px!important}.account-switch-card{min-height:84px!important;padding:12px 15px!important}.account-switch-card.selected{border-color:#70dbb7!important;background:#f9fffc!important}.account-switch-avatar,.account-switch-avatar.user-avatar{width:52px!important;height:52px!important}.account-switch-copy strong{font-size:14px!important}.account-switch-copy small{font-size:12px!important}.switch-account-action{display:inline-block!important}.current-account-badge{padding:8px 13px!important}
+      .groups-section-heading{order:5!important;margin:0 0 15px!important}.groups-section-heading .groups-section-title{font-size:21px!important}.groups-section-heading .groups-section-title:after{content:' '!important;display:grid!important;place-items:center!important;width:25px!important;height:25px!important;margin-left:8px!important;border-radius:50%!important;background:#e8eef5!important}.filter-box{min-width:145px!important;height:39px!important;border:1px solid var(--group-line)!important;border-radius:10px!important}.filter-box>span:nth-child(2){display:none!important}.filter-box select{display:block!important;padding:0!important;font-size:13px!important}
+      .groups-grid{order:6!important;grid-template-columns:1fr!important;gap:16px!important;margin:0 0 25px!important}.group-card-link{min-height:310px!important;padding:20px!important;border-radius:17px!important}.group-card-link .group-card-photo,.group-card-link .group-icon{width:61px!important;height:61px!important}.group-card-link h3{font-size:17px!important}.group-card-link .group-desc{min-height:0!important;margin-bottom:18px!important}.group-card-link .member-line{justify-content:space-between!important;padding:15px 0!important}.mobile-card-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-top:0!important;padding-top:0!important}.mobile-card-actions button,.mobile-card-actions a{display:flex!important;align-items:center!important;justify-content:center!important;height:42px!important;border:0!important;border-radius:12px!important;background:#eef3f8!important;color:#344258!important;font-size:13px!important;font-weight:700!important;text-decoration:none!important}.mobile-card-actions a{background:#f43f5e!important;color:#fff!important}.add-workspace-card{display:none!important}
+      .group-invite-phone{order:7!important;padding:20px!important;border-radius:17px!important}.invite-section-head h2{font-size:16px!important}.invite-section-head>span{color:#0866ff!important;background:#eef4ff!important}.phone-empty-state{min-height:165px!important}.phone-empty-state h3{font-size:14px!important}.phone-empty-state p{font-size:12px!important}.activity-section,.invites-panel,.mobile-group-nav{display:none!important}
+    }
+    .mobile-page-bell,.mobile-sync-footer,.invite-mobile-tabs,.incoming-heading{display:none!important}.invite-reference-page,.sync-shell.invite-view .invite-reference-page{display:none!important}.sync-main>.status{order:99!important}
+    .invite-view .sync-topbar,.invite-view .overview-head,.invite-view .clean-actions,.invite-view .group-summary-grid,.invite-view .switch-group-section,.invite-view .groups-section-heading,.invite-view .groups-grid,.invite-view .group-invite-phone{display:none!important}
+    .invited-dashboard{order:1!important;display:flex!important;flex-direction:column!important;width:100%!important;padding:18px 0 10px!important;color:var(--group-text)!important}.invited-header{display:grid!important;grid-template-columns:minmax(360px,1fr) 390px 185px!important;gap:16px!important;align-items:center!important}.invited-header h1{margin:0!important;font-size:39px!important;line-height:1.05!important;letter-spacing:-1.5px!important}.invited-header p{margin:9px 0 0!important;color:var(--group-muted)!important;font-size:16px!important}.invite-search{display:flex!important;align-items:center!important;height:52px!important;padding:0 17px!important;border:1px solid var(--group-line)!important;border-radius:13px!important;background:#fff!important;color:#8ba0bb!important}.invite-search input{width:100%!important;height:100%!important;margin-left:10px!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:15px!important}.invite-member-button{display:flex!important;align-items:center!important;justify-content:center!important;gap:9px!important;height:52px!important;border-radius:13px!important;background:#ff5a0a!important;color:#fff!important;font-size:15px!important;font-weight:700!important;text-decoration:none!important;box-shadow:0 6px 13px rgba(255,90,10,.2)!important}.invite-member-button span{font-size:24px!important}
+    .invite-metrics{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:20px!important;margin:34px 0 38px!important}.invite-metrics article{position:relative!important;min-height:123px!important;padding:26px!important;border:1px solid var(--group-line)!important;border-radius:17px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.07)!important}.invite-metrics article>small{color:#91a2bb!important;font-size:13px!important;font-weight:800!important;text-transform:uppercase!important}.invite-metrics article>span{display:flex!important;align-items:end!important;gap:13px!important;margin-top:17px!important}.invite-metrics strong{font-size:32px!important;line-height:1!important}.invite-metrics em{padding:5px 10px!important;border:1px solid #8eecc3!important;border-radius:7px!important;background:#eafff4!important;color:#08845f!important;font-size:12px!important;font-style:normal!important}.invite-metrics article:first-child em{border-color:#ffd26f!important;background:#fff9e7!important;color:#bc6200!important}.invite-metrics .total-records em{border:0!important;background:#eff3f7!important;color:#64748b!important}.invite-metrics article>i{position:absolute!important;right:25px!important;top:26px!important;display:grid!important;place-items:center!important;width:48px!important;height:48px!important;border-radius:14px!important;font-style:normal!important}.invite-metrics i.amber{background:#fff8df!important;color:#da7800!important}.invite-metrics i.green{background:#e9fbf2!important;color:#059a71!important}.invite-metrics i.blue{background:#eef5ff!important;color:#176cff!important}
+    .invite-toolbar{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:18px!important;margin-bottom:30px!important}.invite-view-tabs{display:flex!important;padding:4px!important;border-radius:14px!important;background:#e9eef4!important}.invite-view-tabs button{height:39px!important;padding:0 18px!important;border:0!important;border-radius:11px!important;background:transparent!important;color:#4c5c72!important;box-shadow:none!important;font-weight:600!important}.invite-view-tabs button.active{background:#fff!important;color:#263348!important}.invite-filters{display:flex!important;align-items:center!important;gap:12px!important;color:#65758c!important}.invite-filters button{height:39px!important;padding:0 15px!important;border:1px solid var(--group-line)!important;border-radius:10px!important;background:#fff!important;color:#344258!important;box-shadow:none!important}
+    .incoming-invites{display:grid!important;gap:20px!important}.incoming-invite-card{display:grid!important;grid-template-columns:70px minmax(0,1fr) auto!important;gap:20px!important;align-items:center!important;min-height:190px!important;padding:30px!important;border:1px solid var(--group-line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 2px 5px rgba(15,23,42,.07)!important}.incoming-avatar{display:grid!important;place-items:center!important;width:70px!important;height:70px!important;border-radius:16px!important;color:#fff!important;font-size:20px!important;font-weight:800!important}.incoming-title{display:flex!important;align-items:center!important;gap:12px!important}.incoming-title h2{margin:0!important;font-size:21px!important}.incoming-title em{padding:5px 10px!important;border-radius:999px!important;background:#fff0df!important;color:#b24e00!important;font-size:12px!important;font-style:normal!important}.incoming-copy>p{margin:9px 0 13px!important;color:#71829e!important;font-size:13px!important}.assigned-role{display:flex!important;align-items:center!important;gap:10px!important;color:#91a2bb!important;font-size:13px!important}.assigned-role strong{padding:5px 10px!important;border-radius:7px!important;background:#edf2f7!important;color:#344258!important}.incoming-actions{display:flex!important;gap:12px!important}.incoming-actions button{height:47px!important;padding:0 24px!important;border-radius:12px!important;font-weight:700!important}.incoming-actions .decline{border:1px solid #cad6e4!important;background:#fff!important;color:#344258!important}.incoming-actions .accept{min-width:210px!important;border:0!important;background:#ff510b!important;color:#fff!important}.incoming-empty{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-height:230px!important;border:1px dashed var(--group-line)!important;border-radius:17px!important;background:#fff!important;text-align:center!important}.incoming-empty>span{display:grid!important;place-items:center!important;width:56px!important;height:56px!important;border-radius:50%!important;background:#f0f4f8!important;color:#91a2bb!important}.incoming-empty h2{margin:16px 0 5px!important;font-size:18px!important}.incoming-empty p{margin:0!important;color:#91a2bb!important}
+    .access-policy{display:flex!important;gap:18px!important;align-items:flex-start!important;margin-top:30px!important;padding:25px!important;border:1px solid #cae1ff!important;border-radius:17px!important;background:#f3f8ff!important}.access-policy>span{display:grid!important;place-items:center!important;width:43px!important;height:43px!important;border-radius:12px!important;background:#dcecff!important;color:#176cff!important}.access-policy strong{font-size:15px!important}.access-policy p{margin:7px 0 0!important;color:#53647a!important;font-size:13px!important;line-height:1.6!important}.invite-history{margin-top:30px!important;padding:30px!important;border:1px solid var(--group-line)!important;border-radius:17px!important;background:#fff!important}.invite-history header{display:flex!important;justify-content:space-between!important;padding-bottom:18px!important;border-bottom:1px solid #edf1f5!important}.invite-history h2{margin:0!important;font-size:18px!important}.invite-history header p{margin:5px 0 0!important;color:#71829e!important;font-size:12px!important}.invite-history header>span{color:#91a2bb!important;font-size:12px!important;font-weight:700!important}.invite-history article{display:grid!important;grid-template-columns:45px minmax(0,1fr) auto!important;align-items:center!important;gap:15px!important;padding:17px 0!important;border-bottom:1px solid #edf1f5!important}.history-avatar{display:grid!important;place-items:center!important;width:45px!important;height:45px!important;border-radius:10px!important;background:#dff8eb!important;color:#07835e!important;font-weight:700!important}.invite-history article strong,.invite-history article small{display:block!important}.invite-history article small{margin-top:4px!important;color:#71829e!important}.invite-history article em{padding:5px 10px!important;border:1px solid #8eecc3!important;border-radius:999px!important;background:#eafff4!important;color:#07835e!important;font-style:normal!important}
+    @media(max-width:700px){
+      .group-workspace-breadcrumb:before{display:none!important;content:none!important}.group-workspace-breadcrumb .invite-breadcrumb-tail{display:none!important}.group-workspace-breadcrumb .mobile-page-bell{display:grid!important;place-items:center!important;width:48px!important;height:48px!important;margin-left:auto!important;border-radius:15px!important;background:#f2f6fa!important;color:#53647a!important}.breadcrumb-sidebar-toggle{width:50px!important;height:50px!important;min-width:50px!important;border-radius:15px!important}.group-workspace-breadcrumb{height:86px!important}.group-workspace-breadcrumb a{margin-left:8px!important}.sync-main>.status{order:99!important;margin:10px 0!important}.overview-search input::placeholder{color:#65758c!important}.overview-search input{font-size:15px!important}.mobile-group-tabs button{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important}.mobile-group-tabs button>span{font-size:18px!important}.mobile-group-tabs button>i{display:grid!important;place-items:center!important;width:23px!important;height:23px!important;border-radius:50%!important;background:#e7edf4!important;color:#65758c!important;font-size:11px!important;font-style:normal!important}.mobile-group-tabs button.active>i{background:#526b88!important;color:#fff!important}.group-summary-card>small{order:1!important;display:block!important}.group-summary-card>.summary-value{order:2!important;display:flex!important}.group-summary-card>.summary-icon{display:none!important}.groups-section-heading .groups-section-title{order:1!important}.groups-heading-count{display:grid!important;place-items:center!important;width:25px!important;height:25px!important;margin-left:8px!important;border-radius:50%!important;background:#e8eef5!important;color:#344258!important;font-size:12px!important}.groups-section-heading .groups-section-title:after{display:none!important}.groups-section-heading .filter-box{order:2!important}.phone-request-list{display:block!important}.phone-empty-state{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
+      .invite-view .sync-main{padding:0 27px 115px!important}.invited-dashboard{padding:34px 0 0!important}.invited-header{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:26px!important}.invited-header h1{font-size:34px!important}.invited-header p{font-size:16px!important}.invite-search{height:64px!important;border-radius:14px!important}.invite-search input{font-size:16px!important}.invite-member-button{display:none!important}.invite-mobile-tabs{display:flex!important;width:calc(100% + 54px)!important;margin:6px -27px 0!important;padding:0 27px!important;gap:12px!important;overflow:hidden!important}.invite-mobile-tabs button{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;flex:0 0 206px!important;height:52px!important;border:1px solid var(--group-line)!important;border-radius:999px!important;background:#fff!important;color:#344258!important;box-shadow:none!important;font-weight:700!important}.invite-mobile-tabs button.active{background:#182d4a!important;color:#fff!important}.invite-mobile-tabs button>span{font-size:19px!important}.invite-mobile-tabs i{display:grid!important;place-items:center!important;width:24px!important;height:24px!important;border-radius:50%!important;background:#e8eef5!important;color:#53647a!important;font-size:11px!important;font-style:normal!important}.invite-mobile-tabs button.active i{background:#526b88!important;color:#fff!important}
+      .invite-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;margin:35px 0 36px!important}.invite-metrics article{min-height:150px!important;padding:24px 20px!important}.invite-metrics article>small{font-size:13px!important}.invite-metrics article>span{display:flex!important;align-items:end!important;justify-content:space-between!important;margin-top:27px!important}.invite-metrics strong{font-size:42px!important}.invite-metrics em{font-size:12px!important}.invite-metrics article>i,.invite-metrics .total-records{display:none!important}.invite-toolbar{display:none!important}.incoming-heading{display:flex!important;justify-content:space-between!important;align-items:center!important;margin:0 0 20px!important;color:#91a2bb!important;text-transform:uppercase!important}.incoming-heading strong{font-size:15px!important}.incoming-heading span{font-size:13px!important;text-transform:none!important}.incoming-invites{gap:20px!important}.incoming-invite-card{grid-template-columns:68px minmax(0,1fr)!important;gap:16px!important;min-height:0!important;padding:25px!important;border-radius:20px!important}.incoming-avatar{width:68px!important;height:68px!important}.incoming-title h2{font-size:19px!important}.incoming-title em{display:none!important}.incoming-copy>p{font-size:13px!important}.assigned-role{grid-column:1/-1!important;justify-content:space-between!important;margin-top:17px!important;padding:13px 16px!important;border-radius:12px!important;background:#f7f9fc!important;font-size:14px!important}.incoming-actions{grid-column:1/-1!important;display:grid!important;grid-template-columns:1fr 1fr!important;gap:12px!important;margin-top:5px!important}.incoming-actions button{height:55px!important;padding:0 10px!important;border:0!important;border-radius:13px!important;font-size:15px!important}.incoming-actions .decline{background:#edf2f7!important}.incoming-actions .accept{min-width:0!important;background:linear-gradient(135deg,#ff4c30,#f12f12)!important;box-shadow:0 8px 14px rgba(244,63,38,.2)!important}.access-policy{margin-top:30px!important;padding:24px 20px!important}.access-policy p{font-size:14px!important;line-height:1.55!important}.invite-history{display:none!important}.mobile-sync-footer{position:fixed!important;z-index:60!important;right:0!important;bottom:0!important;left:0!important;display:flex!important;align-items:center!important;justify-content:space-between!important;height:70px!important;padding:0 21px!important;border-top:1px solid var(--group-line)!important;background:#fff!important}.mobile-sync-footer span{display:flex!important;align-items:center!important;gap:10px!important;color:#344258!important;font-weight:600!important}.mobile-sync-footer span i{width:12px!important;height:12px!important;border-radius:50%!important;background:#10b981!important}.mobile-sync-footer button{width:125px!important;height:43px!important;border:1px solid #ffb8b8!important;border-radius:13px!important;background:#fff4f4!important;color:#ed1c24!important;box-shadow:none!important;font-weight:700!important}
+    }
+
+    /* Final responsive sidebar behavior: desktop collapses to icons; mobile slides. */
+    @media(min-width:701px){
+      .sync-shell.sidebar-collapsed{grid-template-columns:126px minmax(0,1fr)!important}
+      .sync-sidebar.collapsed{width:76px!important;margin-left:50px!important;padding:24px 10px!important;overflow:hidden!important}
+      .sync-sidebar.collapsed .hub-brand,.sync-sidebar.collapsed .sidebar-help{display:none!important}
+      .sync-sidebar.collapsed .clean-side-nav{margin-top:0!important;justify-items:center!important;gap:10px!important}
+      .sync-sidebar.collapsed .clean-side-nav button,.sync-sidebar.collapsed .clean-side-nav .side-link{width:52px!important;min-width:52px!important;height:52px!important;min-height:52px!important;padding:0!important;justify-content:center!important;gap:0!important;font-size:0!important}
+      .sync-sidebar.collapsed .clean-side-nav button>span:first-child,.sync-sidebar.collapsed .clean-side-nav .side-link>span:first-child{display:flex!important;align-items:center!important;justify-content:center!important;width:26px!important;height:26px!important;flex:0 0 26px!important;font-size:23px!important}
+      .sync-sidebar.collapsed .invite-count-badge,.sync-sidebar.collapsed .side-count{display:none!important}
+    }
+    @media(max-width:1100px) and (min-width:701px){
+      .sync-shell.sidebar-collapsed{grid-template-columns:100px minmax(0,1fr)!important}
+      .sync-sidebar.collapsed{width:76px!important;margin-left:24px!important}
+    }
+    @media(max-width:700px){
+      .sync-sidebar,.sync-sidebar.collapsed{display:flex!important;position:fixed!important;z-index:70!important;left:0!important;top:86px!important;width:min(84vw,320px)!important;height:calc(100dvh - 86px)!important;min-height:0!important;max-height:none!important;margin:0!important;padding:26px 22px!important;border-radius:0 18px 18px 0!important;transform:translateX(-105%)!important;transition:transform .22s ease!important;visibility:visible!important;overflow:auto!important}
+      .sync-sidebar.open,.sync-sidebar.collapsed.open{transform:translateX(0)!important}
+      .sync-sidebar .hub-brand,.sync-sidebar.collapsed .hub-brand{display:grid!important;visibility:visible!important;grid-template-columns:52px minmax(0,1fr)!important;margin:18px 0 30px!important}
+      .sync-sidebar .hub-copy,.sync-sidebar.collapsed .hub-copy{display:block!important}
+      .sync-sidebar .clean-side-nav,.sync-sidebar.collapsed .clean-side-nav{display:grid!important;visibility:visible!important;margin:0!important;gap:7px!important}
+      .sync-sidebar .clean-side-nav button,.sync-sidebar.collapsed .clean-side-nav button,.sync-sidebar .clean-side-nav .side-link,.sync-sidebar.collapsed .clean-side-nav .side-link{width:100%!important;min-width:0!important;height:auto!important;min-height:55px!important;margin:0!important;padding:0 16px!important;justify-content:flex-start!important;gap:14px!important;font-size:17px!important}
+      .sync-sidebar.collapsed .invite-count-badge,.sync-sidebar.collapsed .side-count{display:grid!important}
+      .sync-sidebar .sidebar-help,.sync-sidebar.collapsed .sidebar-help{display:block!important}
+      .sidebar-close{display:grid!important;position:absolute!important;right:12px!important;top:12px!important;z-index:2!important;width:36px!important;height:36px!important;border:0!important;border-radius:9px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;place-items:center!important}
+      .sidebar-backdrop{display:block!important;position:fixed!important;z-index:69!important;inset:86px 0 0!important;border:0!important;background:rgba(15,23,42,.48)!important}
+    }
+
+    /* Keep Create New Group anchored at the top of the visible page. */
+    .create-modal-backdrop{place-items:start center!important;overflow-y:auto!important}
+    .create-modal{max-height:calc(100dvh - 48px)!important}
+    @media(max-width:760px){.create-modal{max-height:calc(100dvh - 20px)!important}}
   `]
 })
 export class AccountGroupsPageComponent implements OnInit {
@@ -905,7 +1058,7 @@ export class AccountGroupsPageComponent implements OnInit {
 
   sidebarOpen = false;
   sidebarCollapsed = false;
-  showAccountWorkspace = false;
+  showAccountWorkspace = true;
   allGroupsExpanded = true;
   activeMenu: GroupsMenu = 'groups';
   readonly invitePreviewLimit = 4;
@@ -918,6 +1071,7 @@ export class AccountGroupsPageComponent implements OnInit {
   hasGroupLicensePlans = false;
   private adminEmails = new Set<string>();
   groupSearch = '';
+  inviteSearch = '';
   groupStatusFilter: 'all' | 'active' | 'idle' | 'away' = 'all';
   employeeSearch = '';
   memberSearch = '';
@@ -971,6 +1125,13 @@ export class AccountGroupsPageComponent implements OnInit {
     return this.auth.isAuthenticated();
   }
 
+  get sidebarMenuExpanded(): boolean {
+    if (typeof window !== 'undefined' && window.innerWidth <= 700) {
+      return this.sidebarOpen;
+    }
+    return !this.sidebarCollapsed;
+  }
+
   get activeGroupAccounts(): GroupItem[] {
     return this.groups.filter((group) => group.isActive !== false);
   }
@@ -992,6 +1153,17 @@ export class AccountGroupsPageComponent implements OnInit {
 
   get pendingGroupInviteCount(): number {
     return this.pendingGroupInvites.length;
+  }
+
+  get filteredPendingGroupInvites(): GroupInviteItem[] {
+    const query = this.inviteSearch.trim().toLowerCase();
+    return this.pendingGroupInvites.filter((invite) =>
+      !query || `${invite.groupName} ${invite.invitedBy || ''}`.toLowerCase().includes(query)
+    );
+  }
+
+  get totalMembers(): number {
+    return this.groups.reduce((total, group) => total + Math.max(0, group.employeeCount || 0), 0);
   }
 
   get visiblePendingGroupInvites(): GroupInviteItem[] {
@@ -1081,7 +1253,7 @@ export class AccountGroupsPageComponent implements OnInit {
       this.sidebarCollapsed = false;
     }
     this.route.queryParamMap.subscribe((params) => {
-      this.showAccountWorkspace = params.get('from') === 'account';
+      this.showAccountWorkspace = true;
       this.activeMenu = params.get('view') === 'invites' ? 'invites' : 'groups';
     });
     this.load();

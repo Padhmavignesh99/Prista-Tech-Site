@@ -64,9 +64,9 @@ type SoftwarePlanCard = {
                 class="software-wishlist-button"
                 [class.active]="isInWishlist(product()!.productId)"
                 (click)="onWishlistToggle(product()!)"
+                [attr.aria-pressed]="isInWishlist(product()!.productId)"
                 [attr.aria-label]="isInWishlist(product()!.productId) ? 'Remove ' + product()!.title + ' from wishlist' : 'Add ' + product()!.title + ' to wishlist'">
-                <span aria-hidden="true">&#10084;</span>
-                <span>{{ isInWishlist(product()!.productId) ? 'Saved' : 'Add to wishlist' }}</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
               </button>
             }
           </div>
@@ -126,8 +126,9 @@ type SoftwarePlanCard = {
                       class="wishlist-fab"
                       [class.active]="isInWishlist(product()!.productId)"
                       (click)="onWishlistToggle(product()!)"
+                      [attr.aria-pressed]="isInWishlist(product()!.productId)"
                       [attr.aria-label]="isInWishlist(product()!.productId) ? 'Remove from wishlist' : 'Save to wishlist'">
-                      <span aria-hidden="true">&#10084;</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
                       <span class="sr-only">
                         @if (isInWishlist(product()!.productId)) { Remove from wishlist } @else { Add to wishlist }
                       </span>
@@ -515,9 +516,9 @@ type SoftwarePlanCard = {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: .45rem;
-      min-height: 42px;
-      padding: .6rem .9rem;
+      width: 46px;
+      height: 46px;
+      padding: 0;
       border: 1px solid #c9ddea;
       border-radius: .55rem;
       color: #214d67;
@@ -525,7 +526,9 @@ type SoftwarePlanCard = {
       font-weight: 700;
       cursor: pointer;
     }
+    .software-wishlist-button svg, .wishlist-fab svg { width: 21px; height: 21px; fill: transparent; stroke: currentColor; stroke-width: 1.9; }
     .software-wishlist-button:hover, .software-wishlist-button.active { border-color: #d24141; color: #b91c1c; background: #fff5f5; }
+    .software-wishlist-button.active svg, .wishlist-fab.active svg { fill: currentColor; }
     .title-row h2 {
       margin: 0;
       color: #173e4a;

@@ -1,0 +1,99 @@
+<main class="address-portal">
+  <nav class="shipping-breadcrumb" aria-label="Breadcrumb">
+    <button type="button" (click)="goBack()">{{ previousPageText() }}</button>
+    <span>/</span>
+    <strong>{{ editingAddressId() ? 'Update Shipping Addresses' : 'Add Shipping Addresses' }}</strong>
+  </nav>
+  <div class="address-layout">
+    <form class="address-card" (ngSubmit)="saveAddress()">
+      <header class="form-header">
+        <span class="header-icon material-symbols-outlined">location_on</span>
+        <h1>{{ editingAddressId() ? 'Update Shipping Address' : 'Add Shipping Address' }}</h1>
+      </header>
+
+      <div class="form-body">
+        <div class="mobile-company-box">
+          <label class="field company-field">
+            <span><span class="desktop-copy">Company / Branch Name</span><span class="mobile-copy">Company / Branch Title</span> <b>*</b></span>
+            <input [(ngModel)]="companyName" name="companyName" placeholder="e.g. Acme Microelectronics West Wing" />
+          </label>
+          <label class="field attention-field">
+            <span><span class="desktop-copy">Department / Attention To <em>(Optional)</em></span><span class="mobile-copy">Recipient &amp; Mobile / Desk Phone</span> <b class="mobile-copy">*</b></span>
+            <input [(ngModel)]="attentionTo" name="attentionTo" placeholder="e.g. IoT Deployment Team, Level 4" />
+          </label>
+        </div>
+
+        <div class="form-grid">
+          <label class="field address-line">
+            <span><span class="desktop-copy">Street Address</span><span class="mobile-copy">Address Line (Building, Floor, Suite)</span> <b>*</b><button type="button" class="gps-button" (click)="useCurrentLocation()"><i class="material-symbols-outlined">location_on</i>Current GPS</button></span>
+            <textarea [(ngModel)]="addressForm.addressLine" name="addressLine" placeholder="Suite / Office #, Street address, P.O. Box, or Industrial Park Gate number"></textarea>
+          </label>
+          <label class="field icon-field">
+            <span><span class="desktop-copy">Area / Suburb / Zone</span><span class="mobile-copy">Area / Locality</span> <b>*</b></span><i class="material-symbols-outlined">apartment</i>
+            <input [(ngModel)]="addressForm.area" name="area" placeholder="e.g. North Tech Innovation Corridor" />
+          </label>
+          <label class="field icon-field">
+            <span>Landmark <b>*</b></span><i class="material-symbols-outlined">flag</i>
+            <input [(ngModel)]="addressForm.landmark" name="landmark" placeholder="e.g. Opposite Cyber Gateway Tower B" />
+          </label>
+          <label class="field">
+            <span>Country <b>*</b></span>
+            <select [(ngModel)]="addressForm.countryId" name="countryId" (ngModelChange)="onCountryChange($event)"><option [ngValue]="0">Select Country</option>@for (country of countries(); track country.id) { <option [ngValue]="country.id">{{ country.name }}</option> }</select>
+          </label>
+          <label class="field">
+            <span><span class="desktop-copy">State / Province</span><span class="mobile-copy">State</span> <b>*</b></span>
+            <select [(ngModel)]="addressForm.stateId" name="stateId"><option [ngValue]="0">Select State</option>@for (state of states(); track state.id) { <option [ngValue]="state.id">{{ state.name }}</option> }</select>
+          </label>
+          <label class="field city-field"><span><span class="desktop-copy">City / Metro</span><span class="mobile-copy">City / District</span> <b>*</b></span><input [(ngModel)]="city" name="city" placeholder="City" /></label>
+          <label class="field pin-field"><span><span class="desktop-copy">Pincode / ZIP</span><span class="mobile-copy">Pincode / Postal Code</span> <b>*</b></span><input [(ngModel)]="addressForm.pincode" name="pincode" placeholder="Pincode" /></label>
+        </div>
+
+        <section class="access-rules">
+          <h3><i class="material-symbols-outlined">check_circle</i>ENTERPRISE LOGISTICS &amp; FACILITY ACCESS RULES</h3>
+          <div>
+            <label><input type="checkbox" [(ngModel)]="workingHours" name="workingHours" />Working Hours (09:00 - 18:00)</label>
+            <label><input type="checkbox" [(ngModel)]="loadingBayAccess" name="loadingBayAccess" />Loading Bay &amp; Lift Access</label>
+            <label><input type="checkbox" [(ngModel)]="securityPass" name="securityPass" />Security Pass Pre-approval</label>
+          </div>
+        </section>
+
+        <aside class="mobile-hours"><i class="material-symbols-outlined">schedule</i><p><b>Office Hours Delivery:</b><br />Deliveries are scheduled Mon–Fri, 9:00 AM – 6:00 PM for commercial hardware.</p></aside>
+        <section class="preferences">
+          <label><input type="checkbox" [(ngModel)]="addressForm.isDefault" name="isDefault" /><span><b>Save as default <span class="desktop-copy">address</span><span class="mobile-copy">shipping address</span></b><small><span class="desktop-copy">All recurring bulk hardware IoT shipments will default to this headquarters branch.</span><span class="mobile-copy">Auto-select for future IoT hardware orders</span></small></span></label>
+          <label class="billing-option"><input type="checkbox" [(ngModel)]="syncBillingProfile" name="syncBillingProfile" /><b>Synchronize with Corporate Billing &amp; GST/EIN profile</b></label>
+        </section>
+
+        @if (message()) { <p class="message" role="status">{{ message() }}</p> }
+        <footer class="form-actions">
+          <button type="button" class="secondary" (click)="goBack()">Cancel</button>
+          <button type="button" class="secondary draft-button" (click)="saveDraft()">Save as Draft</button>
+          <button type="submit" class="primary" [disabled]="busy()"><i class="material-symbols-outlined">check</i>{{ busy() ? 'Saving...' : (editingAddressId() ? 'Update Address' : 'Add Address') }}</button>
+        </footer>
+        <p class="mobile-protocol"><i class="material-symbols-outlined">verified_user</i>PristaTech Enterprise Verified Delivery Protocol</p>
+      </div>
+    </form>
+
+    <aside class="desktop-sidebar">
+      <section class="locations-card">
+        <header><div><h2>Configured Locations</h2><p>Quick view of authorized delivery hubs</p></div><b>{{ configuredAddresses().length }} Total</b></header>
+        <div class="location-list">
+          @if (configuredAddresses().length === 0) { <p class="empty-locations">No configured locations yet.</p> }
+          @else {
+            @for (address of configuredAddresses(); track address.id; let index = $index) {
+              <article [class.default-location]="address.isDefault">
+                <span class="location-tag">{{ address.isDefault ? 'DEFAULT HQ' : (index === 1 ? 'R&D CENTER' : 'STORAGE HUB') }}</span><i class="material-symbols-outlined">edit_square</i>
+                <h3>{{ locationTitle(address) }}</h3><p>{{ locationDetail(address) }}</p>
+                <footer><span>{{ address.isDefault ? 'Primary delivery point' : 'Authorized location' }}</span><b>{{ address.isDefault ? '• Active' : 'Ready' }}</b></footer>
+              </article>
+            }
+          }
+        </div>
+      </section>
+      <section class="logistics-card">
+        <header><i class="material-symbols-outlined">bolt</i><div><h2>PALLET &amp; FREIGHT INQUIRIES</h2><p>Enterprise Dedicated Dispatch</p></div></header>
+        <p>Need consolidated freight for bulk IoT gateway sensors or custom deployment staging? Our logistics desk coordinates carrier appointments automatically.</p>
+        <button type="button" (click)="contactLogistics()">Contact PristaTech Logistics Desk</button>
+      </section>
+    </aside>
+  </div>
+</main>

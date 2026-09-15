@@ -787,6 +787,29 @@ public static class DataSeeder
         {
             await db.SaveChangesAsync();
         }
+
+        var userAddresses = await db.UserAddresses
+            .Include(address => address.Country)
+            .Include(address => address.State)
+            .ToListAsync();
+        var addressNamesChanged = false;
+        foreach (var address in userAddresses)
+        {
+            var countryName = address.Country?.Name ?? string.Empty;
+            var stateName = address.State?.Name ?? string.Empty;
+            if (!string.Equals(address.CountryName, countryName, StringComparison.Ordinal) ||
+                !string.Equals(address.StateName, stateName, StringComparison.Ordinal))
+            {
+                address.CountryName = countryName;
+                address.StateName = stateName;
+                addressNamesChanged = true;
+            }
+        }
+
+        if (addressNamesChanged)
+        {
+            await db.SaveChangesAsync();
+        }
     }
 
     public static async Task SeedCommerceVariantsAsync(IServiceProvider services)

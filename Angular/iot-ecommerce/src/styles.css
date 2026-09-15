@@ -22,73 +22,6 @@
   --app-mobile-font-scale: 1;
 }
 
-html[data-theme='dark'] {
-  --bg-start: #0b1120;
-  --bg-mid: #101827;
-  --bg-end: #111d2d;
-  --text: #edf3fb;
-  --text-soft: #b5c1d1;
-  --surface: rgba(24, 35, 52, .96);
-  --surface-border: rgba(148, 163, 184, .3);
-  --color-white: #182334;
-  color-scheme: dark;
-}
-
-html[data-theme='dark'] body {
-  color: #edf3fb;
-  background: #0b1120;
-}
-
-html[data-theme='dark'] .app-shell {
-  --shell-bg: linear-gradient(170deg, rgba(17, 27, 43, .97), rgba(10, 18, 31, .96));
-}
-
-html[data-theme='dark'] :is(.content-shell, .page-container) {
-  color: #edf3fb;
-  background-color: #0f1726;
-}
-
-html[data-theme='dark'] body :is(main, section, article, aside, form, dialog, [class$='-page'], [class$='-shell']) {
-  border-color: #344257;
-  background-color: #0f1726 !important;
-}
-
-html[data-theme='dark'] body :is(main, section, article, aside, form, dialog) :is(h1, h2, h3, h4, h5, h6, p, label, li, td, th) {
-  color: inherit !important;
-}
-
-html[data-theme='dark'] :is(.header-shell, .footer-hik, .mobile-drawer, .menu-popover, .notification-popover, .mobile-notification-popover) {
-  border-color: #344257 !important;
-  background-color: #121c2b !important;
-  color: #edf3fb !important;
-}
-
-html[data-theme='dark'] :is(input, textarea, select) {
-  border-color: #45536a !important;
-  background-color: #111c2c !important;
-  color: #f1f5f9 !important;
-}
-
-html[data-theme='dark'] :is(.panel, .card, [class$='-card'], [class$='-panel'], table) {
-  border-color: #344257 !important;
-  background-color: #182334 !important;
-  color: #edf3fb;
-}
-
-html[data-theme='dark'] app-account-page .account-dashboard {
-  color: #edf3fb !important;
-  background: #0f1726 !important;
-}
-
-html[data-theme='dark'] app-account-page :is(.mobile-titlebar, .account-tile, .tile-action, .theme-setting) {
-  border-color: #344257 !important;
-  background: #182334 !important;
-  color: #edf3fb !important;
-}
-
-html[data-theme='dark'] app-account-page .tile-main h3 { color: #edf3fb !important; }
-html[data-theme='dark'] app-account-page .theme-setting select { background: #0f1726 !important; }
-
 app-workspace-chat-page .unread-divider {
   align-self: stretch;
   display: flex;
@@ -1813,7 +1746,12 @@ app-account-assign-licenses-page .modal-close{
   padding:0!important;
 }
 .app-shell:has(app-account-page)>.content-shell>.page-container{width:100%!important;max-width:none!important;padding:0!important}
+.app-shell:has(app-shipping-address-page)>.content-shell{padding-bottom:0!important}
+.app-shell:has(app-shipping-address-page)>.content-shell>.page-container{width:100%!important;max-width:none!important;padding:0!important;border:0!important;border-radius:0!important;background:#f5f8fb!important;box-shadow:none!important;backdrop-filter:none!important}
+.app-shell:has(app-account-addresses-page)>.content-shell{padding-bottom:0!important}
+.app-shell:has(app-account-addresses-page)>.content-shell>.page-container{width:100%!important;max-width:none!important;padding:0!important;border:0!important;border-radius:0!important;background:#f7f9fc!important;box-shadow:none!important;backdrop-filter:none!important}
 body:has(app-account-page){padding:0!important;background:#f7f9fc!important}
+@media(max-width:700px){body:has(app-account-addresses-page){padding:0!important;background:#fff!important}}
 app-account-page .heading-actions button,
 app-account-page .heading-actions button i{color:#344258!important}
 app-account-page .heading-actions a,
@@ -1865,104 +1803,262 @@ body:has(app-account-licenses-redesign-page){padding:0!important;background:#f7f
   app-account-page .switch-org i{color:#49e5d1!important}
 }
 
-/* Accessible dark-mode foregrounds and form surfaces across responsive pages. */
-html[data-theme='dark'] body :is(h1, h2, h3, h4, h5, h6, p, label, legend, li, dt, dd, td, th) {
-  color: var(--text) !important;
+/* Unified application button theme. Component rules intentionally keep sizing/layout. */
+:root {
+  --app-button-orange: #ff5a1f;
+  --app-button-shadow: 0 6px 16px rgba(15, 23, 42, 0.13);
 }
 
-html[data-theme='dark'] body :is(input, textarea, select) {
-  border-color: #526178 !important;
-  background: #182334 !important;
-  color: #f8fafc !important;
-  caret-color: #f8fafc;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 7px 14px rgba(0, 0, 0, .18);
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity) {
+  border-color: var(--app-button-orange) !important;
+  background-color: #ffffff !important;
+  color: var(--app-button-orange) !important;
+  box-shadow: var(--app-button-shadow) !important;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease !important;
 }
 
-html[data-theme='dark'] body :is(input, textarea)::placeholder {
-  color: #aebbd0 !important;
-  opacity: 1;
-}
-
-html[data-theme='dark'] body select option {
-  background: #182334;
-  color: #f8fafc;
-}
-
-html[data-theme='dark'] .content-shell :is(
-  .search-wrap,
-  .search-box,
-  .search-select,
-  .group-search,
-  .employee-search,
-  .filter-right label.search,
-  .top-controls .product-search-control,
-  .toolbar .order-search-control,
-  .products-toolbar label:has(input[placeholder*='Search']),
-  .products-toolbar label:has(input[placeholder*='search'])
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity) :is(
+  .material-symbols-outlined,
+  svg,
+  i
 ) {
-  border-color: #526178 !important;
-  background: #182334 !important;
-  box-shadow: 0 12px 26px rgba(0, 0, 0, .22) !important;
+  color: inherit !important;
 }
 
-html[data-theme='dark'] .content-shell :is(
-  .search-wrap,
-  .search-box,
-  .search-select,
-  .group-search,
-  .employee-search,
-  .filter-right label.search,
-  .top-controls .product-search-control,
-  .toolbar .order-search-control,
-  .products-toolbar label:has(input[placeholder*='Search']),
-  .products-toolbar label:has(input[placeholder*='search'])
-) input {
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):is(
+  :hover,
+  :focus-visible,
+  :active
+):not(:disabled):not([aria-disabled='true']) {
+  border-color: var(--app-button-orange) !important;
+  background-color: var(--app-button-orange) !important;
+  color: #ffffff !important;
+  box-shadow: var(--app-button-shadow) !important;
+}
+
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):focus-visible {
+  outline: 3px solid rgba(255, 90, 31, 0.25) !important;
+  outline-offset: 2px;
+}
+
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity):disabled,
+html body .app-shell .content-shell .page-container :is(button, .button):not(#_app_button_theme_specificity)[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Group Overview navigation must retain its navy-rail treatment over the global button theme. */
+html body .app-shell .content-shell .page-container app-account-groups-page .group-workspace-breadcrumb {
+  display: flex !important;
+  visibility: visible !important;
+  color: #172033 !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .group-workspace-breadcrumb > :is(a, strong, .breadcrumb-separator) {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav > button:not(#_group_nav_specificity) {
+  border-color: transparent !important;
   background: transparent !important;
-  color: #f8fafc !important;
+  color: #dbe7f5 !important;
+  box-shadow: none !important;
 }
 
-html[data-theme='dark'] app-products-page :is(
-  .products-shell,
-  .products-section,
-  .products-layout,
-  .products-main,
-  .sidebar,
-  .filter-group,
-  .products-header,
-  .all-products-title,
-  .top-controls,
-  .sort-control,
-  .compare-switch,
-  .product-card,
-  .category-card,
-  .mobile-filter-drawer,
-  .drawer-filters-head
-) {
-  border-color: #344257 !important;
-  background: #182334 !important;
-  color: #edf3fb !important;
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav > button:not(#_group_nav_specificity):is(:hover, :focus-visible),
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav > button.active:not(#_group_nav_specificity) {
+  border-color: transparent !important;
+  background: #315597 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
 }
 
-html[data-theme='dark'] app-products-page :is(h1, h2, h3, h4, p, label, span:not(.switch-slider), small) {
-  color: #edf3fb !important;
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav .rail-nav-icon,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav .rail-nav-icon svg,
+html body .app-shell .content-shell .page-container app-account-groups-page .sync-sidebar .clean-side-nav .material-symbols-outlined {
+  visibility: visible !important;
+  opacity: 1 !important;
+  color: currentColor !important;
+  stroke: currentColor !important;
 }
 
-html[data-theme='dark'] app-product-view-page :is(.title-name, .title-category, .price, .section-sub, .reviewer, .review-title, .review-body, .similar-meta .title, .similar-meta .price, .similar-meta .category, .plan-title, .plan-price, .plan-duration, .feature-row) {
-  color: #edf3fb !important;
+/* Group Overview owns a full-width responsive canvas inside the standard site chrome. */
+body .app-shell:has(app-account-groups-page) > .content-shell {
+  padding: 0 !important;
+  background: #f7f9fc !important;
 }
 
-html[data-theme='dark'] app-product-view-page :is(.plan-card, .review-card, .review-form, .similar-card) {
-  border-color: #344257 !important;
-  background: #182334 !important;
-  color: #edf3fb !important;
+body .app-shell:has(app-account-groups-page) > .content-shell > .page-container {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: #f7f9fc !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
 }
 
-html[data-theme='dark'] app-my-apps-page :is(.my-apps-page, .metric-card, .filter-tabs, .app-card, .empty) {
-  border-color: #344257 !important;
-  background: #182334 !important;
-  color: #edf3fb !important;
+body .app-shell .content-shell .page-container app-account-groups-page {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
 }
 
-html[data-theme='dark'] app-my-apps-page :is(h1, h2, h3, p, span, strong, small, b) {
-  color: #edf3fb !important;
+body .app-shell .content-shell .page-container app-account-groups-page .sync-shell,
+body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.sidebar-collapsed,
+body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry {
+  grid-template-columns: 352px minmax(0, 1fr) !important;
+  grid-template-rows: 70px auto !important;
+  height: auto !important;
+  min-height: 1120px !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .app-shell .content-shell .page-container app-account-groups-page .sync-shell .sync-sidebar,
+body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.sidebar-collapsed .sync-sidebar {
+  width: auto !important;
+  min-width: 0 !important;
+  height: 800px !important;
+  min-height: 800px !important;
+  max-height: calc(100vh - 36px) !important;
+  align-self: start !important;
+}
+
+body .app-shell .content-shell .page-container app-account-groups-page .sync-main {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  background: #f7f9fc !important;
+}
+
+@media (max-width: 1100px) and (min-width: 701px) {
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.sidebar-collapsed,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry {
+    grid-template-columns: 270px minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 700px) {
+  body .app-shell:has(app-account-groups-page) > .content-shell,
+  body .app-shell:has(app-account-groups-page) > .content-shell > .page-container {
+    background: #f7f9fc !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.sidebar-collapsed,
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-shell.header-entry {
+    display: flex !important;
+    grid-template-columns: none !important;
+    grid-template-rows: none !important;
+    min-height: 0 !important;
+    background: #f7f9fc !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .group-workspace-breadcrumb {
+    display: flex !important;
+    visibility: visible !important;
+  }
+
+  body .app-shell .content-shell .page-container app-account-groups-page .sync-main {
+    min-height: 0 !important;
+    background: #f7f9fc !important;
+  }
+
+  body:has(app-account-groups-page) .header-shell,
+  body:has(app-account-groups-page) .footer-hik,
+  body:has(app-account-groups-page) .mobile-home-nav {
+    display: none !important;
+  }
+
+  body .app-shell:has(app-account-groups-page) > .content-shell {
+    margin-top: 0 !important;
+  }
+}
+
+/* Group page controls opt out of the generic orange-outline button skin. */
+html body .app-shell .content-shell .page-container app-account-groups-page .invite-view-tabs button:not(#_group_reference_control),
+html body .app-shell .content-shell .page-container app-account-groups-page .invite-filters button:not(#_group_reference_control) {
+  border-color: #dce5ef !important;
+  background: #ffffff !important;
+  color: #344258 !important;
+  box-shadow: none !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .invite-view-tabs button.active:not(#_group_reference_control) {
+  border-color: transparent !important;
+  background: #ffffff !important;
+  color: #263348 !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .invite-view-tabs button:not(.active):not(#_group_reference_control) {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: #4c5c72 !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-groups-page .invite-metrics article > span > strong {
+  font-size: 32px !important;
+  line-height: 1 !important;
+}
+
+@media (max-width: 700px) {
+  html body .app-shell .content-shell .page-container app-account-groups-page :is(.mobile-group-tabs, .invite-mobile-tabs) button:not(#_group_reference_control) {
+    border-color: #dce5ef !important;
+    background: #ffffff !important;
+    color: #344258 !important;
+    box-shadow: none !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page :is(.mobile-group-tabs, .invite-mobile-tabs) button.active:not(#_group_reference_control) {
+    border-color: #182d4a !important;
+    background: #182d4a !important;
+    color: #ffffff !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .account-switch-card:not(#_group_reference_control) {
+    border-color: #dce5ef !important;
+    background: #ffffff !important;
+    color: #121a2d !important;
+    box-shadow: none !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .account-switch-card.selected:not(#_group_reference_control) {
+    border-color: #70dbb7 !important;
+    background: #f9fffc !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .incoming-actions .decline:not(#_group_reference_control) {
+    border-color: #edf2f7 !important;
+    background: #edf2f7 !important;
+    color: #344258 !important;
+    box-shadow: none !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .incoming-actions .accept:not(#_group_reference_control) {
+    border-color: #f12f12 !important;
+    background: linear-gradient(135deg, #ff4c30, #f12f12) !important;
+    color: #ffffff !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .mobile-sync-footer button:not(#_group_reference_control) {
+    border-color: #ffb8b8 !important;
+    background: #fff4f4 !important;
+    color: #ed1c24 !important;
+    box-shadow: none !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-groups-page .invite-metrics article > span > strong {
+    font-size: 42px !important;
+  }
 }

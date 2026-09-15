@@ -29,6 +29,7 @@
   <ItemGroup>
     <Content Update="SeedData\countries+states.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
     <None Update="SeedData\catalog\*.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

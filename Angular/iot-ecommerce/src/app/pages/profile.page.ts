@@ -106,7 +106,7 @@ export class ProfilePageComponent implements OnInit {
     this.selectedShippingAddressId.update(currentId => currentId === addressId ? null : addressId);
   }
   formatAddress(address: UserAddress): string {
-    return [address.addressLine, address.area, address.landmark, address.stateName, address.countryName]
+    return [address.area, address.landmark, address.stateName, address.countryName]
       .filter(Boolean).join(', ') + (address.pincode ? ` - ${address.pincode}` : '');
   }
 
@@ -121,7 +121,6 @@ export class ProfilePageComponent implements OnInit {
       error: () => this.toast.show('Unable to delete address.')
     });
   }
-
   async deleteAccount(): Promise<void> {
     this.deleteAccountError = '';
     if (this.deleteImpactLoading()) { this.deleteAccountError = 'Please wait while your groups and licenses are checked.'; return; }

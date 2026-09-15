@@ -1230,6 +1230,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(a => a.AddressLine).HasMaxLength(300).IsRequired();
             entity.Property(a => a.Area).HasMaxLength(120).IsRequired();
             entity.Property(a => a.Landmark).HasMaxLength(160).IsRequired();
+            entity.Property(a => a.CountryName).HasMaxLength(120).IsRequired();
+            entity.Property(a => a.StateName).HasMaxLength(120).IsRequired();
             entity.Property(a => a.Pincode).HasMaxLength(20).IsRequired();
             entity.HasIndex(a => a.UserId);
             entity.HasIndex(a => new { a.UserId, a.IsDefault });

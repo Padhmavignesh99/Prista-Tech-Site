@@ -559,7 +559,8 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         const int maxAddressesPerUser = 3;
         if (await dbContext.UserAddresses.CountAsync(a => a.UserId == userId.Value) >= maxAddressesPerUser) return BadRequest("3 address want to add delete the one address");
 
-        var state = await dbContext.AddressStates.AsNoTracking().FirstOrDefaultAsync(s => s.Id == request.StateId && s.CountryId == request.CountryId && s.IsActive);
+        var state = await dbContext.AddressStates.AsNoTracking().Include(s => s.Country)
+            .FirstOrDefaultAsync(s => s.Id == request.StateId && s.CountryId == request.CountryId && s.IsActive && s.Country != null && s.Country.IsActive);
         if (state is null) return BadRequest("Selected state is invalid for selected country.");
 
         if (request.IsDefault)
@@ -575,7 +576,9 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             Area = request.Area.Trim(),
             Landmark = request.Landmark.Trim(),
             CountryId = request.CountryId,
+            CountryName = state.Country!.Name,
             StateId = request.StateId,
+            StateName = state.Name,
             Pincode = request.Pincode.Trim(),
             IsDefault = request.IsDefault
         };
@@ -609,7 +612,8 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         var address = await dbContext.UserAddresses.FirstOrDefaultAsync(a => a.Id == addressId && a.UserId == userId);
         if (address is null) return NotFound();
 
-        var state = await dbContext.AddressStates.AsNoTracking().FirstOrDefaultAsync(s => s.Id == request.StateId && s.CountryId == request.CountryId && s.IsActive);
+        var state = await dbContext.AddressStates.AsNoTracking().Include(s => s.Country)
+            .FirstOrDefaultAsync(s => s.Id == request.StateId && s.CountryId == request.CountryId && s.IsActive && s.Country != null && s.Country.IsActive);
         if (state is null) return BadRequest("Selected state is invalid for selected country.");
 
         if (request.IsDefault)
@@ -622,7 +626,9 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         address.Area = request.Area.Trim();
         address.Landmark = request.Landmark.Trim();
         address.CountryId = request.CountryId;
+        address.CountryName = state.Country!.Name;
         address.StateId = request.StateId;
+        address.StateName = state.Name;
         address.Pincode = request.Pincode.Trim();
         address.IsDefault = request.IsDefault;
         address.UpdatedAtUtc = DateTime.UtcNow;

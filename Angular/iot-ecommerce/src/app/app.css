@@ -14,32 +14,6 @@
   --sticky-title-top: 0rem;
 }
 
-.theme-toggle {
-  min-height: 2.55rem;
-  padding: .4rem .75rem !important;
-  border: 1px solid rgba(71, 85, 105, .28) !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, .82) !important;
-  color: #172033 !important;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, .1) !important;
-  white-space: nowrap;
-}
-
-.theme-toggle .material-symbols-outlined { font-size: 1.25rem; }
-.theme-toggle-label { font-size: .78rem; font-weight: 700; }
-
-.theme-toggle:hover {
-  border-color: #e2232d !important;
-  background: #e2232d !important;
-  color: #fff !important;
-}
-
-:host-context(html[data-theme='dark']) .theme-toggle {
-  border-color: #52617a !important;
-  background: #1d293b !important;
-  color: #f8fafc !important;
-}
-
 
 .app-shell.auth-route {
   position: relative;
@@ -2992,19 +2966,6 @@
     gap: 0;
   }
 
-  .app-shell .theme-toggle,
-  .app-shell.home-route .theme-toggle,
-  .app-shell.category-route .theme-toggle {
-    width: 2.25rem;
-    min-width: 2.25rem;
-    height: 2.25rem;
-    min-height: 2.25rem;
-    margin-right: .35rem;
-    padding: 0 !important;
-  }
-
-  .theme-toggle-label { display: none; }
-
   .app-shell .session .notification-menu,
   .app-shell .session .login-link,
   .app-shell.home-route .session .notification-menu,
@@ -3157,98 +3118,3 @@
   color: #000 !important;
   text-shadow: none !important;
 }
-
-/* Theme-aware application chrome for desktop and mobile layouts. */
-:host-context(html[data-theme='dark']) .header-shell,
-:host-context(html[data-theme='dark']) .app-shell.home-route .header-shell.mega-open {
-  border-color: #344257 !important;
-  background: #121c2b !important;
-}
-
-:host-context(html[data-theme='dark']) .header-shell .brand,
-:host-context(html[data-theme='dark']) .header-shell .brand span,
-:host-context(html[data-theme='dark']) .main-nav a,
-:host-context(html[data-theme='dark']) .main-nav button,
-:host-context(html[data-theme='dark']) .login-link,
-:host-context(html[data-theme='dark']) .session,
-:host-context(html[data-theme='dark']) .app-shell.home-route .header-shell.mega-open .brand,
-:host-context(html[data-theme='dark']) .app-shell.home-route .header-shell.mega-open .brand span,
-:host-context(html[data-theme='dark']) .app-shell.home-route .header-shell.mega-open .main-nav button {
-  color: #edf3fb !important;
-  text-shadow: none;
-}
-
-:host-context(html[data-theme='dark']) :is(.products-mega, .nav-mega) {
-  border-color: #344257;
-  background: linear-gradient(180deg, #172235, #111c2c);
-  color: #edf3fb;
-}
-
-:host-context(html[data-theme='dark']) :is(.products-mega, .nav-mega) :is(.mega-category, .mega-link, .mega-column, .mega-list, h2, h3, h4, p, span, a) {
-  color: #edf3fb !important;
-}
-
-:host-context(html[data-theme='dark']) :is(.products-mega, .nav-mega) :is(.mega-grid, .mega-card, .mega-placeholder) {
-  border-color: #344257;
-  background: #182334;
-}
-
-:host-context(html[data-theme='dark']) .mobile-drawer :is(.drawer-link, .drawer-sub-link, .drawer-sub-link-strong, .drawer-section-title, .drawer-empty) {
-  color: #edf3fb !important;
-}
-
-:host-context(html[data-theme='dark']) .footer-hik,
-:host-context(html[data-theme='dark']) .app-shell.my-apps-route .footer-hik,
-:host-context(html[data-theme='dark']) .app-shell.home-route .footer-hik {
-  border-color: #344257 !important;
-  background: #121c2b !important;
-  color: #edf3fb !important;
-}
-
-:host-context(html[data-theme='dark']) .footer-hik :is(.footer-brand-link, .footer-brand-text, .footer-col h4, .footer-col a, .footer-social, .footer-legal, .footer-legal-links a) {
-  color: #edf3fb !important;
-}
-
-:host-context(html[data-theme='dark']) .footer-hik .footer-col a,
-:host-context(html[data-theme='dark']) .footer-hik .footer-legal,
-:host-context(html[data-theme='dark']) .footer-hik .footer-legal-links a {
-  color: #b5c1d1 !important;
-}
-
-:host-context(html[data-theme='dark']) .footer-hik .footer-pill {
-  border-color: #526178 !important;
-  background: #edf3fb !important;
-  color: #111827 !important;
-}
-
-:host-context(html[data-theme='dark']) .footer-hik .footer-divider {
-  background: #344257;
-}
-
-@media (max-width: 767px) {
-  :host-context(html[data-theme='dark']) .app-shell .header-shell,
-  :host-context(html[data-theme='dark']) .app-shell.home-route .header-shell,
-  :host-context(html[data-theme='dark']) .app-shell.category-route .header-shell {
-    border-color: #344257 !important;
-    background: #121c2b !important;
-  }
-
-  :host-context(html[data-theme='dark']) .app-shell .brand,
-  :host-context(html[data-theme='dark']) .app-shell .header-shell .brand span {
-    color: #edf3fb !important;
-  }
-
-  :host-context(html[data-theme='dark']) .app-shell .mobile-menu-btn,
-  :host-context(html[data-theme='dark']) .app-shell .theme-toggle {
-    border-color: #526178 !important;
-    background: #182334 !important;
-    color: #edf3fb !important;
-  }
-
-  :host-context(html[data-theme='dark']) .app-shell .mobile-menu-icon,
-  :host-context(html[data-theme='dark']) .app-shell .mobile-menu-icon::before,
-  :host-context(html[data-theme='dark']) .app-shell .mobile-menu-icon::after {
-    background: #edf3fb;
-  }
-}
-

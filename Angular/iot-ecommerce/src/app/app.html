@@ -95,15 +95,6 @@
         }
       </nav>
       <div class="session">
-        <button
-          type="button"
-          class="theme-toggle"
-          (click)="theme.toggle()"
-          [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-          [attr.title]="theme.theme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
-          <span class="material-symbols-outlined" aria-hidden="true">{{ theme.theme() === 'dark' ? 'light_mode' : 'dark_mode' }}</span>
-          <span class="theme-toggle-label">{{ theme.theme() === 'dark' ? 'Light' : 'Dark' }}</span>
-        </button>
         @if (auth.isAuthenticated()) {
           <div class="notification-menu">
             <button

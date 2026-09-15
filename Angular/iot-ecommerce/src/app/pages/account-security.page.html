@@ -1,0 +1,179 @@
+<main class="security-page">
+  <nav class="crumb desktop"><a routerLink="/account">Account</a><i>›</i><b>Security</b></nav>
+  <a class="back mobile" routerLink="/account">‹&nbsp; Account Settings</a>
+  <header class="page-head">
+    <h1>Security</h1>
+    <em class="action mobile">2FA<br />Action</em>
+  </header>
+  @if (status(); as currentStatus) {
+    @if (!currentStatus.twoFactorEnabled) {
+      <section class="health mobile">
+        <span class="material-symbols-outlined">verified_user</span>
+        <div>
+          <strong>HEALTH STATUS <em>Moderate</em></strong>
+          <p>Two-factor auth is unverified. Protect your IoT fleet.</p>
+        </div>
+      </section>
+      <article class="auth-card">
+        <header>
+          <span class="shield desktop material-symbols-outlined">verified_user</span>
+          <div>
+            <h2>Connect <span class="desktop">your </span>Authenticator App</h2>
+            <p>
+              <span class="desktop"
+                >Protect your PristaTech IoT control center and enterprise devices with time-based
+                2FA tokens.</span
+              ><span class="mobile"
+                >Use Microsoft Authenticator, Google Authenticator, or 1Password.</span
+              >
+            </p>
+          </div>
+          <button (click)="goBackToAccount()" aria-label="Close">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </header>
+        <div class="auth-body">
+          <section class="setup">
+            <h3>
+              <b>1</b
+              ><span class="desktop"
+                >Scan the QR code using your authenticator app (Google Authenticator, Microsoft
+                Authenticator, or 1Password)</span
+              ><span class="mobile">Scan QR code or manual key</span>
+            </h3>
+            <div class="setup-content">
+              <div class="qr-panel">
+                <div class="qr">
+                  @if (qrCodeDataUrl()) {
+                    <img [src]="qrCodeDataUrl()" alt="Authenticator QR code" />
+                  } @else {
+                    <span>QR</span>
+                  }
+                </div>
+                <small class="desktop">PRISTATECH-AUTH-SYS</small
+                ><button class="trouble mobile">Trouble scanning?</button>
+              </div>
+              <div class="secret desktop">
+                <div>
+                  <span>Secret:</span><code>{{ manualSecret() || 'PRIS-8942-TECH-991A' }}</code
+                  ><button (click)="copySecret()">Copy</button>
+                </div>
+                <p>Can't scan with your camera device?</p>
+                <button>Trouble scanning?</button>
+              </div>
+            </div>
+            <div class="manual mobile">
+              <span
+                ><small>MANUAL SETUP KEY</small
+                ><code>{{ manualSecret() || 'PRIS-8942-TECH-991A' }}</code></span
+              ><button (click)="copySecret()">
+                <span class="material-symbols-outlined">content_copy</span>Copy
+              </button>
+            </div>
+          </section>
+          <section class="verify-step">
+            <h3>
+              <b>2</b>Enter <span class="desktop">your </span>6-digit
+              <span class="mobile">verification </span>code
+              <span class="desktop">from your authenticator app</span
+              ><small class="mobile">Auto-detect</small>
+            </h3>
+            <input
+              class="code desktop"
+              maxlength="6"
+              inputmode="numeric"
+              [(ngModel)]="verificationCode"
+              placeholder="Enter your 6-digit code"
+            />
+            <div class="digits mobile" (paste)="pasteCode($event)">
+              @for (i of [0, 1, 2, 3, 4, 5]; track i) {
+                <input
+                  #digitInput
+                  inputmode="numeric"
+                  maxlength="1"
+                  [value]="codeDigit(i)"
+                  (input)="updateDigit(i, $event)"
+                  (keydown)="digitKeydown(i, $event)"
+                />
+              }
+            </div>
+            <div class="buttons">
+              <button class="cancel" (click)="goBackToAccount()">Cancel</button
+              ><button
+                class="verify"
+                (click)="enableAuthenticator()"
+                [disabled]="loading() || !canEnable()"
+              >
+                Verify<span class="mobile"> &amp; Enable</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </article>
+    } @else {
+      <article class="enabled">
+        <span class="material-symbols-outlined">verified_user</span>
+        <div>
+          <h2>Two-step authentication is enabled</h2>
+          <p>Method: {{ friendlyMethod(currentStatus.twoFactorMethod) }}</p>
+        </div>
+        <button (click)="disableTwoFactor()">Disable 2FA</button>
+      </article>
+    }
+  }
+  <section class="sessions">
+    <header>
+      <div>
+        <h2>
+          <span class="desktop">Devices and sessions</span
+          ><span class="mobile">Active Devices &amp; Sessions ({{ sessions().length || 4 }})</span
+          ><em class="desktop">{{ sessions().length || 4 }} <small>total</small></em>
+        </h2>
+        <p>
+          <span class="desktop"
+            >Review where your account is signed in and remotely sign out any unfamiliar
+            device.</span
+          ><span class="mobile">Sign out unfamiliar sessions remotely.</span>
+        </p>
+      </div>
+      <div>
+        <button (click)="loadSessions()">Refresh</button
+        ><button class="all desktop">Sign out of all other<br />sessions</button>
+      </div>
+    </header>
+    <div class="session-list">
+      @if (sessionsLoading()) {
+        <p>Loading sessions...</p>
+      }
+      @for (s of sessions(); track s.id) {
+        <article class="session" [class.current]="s.isCurrent">
+          <span class="device material-symbols-outlined">{{ deviceIcon(s) }}</span>
+          <div>
+            <strong
+              >{{ deviceName(s) }}
+              @if (s.isCurrent) {
+                <em>● Current device</em>
+              } @else if ($last) {
+                <small>(Registered)</small>
+              }
+            </strong>
+            <p>{{ s.loginMethod }} • {{ s.loginAtUtc | date: 'MMM d, y, h:mm a' }}</p>
+            <code
+              >{{ s.isCurrent ? 'IP:' : 'Origin:' }} {{ s.ipAddress || '::1 (Localhost)' }}</code
+            >
+          </div>
+          <button (click)="revokeSession(s)">
+            {{ s.isCurrent ? 'Sign out' : 'Remote logout' }}
+          </button>
+        </article>
+      } @empty {
+        @if (!sessionsLoading()) {
+          <p>No active device sessions were found.</p>
+        }
+      }
+    </div>
+    <button class="all-mobile mobile">
+      <span class="material-symbols-outlined">logout</span>Sign out all other sessions
+    </button>
+  </section>
+</main>
