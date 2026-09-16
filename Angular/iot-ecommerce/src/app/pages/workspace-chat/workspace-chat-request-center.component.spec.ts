@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { WorkspaceChatContactRequest, WorkspaceChatDirectoryUser } from '../../core/models';
 import { WorkspaceChatRequestCenterComponent } from './workspace-chat-request-center.component';
 
@@ -25,7 +26,7 @@ describe('WorkspaceChatRequestCenterComponent', () => {
   });
 
   it('renders Search, Friends, Incoming and Sent states with relationship actions', async () => {
-    await TestBed.configureTestingModule({ imports: [WorkspaceChatRequestCenterComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [WorkspaceChatRequestCenterComponent], providers: [provideRouter([])] }).compileComponents();
     const fixture = TestBed.createComponent(WorkspaceChatRequestCenterComponent);
     fixture.componentInstance.searchRan = true;
     fixture.componentInstance.candidates = [
@@ -40,4 +41,30 @@ describe('WorkspaceChatRequestCenterComponent', () => {
     expect(element.textContent).toContain('Request sent');
     expect(element.textContent).toContain('a****@example.com');
   });
+  it('filters the visible requests when the dropdown changes', async () => {
+    await TestBed.configureTestingModule({ imports: [WorkspaceChatRequestCenterComponent], providers: [provideRouter([])] }).compileComponents();
+    const fixture = TestBed.createComponent(WorkspaceChatRequestCenterComponent);
+    fixture.componentInstance.individualRequests = [
+      { id: 1, direction: 'incoming', otherName: 'Incoming Person' },
+      { id: 2, direction: 'outgoing', otherName: 'Sent Person' }
+    ] as WorkspaceChatContactRequest[];
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const filter = element.querySelector<HTMLSelectElement>('select[name="friend-filter"]')!;
+    expect(element.querySelector('.request-tabs')).toBeNull();
+    for (const [value, visible, hidden] of [
+      ['incoming', 'Incoming Person', 'Sent Person'],
+      ['sent', 'Sent Person', 'Incoming Person']
+    ]) {
+      filter.value = value;
+      filter.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const list = element.querySelector('.request-list')!;
+      expect(list.textContent).toContain(visible);
+      expect(list.textContent).not.toContain(hidden);
+    }
+  });
+
 });

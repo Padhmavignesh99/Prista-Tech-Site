@@ -64,8 +64,8 @@ const CHAT_LIMITS = {
       @if (activeSection() === 'calls') {
         <main id="workspace-chat-main" class="calls-history-page" tabindex="-1">
           <header class="calls-history-header">
-            <div>@if (showAccountNavigation()) { <nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Calls</strong></nav> }<h1>Call history</h1><p>Group and individual calls from all your conversations</p></div>
-            <button type="button" (click)="loadAllCallHistory()" [disabled]="callHistoryLoading()" aria-label="Refresh call history"><span class="material-symbols-outlined" aria-hidden="true">refresh</span>Refresh</button>
+            <div><nav class="chat-section-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><a routerLink="/chat">Chat</a><span aria-hidden="true">/</span><strong aria-current="page">Calls</strong></nav><h1>Call history</h1><p>Group and individual calls from all your conversations</p></div>
+            <button type="button" (click)="loadAllCallHistory()" [disabled]="callHistoryLoading()" aria-label="Refresh call history"><span class="material-symbols-outlined" aria-hidden="true">refresh</span><span class="call-refresh-label">Refresh</span></button>
           </header>
           <section class="calls-history-toolbar" aria-label="Call history filters">
             <label><span class="material-symbols-outlined" aria-hidden="true">search</span><input [(ngModel)]="callHistorySearch" placeholder="Search calls or participants" /></label>
@@ -93,16 +93,14 @@ const CHAT_LIMITS = {
               } @empty { <div class="call-history-state"><span class="material-symbols-outlined" aria-hidden="true">phone_missed</span><strong>No calls found</strong><p>{{ callHistorySearch.trim() || callHistoryFilter() !== 'all' ? 'Try changing your search or filter.' : 'Your group and individual calls will appear here.' }}</p></div> }
             }
           </section>
-          <nav class="calls-mobile-nav" aria-label="Primary"><button type="button" (click)="showChat()"><span class="material-symbols-outlined">chat</span>Chat</button><button type="button" (click)="showGroups()"><span class="material-symbols-outlined">groups</span>Groups</button><button class="active" type="button"><span class="material-symbols-outlined">call</span>Calls</button><a routerLink="/chat" [queryParams]="{ view: 'friends' }"><span class="material-symbols-outlined">person_search</span>Find</a></nav>
         </main>
       }
 
       @if (activeSection() === 'groups') {
         <main id="workspace-chat-main" class="groups-workspace-page" tabindex="-1">
-          <header class="groups-hub-header"><div><h1>Groups</h1><p>Your group and individual conversations in one place</p></div><a routerLink="/account/groups"><span class="material-symbols-outlined">settings</span>Manage groups</a></header>
+          <header class="groups-hub-header"><div><nav class="chat-section-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><a routerLink="/chat">Chat</a><span aria-hidden="true">/</span><strong aria-current="page">Groups</strong></nav><h1>Groups</h1><p>Your group and individual conversations in one place</p></div><a routerLink="/account/groups"><span class="material-symbols-outlined">settings</span>Manage groups</a></header>
           <section class="groups-hub-section"><header><div><span class="material-symbols-outlined">groups</span><h2>Group chats</h2></div><b>{{groupConversations().length}}</b></header><div class="groups-hub-grid">@for(group of groupConversations(); track group.groupId){<button type="button" (click)="openGroupsConversation(group)"><span class="groups-hub-avatar" [style.background]="group.color || '#dbeafe'">{{initials(group.name)}}</span><span><strong>{{group.name}}</strong><small>{{preview(group)}}</small></span><span class="material-symbols-outlined">chevron_right</span></button>}@empty{<p>No group conversations yet. Use Manage groups to create one.</p>}</div></section>
           <section class="groups-hub-section"><header><div><span class="material-symbols-outlined">person</span><h2>Individual chats</h2></div><b>{{individualConversations().length}}</b></header><div class="groups-hub-grid">@for(group of individualConversations(); track group.groupId){<button type="button" (click)="openGroupsConversation(group)"><span class="groups-hub-avatar individual">{{initials(group.name)}}</span><span><strong>{{group.name}}</strong><small>{{preview(group)}}</small></span><span class="material-symbols-outlined">chevron_right</span></button>}@empty{<p>Accepted friends will appear here for individual chat.</p>}</div></section>
-          <nav class="calls-mobile-nav" aria-label="Primary"><button type="button" (click)="showChat()"><span class="material-symbols-outlined">chat</span>Chat</button><button class="active" type="button"><span class="material-symbols-outlined">groups</span>Groups</button><button type="button" (click)="showCalls()"><span class="material-symbols-outlined">call</span>Calls</button><a routerLink="/chat" [queryParams]="{ view: 'friends' }"><span class="material-symbols-outlined">person_search</span>Find</a></nav>
         </main>
       }
 
@@ -114,7 +112,7 @@ const CHAT_LIMITS = {
             (close)="closeRequestCenter()" (reload)="loadRequestCenter()" (search)="searchFriendDirectory($event)" (message)="openFriendChat($event)" (messageDirectory)="openDirectoryFriendChat($event)" (addFriend)="sendFriendRequest($event)"
             (acceptIndividual)="acceptContactRequest($event)" (declineIndividual)="declineContactRequest($event)" (cancelIndividual)="declineContactRequest($event)" (acceptGroup)="acceptGroupChatInvite($event)" (declineGroup)="declineGroupChatInvite($event)" />
         } @else {
-        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><a class="mobile-list-identity" [routerLink]="brandRoute" [attr.aria-label]="isGroupAccount() ? 'Open My Group' : 'Open home page'"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></a>@if (showAccountNavigation()) { <nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">{{ isGroupAccount() ? 'Group Chat' : 'Chat' }}</strong></nav> }<button [hidden]="isGroupAccount()" type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button [hidden]="isGroupAccount()" class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1 1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
+        <header class="pane-header"><button class="list-back" type="button" routerLink="/account" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><a class="mobile-list-identity" [routerLink]="brandRoute" [attr.aria-label]="isGroupAccount() ? 'Open My Group' : 'Open home page'"><span class="mobile-list-avatar">@if (userProfileImage()) { <img [src]="userProfileImage()" alt="" /> } @else { {{ currentUserInitials() }} }</span><strong>PristaTech</strong></a><nav class="pane-title-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">Chat</strong></nav><button [hidden]="isGroupAccount()" type="button" aria-label="Search all messages" (click)="openGlobalSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button><button [hidden]="isGroupAccount()" class="new-chat-trigger" type="button" aria-label="Find friends and chat requests" (click)="toggleDirectChatPanel()"><svg viewBox="0 0 24 24"><path d="M4 20h15a1 1 0 0 0 1-1V5a1 1 0 0 0-1 1H5a1 1 0 0 0-1 1v15Z"/><path d="m8 16 8-8 2 2-8 8-3 1 1-3Z"/></svg>@if (requestCount()) { <b class="request-count">{{ requestCount() > 99 ? '99+' : requestCount() }}</b> }</button></header>
         <label class="search-box"><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></span><input [(ngModel)]="search" placeholder="Search conversations..." /></label>
         <div [hidden]="isGroupAccount()" class="conversation-tabs" aria-label="Conversation filters"><button [class.active]="conversationFilter() === 'all'" type="button" (click)="conversationFilter.set('all')">All</button><button [class.active]="conversationFilter() === 'unread'" type="button" (click)="conversationFilter.set('unread')">Unread</button><button type="button" (click)="toggleArchivedChats()">{{ showArchived() ? 'Active chats' : 'Archived chats' }}</button></div>
         <div class="conversation-list">
@@ -128,7 +126,6 @@ const CHAT_LIMITS = {
             </button>
           } @empty { <p class="empty-list">No conversations yet.</p> }
         </div>
-        <nav class="mobile-chat-nav" aria-label="Primary"><a class="active" routerLink="/chat"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span>Chat</a><a routerLink="/chat" [queryParams]="{ view: 'groups' }"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span>Groups</a><a routerLink="/chat" [queryParams]="{ view: 'calls' }"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span>Calls</a><a routerLink="/chat" [queryParams]="{ view: 'friends' }"><span><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 19c0-3 2-5 6-5 2.1 0 3.7.6 4.7 1.7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 2.3 2.3"/></svg></span>Find</a></nav>
         }
       </aside>
 
@@ -159,13 +156,12 @@ const CHAT_LIMITS = {
 
        @if (selectedGroup(); as group) {
          <main id="workspace-chat-main" class="chat-pane" [class.mobile-open]="mobileChatOpen()" tabindex="-1">
-           <nav class="mobile-thread-nav" aria-label="Primary"><a class="active" routerLink="/chat"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span>Chat</a><a routerLink="/chat" [queryParams]="{ view: 'groups' }"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span>Groups</a><a routerLink="/chat" [queryParams]="{ view: 'calls' }"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span>Calls</a><a routerLink="/chat" [queryParams]="{ view: 'friends' }"><span><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 19c0-3 2-5 6-5 2.1 0 3.7.6 4.7 1.7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 2.3 2.3"/></svg></span>Find</a></nav>
            <header class="chat-header">
              <button class="back-button" type="button" (click)="closeChat()" aria-label="Back to conversations"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
              <span class="group-avatar large" [style.background]="group.groupPhotoDataUrl ? '#fff' : (group.color || '#d9e7f5')">
                @if (group.groupPhotoDataUrl) { <img [src]="group.groupPhotoDataUrl" [alt]="group.name" /> } @else { {{ initials(group.name) }} }
              </span>
-             <button class="chat-title" type="button" (click)="toggleMenu()" aria-label="Open chat options" [attr.aria-expanded]="menuOpen()"><strong>{{ group.privacy === 'channel' ? '# ' : group.privacy === 'broadcast' ? '📣 ' : '' }}{{ directChatContact()?.displayName || group.name }}</strong><small>@if (isDirectChat()) { <span class="member-role">Friend</span> }<span class="online-status">{{ onlineCount() || group.employeeCount || 0 }} Online</span><span class="secret-chat-status"><span class="material-symbols-outlined" aria-hidden="true">lock</span>{{ isDirectChat() ? 'Private' : 'Secret' }}<br />chat</span></small></button>
+             <button class="chat-title" type="button" (click)="openDetails()" [attr.aria-label]="isDirectChat() ? 'Open contact info' : 'Open group info'" aria-haspopup="dialog" [attr.aria-expanded]="detailsOpen()"><strong>{{ group.privacy === 'channel' ? '# ' : group.privacy === 'broadcast' ? '📣 ' : '' }}{{ directChatContact()?.displayName || group.name }}</strong><small>@if (isDirectChat()) { <span class="member-role">Friend</span> }<span class="online-status">{{ onlineCount() || group.employeeCount || 0 }} Online</span><span class="secret-chat-status"><span class="material-symbols-outlined" aria-hidden="true">lock</span>{{ isDirectChat() ? 'Private' : 'Secret' }} chat</span></small></button>
               <div class="chat-actions">
                 <button class="call-action" type="button" (click)="startCall('audio')" aria-label="Start audio call"><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></button>
                 <button class="call-action" type="button" (click)="startCall('video')" aria-label="Start video call"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="m16 10 5-3v10l-5-3"/></svg></button>
@@ -569,6 +565,7 @@ const CHAT_LIMITS = {
           <h2>{{ group.name }}</h2><p>{{ group.about || 'Shared Engineering & DevOps' }}</p><h4>MEMBERS</h4><div class="member-stack"><span>ME</span><span>+{{ group.employeeCount || 0 }}</span></div><h4>SHARED FILES</h4>@for (message of mediaMessages().slice(-5); track message.id) { <button class="shared-file-item" type="button" (click)="downloadAttachment(message)">{{ message.attachmentName || message.body }}</button> } @empty { <p>No shared files yet.</p> }<h4>RECENT CALLS</h4>@for (session of callSessions().slice(0, 3); track session.id) { <div class="call-history-item"><strong>{{ session.callType === 'video' ? 'Video' : 'Audio' }} · {{ session.status }}</strong><small>{{ session.startedAtUtc | date:'short' }} · {{ session.participants.length }} participant(s)</small><button type="button" (click)="downloadAttendance(session)">Attendance CSV</button></div> } @empty { <p>No call history yet.</p> }@if (group.canManageMembers) { <button class="leave-button" type="button" (click)="deleteCurrentGroup()">Delete Team</button> } @else { <button class="leave-button" type="button" (click)="leaveCurrentGroup()">Leave Team</button> }
         </aside>
       }
+      <nav class="mobile-primary-nav" aria-label="Chat navigation"><a routerLink="/chat" [class.active]="activeSection() === 'chat' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'chat' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span>Chat</a><a routerLink="/chat" [queryParams]="{ view: 'groups' }" [class.active]="activeSection() === 'groups' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'groups' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span>Groups</a><a routerLink="/chat" [queryParams]="{ view: 'calls' }" [class.active]="activeSection() === 'calls' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'calls' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span>Calls</a><a routerLink="/chat" [queryParams]="{ view: 'friends' }" [class.active]="directChatPanelOpen()" [attr.aria-current]="directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 19c0-3 2-5 6-5 2.1 0 3.7.6 4.7 1.7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 2.3 2.3"/></svg></span>Find</a></nav>
     </section>
   `,
   styles: `
@@ -1683,13 +1680,13 @@ const CHAT_LIMITS = {
     :host .calls-mode>.conversation-pane,
     :host .calls-mode>.chat-pane {display:none!important}
     :host .calls-mode>.calls-history-page {display:grid!important;grid-column:2!important;width:100%!important;height:100dvh!important}
-    :host .messenger-shell.request-center-mode {display:grid!important;grid-template-columns:72px minmax(0,1fr)!important;padding:0!important}
+    :host .messenger-shell.request-center-mode {display:grid!important;grid-template-columns:100px minmax(0,1fr)!important;padding:0!important}
     :host .request-center-mode>.app-rail {display:flex!important;grid-column:1!important}
     :host .request-center-mode>.chat-pane,
     :host .request-center-mode>.details-pane {display:none!important}
     :host .request-center-mode>.conversation-pane {
-      display:block!important;grid-column:2!important;width:min(1120px,calc(100% - 64px))!important;height:calc(100dvh - 80px)!important;
-      margin:40px auto!important;border:1px solid #cbd7df!important;border-radius:20px!important;
+      display:block!important;grid-column:2!important;width:100%!important;height:100dvh!important;
+      margin:0!important;border:0!important;border-radius:0!important;
     }
     @media(max-width:900px) {
       :host .messenger-shell.calls-mode {grid-template-columns:1fr!important}
@@ -2014,7 +2011,6 @@ const CHAT_LIMITS = {
         padding:0 20px!important;border:0!important;background:#f7f8fa!important;box-sizing:border-box!important;
       }
       :host .pane-header .list-back,
-      :host .pane-header .pane-title-breadcrumb,
       :host .pane-header .new-chat-trigger {display:none!important}
       :host .mobile-list-identity {
         display:flex!important;min-width:0!important;align-items:center!important;gap:15px!important;
@@ -2613,6 +2609,175 @@ const CHAT_LIMITS = {
       outline-color:var(--chat-royal)!important;
     }
 
+    /* Keep the mobile thread in normal flow as messages and drafts grow. */
+    @media(max-width:900px) {
+      :host .messenger-shell.chat-open>.chat-pane.mobile-open {
+        display:flex!important;flex-direction:column!important;
+      }
+      :host .chat-pane.mobile-open>.chat-header {
+        flex:0 0 72px!important;gap:5px!important;
+      }
+      :host .chat-pane.mobile-open .group-avatar.large::after {content:none!important}
+      :host .chat-pane.mobile-open .group-avatar.large {font-size:13px!important;line-height:1!important;overflow:hidden!important}
+      :host .chat-pane.mobile-open .chat-title small {gap:6px!important;font-size:11px!important;line-height:16px!important}
+      :host .chat-pane.mobile-open .secret-chat-status {white-space:nowrap!important}
+      :host .chat-pane.mobile-open>.message-scroll {flex:1 1 0!important;gap:12px!important}
+      :host .chat-pane.mobile-open .message-row {flex:0 0 auto!important;max-width:92%!important}
+      :host .chat-pane.mobile-open .message-avatar {align-self:flex-start!important;margin-top:22px!important}
+      :host .chat-pane.mobile-open .message-content {display:block!important;min-width:0!important}
+      :host .chat-pane.mobile-open .message-payload {display:block!important;min-width:104px!important;max-width:100%!important}
+      :host .chat-pane.mobile-open .bubble {
+        min-height:0!important;padding:12px 32px 12px 12px!important;
+        font-size:calc(15px * var(--chat-font-scale,1))!important;line-height:1.55!important;
+        white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important;
+      }
+      :host .chat-pane.mobile-open .message-time-mobile {
+        position:static!important;display:flex!important;justify-content:flex-end!important;align-items:center!important;
+        gap:5px!important;margin:4px 4px 0!important;white-space:nowrap!important;font-size:11px!important;line-height:16px!important;
+      }
+      :host .chat-pane.mobile-open .message-meta {display:none!important}
+      :host .chat-pane.mobile-open .message-row:not(.mine) .message-meta {display:flex!important;min-height:0!important;margin-bottom:4px!important}
+      :host .chat-pane.mobile-open .message-meta time {display:none!important}
+      :host .chat-pane.mobile-open .message-meta .sender {overflow-wrap:anywhere!important}
+      :host .chat-pane.mobile-open .today-pill {padding:6px 12px!important;font-size:11px!important;line-height:16px!important;letter-spacing:.03em!important}
+      :host .chat-pane.mobile-open>.composer {
+        position:relative!important;flex:0 0 auto!important;height:auto!important;min-height:0!important;padding:10px 12px 8px!important;
+      }
+      :host .chat-pane.mobile-open .composer-card {
+        height:auto!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+      }
+      :host .chat-pane.mobile-open .composer-card .composer-row {height:auto!important;align-items:end!important;gap:8px!important}
+      :host .chat-pane.mobile-open .composer-card .input-wrap {
+        grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto 40px!important;
+        height:auto!important;min-height:88px!important;max-height:none!important;padding:0 8px 4px!important;border-radius:18px!important;
+      }
+      :host .chat-pane.mobile-open .composer-card .composer-editor {
+        grid-column:1!important;grid-row:1!important;height:auto!important;min-height:44px!important;max-height:120px!important;
+        padding:12px 6px 6px!important;overflow-x:hidden!important;overflow-y:auto!important;
+        font-size:16px!important;line-height:24px!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;
+      }
+      :host .chat-pane.mobile-open .composer-card .input-tools {grid-column:1!important;grid-row:2!important;width:auto!important;height:40px!important;gap:4px!important}
+      :host .chat-pane.mobile-open .composer-card .input-tools>button {width:40px!important;min-width:40px!important;height:40px!important;flex-basis:40px!important}
+      :host .chat-pane.mobile-open .composer-card>.composer-encryption-state {display:none!important}
+      :host .chat-pane.mobile-open>.composer>.mobile-encryption-state {
+        position:static!important;display:flex!important;justify-content:center!important;margin:7px 0 0!important;
+        font-size:11px!important;line-height:16px!important;letter-spacing:normal!important;
+      }
+      :host .chat-pane.mobile-open .composer-reply {margin-bottom:8px!important}
+      :host .chat-pane.mobile-open .composer-send-error {margin-right:0!important;flex-wrap:wrap!important}
+      :host .chat-pane.mobile-open .whatsapp-attach-menu,
+      :host .chat-pane.mobile-open .mention-picker {bottom:calc(100% + 8px)!important}
+      :host .chat-pane.mobile-open>.mobile-thread-nav {
+        flex:0 0 auto!important;height:calc(60px + env(safe-area-inset-bottom))!important;min-height:60px!important;box-sizing:border-box!important;
+      }
+    }
+
+    /* One mobile navigation row shared by every chat section. */
+    :host .groups-mode>.conversation-pane,
+    :host .groups-mode>.chat-pane {display:none!important}
+    :host .mobile-primary-nav {display:none}
+    @media(max-width:900px) {
+      :host .messenger-shell[class] {
+        display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+        grid-template-rows:minmax(0,1fr) auto!important;height:100dvh!important;
+        min-height:0!important;padding:0!important;overflow:hidden!important;
+      }
+      :host .messenger-shell[class]>.app-rail {display:none!important}
+      :host .messenger-shell[class]>.conversation-pane,
+      :host .messenger-shell[class]>.chat-pane.mobile-open,
+      :host .messenger-shell[class]>.calls-history-page,
+      :host .messenger-shell[class]>.groups-workspace-page {
+        grid-column:1!important;grid-row:1!important;height:100%!important;min-height:0!important;
+        max-height:100%!important;width:100%!important;box-sizing:border-box!important;
+      }
+      :host .messenger-shell:not(.chat-open):not(.calls-mode):not(.groups-mode)>.conversation-pane {
+        display:flex!important;flex-direction:column!important;
+      }
+      :host .conversation-pane>.pane-header,
+      :host .conversation-pane>.search-box,
+      :host .conversation-pane>.conversation-tabs {flex-shrink:0!important}
+      :host .conversation-pane>.conversation-list {flex:1 1 0!important;min-height:0!important;height:auto!important;padding-bottom:12px!important;overflow:auto!important}
+      :host .conversation-pane>app-workspace-chat-request-center {flex:1 1 0;min-height:0;width:100%}
+      :host .mobile-primary-nav {
+        grid-column:1;grid-row:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+        min-height:64px;padding:0 8px env(safe-area-inset-bottom,0px);box-sizing:content-box;
+        border-top:1px solid var(--chat-royal-line,#d5dded);border-radius:12px 12px 0 0;
+        background:var(--chat-header-bg,#fff);color:var(--chat-rail-text,#111);z-index:5;
+      }
+      :host .mobile-primary-nav a {position:relative;display:grid;place-items:center;align-content:center;gap:3px;min-height:64px;color:inherit;text-decoration:none;font-size:13px}
+      :host .mobile-primary-nav a>span {display:grid;place-items:center}
+      :host .mobile-primary-nav svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      :host .mobile-primary-nav a.active::before {content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);width:46px;height:3px;border-radius:0 0 4px 4px;background:currentColor}
+      :host .mobile-primary-nav a:focus-visible {outline:2px solid currentColor;outline-offset:-4px;border-radius:6px}
+      :host .groups-workspace-page {padding:22px 16px!important;overflow:auto!important}
+      :host .calls-history-page {padding:0!important;overflow:hidden!important;grid-template-rows:auto auto minmax(0,1fr)!important}
+      :host .calls-history-header {gap:12px!important;padding:22px 16px 12px!important;align-items:center!important}
+      :host .calls-history-header::before {content:none!important}
+      :host .calls-history-header .call-refresh-label {display:none!important}
+      :host .calls-history-header>div {min-width:0}
+      :host .calls-history-header h1 {font-size:26px!important;font-weight:700!important;line-height:1.2!important;margin:0!important}
+      :host .calls-history-header p {display:block!important;margin:7px 0 0!important;font-size:13px!important;line-height:1.5!important}
+      :host .calls-history-header>button {display:grid!important;place-items:center!important;flex:0 0 44px!important;width:44px!important;height:44px!important;padding:0!important;font-size:0!important;border-radius:10px!important}
+      :host .calls-history-toolbar {display:grid!important;gap:12px!important;padding:4px 16px 16px!important}
+      :host .calls-history-toolbar>label {position:static!important;display:flex!important;width:100%!important;min-width:0!important;height:44px!important;gap:8px!important;padding:0 12px!important;border:1px solid var(--chat-royal-line,#d5dded)!important;border-radius:10px!important;background:#fff!important;box-sizing:border-box!important}
+      :host .calls-history-toolbar>label span {font-size:22px!important;flex-shrink:0}
+      :host .calls-history-toolbar>label input {display:block!important;min-width:0!important;width:100%!important;font-size:16px!important}
+      :host .calls-history-toolbar>div {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;width:100%!important}
+      :host .calls-history-toolbar>div button {display:block!important;min-width:0!important;min-height:42px!important;padding:8px 4px!important;border:1px solid var(--chat-royal-line,#d5dded)!important;border-radius:8px!important;font-size:12px!important;line-height:18px!important;font-weight:600!important}
+      :host .calls-history-list {min-height:0!important;overflow:auto!important}
+      :host .calls-history-list::before {content:none!important}
+      :host .call-history-row {grid-template-columns:44px minmax(0,1fr) 44px!important;gap:7px 12px!important;min-height:0!important;padding:16px!important}
+      :host .call-history-avatar {grid-column:1;grid-row:1/3;width:44px!important;height:44px!important;align-self:start}
+      :host .call-history-copy {grid-column:2;grid-row:1}
+      :host .call-history-copy strong {font-size:15px!important;font-weight:600!important}
+      :host .call-history-copy p {font-size:12px!important;line-height:18px!important;flex-wrap:wrap}
+      :host .call-history-meta {grid-column:2!important;grid-row:2!important;text-align:left!important;font-size:11px!important;line-height:17px!important;gap:2px}
+      :host .call-history-meta small {display:block!important}
+      :host .call-history-actions {grid-column:3!important;grid-row:1/3!important;align-self:center!important}
+      :host .call-history-actions button.redial {width:44px!important;height:44px!important;border-radius:50%!important}
+      :host .call-history-actions button.redial span {font-size:22px!important}
+      :host .call-history-state {margin:0!important;padding:48px 24px!important;line-height:1.6!important}
+    }
+
+    @media(max-width:700px) {
+      :host .messenger-shell .pane-header {
+        flex-wrap:wrap!important;height:auto!important;min-height:100px!important;
+        padding:12px 20px!important;gap:8px 12px!important;
+      }
+      :host .pane-header .pane-title-breadcrumb {
+        display:flex!important;order:-1;flex:0 0 100%;min-width:0;margin:0;
+        min-height:24px;font-size:14px;line-height:24px;
+      }
+      :host .pane-header .pane-title-breadcrumb strong {margin:0!important}
+    }
+
+    :host .groups-hub-header .chat-section-breadcrumb,
+    :host .calls-history-header .chat-section-breadcrumb {
+      display:flex!important;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px;
+      color:inherit;font-size:14px;line-height:22px;
+    }
+    :host .chat-section-breadcrumb a {color:inherit;text-decoration:none}
+    :host .chat-section-breadcrumb a:hover {text-decoration:underline;text-underline-offset:3px}
+    :host .chat-section-breadcrumb strong {font-size:inherit!important;font-weight:700}
+    :host .chat-title:focus-visible {outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+    @media(min-width:901px) {
+      :host .messenger-shell:not(.calls-mode):not(.groups-mode):not(.request-center-mode)>.conversation-pane {display:flex!important;flex-direction:column;min-height:0}
+      :host .conversation-pane>.pane-header {flex-shrink:0}
+      :host .conversation-pane>.search-box {flex-shrink:0;margin:18px 29px 22px!important}
+      :host .conversation-pane>.conversation-list {flex:1 1 0;min-height:0;height:auto!important}
+    }
+
+    /* The wrapper owns the search border and keyboard focus treatment. */
+    :host .messenger-shell .calls-history-toolbar>label input,
+    :host .messenger-shell .calls-history-toolbar>label input:focus,
+    :host .messenger-shell .calls-history-toolbar>label input:focus-visible {
+      border:0!important;border-radius:0!important;background:transparent!important;
+      box-shadow:none!important;outline:0!important;padding:0!important;min-height:24px;
+    }
+    :host .messenger-shell .calls-history-toolbar>label:focus-within {
+      border-color:var(--chat-royal,#4263eb)!important;
+      box-shadow:0 0 0 2px var(--chat-royal,#4263eb)!important;
+    }
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {

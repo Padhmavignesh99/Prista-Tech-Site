@@ -178,7 +178,6 @@ export const routes: Routes = [
   { path: 'admin/product-subcategories/new', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/product-subcategories/:id', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/home-ads/small-banner/:id', component: AdminSmallBannerPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/site-content', loadComponent: () => import('./pages/admin-site-content.page').then((m) => m.AdminSiteContentPageComponent), canActivate: [adminGuard] },
   { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard] },
   { path: '**', redirectTo: '' }
 ];

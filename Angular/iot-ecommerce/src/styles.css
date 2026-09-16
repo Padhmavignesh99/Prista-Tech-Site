@@ -1809,7 +1809,13 @@ body:has(app-account-licenses-redesign-page){padding:0!important;background:#f7f
   --app-button-shadow: 0 6px 16px rgba(15, 23, 42, 0.13);
 }
 
-html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity) {
+/* Auth text links retain their transparent component styling. */
+html body .app-shell .content-shell .page-container :is(app-login-page, app-register-page) button.text-link {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-page)) :is(button, .button):not(#_app_button_theme_specificity):not(:where(app-login-page .text-link, app-register-page .text-link)) {
   border-color: var(--app-button-orange) !important;
   background-color: #ffffff !important;
   color: var(--app-button-orange) !important;
@@ -1834,7 +1840,7 @@ html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-
   :hover,
   :focus-visible,
   :active
-):not(:disabled):not([aria-disabled='true']) {
+):not(:disabled):not([aria-disabled='true']):not(:where(app-login-page .text-link, app-register-page .text-link)) {
   border-color: var(--app-button-orange) !important;
   background-color: var(--app-button-orange) !important;
   color: #ffffff !important;

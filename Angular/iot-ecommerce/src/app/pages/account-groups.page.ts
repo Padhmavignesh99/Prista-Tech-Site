@@ -1080,6 +1080,23 @@ type GroupsMenu = 'groups' | 'invites';
     .invite-new-selection{display:grid!important;grid-template-columns:38px minmax(0,1fr) 32px!important;align-items:center!important;gap:11px!important;padding:12px!important;border:1px solid #9fd8c2!important;border-radius:10px!important;background:#f3fff9!important}.invite-new-selection>button{width:32px!important;height:32px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#b42318!important;font-size:22px!important;cursor:pointer!important}.invite-new-error{margin:0!important;padding:11px 13px!important;border-radius:8px!important;background:#fff1f2!important;color:#b42318!important;font-size:13px!important}
     .invite-new-actions{display:flex!important;justify-content:flex-end!important;gap:12px!important;padding:18px 26px!important;border-top:1px solid #e2e8f0!important;background:#f8fafc!important}.invite-new-actions button{min-width:128px!important;height:44px!important;border-radius:9px!important;font-size:14px!important;font-weight:700!important;cursor:pointer!important}.invite-new-cancel{border:1px solid #cbd5e1!important;background:#fff!important;color:#344258!important}.invite-new-send{border:0!important;background:#ff510b!important;color:#fff!important}.invite-new-send:disabled{background:#94a3b8!important;cursor:not-allowed!important}
     @media(max-width:700px){.invite-member-button{display:flex!important;width:100%!important}.invite-new-backdrop{padding:12px!important}.invite-new-modal{max-height:calc(100dvh - 24px)!important;border-radius:13px!important}.invite-new-head,.invite-new-body{padding:20px!important}.invite-new-actions{display:grid!important;grid-template-columns:1fr 1fr!important;padding:16px 20px!important}.invite-new-actions button{min-width:0!important;width:100%!important}}
+
+    /* Mobile group lists: clear row separation and balanced profile/name spacing. */
+    @media(max-width:700px){
+      .account-switch-list{gap:16px!important;padding:6px 0 10px!important}
+      .account-switch-card{grid-template-columns:52px minmax(0,1fr) auto!important;column-gap:16px!important;min-height:88px!important;padding:15px 18px!important}
+      .account-switch-copy{padding:0 2px!important}
+
+      .groups-grid{gap:20px!important;padding:10px 0 18px!important;margin-bottom:22px!important}
+      .group-card-link{display:grid!important;grid-template-columns:62px minmax(0,1fr) auto!important;grid-template-rows:auto auto auto auto!important;column-gap:16px!important;row-gap:14px!important;min-height:0!important;height:auto!important;padding:20px!important}
+      .group-card-link .card-top{display:contents!important;margin:0!important}
+      .group-card-link .group-card-photo,.group-card-link .group-icon{grid-column:1!important;grid-row:1!important;align-self:center!important;width:62px!important;height:62px!important;margin:0!important}
+      .group-card-link .activity-pill{grid-column:3!important;grid-row:1!important;align-self:center!important;justify-self:end!important;white-space:nowrap!important}
+      .group-card-link h3{grid-column:2!important;grid-row:1!important;align-self:center!important;min-width:0!important;margin:0!important;padding:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:normal!important;line-height:1.35!important}
+      .group-card-link .group-desc{grid-column:1/-1!important;grid-row:2!important;margin:2px 0 0!important;padding:0!important}
+      .group-card-link .member-line{grid-column:1/-1!important;grid-row:3!important;margin:0!important;padding:14px 0!important}
+      .group-card-link .mobile-card-actions{grid-column:1/-1!important;grid-row:4!important;margin:0!important;padding:0!important}
+    }
   `]
 })
 export class AccountGroupsPageComponent implements OnInit {

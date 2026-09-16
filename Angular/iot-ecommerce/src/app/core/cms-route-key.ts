@@ -9,6 +9,6 @@ const patterns: Array<[RegExp, string]> = [
 
 export function cmsRouteKey(url: string): string | null {
   const path = ('/' + url.split(/[?#]/)[0].split('/').filter(Boolean).join('/')).toLowerCase();
-  if (path === '/admin/site-content' || /^\/(solutions|support|technologies)(\/|$)/.test(path) || /^\/pages\//.test(path)) return null;
+  if (/^\/(solutions|support|technologies)(\/|$)/.test(path) || /^\/pages\//.test(path)) return null;
   return exact[path] ?? patterns.find(([pattern]) => pattern.test(path))?.[1] ?? null;
 }
