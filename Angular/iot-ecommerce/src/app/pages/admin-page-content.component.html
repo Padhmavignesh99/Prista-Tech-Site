@@ -1,5 +1,5 @@
 <section class="page-content-admin">
-  <header class="editor-heading"><div><span class="eyebrow">WEBSITE</span><h2>Page Content</h2><p>Choose a page, add text and images, and save to publish.</p></div></header>
+  <header class="editor-heading"><div><span class="eyebrow">WEBSITE</span><h2>Page Content</h2><p>Choose a page to view, update, delete, or publish its content.</p></div></header>
   <div class="editor-layout">
     <aside class="page-selector">
       <label for="content-page-selector">Choose a page</label>
@@ -11,53 +11,85 @@
           </optgroup>
         }
       </select>
-      @if (loadingOptions()) { <p role="status">Loading pages…</p> }
+      @if (loadingOptions()) { <p role="status">Loading pages...</p> }
       @if (catalogError()) { <p class="error" role="alert">{{ catalogError() }}</p><button type="button" (click)="loadOptions()">Retry page list</button> }
-      @if (selectedPath) { <p class="page-path">{{ selectedPath }}</p><a class="view-page" [href]="selectedPath" target="_blank" rel="noopener">View Page ↗</a> }
-      <p class="help">Saving replaces this page’s main content. Its menu link stays the same.</p>
+      @if (selectedPath) { <p class="page-path">{{ selectedPath }}</p><a class="view-page" [href]="selectedPath" target="_blank" rel="noopener">View public page &#8599;</a> }
+      <p class="help">Saving replaces this page's main content. Its menu link stays the same.</p>
     </aside>
+
     <div class="editor" [attr.aria-busy]="loading() || busy()">
       @if (!selectedPath) { <div class="empty"><h3>Select a page to get started</h3><p>Edit Solutions, Support, Technologies, or the Blog page.</p></div> }
-      @if (loading()) { <p role="status">Loading saved content…</p> }
-      @if (error()) { <div class="error" role="alert"><p>{{ error() }}</p>@if (!busy()) { <button type="button" (click)="reload()">Reload saved content</button> }</div> }
+      @if (loading()) { <p role="status">Loading saved content...</p> }
+      @if (error() && screen() !== 'edit') { <div class="error" role="alert"><p>{{ error() }}</p>@if (!busy()) { <button type="button" (click)="reload()">Reload saved content</button> }</div> }
       @if (success()) { <p class="success" role="status">{{ success() }}</p> }
-      @if (loaded()) {
-        <fieldset [disabled]="busy()">
-          <div class="page-title-field"><label for="content-page-title">Page title</label><input id="content-page-title" [(ngModel)]="title" (ngModelChange)="changed()" maxlength="180" required /></div>
-          @for (section of sections; track section.key; let index = $index) {
-            <section class="section-editor">
-              <header><h3>Section {{ index + 1 }}</h3><div class="reorder-actions">
-                <button type="button" [disabled]="index === 0" (click)="move(sections, index, -1)" [attr.aria-label]="'Move section ' + (index + 1) + ' up'">↑</button>
-                <button type="button" [disabled]="index === sections.length - 1" (click)="move(sections, index, 1)" [attr.aria-label]="'Move section ' + (index + 1) + ' down'">↓</button>
-                <button type="button" class="remove" (click)="removeSection(index)" [attr.aria-label]="'Remove section ' + (index + 1)">Remove</button>
-              </div></header>
-              <label [for]="'heading-' + section.key">Heading <small>(optional)</small></label>
-              <input [id]="'heading-' + section.key" [(ngModel)]="section.heading" (ngModelChange)="changed()" maxlength="200" />
-              <label [for]="'text-' + section.key">Text</label><textarea [id]="'text-' + section.key" [(ngModel)]="section.text" (ngModelChange)="changed()" rows="7" placeholder="Write the content for this section…"></textarea>
-              <label [for]="'images-' + section.key">Images <small>(optional)</small></label>
-              <input class="file-input" [id]="'images-' + section.key" type="file" accept="image/jpeg,image/png,image/webp" multiple (change)="addImages(section, $event)" />
-              <p class="help">JPEG, PNG, or WebP. Up to 5 MB per image.</p>
+
+      @if (loaded() && screen() === 'list') {
+        <section class="list-screen" aria-labelledby="content-list-title">
+          <header class="screen-header"><div><span class="eyebrow">{{ selectedLabel() }}</span><h3 id="content-list-title">Content list</h3><p>{{ hasPublishedContent() ? sections.length + ' content item' + (sections.length === 1 ? '' : 's') : 'No saved content yet' }}</p></div>
+            <button type="button" class="primary" (click)="addContent()" [disabled]="busy() || sections.length >= 50">+ Add content</button></header>
+          @if (hasPublishedContent()) {
+            <div class="content-table-wrap">
+              <table class="content-table">
+                <thead><tr><th scope="col">No.</th><th scope="col">Content</th><th scope="col">Preview</th>@if (isBlog()) { <th scope="col">Publish / upload date</th> }<th scope="col">Images</th><th scope="col">Actions</th></tr></thead>
+                <tbody>
+                  @for (section of sections; track section.key; let index = $index) {
+                    <tr>
+                      <td data-label="No.">{{ index + 1 }}</td><td data-label="Content"><strong>{{ section.heading || 'Untitled content' }}</strong></td><td data-label="Preview"><span class="table-preview">{{ contentSummary(section) }}</span></td>
+                      @if (isBlog()) { <td data-label="Publish date"><time [attr.datetime]="section.publishedOn">{{ section.publishedOn }}</time></td> }
+                      <td data-label="Images">{{ section.images.length }}</td>
+                      <td data-label="Actions"><div class="table-actions"><button type="button" (click)="viewContent(index)">View</button><button type="button" (click)="updateContent(index)">Update</button><button type="button" class="remove" (click)="requestDelete(index, $event)">Delete</button><button type="button" class="icon-action" [disabled]="index === 0 || busy()" (click)="moveContent(index, -1)" [attr.aria-label]="'Move content ' + (index + 1) + ' up'">&#8593;</button><button type="button" class="icon-action" [disabled]="index === sections.length - 1 || busy()" (click)="moveContent(index, 1)" [attr.aria-label]="'Move content ' + (index + 1) + ' down'">&#8595;</button></div></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else { <div class="content-empty"><h4>No content has been published for this page.</h4><p>Use Add content to create the first item.</p></div> }
+        </section>
+      }
+
+      @if (loaded() && screen() === 'view') {
+        @if (activeSection(); as section) {
+          <section class="detail-screen" aria-labelledby="content-view-title">
+            <header class="screen-header"><div><button type="button" class="back" (click)="showList()">&#8592; Back to content list</button><span class="eyebrow">READ ONLY</span><h3 id="content-view-title">{{ section.heading || 'Untitled content' }}</h3></div><div class="screen-actions"><a class="button-link" [href]="selectedPath" target="_blank" rel="noopener">View public page &#8599;</a><button type="button" class="primary" (click)="updateViewedContent()">Update</button></div></header>
+            <article class="content-view"><div class="view-meta"><span>Page</span><strong>{{ title }}</strong>@if (isBlog()) { <span>Publish / upload date</span><time [attr.datetime]="section.publishedOn">{{ section.publishedOn }}</time> }</div><p>{{ section.text }}</p>
+              @if (section.images.length) { <div class="view-gallery">@for (image of section.images; track image.key) { <figure><img [src]="image.preview" [alt]="image.altText" /><figcaption>{{ image.altText }}</figcaption></figure> }</div> }
+            </article>
+          </section>
+        }
+      }
+
+      @if (loaded() && screen() === 'edit') {
+        @if (activeSection(); as section) {
+          <section class="edit-screen" aria-labelledby="content-edit-title">
+            <header class="screen-header"><div><button type="button" class="back" (click)="cancelEdit()">&#8592; Back to content list</button><span class="eyebrow">CONTENT EDITOR</span><h3 id="content-edit-title">{{ section.heading || 'Content details' }}</h3></div></header>
+            <fieldset [disabled]="busy()">
+              <label for="content-page-title">Page title</label><input id="content-page-title" [(ngModel)]="title" (ngModelChange)="changed()" maxlength="180" required />
+              <label [for]="'heading-' + section.key">Heading <small>(optional)</small></label><input [id]="'heading-' + section.key" [(ngModel)]="section.heading" (ngModelChange)="changed()" maxlength="200" />
+              @if (isBlog()) { <label [for]="'published-on-' + section.key">Publish / upload date</label><input [id]="'published-on-' + section.key" type="date" [(ngModel)]="section.publishedOn" (ngModelChange)="changed()" required /> }
+              <label [for]="'text-' + section.key">Text</label><textarea [id]="'text-' + section.key" [(ngModel)]="section.text" (ngModelChange)="changed()" rows="9" placeholder="Write the content for this item..."></textarea>
+              <label [for]="'images-' + section.key">Images <small>(optional)</small></label><input class="file-input" [id]="'images-' + section.key" type="file" accept="image/jpeg,image/png,image/webp" multiple (change)="addImages(section, $event)" /><p class="help">JPEG, PNG, or WebP. Up to 5 MB per image.</p>
               <div class="image-list">
                 @for (image of section.images; track image.key; let imageIndex = $index) {
                   <article class="image-editor"><img [src]="image.preview" [alt]="image.altText || 'Image preview'" />
-                    <div><label [for]="'alt-' + image.key">Alternative text</label><input [id]="'alt-' + image.key" [(ngModel)]="image.altText" (ngModelChange)="changed()" maxlength="300" required placeholder="Describe the image" />
-                      <div class="reorder-actions">
-                        <button type="button" [disabled]="imageIndex === 0" (click)="move(section.images, imageIndex, -1)" [attr.aria-label]="'Move image ' + (imageIndex + 1) + ' earlier'">↑</button>
-                        <button type="button" [disabled]="imageIndex === section.images.length - 1" (click)="move(section.images, imageIndex, 1)" [attr.aria-label]="'Move image ' + (imageIndex + 1) + ' later'">↓</button>
-                        <button type="button" class="remove" (click)="removeImage(section, imageIndex)" [attr.aria-label]="'Remove image ' + (imageIndex + 1)">Remove image</button>
-                      </div>
+                    <div><label [for]="'alt-' + image.key">Alternative text <small>(optional)</small></label><input [id]="'alt-' + image.key" [(ngModel)]="image.altText" (ngModelChange)="changed()" maxlength="300" placeholder="Describe the image" />
+                      <div class="reorder-actions"><button type="button" [disabled]="imageIndex === 0" (click)="move(section.images, imageIndex, -1)" [attr.aria-label]="'Move image ' + (imageIndex + 1) + ' earlier'">&#8593;</button><button type="button" [disabled]="imageIndex === section.images.length - 1" (click)="move(section.images, imageIndex, 1)" [attr.aria-label]="'Move image ' + (imageIndex + 1) + ' later'">&#8595;</button><button type="button" class="remove" (click)="removeImage(section, imageIndex)">Remove image</button></div>
                     </div>
                   </article>
                 }
               </div>
-            </section>
-          }
-          <button type="button" (click)="addSection()" [disabled]="sections.length >= 50">+ Add section</button>
-        </fieldset>
-        <footer><div><span role="status">{{ busy() ? progress() : dirty() ? 'Unsaved changes' : 'All changes saved' }}</span>
-          @if (busy() && uploadTotal()) { <progress [value]="uploaded()" [max]="uploadTotal()" aria-label="Images uploaded"></progress> }
-        </div><button type="button" class="save" (click)="save()" [disabled]="busy() || !dirty()">{{ busy() ? 'Saving…' : 'Save' }}</button></footer>
+            </fieldset>
+            <footer class="edit-footer">
+              @if (error()) { <div class="error save-error" role="alert">{{ error() }}</div> }
+              <div><span role="status">{{ busy() ? progress() : dirty() ? 'Unsaved changes' : 'No changes yet' }}</span>@if (busy() && uploadTotal()) { <progress [value]="uploaded()" [max]="uploadTotal()" aria-label="Images uploaded"></progress> }</div>
+              <div class="footer-actions"><button type="button" (click)="cancelEdit()" [disabled]="busy()">Cancel</button><button type="button" class="save" (click)="save()" [disabled]="busy() || !dirty()">{{ busy() ? 'Saving...' : 'Save content' }}</button></div>
+            </footer>
+          </section>
+        }
       }
     </div>
   </div>
+
+  @if (deleteTarget(); as target) {
+    <div class="dialog-backdrop" (click)="closeDeleteDialog()"><section class="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-content-title" aria-describedby="delete-content-description" (click)="$event.stopPropagation()"><span class="dialog-icon" aria-hidden="true">!</span><h3 id="delete-content-title">Delete content?</h3><p id="delete-content-description">Delete <strong>{{ target.heading || 'this content item' }}</strong>? @if (sections.length === 1) { The original page layout will become live again. } @else { This change will be published immediately. }</p><div class="dialog-actions"><button id="cancel-content-delete" type="button" (click)="closeDeleteDialog()">Cancel</button><button id="confirm-content-delete" type="button" class="danger" style="background:#b42318 !important;color:#fff !important;border-color:#b42318 !important" (click)="confirmDelete()">Delete</button></div></section></div>
+  }
 </section>

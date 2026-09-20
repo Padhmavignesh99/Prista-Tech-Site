@@ -2146,3 +2146,29 @@ html body .app-shell .content-shell .page-container app-account-groups-page .syn
   width: 100% !important;
   margin: 0 !important;
 }
+
+/* The editorial Blog controls intentionally use a monochrome publication palette. */
+html body .app-shell.blog-route app-blog-page .mobile-masthead button {
+  background-color: #eeeeec !important;
+  color: #55585d !important;
+}
+
+html body .app-shell.blog-route app-blog-page .mobile-masthead button.active {
+  background-color: #050505 !important;
+  color: #ffffff !important;
+}
+
+html body .app-shell.blog-route app-blog-page .release button,
+html body .app-shell.blog-route app-blog-page .mobile-report button {
+  background-color: #ffffff !important;
+  color: #191919 !important;
+}
+
+html body .app-shell.blog-route app-blog-page .subscribe button {
+  background-color: #050505 !important;
+  color: #ffffff !important;
+}
+
+html body .app-shell.blog-route app-blog-page .mobile-report header strong {
+  color: #ffffff !important;
+}

@@ -50,10 +50,10 @@ public partial class CmsController
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<PageContentEditorDto>> SavePageContent(SavePageContentRequest request)
     {
-        var validation = ValidatePageContent(request.Content);
-        if (validation is not null) return BadRequest(validation);
         var path = NormalizePath(request.Path);
         if (!await IsEditableContentPath(path)) return BadRequest("Choose an existing Solutions, Support, Technologies submenu page or Blog.");
+        var validation = ValidatePageContent(request.Content, path == "/blog");
+        if (validation is not null) return BadRequest(validation);
         // The serializable transaction coordinates writers, including the
         // first save of a missing record. One SaveChanges publishes the complete document.
         return await db.Database.CreateExecutionStrategy().ExecuteAsync<ActionResult<PageContentEditorDto>>(async () =>
@@ -79,7 +79,8 @@ public partial class CmsController
             var draft = Draft(page);
             var nextVersion = page.Revisions.Select(x => x.Version).DefaultIfEmpty().Max() + 1;
             var content = new PageContentDocumentDto(request.Content.Title.Trim(), request.Content.Sections.Select(section =>
-                new PageContentSectionDto(section.Heading?.Trim(), section.Text.Trim(), section.Images.Select(image => new PageContentImageDto(image.MediaId, image.AltText.Trim())).ToArray())).ToArray());
+                new PageContentSectionDto(section.Heading?.Trim(), section.Text.Trim(), section.Images.Select(image => new PageContentImageDto(image.MediaId, image.AltText.Trim())).ToArray(),
+                    path == "/blog" ? section.PublishedOn : null)).ToArray());
             var json = JsonSerializer.Serialize(content, ContentJsonOptions);
             var replacement = new CmsPageRevision { Status = "published", Version = nextVersion, PublishedAtUtc = DateTime.UtcNow };
             foreach (var block in published?.Blocks.Where(x => x.Region != "main") ?? []) replacement.Blocks.Add(CloneContentBlock(block));
@@ -97,6 +98,55 @@ public partial class CmsController
             await db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
             return Ok(new PageContentEditorDto(path, ContentRevisionToken(page), content));
+        });
+    }
+
+    [HttpDelete("admin/page-content")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<PageContentEditorDto>> DeletePageContent([FromQuery] string path, [FromQuery] string revisionToken)
+    {
+        path = NormalizePath(path);
+        if (!await IsEditableContentPath(path)) return BadRequest("Choose an existing Solutions, Support, Technologies submenu page or Blog.");
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync<ActionResult<PageContentEditorDto>>(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
+            var page = await PageQuery().FirstOrDefaultAsync(x => x.Path == path);
+            if (page is null) return Ok(new PageContentEditorDto(path, "new", null));
+            if (page.DeletedAtUtc is not null) return Conflict("Restore this page before deleting its content.");
+            if (ContentRevisionToken(page) != revisionToken)
+                return Conflict("This page changed since you opened it. Reload the saved content before deleting it.");
+            var published = Published(page);
+            if (ReadPageContent(published) is null)
+                return Ok(new PageContentEditorDto(path, ContentRevisionToken(page), null));
+
+            var draft = Draft(page);
+            var archivedWithoutReplacement = page.Revisions.Where(x => x.Status == "archived" &&
+                !x.Blocks.Any(block => block.Region == "main" && block.BlockType == "pageContent"));
+            var priorPublishedRevision = archivedWithoutReplacement.Where(x => x.PublishedAtUtc != null)
+                .OrderByDescending(x => x.Version).FirstOrDefault()
+                ?? archivedWithoutReplacement.OrderBy(x => x.Version).FirstOrDefault();
+            var priorPublishedMain = priorPublishedRevision?.Blocks.Where(x => x.Region == "main") ?? [];
+            var priorDraftMain = archivedWithoutReplacement.OrderByDescending(x => x.Version)
+                .FirstOrDefault()?.Blocks.Where(x => x.Region == "main") ?? [];
+            var nextVersion = page.Revisions.Select(x => x.Version).DefaultIfEmpty().Max() + 1;
+
+            var replacement = new CmsPageRevision { Status = "published", Version = nextVersion, PublishedAtUtc = DateTime.UtcNow };
+            foreach (var block in published?.Blocks.Where(x => x.Region != "main") ?? []) replacement.Blocks.Add(CloneContentBlock(block));
+            foreach (var block in priorPublishedMain) replacement.Blocks.Add(CloneContentBlock(block));
+            foreach (var old in page.Revisions.Where(x => x.Status == "published")) old.Status = "archived";
+            page.Revisions.Add(replacement);
+
+            var nextDraft = new CmsPageRevision { Status = "draft", Version = nextVersion + 1 };
+            foreach (var block in (draft ?? published)?.Blocks.Where(x => x.Region != "main") ?? []) nextDraft.Blocks.Add(CloneContentBlock(block));
+            foreach (var block in priorDraftMain) nextDraft.Blocks.Add(CloneContentBlock(block));
+            foreach (var old in page.Revisions.Where(x => x.Status == "draft")) old.Status = "archived";
+            page.Revisions.Add(nextDraft);
+            page.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            if (transaction is not null) await transaction.CommitAsync();
+            return Ok(new PageContentEditorDto(path, ContentRevisionToken(page), null));
         });
     }
 
@@ -127,7 +177,7 @@ public partial class CmsController
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot)));
     }
 
-    private static string? ValidatePageContent(PageContentDocumentDto? content)
+    private static string? ValidatePageContent(PageContentDocumentDto? content, bool requirePublishDate = false)
     {
         if (content is null || string.IsNullOrWhiteSpace(content.Title) || content.Title.Length > 180) return "Enter a page title of up to 180 characters.";
         if (content.Sections is null || content.Sections.Count is < 1 or > 50 || !content.Sections.Any(x => x is not null && !string.IsNullOrWhiteSpace(x.Text))) return "Add at least one section containing text (up to 50 sections).";
@@ -135,7 +185,8 @@ public partial class CmsController
         {
             if (section is null || section.Text is null || section.Heading?.Length > 200 || section.Images is null || section.Images.Count > 100) return "A section has invalid text, heading, or images.";
             if (string.IsNullOrWhiteSpace(section.Text) && section.Images.Count == 0) return "Each section needs text or an image.";
-            if (section.Images.Any(x => x is null || x.MediaId <= 0 || string.IsNullOrWhiteSpace(x.AltText) || x.AltText.Length > 300)) return "Every image needs a valid upload and alternative text of up to 300 characters.";
+            if (requirePublishDate && section.PublishedOn is null) return "Choose a publish or upload date for every Blog content item.";
+            if (section.Images.Any(x => x is null || x.MediaId <= 0 || x.AltText?.Length > 300)) return "Every image needs a valid upload; optional alternative text can contain up to 300 characters.";
         }
         return JsonSerializer.Serialize(content, ContentJsonOptions).Length > 100_000 ? "The page content is too large (maximum 100,000 characters)." : null;
     }

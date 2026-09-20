@@ -14,11 +14,11 @@ public record UpdateCmsPageRequest(string Title, string Path, string Audience, s
 public record UpsertCmsBlockRequest(int? CmsBlockId, string BlockType, string Region, int SortOrder, JsonElement Content);
 public record ReorderCmsBlocksRequest(IReadOnlyList<int> BlockIds, string Region);
 public record UpsertCmsNavigationRequest(int? CmsNavigationItemId, int CmsPageId, string Location, string GroupKey, string Label, string Audience, int SortOrder, bool IsVisible);
-public record UploadCmsMediaRequest(string FileName, string ContentType, string Base64Data, string AltText);
+public record UploadCmsMediaRequest(string FileName, string ContentType, string Base64Data, string? AltText);
 public record CmsMediaDto(int CmsMediaAssetId, string FileName, string ContentType, string AltText, string DataUrl);
 
 public record PageContentImageDto(int MediaId, string AltText);
-public record PageContentSectionDto(string? Heading, string Text, IReadOnlyList<PageContentImageDto> Images);
+public record PageContentSectionDto(string? Heading, string Text, IReadOnlyList<PageContentImageDto> Images, DateOnly? PublishedOn = null);
 public record PageContentDocumentDto(string Title, IReadOnlyList<PageContentSectionDto> Sections);
 public record PageContentOptionDto(string SectionKey, string GroupTitle, string Label, string Path);
 public record PageContentEditorDto(string Path, string RevisionToken, PageContentDocumentDto? Content);

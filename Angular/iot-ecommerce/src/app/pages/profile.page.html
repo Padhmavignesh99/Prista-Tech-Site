@@ -1,3 +1,6 @@
+@if (profilePhotoSource(); as source) {
+  <app-workspace-chat-photo-editor [source]="source" title="Adjust profile picture" previewLabel="Profile picture crop preview" (applied)="applyProfilePhotoCrop($event)" (cancelled)="cancelProfilePhotoAdjustment()" />
+}
 <main class="profile-page">
   <header class="desktop-page-header">
     <nav aria-label="Breadcrumb"><a routerLink="/account">Account</a><span>/</span><strong>Account Profile</strong></nav>
@@ -17,7 +20,7 @@
       <section class="panel personal-panel" id="personal">
         <header class="panel-header"><h2>Personal Information</h2></header>
         <div class="panel-body">
-          <div class="desktop-photo-row"><span class="field-kicker">PROFILE PICTURE</span><div class="photo-controls"><div class="profile-avatar">@if (profilePreviewSrc()) { <img [src]="profilePreviewSrc()" alt="Profile picture" /> } @else { <span>{{ initials() }}</span> }</div><label for="profile-photo-desktop" class="choose-file">Choose<br />File</label><button type="button" class="link-button" (click)="profileImageDataUrl = ''">Remove</button><small>Allowed formats: PNG, JPG, or SVG up to 5MB. 400x400 recommended.</small></div></div>
+          <div class="desktop-photo-row"><span class="field-kicker">PROFILE PICTURE</span><div class="photo-controls"><div class="profile-avatar">@if (profilePreviewSrc()) { <img [src]="profilePreviewSrc()" alt="Profile picture" /> } @else { <span>{{ initials() }}</span> }</div><label for="profile-photo-desktop" class="choose-file">Choose<br />File</label><button type="button" class="link-button" (click)="removeProfileImage()">Remove</button><small>Allowed formats: PNG, JPG, or SVG up to 5MB. The picture can be positioned before saving.</small></div></div>
           <input id="profile-photo-desktop" class="file-input" type="file" accept="image/png,image/jpeg,image/svg+xml" (change)="onImageSelected($event)" /><input id="profile-photo-mobile" class="file-input" type="file" accept="image/png,image/jpeg,image/svg+xml" (change)="onImageSelected($event)" />
           <div class="form-grid">
             <label><span>Full Name</span><span class="input-wrap"><input [(ngModel)]="fullName" /><i class="material-symbols-outlined mobile-only">person</i></span></label>
@@ -27,7 +30,7 @@
             <label><span><span class="desktop-label">Direct Phone Number</span><span class="mobile-label">Mobile Contact</span></span><span class="input-wrap"><input value="+91 98400 12345" /><i class="material-symbols-outlined mobile-only">phone</i></span></label>
             <label class="desktop-only"><span>Default Telemetry Timezone</span><span class="input-wrap"><select><option>(UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi</option></select><i class="material-symbols-outlined">expand_more</i></span></label>
           </div>
-          <div class="mobile-upload"><span>Upload New Picture</span><label for="profile-photo-mobile"><i class="material-symbols-outlined">image</i><span><b>Choose avatar image</b><small>JPG, PNG or GIF (Max. 4MB)</small></span><em>Browse</em></label></div>
+          <div class="mobile-upload"><span>Upload New Picture</span><label for="profile-photo-mobile"><i class="material-symbols-outlined">image</i><span><b>Choose avatar image</b><small>JPG, PNG or SVG (Max. 5MB)</small></span><em>Browse</em></label></div>
           <div class="form-actions"><button type="button" class="cancel-button desktop-only" (click)="cancelChanges()">Cancel Changes</button><button type="button" class="save-button" (click)="save()" [disabled]="loading()"><i class="material-symbols-outlined">check</i>{{ loading() ? 'Saving...' : 'Save Profile Changes' }}</button></div>
         </div>
       </section>

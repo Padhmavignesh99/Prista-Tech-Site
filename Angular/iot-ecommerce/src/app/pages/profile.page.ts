@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
@@ -7,17 +7,18 @@ import { AuthService } from '../core/auth.service';
 import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import { GroupItem, Subscription, UserAddress } from '../core/models';
 import { ToastService } from '../core/toast.service';
+import { WorkspaceChatPhotoEditorComponent } from './workspace-chat/workspace-chat-photo-editor.component';
 
 type ProfileSection = 'personal' | 'addresses' | 'danger';
 
 @Component({
   selector: 'app-profile-page',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, WorkspaceChatPhotoEditorComponent],
   templateUrl: './profile.page.html',
   styleUrl: './profile.page.css'
 })
-export class ProfilePageComponent implements OnInit {
+export class ProfilePageComponent implements OnInit, OnDestroy {
   readonly loading = signal(false);
   readonly email = signal('');
   readonly addresses = signal<UserAddress[]>([]);
@@ -28,6 +29,7 @@ export class ProfilePageComponent implements OnInit {
   readonly createdGroups = signal<GroupItem[]>([]);
   readonly initials = computed(() => this.nameInitials(this.fullName || this.auth.currentUser() || 'PV'));
   readonly activeSection = signal<ProfileSection>('personal');
+  readonly profilePhotoSource = signal<string | null>(null);
   fullName = '';
   profileImageDataUrl = '';
   deleteAccountPassword = '';
@@ -35,6 +37,8 @@ export class ProfilePageComponent implements OnInit {
   confirmSubscriptionImpact = false;
   confirmGroupImpact = false;
   showPassword = false;
+  private profilePhotoSequence = 0;
+  private profilePhotoReader?: FileReader;
 
   constructor(
     private readonly api: ApiService,
@@ -62,22 +66,51 @@ export class ProfilePageComponent implements OnInit {
     this.loadAccountImpact();
   }
 
+  ngOnDestroy(): void { this.discardProfilePhotoAdjustment(); }
+
   onImageSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const file = input.files?.[0]; input.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      this.toast.show('Profile image must be 5 MB or smaller.');
-      input.value = '';
+    this.discardProfilePhotoAdjustment();
+    if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
+      this.toast.show('Select a PNG, JPG, or SVG profile image.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => this.profileImageDataUrl = typeof reader.result === 'string' ? reader.result : '';
+    if (file.size > 5 * 1024 * 1024) {
+      this.toast.show('Profile image must be 5 MB or smaller.');
+      return;
+    }
+    const sequence = this.profilePhotoSequence;
+    const reader = this.profilePhotoReader = new FileReader();
+    reader.onload = () => {
+      if (sequence !== this.profilePhotoSequence) return;
+      this.profilePhotoReader = undefined;
+      if (typeof reader.result === 'string') this.profilePhotoSource.set(reader.result);
+    };
+    reader.onerror = () => {
+      if (sequence !== this.profilePhotoSequence) return;
+      this.profilePhotoReader = undefined;
+      this.toast.show('Unable to read this profile image. Choose another image.');
+    };
     reader.readAsDataURL(file);
-    input.value = '';
+  }
+
+  applyProfilePhotoCrop(dataUrl: string): void {
+    if (!this.profilePhotoSource()) return;
+    this.profileImageDataUrl = dataUrl;
+    this.profilePhotoSource.set(null);
+  }
+
+  cancelProfilePhotoAdjustment(): void { this.discardProfilePhotoAdjustment(); }
+
+  removeProfileImage(): void {
+    this.discardProfilePhotoAdjustment();
+    this.profileImageDataUrl = '';
   }
 
   save(): void {
+    if (this.loading() || this.profilePhotoSource()) return;
     if (!this.fullName.trim()) {
       this.toast.show('Full name is required.');
       return;
@@ -94,7 +127,7 @@ export class ProfilePageComponent implements OnInit {
     });
   }
 
-  cancelChanges(): void { void this.router.navigateByUrl('/account'); }
+  cancelChanges(): void { this.discardProfilePhotoAdjustment(); void this.router.navigateByUrl('/account'); }
   scrollToSection(event: Event, sectionId: ProfileSection): void {
     event.preventDefault();
     this.activeSection.set(sectionId);
@@ -184,6 +217,12 @@ export class ProfilePageComponent implements OnInit {
   }
   private nameInitials(name: string): string {
     return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('') || 'PV';
+  }
+  private discardProfilePhotoAdjustment(): void {
+    ++this.profilePhotoSequence;
+    this.profilePhotoReader?.abort();
+    this.profilePhotoReader = undefined;
+    this.profilePhotoSource.set(null);
   }
   private inferImageMimeFromBase64(base64: string): string {
     if (base64.startsWith('/9j/')) return 'image/jpeg';

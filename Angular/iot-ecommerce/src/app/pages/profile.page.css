@@ -52,3 +52,5 @@
   .desktop-page-header{margin-inline:-16px;padding-inline:16px}
 }
 .address-empty{grid-column:1/-1;margin:0;padding:24px;color:#71839b;font-size:13px}
+.profile-avatar,.mobile-avatar-shell{aspect-ratio:1;flex-shrink:0;overflow:hidden;border-radius:50%}
+.profile-avatar img,.mobile-avatar-shell img{display:block;width:100%;height:100%;max-height:100%;border-radius:50%;object-fit:cover}

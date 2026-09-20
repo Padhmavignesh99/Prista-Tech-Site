@@ -1,14 +1,14 @@
 import { ManagedPageContentComponent } from '../shared/managed-page-content.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { SiteContentEntry, SiteContentPage, SiteContentTrack } from '../core/models';
 
 @Component({
   selector: 'app-site-content-page',
-  imports: [ManagedPageContentComponent],
+  imports: [ManagedPageContentComponent, RouterLink],
   templateUrl: './site-content.page.html',
   styleUrl: './site-content.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -76,6 +76,15 @@ export class SiteContentPageComponent {
     if (!entry.heroImageBase64) return null;
     if (entry.heroImageBase64.startsWith('data:')) return entry.heroImageBase64;
     return `data:${entry.heroImageContentType || 'image/jpeg'};base64,${entry.heroImageBase64}`;
+  }
+
+  entryImage(entry: SiteContentEntry): string {
+    return this.heroImage(entry) || (entry.track === 'hardware' ? '/blog/hardware-iot-lab.png' : '/blog/software-app-platform.png');
+  }
+
+  detailLink(entry: SiteContentEntry): string[] {
+    const contentPage = this.page();
+    return ['/', contentPage?.section.sectionKey || 'solutions', contentPage?.topic?.slug || 'overview', entry.track];
   }
 
   retry(): void {

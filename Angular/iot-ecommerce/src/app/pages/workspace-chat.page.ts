@@ -1,3 +1,4 @@
+import { WorkspaceChatPhotoEditorComponent } from './workspace-chat/workspace-chat-photo-editor.component';
 import { WorkspaceChatReactionsComponent } from './workspace-chat/workspace-chat-reactions.component';
 import { WorkspaceChatMessageInfoComponent } from './workspace-chat/workspace-chat-message-info.component';
 import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
@@ -56,8 +57,12 @@ const CHAT_LIMITS = {
   selector: 'app-workspace-chat-page',
   host: { id: 'workspace-chat-page' },
   standalone: true,
-  imports: [WorkspaceChatReactionsComponent, WorkspaceChatMessageInfoComponent, FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
+  imports: [WorkspaceChatPhotoEditorComponent, WorkspaceChatReactionsComponent, WorkspaceChatMessageInfoComponent, FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
   template: `
+    @if (groupPhotoSource(); as source) {
+      <app-workspace-chat-photo-editor [source]="source" (applied)="applyGroupPhotoCrop($event)" (cancelled)="groupPhotoSource.set(null)" />
+    }
+
     @if (detailsMessage(); as message) {
       @if (messageDetails()?.kind === 'reactions') {
         <app-workspace-chat-reactions [message]="message" [currentUserId]="currentChatUserId()" [initialEmoji]="messageDetails()?.emoji || ''" (closed)="messageDetails.set(null)" (updated)="applyReactionUpdate($event)" />
@@ -482,13 +487,14 @@ const CHAT_LIMITS = {
                      <span class="group-info-image" [style.background]="groupPhotoDraft ? '#fff' : (group.color || '#d9e7f5')">@if (groupPhotoDraft) { <img [src]="groupPhotoDraft" [alt]="group.name" /> } @else { {{ initials(groupNameDraft || group.name) }} }</span>
                      @if (group.canManageMembers) { <button type="button" class="group-field-edit photo-edit" (click)="beginGroupInfoEdit('photo')" aria-label="Edit group photo"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> }
                    </div>
-                   @if (groupInfoEditingField() === 'photo') { <div class="group-field-editor photo-field-editor"><button type="button" class="secondary" (click)="groupPhotoInput.click()"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span> Choose photo</button>@if (groupPhotoDraft) { <button type="button" class="secondary" (click)="deleteGroupInfoPhoto(groupPhotoInput)"><span class="material-symbols-outlined" aria-hidden="true">delete</span> Remove</button> }<button type="button" class="field-save" (click)="saveGroupInfoField('photo')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button></div> }
+                   @if (groupInfoError()) { <p class="group-photo-error" role="alert">{{ groupInfoError() }}</p> }
+                   @if (groupInfoEditingField() === 'photo') { <div class="group-field-editor photo-field-editor"><button type="button" class="secondary" (click)="groupPhotoInput.click()"><span class="material-symbols-outlined" aria-hidden="true">photo_camera</span> Choose photo</button>@if (groupPhotoDraft) { <button type="button" class="secondary" (click)="deleteGroupInfoPhoto(groupPhotoInput)"><span class="material-symbols-outlined" aria-hidden="true">delete</span> Remove</button> }<button type="button" class="field-save" [disabled]="groupInfoSaving()" (click)="saveGroupInfoField('photo')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button></div> }
                    <div class="group-info-field">
                      <span><small>{{ isDirectChat() ? 'Contact name' : 'Group name' }}</small>@if (groupInfoEditingField() === 'name') { <input [(ngModel)]="groupNameDraft" name="groupName" aria-label="Group name" /> } @else { <strong>{{ group.name }}</strong> }</span>
-                     @if (group.canManageMembers) { @if (groupInfoEditingField() === 'name') { <button type="button" class="field-save" (click)="saveGroupInfoField('name')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('name')" aria-label="Edit group name"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }
+                     @if (group.canManageMembers) { @if (groupInfoEditingField() === 'name') { <button type="button" class="field-save" [disabled]="groupInfoSaving()" (click)="saveGroupInfoField('name')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('name')" aria-label="Edit group name"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }
                    </div>
-                   @if (!isDirectChat()) { <div class="group-info-field"><span><small>Group description</small>@if (groupInfoEditingField() === 'about') { <textarea [(ngModel)]="groupAboutDraft" name="groupAbout" rows="2" aria-label="Group description"></textarea> } @else { <strong>{{ group.about || 'No group description' }}</strong> }</span>@if (group.canManageMembers) { @if (groupInfoEditingField() === 'about') { <button type="button" class="field-save" (click)="saveGroupInfoField('about')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('about')" aria-label="Edit group description"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }</div> }
-                   @if (group.canManageMembers && !isDirectChat() && group.privacy !== 'channel' && group.privacy !== 'broadcast') { <div class="group-info-field"><span><small>Who can send messages</small>@if (groupInfoEditingField() === 'permission') { <select [(ngModel)]="groupMessagePermissionDraft" name="groupMessagePermission" aria-label="Who can send messages"><option value="all-members">All members</option><option value="admins-only">Only admins</option></select> } @else { <strong>{{ group.messagePermission === 'admins-only' ? 'Only admins' : 'All members' }}</strong> }</span>@if (groupInfoEditingField() === 'permission') { <button type="button" class="field-save" (click)="saveGroupInfoField('permission')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('permission')" aria-label="Edit message permission"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> }</div> }
+                   @if (!isDirectChat()) { <div class="group-info-field"><span><small>Group description</small>@if (groupInfoEditingField() === 'about') { <textarea [(ngModel)]="groupAboutDraft" name="groupAbout" rows="2" aria-label="Group description"></textarea> } @else { <strong>{{ group.about || 'No group description' }}</strong> }</span>@if (group.canManageMembers) { @if (groupInfoEditingField() === 'about') { <button type="button" class="field-save" [disabled]="groupInfoSaving()" (click)="saveGroupInfoField('about')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('about')" aria-label="Edit group description"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> } }</div> }
+                   @if (group.canManageMembers && !isDirectChat() && group.privacy !== 'channel' && group.privacy !== 'broadcast') { <div class="group-info-field"><span><small>Who can send messages</small>@if (groupInfoEditingField() === 'permission') { <select [(ngModel)]="groupMessagePermissionDraft" name="groupMessagePermission" aria-label="Who can send messages"><option value="all-members">All members</option><option value="admins-only">Only admins</option></select> } @else { <strong>{{ group.messagePermission === 'admins-only' ? 'Only admins' : 'All members' }}</strong> }</span>@if (groupInfoEditingField() === 'permission') { <button type="button" class="field-save" [disabled]="groupInfoSaving()" (click)="saveGroupInfoField('permission')">Save</button><button type="button" class="field-cancel" (click)="cancelGroupInfoEdit()">Cancel</button> } @else { <button type="button" class="group-field-edit" (click)="beginGroupInfoEdit('permission')" aria-label="Edit message permission"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button> }</div> }
                    <p>{{ isDirectChat() ? 'Private conversation' : 'Group · ' + (group.employeeCount || 0) + ' members' }}</p>
                  <div class="group-quick-actions">@if (group.canManageMembers) { <button type="button" (click)="focusGroupInviteSearch()"><span class="material-symbols-outlined" aria-hidden="true">group_add</span><small>Invite</small></button> }<button type="button" (click)="focusGroupMemberSearch()"><span class="material-symbols-outlined" aria-hidden="true">search</span><small>Search</small></button></div>
                    }
@@ -2790,6 +2796,30 @@ const CHAT_LIMITS = {
       border-color:var(--chat-royal,#4263eb)!important;
       box-shadow:0 0 0 2px var(--chat-royal,#4263eb)!important;
     }
+    /* Final avatar geometry and member action columns, shared by all themes. */
+    :host :is(.conversation-avatar,.group-avatar,.group-info-image,.details-image,.group-member-avatar,.message-avatar,.groups-hub-avatar,.call-history-avatar,.contact-qr-avatar,.video-lightbox-avatar,.mobile-list-avatar) {
+      aspect-ratio:1!important;flex-shrink:0!important;border-radius:50%!important;box-sizing:border-box!important;
+    }
+    :host :is(.conversation-avatar,.group-avatar,.group-info-image,.details-image,.group-member-avatar,.message-avatar,.groups-hub-avatar,.contact-qr-avatar,.video-lightbox-avatar,.mobile-list-avatar) {overflow:hidden!important}
+    :host :is(.conversation-avatar,.group-avatar,.group-info-image,.details-image,.group-member-avatar,.groups-hub-avatar,.call-history-avatar,.mobile-list-avatar) img {
+      display:block!important;width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;object-fit:cover!important;border-radius:50%!important;
+    }
+    :host .call-history-avatar i {border-radius:50%!important}
+    :host .group-member-row {grid-template-columns:56px minmax(0,1fr) auto 44px!important;align-items:center!important}
+    :host .group-member-row>.group-member-avatar {grid-column:1;grid-row:1}
+    :host .group-member-row>.group-member-copy {grid-column:2;grid-row:1;min-width:0}
+    :host .group-member-copy :is(strong,b,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    :host .group-member-row>.member-role {grid-column:3;grid-row:1;white-space:nowrap}
+    :host .group-member-row>.member-menu {grid-column:4;grid-row:1;justify-self:end;align-self:center!important}
+    :host .member-menu-trigger {width:44px!important;height:44px!important;display:grid!important;place-items:center!important;padding:0!important}
+    :host .group-photo-error {color:#b42318!important;font-size:14px;overflow-wrap:anywhere}
+    @media(max-width:480px) {
+      :host .group-member-row {grid-template-columns:40px minmax(0,1fr) auto 44px!important;gap:6px!important}
+      :host .group-member-avatar {width:40px!important;height:40px!important}
+      :host .group-member-copy small {font-size:12px!important}
+      :host .group-member-row>.member-role {font-size:11px!important;padding:4px!important}
+    }
+
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
@@ -2933,6 +2963,22 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    groupNameDraft = '';
    groupAboutDraft = '';
    groupPhotoDraft = '';
+   readonly groupPhotoSource = signal<string | null>(null);
+   readonly groupInfoError = signal('');
+   readonly groupInfoSaving = signal(false);
+   private groupPhotoSequence = 0;
+   private groupEditSequence = 0;
+   private groupPhotoReader?: FileReader;
+   private discardGroupPhotoAdjustment(): void {
+     ++this.groupPhotoSequence; ++this.groupEditSequence;
+     this.groupPhotoReader?.abort(); this.groupPhotoReader = undefined;
+     this.groupPhotoSource.set(null); this.groupInfoError.set('');
+   }
+   applyGroupPhotoCrop(dataUrl: string): void {
+     if (!this.selectedGroup()?.canManageMembers || this.groupInfoEditingField() !== 'photo' || !this.groupPhotoSource()) return;
+     this.groupPhotoDraft = dataUrl; this.groupPhotoSource.set(null);
+   }
+
    groupMessagePermissionDraft: 'all-members' | 'admins-only' = 'all-members';
    readonly groupInfoEditingField = signal<'name' | 'about' | 'permission' | 'photo' | null>(null);
    groupMemberSearch = '';
@@ -3211,6 +3257,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+     this.discardGroupPhotoAdjustment();
     if (this.scheduledCallBoundaryTimer) clearTimeout(this.scheduledCallBoundaryTimer);
     const groupId = this.selectedGroup()?.groupId;
     if (groupId) void this.realtime.leaveGroup(groupId);
@@ -3627,6 +3674,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
 
    openGroup(group: GroupItem, updateMobileRoute = true): void {
+     this.discardGroupPhotoAdjustment();
      if (this.isGroupAccount() && group.groupId !== this.groupAccountId()) return;
      if (updateMobileRoute && this.usesSeparateMobileConversationPage() && this.routedConversationId !== group.groupId) {
        void this.router.navigate(['/chat/conversation', group.groupId]);
@@ -3760,7 +3808,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    }
 
    closeMobileChat(): void { this.mobileChatOpen.set(false); }
-   closeChat(): void { const returnToListRoute = !!this.routedConversationId; const groupId = this.selectedGroup()?.groupId; if (groupId) { this.saveCurrentDraft(); void this.realtime.leaveGroup(groupId); } this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.pinnedMessageMenuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; if (returnToListRoute) void this.router.navigate(['/chat']); }
+   closeChat(): void {
+     this.discardGroupPhotoAdjustment(); const returnToListRoute = !!this.routedConversationId; const groupId = this.selectedGroup()?.groupId; if (groupId) { this.saveCurrentDraft(); void this.realtime.leaveGroup(groupId); } this.clearLoadedMessageMedia(); this.selectedGroup.set(null); this.mobileChatOpen.set(false); this.detailsOpen.set(false); this.menuOpen.set(false); this.pinnedMessageMenuOpen.set(false); this.mentionPickerOpen.set(false); this.selectedThreadRoot.set(null); this.threadDraft = ''; if (returnToListRoute) void this.router.navigate(['/chat']); }
    openDetails(updateMobileRoute = true): void {
      const group = this.selectedGroup();
      if (updateMobileRoute && group && this.usesSeparateMobileConversationPage() && !this.routedInfoPage()) {
@@ -3785,6 +3834,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      this.detailsOpen.set(true); this.menuOpen.set(false);
    }
    closeDetails(): void {
+     this.discardGroupPhotoAdjustment();
      this.memberActionMenuId.set(null);
      this.detailsOpen.set(false);
      if (this.routedInfoPage()) {
@@ -3816,6 +3866,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      });
    }
    beginGroupInfoEdit(field: 'name' | 'about' | 'permission' | 'photo'): void {
+     if (this.groupInfoSaving()) return;
+     this.discardGroupPhotoAdjustment();
      const group = this.selectedGroup();
      if (!group?.canManageMembers) return;
      this.groupNameDraft = group.name;
@@ -3825,6 +3877,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      this.groupInfoEditingField.set(field);
    }
    cancelGroupInfoEdit(): void {
+     this.discardGroupPhotoAdjustment();
      const group = this.selectedGroup();
      this.groupNameDraft = group?.name || '';
      this.groupAboutDraft = group?.about || '';
@@ -3835,7 +3888,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    saveGroupInfoField(field: 'name' | 'about' | 'permission' | 'photo'): void {
      const group = this.selectedGroup();
      const name = field === 'name' ? this.groupNameDraft.trim() : group?.name;
-     if (!group || !name || !group.canManageMembers) return;
+     if (!group || !name || !group.canManageMembers || this.groupInfoSaving() || this.groupPhotoSource()) return;
+     const editSequence = this.groupEditSequence;
+     this.groupInfoSaving.set(true); this.groupInfoError.set('');
      this.api.updateGroup(group.groupId, {
        name,
        about: field === 'about' ? this.groupAboutDraft.trim() : group.about,
@@ -3849,25 +3904,43 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
        groupPhotoDataUrl: field === 'photo' ? this.groupPhotoDraft || null : group.groupPhotoDataUrl,
        parentOrganizationGroupId: group.parentOrganizationGroupId
      }).subscribe({ next: updated => {
+       this.groupInfoSaving.set(false);
+       if (this.selectedGroup()?.groupId !== group.groupId || editSequence !== this.groupEditSequence) return;
        this.applyGroupUpdate(updated);
        this.groupNameDraft = updated.name;
        this.groupAboutDraft = updated.about || '';
        this.groupPhotoDraft = updated.groupPhotoDataUrl || '';
        this.groupMessagePermissionDraft = updated.messagePermission || 'all-members';
        this.groupInfoEditingField.set(null);
+     }, error: () => {
+       this.groupInfoSaving.set(false);
+       if (this.selectedGroup()?.groupId === group.groupId && editSequence === this.groupEditSequence) this.groupInfoError.set('Unable to save changes. Your draft is kept; please try again.');
      }});
    }
    onGroupInfoPhotoSelected(event: Event): void {
      const input = event.target as HTMLInputElement;
-     const file = input.files?.[0];
-     if (!file) return;
-     if (!file.type.startsWith('image/')) { window.alert('Select an image file for the group picture.'); input.value = ''; return; }
-     if (file.size > 2 * 1024 * 1024) { window.alert('Group picture cannot exceed 2 MB.'); input.value = ''; return; }
-     const reader = new FileReader();
-     reader.onload = () => { this.groupPhotoDraft = String(reader.result || ''); input.value = ''; };
+     const file = input.files?.[0]; input.value = '';
+     if (!file || !this.selectedGroup()?.canManageMembers || this.groupInfoEditingField() !== 'photo' || this.groupInfoSaving()) return;
+     this.discardGroupPhotoAdjustment();
+     if (!file.type.startsWith('image/')) { this.groupInfoError.set('Select an image file for the group picture.'); return; }
+     if (file.size > 2 * 1024 * 1024) { this.groupInfoError.set('Group picture cannot exceed 2 MB.'); return; }
+     const sequence = this.groupPhotoSequence;
+     const groupId = this.selectedGroup()?.groupId;
+     const reader = this.groupPhotoReader = new FileReader();
+     reader.onload = () => {
+       if (sequence !== this.groupPhotoSequence || this.selectedGroup()?.groupId !== groupId) return;
+       this.groupPhotoReader = undefined;
+       this.groupPhotoSource.set(String(reader.result || ''));
+     };
+     reader.onerror = () => {
+       if (sequence !== this.groupPhotoSequence) return;
+       this.groupPhotoReader = undefined; this.groupInfoError.set('Unable to read this picture. Choose another image.');
+     };
      reader.readAsDataURL(file);
    }
    deleteGroupInfoPhoto(input?: HTMLInputElement): void {
+     if (this.groupInfoSaving()) return;
+     this.discardGroupPhotoAdjustment();
      if (!this.groupPhotoDraft || !window.confirm('Remove this group picture? Select Save to confirm the change.')) return;
      this.groupPhotoDraft = '';
      if (input) input.value = '';

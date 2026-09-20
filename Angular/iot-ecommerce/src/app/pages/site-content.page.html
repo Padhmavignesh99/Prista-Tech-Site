@@ -1,81 +1,31 @@
 <app-managed-page-content [path]="contentPath()">
-<div class="content-page">
-  @if (loading()) {
-    <section class="state"><span class="loader" aria-hidden="true"></span><h1>Loading content…</h1></section>
-  } @else if (page(); as contentPage) {
-    @if (currentEntry(); as entry) {
+  <div class="content-page">
+    @if (loading()) {
+      <section class="state"><span class="loader" aria-hidden="true"></span><h1>Loading content&hellip;</h1></section>
+    } @else if (page(); as contentPage) {
       <main>
-        <section class="hero">
-          <div class="hero-copy">
-            <span class="eyebrow">{{ entry.eyebrow }}</span><h1>{{ entry.heroTitle }}</h1><p>{{ entry.summary }}</p>
-            @if (entry.ctaLabel) { <a class="primary-cta" [href]="entry.ctaUrl || '/contact'">{{ entry.ctaLabel }} <span aria-hidden="true">→</span></a> }
-          </div>
-          <div class="hero-visual" [class.has-image]="heroImage(entry)">
-            @if (heroImage(entry); as image) { <img [src]="image" [alt]="entry.heroTitle" /> }
-            @else {
-              <span class="visual-kicker">PristaTech {{ selectedTrack() === 'hardware' ? 'IoT' : 'Digital' }}</span><strong>{{ contentPage.topic?.title || contentPage.section.displayName }}</strong>
-              <svg viewBox="0 0 210 120" aria-hidden="true">
-                @if (selectedTrack() === 'hardware') { <path d="M35 26h140v68H35zM57 46h42v28H57zM115 46h38M115 60h38M65 16v10M92 16v10M119 16v10M146 16v10M65 94v10M92 94v10M119 94v10M146 94v10"></path> }
-                @else { <path d="M28 22h154v76H28zM28 42h154M42 32h2M52 32h2M62 32h2M70 62l15 13-15 13M140 62l-15 26M96 88h18"></path> }
-              </svg>
-            }
-          </div>
+        <header class="page-heading">
+          <div><span class="eyebrow">{{ contentPage.section.displayName }} resources</span><h1>{{ contentPage.topic?.title || contentPage.section.displayName }}</h1></div>
+          <p>{{ contentPage.section.spotlightSummary }}</p>
+        </header>
+        <section class="card-grid" [attr.aria-label]="(contentPage.topic?.title || contentPage.section.displayName) + ' resources'">
+          @for (entry of contentPage.entries; track entry.siteContentEntryId) {
+            <article class="resource-card">
+              <a class="card-image" [routerLink]="detailLink(entry)" [attr.aria-label]="'Read ' + entry.heroTitle"><img [src]="entryImage(entry)" [alt]="entry.heroTitle" loading="lazy" /></a>
+              <div class="card-copy">
+                <div class="card-meta"><span>{{ entry.track === 'hardware' ? 'Hardware · IoT' : 'Software · App or Web' }}</span><span>{{ entry.resources.length + entry.highlights.length }} resources</span></div>
+                <h2>{{ entry.heroTitle }}</h2><p>{{ entry.summary }}</p>
+                <div class="tags">@for (highlight of entry.highlights.slice(0, 3); track highlight) { <span>{{ highlight }}</span> }</div>
+                <footer><a class="read-more" [routerLink]="detailLink(entry)">Read more <span aria-hidden="true">&#8594;</span></a><span>Full overview</span></footer>
+              </div>
+            </article>
+          } @empty {
+            <div class="empty-state"><h2>Content is on the way</h2><p>New resources for this topic will be published soon.</p></div>
+          }
         </section>
-
-        <section class="section-block capabilities">
-          <div class="section-intro"><span>Core capabilities</span><h2>Built for dependable outcomes</h2></div>
-          <div class="card-grid">
-            @for (item of entry.highlights; track item; let index = $index) {
-              <article><b>0{{ index + 1 }}</b><h3>{{ item }}</h3><p>{{ entry.useCases[index] || 'Designed for secure, scalable everyday operations.' }}</p></article>
-            }
-          </div>
-        </section>
-
-        @if (entry.useCases.length) {
-          <section class="section-block use-cases">
-            <div class="section-intro"><span>Practical applications</span><h2>Where it makes a difference</h2></div>
-            <div class="use-case-list">@for (item of entry.useCases; track item; let index = $index) { <div><b>{{ index + 1 }}</b><span>{{ item }}</span><i aria-hidden="true">↗</i></div> }</div>
-          </section>
-        }
-
-        @if (entry.resources.length) {
-          <section class="resource-panel">
-            <div><span>Technical resources</span><h2>Plan your next step with confidence.</h2></div>
-            <div class="resource-links">@for (resource of entry.resources; track resource) { <a href="/contact"><span>{{ resource }}</span><b aria-hidden="true">↓</b></a> }</div>
-          </section>
-        }
-
-        <section class="bottom-cta"><span>{{ trackLabel() }}</span><h2>Ready to explore {{ contentPage.topic?.title || contentPage.section.displayName }}?</h2><p>Tell us what you want to achieve and our team will help plan the next step.</p><a [href]="entry.ctaUrl || '/contact'">{{ entry.ctaLabel || 'Contact PristaTech' }} <span aria-hidden="true">→</span></a></section>
-
-        @if (softwareEntry(); as software) {
-          <section class="software-content" aria-label="Software app and web application content">
-            <div class="section-intro"><span>Software · App or Web Application</span><h2>{{ software.heroTitle }}</h2><p>{{ software.summary }}</p></div>
-            <div class="software-content-grid"><div><h3>Software capabilities</h3>@for (item of software.highlights; track item) { <p>• {{ item }}</p> }</div><div><h3>Applications</h3>@for (item of software.useCases; track item) { <p>• {{ item }}</p> }</div></div>
-            @if (software.ctaLabel) { <a class="primary-cta" [href]="software.ctaUrl || '/contact'">{{ software.ctaLabel }} <span aria-hidden="true">→</span></a> }
-          </section>
-        }
       </main>
-
-      @if (pickerOpen()) {
-        <div class="picker-backdrop">
-          <section class="track-picker" role="dialog" aria-modal="true" aria-labelledby="track-picker-title" aria-describedby="track-picker-copy" (click)="$event.stopPropagation()">
-            <div class="picker-topline"><span>PristaTech {{ contentPage.section.displayName }}</span><b>Choose a category</b></div>
-            <h2 id="track-picker-title">What would you like to explore?</h2><p id="track-picker-copy">Choose a category to see {{ (contentPage.topic?.title || contentPage.section.displayName).toLowerCase() }} content curated for your needs.</p>
-            <div class="track-options">
-              <button class="track-option hardware-option" type="button" [disabled]="!hasTrack('hardware')" (click)="selectTrack('hardware')">
-                <span class="option-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="7" y="8" width="18" height="16" rx="2"></rect><path d="M11 13h10M11 17h10M11 21h6M4 12h3M4 17h3M4 22h3M25 12h3M25 17h3M25 22h3"></path></svg></span>
-                <span class="option-copy"><small>Devices · Edge · Infrastructure</small><strong>Hardware <em>(IoT)</em></strong><span>Connected devices, sensors, gateways, and secure edge operations.</span></span><b aria-hidden="true">→</b>
-              </button>
-              <button class="track-option software-option" type="button" [disabled]="!hasTrack('software')" (click)="selectTrack('software')">
-                <span class="option-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="16" rx="2"></rect><path d="m11 13-3 3 3 3M16 19l4-6M21 13l3 3-3 3M12 27h8"></path></svg></span>
-                <span class="option-copy"><small>Platforms · Product · Cloud</small><strong>Software</strong><span>App or Web Application</span></span><b aria-hidden="true">→</b>
-              </button>
-            </div><span class="picker-note">You can switch categories at any time.</span>
-          </section>
-        </div>
-      }
-    } @else { <section class="state"><h1>Content unavailable</h1><p>No published content is available for this page.</p></section> }
-  } @else { <section class="state"><h1>Content unavailable</h1><p>{{ error() }}</p><button type="button" (click)="retry()">Try again</button></section> }
-</div>
-
+    } @else {
+      <section class="state"><h1>Content unavailable</h1><p>{{ error() }}</p><button type="button" (click)="retry()">Try again</button></section>
+    }
+  </div>
 </app-managed-page-content>

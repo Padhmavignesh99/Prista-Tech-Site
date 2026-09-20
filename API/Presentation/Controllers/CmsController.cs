@@ -202,7 +202,7 @@ public partial class CmsController(AppDbContext db, IServiceProvider services) :
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<CmsMediaDto>> UploadMedia(UploadCmsMediaRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.AltText) || request.AltText.Length > 300 || string.IsNullOrWhiteSpace(request.FileName) || request.FileName.Length > 260 || request.ContentType is not ("image/jpeg" or "image/png" or "image/webp")) return BadRequest("JPEG, PNG, or WebP images with a file name and alt text (up to 300 characters) are required.");
+        if (request.AltText?.Length > 300 || string.IsNullOrWhiteSpace(request.FileName) || request.FileName.Length > 260 || request.ContentType is not ("image/jpeg" or "image/png" or "image/webp")) return BadRequest("JPEG, PNG, or WebP images with a valid file name are required; optional alternative text can contain up to 300 characters.");
         byte[] bytes; try { var value = request.Base64Data.Contains(',') ? request.Base64Data[(request.Base64Data.IndexOf(',') + 1)..] : request.Base64Data; bytes = Convert.FromBase64String(value); } catch { return BadRequest("Invalid image data."); }
         if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024) return BadRequest("Images must be no larger than 5 MB.");
         var validSignature = request.ContentType switch
@@ -213,7 +213,7 @@ public partial class CmsController(AppDbContext db, IServiceProvider services) :
             _ => false
         };
         if (!validSignature) return BadRequest("The file contents do not match the selected image type.");
-        var asset = new CmsMediaAsset { FileName = Path.GetFileName(request.FileName), ContentType = request.ContentType, Data = bytes, AltText = request.AltText.Trim() }; db.CmsMediaAssets.Add(asset); await db.SaveChangesAsync(); return Ok(ToDto(asset));
+        var asset = new CmsMediaAsset { FileName = Path.GetFileName(request.FileName), ContentType = request.ContentType, Data = bytes, AltText = request.AltText?.Trim() ?? string.Empty }; db.CmsMediaAssets.Add(asset); await db.SaveChangesAsync(); return Ok(ToDto(asset));
     }
 
     [HttpGet("media/{id:int}")]

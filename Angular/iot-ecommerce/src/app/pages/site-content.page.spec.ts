@@ -45,7 +45,9 @@ describe('SiteContentPageComponent', () => {
     const root = harness.routeNativeElement as HTMLElement;
     expect(api.getSiteContentPage).toHaveBeenCalledWith('solutions', 'education');
     expect(content.published).toHaveBeenCalledWith('/solutions/education');
-    expect(root.querySelector('h1')?.textContent).toContain('Education for Hardware');
+    expect(root.querySelector('h1')?.textContent).toContain('Education');
+    expect(root.querySelectorAll('.resource-card')).toHaveLength(2);
+    expect(root.querySelector('.read-more')?.getAttribute('href')).toBe('/solutions/education/hardware');
     expect(root.textContent).toContain('Digital classroom applications.');
   });
   it('renders only the combined saved document after publication', async () => {
