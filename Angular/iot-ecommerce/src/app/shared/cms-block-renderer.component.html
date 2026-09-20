@@ -1,5 +1,6 @@
 @for (block of visibleBlocks(); track block.cmsBlockId) {
   @switch (block.blockType) {
+    @case ('pageContent') { <app-page-content-document [document]="pageContent(block)" /> }
     @case ('hero') {
       <section class="cms-block cms-hero" [class.has-image]="imageUrl(block)">
         <div><span class="eyebrow">{{ block.content['eyebrow'] }}</span><h1>{{ block.content['title'] }}</h1><p>{{ block.content['summary'] }}</p>

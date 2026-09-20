@@ -103,7 +103,7 @@ public sealed record SendWorkspaceChatMessageRequest(
     bool MentionsEveryone = false);
 
 public sealed record UpdateWorkspaceChatMessageRequest(string Body, string? AttachmentUrl = null, long? EncryptionEpochId = null, string? EncryptedPayload = null, string? EncryptionNonce = null, int EncryptedPayloadVersion = 0, IReadOnlyCollection<WorkspaceChatEncryptedEnvelopeRequest>? EncryptedEnvelopes = null);
-public sealed record WorkspaceChatReactionRequest(string Emoji);
+public sealed record WorkspaceChatReactionRequest(string Emoji, bool RemoveOnly = false);
 public sealed record WorkspaceChatReactionDto(string Emoji, int Count, bool Mine);
 public sealed record WorkspaceChatPreferenceDto(bool IsMuted, bool IsArchived, bool IsPinned, DateTime? ClearBeforeUtc, int? DisappearingMessagesHours, string NotificationLevel, string NotificationSound, bool ShowNotificationPreview, string? BusinessLabel, bool IsHidden = false, bool IsDeletedLocally = false, DateTime? MarkedUnreadAtUtc = null, long? UnreadFromMessageId = null, string? Theme = null, string? Wallpaper = null, string MediaAutoDownload = "inherit", bool MediaVisible = true, bool IsChatLocked = false);
 public sealed record WorkspaceChatConversationPreferenceDto(int GroupId, bool IsMuted, bool IsArchived, bool IsPinned, DateTime? ClearBeforeUtc, int? DisappearingMessagesHours, string NotificationLevel, string NotificationSound, bool ShowNotificationPreview, string? BusinessLabel, bool IsHidden = false, bool IsDeletedLocally = false, DateTime? MarkedUnreadAtUtc = null, long? UnreadFromMessageId = null, string? Theme = null, string? Wallpaper = null, string MediaAutoDownload = "inherit", bool MediaVisible = true, bool IsChatLocked = false);
@@ -153,3 +153,5 @@ public sealed record WorkspaceChatInviteDto(long Id, int GroupId, string InviteU
 public sealed record CreateWorkspaceChatInviteRequest(int ExpiresInHours = 168);
 public sealed record WorkspaceChatConversationMemberDto(long UserId, string DisplayName, string Email, string Role, bool IsExternal, DateTime JoinedAtUtc, DateTime? HistoryVisibleFromUtc, bool IsActive);
 public sealed record UpdateWorkspaceChatMemberRoleRequest(string Role);
+
+public sealed record WorkspaceChatReactionParticipantDto(long UserId, string Name, string Emoji);

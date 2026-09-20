@@ -1090,8 +1090,12 @@ export class ApiService {
     return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/pin`, {});
   }
 
-  toggleWorkspaceChatReaction(messageId: number, emoji: string): Observable<WorkspaceChatMessage> {
-    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/reactions`, { emoji });
+  getWorkspaceChatReactionParticipants(messageId: number): Observable<import('./models').WorkspaceChatReactionParticipant[]> {
+    return this.http.get<import('./models').WorkspaceChatReactionParticipant[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/reactions`);
+  }
+
+  toggleWorkspaceChatReaction(messageId: number, emoji: string, removeOnly = false): Observable<WorkspaceChatMessage> {
+    return this.http.post<WorkspaceChatMessage>(`${appConfigValues.apiBaseUrl}/workspace-chat/${Number(messageId)}/reactions`, { emoji, removeOnly });
   }
 
   toggleWorkspaceChatStar(messageId: number): Observable<WorkspaceChatMessage> {

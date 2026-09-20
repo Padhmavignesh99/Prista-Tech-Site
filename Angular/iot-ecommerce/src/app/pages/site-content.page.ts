@@ -1,3 +1,4 @@
+import { ManagedPageContentComponent } from '../shared/managed-page-content.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -7,6 +8,7 @@ import { SiteContentEntry, SiteContentPage, SiteContentTrack } from '../core/mod
 
 @Component({
   selector: 'app-site-content-page',
+  imports: [ManagedPageContentComponent],
   templateUrl: './site-content.page.html',
   styleUrl: './site-content.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -17,6 +19,7 @@ export class SiteContentPageComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly contentPath = signal('');
   readonly page = signal<SiteContentPage | null>(null);
   readonly selectedTrack = signal<SiteContentTrack>('hardware');
   // The category dialog has been retired; categories are shown inline instead.
@@ -37,7 +40,8 @@ export class SiteContentPageComponent {
         legacyTopic: query.get('topic')?.trim() || ''
       })),
       distinctUntilChanged((a, b) => a.section === b.section && a.slug === b.slug && a.legacyTopic === b.legacyTopic),
-      tap(({ section, legacyTopic }) => {
+      tap(({ section, slug, legacyTopic }) => {
+        this.contentPath.set('/' + section + (slug ? '/' + slug : ''));
         if (legacyTopic) void this.router.navigateByUrl(`/${section}/${this.slug(legacyTopic)}`, { replaceUrl: true });
         this.loading.set(true);
         this.error.set('');

@@ -178,6 +178,6 @@ export const routes: Routes = [
   { path: 'admin/product-subcategories/new', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/product-subcategories/:id', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/home-ads/small-banner/:id', component: AdminSmallBannerPageComponent, canActivate: [adminGuard] },
-  { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard] },
+  { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard], canDeactivate: [(component: AdminDashboardPageComponent) => component.canDeactivate()] },
   { path: '**', redirectTo: '' }
 ];

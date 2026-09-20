@@ -1,3 +1,4 @@
+import { PageContentService } from '../core/page-content.service';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -31,51 +32,34 @@ const page: SiteContentPage = {
 
 describe('SiteContentPageComponent', () => {
   const api = { getSiteContentPage: vi.fn(() => of(page)) };
-
+  const content = { published: vi.fn(() => of(null as any)), imageUrl: (id: number) => '/api/cms/media/' + id };
   beforeEach(async () => {
-    api.getSiteContentPage.mockClear();
-    await TestBed.configureTestingModule({
-      providers: [
-        provideRouter([
-          { path: 'solutions', component: SiteContentPageComponent, data: { section: 'solutions' } },
-          { path: 'solutions/:slug', component: SiteContentPageComponent, data: { section: 'solutions' } }
-        ]),
-        { provide: ApiService, useValue: api }
-      ]
-    }).compileComponents();
+    api.getSiteContentPage.mockClear(); content.published.mockReset().mockReturnValue(of(null));
+    await TestBed.configureTestingModule({ providers: [
+      provideRouter([{ path: 'solutions', component: SiteContentPageComponent, data: { section: 'solutions' } }, { path: 'solutions/:slug', component: SiteContentPageComponent, data: { section: 'solutions' } }]),
+      { provide: ApiService, useValue: api }, { provide: PageContentService, useValue: content }
+    ] }).compileComponents();
   });
-
-  it('opens a Hardware and Software chooser for a topic page', async () => {
-    const harness = await RouterTestingHarness.create('/solutions/education');
+  it('retains the existing hardware and software content before an admin saves a replacement', async () => {
+    const harness = await RouterTestingHarness.create('/solutions/education'); await harness.fixture.whenStable(); harness.detectChanges();
     const root = harness.routeNativeElement as HTMLElement;
     expect(api.getSiteContentPage).toHaveBeenCalledWith('solutions', 'education');
-    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(root.textContent).toContain('Hardware (IoT)');
-    expect(root.textContent).toContain('App or Web Application');
+    expect(content.published).toHaveBeenCalledWith('/solutions/education');
+    expect(root.querySelector('h1')?.textContent).toContain('Education for Hardware');
+    expect(root.textContent).toContain('Digital classroom applications.');
   });
-
-  it('switches the complete page to the selected Software content', async () => {
-    const harness = await RouterTestingHarness.create('/solutions/education');
+  it('renders only the combined saved document after publication', async () => {
+    content.published.mockReturnValue(of({title:'New education page',sections:[{text:'Saved text',images:[]}]}));
+    const harness = await RouterTestingHarness.create('/solutions/education'); await harness.fixture.whenStable(); harness.detectChanges();
     const root = harness.routeNativeElement as HTMLElement;
-    const software = [...root.querySelectorAll<HTMLButtonElement>('.track-option')]
-      .find((button) => button.textContent?.includes('Software'))!;
-    software.click();
-    await harness.fixture.whenStable();
-    expect(root.querySelector('[role="dialog"]')).toBeNull();
-    expect(root.querySelector('h1')?.textContent).toContain('Education for Software App');
-    expect(root.textContent).toContain('Digital classroom workflows');
+    expect(root.querySelector('h1')?.textContent).toBe('New education page');
     expect(root.textContent).not.toContain('Live classroom telemetry');
   });
-
-  it('redirects a legacy topic query to the clean child URL', async () => {
-    const harness = await RouterTestingHarness.create('/solutions?topic=education');
-    await harness.fixture.whenStable();
+  it('redirects legacy topic URLs and leaves section landing pages unchanged', async () => {
+    const harness = await RouterTestingHarness.create('/solutions?topic=education'); await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/solutions/education');
-  });
-
-  it('loads the section landing page with the same chooser', async () => {
-    const harness = await RouterTestingHarness.create('/solutions');
+    content.published.mockClear(); await harness.navigateByUrl('/solutions'); await harness.fixture.whenStable();
+    expect(content.published).not.toHaveBeenCalled();
     expect(api.getSiteContentPage).toHaveBeenCalledWith('solutions', undefined);
-    expect((harness.routeNativeElement as HTMLElement).querySelector('[role="dialog"]')).not.toBeNull();
   });
 });

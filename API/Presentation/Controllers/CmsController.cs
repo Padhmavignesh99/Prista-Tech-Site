@@ -12,9 +12,9 @@ namespace API.Controllers;
 [ApiController]
 [Route("api/cms")]
 [Authorize]
-public class CmsController(AppDbContext db, IServiceProvider services) : ControllerBase
+public partial class CmsController(AppDbContext db, IServiceProvider services) : ControllerBase
 {
-    private static readonly HashSet<string> BlockTypes = new(StringComparer.OrdinalIgnoreCase) { "hero", "richText", "imageText", "featureCards", "stats", "faq", "resources", "cta" };
+    private static readonly HashSet<string> BlockTypes = new(StringComparer.OrdinalIgnoreCase) { "hero", "richText", "imageText", "featureCards", "stats", "faq", "resources", "cta", "pageContent" };
     private static readonly HashSet<string> Regions = new(StringComparer.OrdinalIgnoreCase) { "main", "before-main", "after-main" };
     private static readonly HashSet<string> Audiences = new(StringComparer.OrdinalIgnoreCase) { "public", "authenticated", "admin" };
     private static readonly HashSet<string> RenderModes = new(StringComparer.OrdinalIgnoreCase) { "builder", "hybrid" };
@@ -202,9 +202,17 @@ public class CmsController(AppDbContext db, IServiceProvider services) : Control
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<CmsMediaDto>> UploadMedia(UploadCmsMediaRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.AltText) || request.ContentType is not ("image/jpeg" or "image/png" or "image/webp")) return BadRequest("JPEG, PNG, or WebP images with alt text are required.");
+        if (string.IsNullOrWhiteSpace(request.AltText) || request.AltText.Length > 300 || string.IsNullOrWhiteSpace(request.FileName) || request.FileName.Length > 260 || request.ContentType is not ("image/jpeg" or "image/png" or "image/webp")) return BadRequest("JPEG, PNG, or WebP images with a file name and alt text (up to 300 characters) are required.");
         byte[] bytes; try { var value = request.Base64Data.Contains(',') ? request.Base64Data[(request.Base64Data.IndexOf(',') + 1)..] : request.Base64Data; bytes = Convert.FromBase64String(value); } catch { return BadRequest("Invalid image data."); }
         if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024) return BadRequest("Images must be no larger than 5 MB.");
+        var validSignature = request.ContentType switch
+        {
+            "image/png" => bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+            "image/jpeg" => bytes.AsSpan().StartsWith(new byte[] { 255, 216, 255 }),
+            "image/webp" => bytes.Length >= 12 && System.Text.Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF" && System.Text.Encoding.ASCII.GetString(bytes, 8, 4) == "WEBP",
+            _ => false
+        };
+        if (!validSignature) return BadRequest("The file contents do not match the selected image type.");
         var asset = new CmsMediaAsset { FileName = Path.GetFileName(request.FileName), ContentType = request.ContentType, Data = bytes, AltText = request.AltText.Trim() }; db.CmsMediaAssets.Add(asset); await db.SaveChangesAsync(); return Ok(ToDto(asset));
     }
 
@@ -267,6 +275,7 @@ public class CmsController(AppDbContext db, IServiceProvider services) : Control
         if (request.Content.EnumerateObject().Any(x => x.Name.Length > 80)) return "Block content contains an invalid field.";
         var valid = request.BlockType switch
         {
+            "pageContent" => request.Region == "main" && IsValidPageContentBlock(request.Content),
             "hero" => HasText(request.Content, "title", "summary") && (!HasImage(request.Content) || HasText(request.Content, "imageAlt")),
             "richText" => HasText(request.Content, "heading", "body"),
             "imageText" => HasText(request.Content, "heading", "body") && (!HasImage(request.Content) || HasText(request.Content, "imageAlt")),

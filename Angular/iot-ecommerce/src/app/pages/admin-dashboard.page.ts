@@ -1,5 +1,6 @@
+import { AdminPageContentComponent } from './admin-page-content.component';
 import { DatePipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import {
@@ -15,6 +16,7 @@ import {
 
 type AdminTab =
   | 'dashboard'
+  | 'page-content'
   | 'users'
   | 'products'
   | 'product-categories'
@@ -25,12 +27,12 @@ type AdminTab =
   | 'career-submissions'
   | 'business-requests';
 
-type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
+type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
 
 @Component({
   selector: 'app-admin-dashboard-page',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, AdminPageContentComponent],
   template: `
     <section class="admin-shell" [class.sidebar-collapsed]="!menuOpen()">
       <aside class="left-sidebar" [class.closed]="!menuOpen()">
@@ -47,6 +49,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
         <button class="menu-btn" [class.active]="tab() === 'assign-licenses'" (click)="setTab('assign-licenses')"><span class="menu-ic material-symbols-outlined">badge</span><span class="menu-label">Assign Licenses</span></button>
         <button class="menu-btn" [class.active]="tab() === 'career-submissions'" (click)="setTab('career-submissions')"><span class="menu-ic material-symbols-outlined">description</span><span class="menu-label">Career Submission</span></button>
         <button class="menu-btn" [class.active]="tab() === 'business-requests'" (click)="setTab('business-requests')"><span class="menu-ic material-symbols-outlined">business_center</span><span class="menu-label">Business Requests</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'page-content'" (click)="setTab('page-content')"><span class="menu-ic material-symbols-outlined">edit_document</span><span class="menu-label">Page Content</span></button>
       </aside>
       @if (menuOpen()) {
         <button type="button" class="mobile-sidebar-backdrop" aria-label="Close left menu" (click)="toggleMenu()"></button>
@@ -400,7 +403,8 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
           </section>
         }
 
-        @if (tab() !== 'dashboard') {
+        @if (tab() === 'page-content') { <app-admin-page-content /> }
+        @if (tab() !== 'dashboard' && tab() !== 'page-content') {
         <section class="table-panel">
           <h3>{{ tableTitle() }}</h3>
           <div class="table-actions">
@@ -2034,6 +2038,8 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard'>;
   `
 })
 export class AdminDashboardPageComponent implements OnInit, OnDestroy {
+  readonly contentEditor = viewChild(AdminPageContentComponent);
+  canDeactivate(): boolean { return this.contentEditor()?.canLeave() ?? true; }
   readonly pageSize = 10;
   readonly tab = signal<AdminTab>('dashboard');
   readonly menuOpen = signal(true);
@@ -2061,7 +2067,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly subscriptions = signal<Subscription[]>([]);
   readonly assignLicenses = signal<AssignLicenseItem[]>([]);
   readonly careerSubmissions = signal<CareerSubmission[]>([]);
-  readonly currentPage = computed(() => this.tab() === 'dashboard' ? 1 : this.pageByTab()[this.tab() as PaginatedTab]);
+  readonly currentPage = computed(() => (this.tab() === 'dashboard' || this.tab() === 'page-content') ? 1 : this.pageByTab()[this.tab() as PaginatedTab]);
   readonly totalRows = computed(() => {
     switch (this.tab()) {
       case 'users': return this.users().length;
@@ -2094,6 +2100,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly tableTitle = computed(() => {
     const map: Record<AdminTab, string> = {
       dashboard: 'Recent Registered User',
+      'page-content': 'Page Content',
       users: 'Users',
       products: 'Products',
       'product-categories': 'Product Categories',
@@ -2497,7 +2504,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     }
 
     const tabFromQuery = this.route.snapshot.queryParamMap.get('tab') as AdminTab | null;
-    if (tabFromQuery && ['dashboard', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
+    if (tabFromQuery && ['dashboard', 'page-content', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
       this.tab.set(tabFromQuery);
     }
 
@@ -2518,8 +2525,9 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   setTab(next: AdminTab): void {
+    if (next !== this.tab() && !this.canDeactivate()) return;
     this.tab.set(next);
-    if (next !== 'dashboard') {
+    if (next !== 'dashboard' && next !== 'page-content') {
       this.ensureValidPage(next);
     }
     if (this.isMobileAdminView()) {

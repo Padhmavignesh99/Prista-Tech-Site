@@ -1,3 +1,4 @@
+import { ManagedPageContentComponent } from '../shared/managed-page-content.component';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 
 type BlogTrack = 'hardware' | 'software';
@@ -129,6 +130,7 @@ const DESKS: Record<BlogTrack, BlogDesk> = {
 
 @Component({
   selector: 'app-blog-page',
+  imports: [ManagedPageContentComponent],
   templateUrl: './blog.page.html',
   styleUrl: './blog.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush

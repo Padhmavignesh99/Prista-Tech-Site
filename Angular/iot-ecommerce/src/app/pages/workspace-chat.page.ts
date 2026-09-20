@@ -1,4 +1,6 @@
-import { Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { WorkspaceChatReactionsComponent } from './workspace-chat/workspace-chat-reactions.component';
+import { WorkspaceChatMessageInfoComponent } from './workspace-chat/workspace-chat-message-info.component';
+import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -54,8 +56,16 @@ const CHAT_LIMITS = {
   selector: 'app-workspace-chat-page',
   host: { id: 'workspace-chat-page' },
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
+  imports: [WorkspaceChatReactionsComponent, WorkspaceChatMessageInfoComponent, FormsModule, RouterLink, DatePipe, WorkspaceChatMessageMenuComponent, WorkspaceChatRequestCenterComponent, WorkspaceChatNavigationComponent, WorkspaceChatSystemMessageComponent],
   template: `
+    @if (detailsMessage(); as message) {
+      @if (messageDetails()?.kind === 'reactions') {
+        <app-workspace-chat-reactions [message]="message" [currentUserId]="currentChatUserId()" [initialEmoji]="messageDetails()?.emoji || ''" (closed)="messageDetails.set(null)" (updated)="applyReactionUpdate($event)" />
+      } @else {
+        <app-workspace-chat-message-info [message]="message" (closed)="messageDetails.set(null)" />
+      }
+    }
+
     <section class="messenger-shell royal-blue-theme" [class.calls-mode]="activeSection() === 'calls'" [class.groups-mode]="activeSection() === 'groups'" [class.chat-open]="activeSection() === 'chat' && !!selectedGroup() && mobileChatOpen()" [class.request-center-mode]="directChatPanelOpen()" [class.dark-mode]="darkMode()" [class.high-contrast]="highContrast()" [class.reduced-motion]="reducedMotion()" [style.--chat-font-scale]="fontScale()" [attr.lang]="interfaceLanguage()">
       <a class="skip-chat-link" href="#workspace-chat-main">Skip to conversation</a>
       @if (chatLocked()) { <div class="chat-lock-screen" role="dialog" aria-modal="true" aria-labelledby="chat-lock-title"><form (ngSubmit)="unlockChat()"><span>&#128274;</span><h1 id="chat-lock-title">Chat is locked</h1><p>Use your passcode or this device's fingerprint, face, or screen-lock verification.</p><input type="password" name="unlockPasscode" [(ngModel)]="unlockPasscode" inputmode="numeric" autocomplete="off" minlength="4" maxlength="32" placeholder="Passcode" aria-label="Chat passcode" /><button type="submit" [disabled]="unlockPasscode.length < 4">Unlock</button>@if (biometricAvailable()) { <button type="button" class="biometric-unlock" (click)="unlockWithBiometrics()">Use biometric or device unlock</button> }@if (unlockError()) { <small role="alert">{{ unlockError() }}</small> }</form></div> }
@@ -223,7 +233,7 @@ const CHAT_LIMITS = {
               @if (message.messageType === 'system') {
                 <app-workspace-chat-system-message [message]="message" />
               } @else {
-              <article class="message-row" [attr.data-message-id]="message.id" [class.mine]="message.isMine" [class.action-open]="selectedMessageId() === message.id">
+              <article class="message-row" tabindex="-1" [attr.data-message-id]="message.id" [class.mine]="message.isMine" [class.action-open]="selectedMessageId() === message.id" (contextmenu)="openMessageContextMenu(message.id, $event)">
                 @if (!message.isMine) { <span class="message-avatar">{{ message.senderInitials || initials(message.senderName) }}</span> }
                 <div class="message-content">
                   <div class="message-meta">
@@ -303,7 +313,7 @@ const CHAT_LIMITS = {
                   @if (message.reactions.length) {
                     <div class="reaction-list">
                       @for (reaction of message.reactions; track reaction.emoji) {
-                        <button type="button" [class.mine]="reaction.mine" (click)="reactTo(message, reaction.emoji)">{{ reaction.emoji }} {{ reaction.count }}</button>
+                        <button type="button" [class.mine]="reaction.mine" (click)="openReactionDetails(message, reaction.emoji, $event)" [attr.aria-label]="'View ' + reaction.emoji + ' reactions: ' + reaction.count">{{ reaction.emoji }} {{ reaction.count }}</button>
                       }
                     </div>
                   }
@@ -846,6 +856,7 @@ const CHAT_LIMITS = {
       box-shadow: 0 2px 8px rgba(16,42,67,.12);
     }
     :host .message-row:hover .message-menu-trigger,
+    :host .message-row:focus-within .message-menu-trigger,
     :host .message-row.action-open .message-menu-trigger { display: grid; place-items: center; }
     :host .message-actions-menu {
       position: fixed;
@@ -929,7 +940,8 @@ const CHAT_LIMITS = {
     :host .reply-quote strong { color: #07549a; }
     :host .reply-quote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     :host .reaction-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-    :host .reaction-list button { padding: 2px 7px; border: 1px solid #d5e0ec; border-radius: 999px; background: #fff; cursor: pointer; }
+    :host .reaction-list button { min-height: 32px; padding: 2px 7px; border: 1px solid #d5e0ec; border-radius: 999px; background: #fff; cursor: pointer; }
+    @media(max-width:900px) { :host .reaction-list button { min-height: 44px; min-width: 44px; } }
     :host .reaction-list button.mine { border-color: #66a7e8; background: #e8f3ff; }
     :host .composer-reply { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-left: 3px solid #2878c8; background: #edf5fd; color: #526b84; font-size: 12px; }
     :host .composer-reply span { display: grid; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4721,6 +4733,15 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!element.closest('.message-actions-menu, .message-menu-trigger')) { this.selectedMessageId.set(null); this.messageMenuPosition.set(null); }
   }
 
+  openMessageContextMenu(messageId: number, event: MouseEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.message-actions-menu, .reaction-strip, input, textarea, a, audio, video')) return;
+    event.preventDefault(); event.stopPropagation();
+    const row = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const rect = event.clientX || event.clientY ? new DOMRect(event.clientX, event.clientY, 0, 0) : row?.getBoundingClientRect();
+    if (rect) this.showMessageActions(messageId, rect);
+  }
+
   toggleMessageActions(messageId: number, event: MouseEvent): void {
     if (this.selectedMessageId() === messageId) {
       this.selectedMessageId.set(null);
@@ -4793,8 +4814,26 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   cancelReply(): void { this.replyingTo.set(null); this.saveCurrentDraft(); }
 
+  readonly messageDetails = signal<{ id: number; groupId: number; kind: 'reactions' | 'info'; emoji?: string } | null>(null);
+  readonly detailsMessage = computed(() => {
+    const selection = this.messageDetails();
+    if (!selection || selection.groupId !== this.selectedGroup()?.groupId) return null;
+    return this.messages().find(message => message.id === selection.id && !message.isTombstoned) || null;
+  });
+  private readonly closeUnavailableDetails = effect(() => {
+    if (this.messageDetails() && !this.detailsMessage()) this.messageDetails.set(null);
+  });
+
+  openReactionDetails(message: WorkspaceChatMessage, emoji: string, event: Event): void {
+    event.stopPropagation();
+    this.selectedMessageId.set(null); this.messageMenuPosition.set(null);
+    this.messageDetails.set({ id: message.id, groupId: message.groupId, kind: 'reactions', emoji });
+  }
+
+  applyReactionUpdate(message: WorkspaceChatMessage): void { this.upsertMessage(message, false); }
+
   reactTo(message: WorkspaceChatMessage, emoji: string): void {
-    this.api.toggleWorkspaceChatReaction(message.id, emoji).subscribe({ next: updated => this.upsertMessage(updated) });
+    this.api.toggleWorkspaceChatReaction(message.id, emoji).subscribe({ next: updated => this.upsertMessage(updated, false) });
     this.selectedMessageId.set(null);
     this.messageMenuPosition.set(null);
   }
@@ -4830,12 +4869,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   showMessageInfo(message: WorkspaceChatMessage): void {
-    if (!message.isMine) { window.alert(`Sent by ${message.senderName}\n${new Date(message.sentAtUtc).toLocaleString()}`); this.selectedMessageId.set(null); return; }
-    this.api.getWorkspaceChatMessageReceipts(message.id).subscribe({ next: receipts => {
-      const detail = receipts.length ? receipts.map(item => `${item.name}: ${item.readAtUtc ? 'Read ' + new Date(item.readAtUtc).toLocaleString() : item.deliveredAtUtc ? 'Delivered ' + new Date(item.deliveredAtUtc).toLocaleString() : 'Sent'}`).join('\n') : 'No delivery receipts yet.';
-      window.alert(`Sent ${new Date(message.sentAtUtc).toLocaleString()}\n\n${detail}`);
-    }, error: () => window.alert('Message receipt details are unavailable.') });
-    this.selectedMessageId.set(null);
+    this.selectedMessageId.set(null); this.messageMenuPosition.set(null);
+    this.messageDetails.set({ id: message.id, groupId: message.groupId, kind: 'info' });
   }
 
   askAboutMessage(message: WorkspaceChatMessage): void {
@@ -6858,7 +6893,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.typingNames.set([]);
   }
 
-  private upsertMessage(message: WorkspaceChatMessage): void {
+  private upsertMessage(message: WorkspaceChatMessage, scrollToOwnMessage = true): void {
     message = this.personalizeRealtimeMessage(message);
     this.messages.update(items => {
       const index = items.findIndex(item => item.id === message.id);
@@ -6879,7 +6914,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.scheduleScheduledCallBoundary();
     this.preloadInlineMedia([message]);
     if (message.isEndToEndEncrypted && !message.decryptedBody) void this.decryptMessage(message);
-    if (message.isMine && message.groupId === this.selectedGroup()?.groupId) {
+    if (scrollToOwnMessage && !this.messageDetails() && message.isMine && message.groupId === this.selectedGroup()?.groupId) {
       setTimeout(() => this.scrollToLatest('smooth'), 0);
     }
   }

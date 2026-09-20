@@ -1042,7 +1042,7 @@ export interface SiteContentAdminData {
 export type CmsAudience = 'public' | 'authenticated' | 'admin';
 export type CmsRenderMode = 'builder' | 'hybrid';
 export type CmsBlockRegion = 'main' | 'before-main' | 'after-main';
-export type CmsBlockType = 'hero' | 'richText' | 'imageText' | 'featureCards' | 'stats' | 'faq' | 'resources' | 'cta';
+export type CmsBlockType = 'pageContent' | 'hero' | 'richText' | 'imageText' | 'featureCards' | 'stats' | 'faq' | 'resources' | 'cta';
 
 export interface CmsBlock {
   cmsBlockId: number;
@@ -1092,3 +1092,5 @@ export interface CmsPageSummary {
 export interface CmsPage { page: CmsPageSummary; revision?: CmsRevision; }
 export interface CmsAdminData { pages: CmsPageSummary[]; navigation: CmsNavigationItem[]; }
 export interface CmsMedia { cmsMediaAssetId: number; fileName: string; contentType: string; altText: string; dataUrl: string; }
+
+export interface WorkspaceChatReactionParticipant { userId: number; name: string; emoji: string; }

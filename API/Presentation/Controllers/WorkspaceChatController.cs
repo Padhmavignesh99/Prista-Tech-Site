@@ -704,6 +704,28 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         return Ok(dto);
     }
 
+    [HttpGet("{messageId:long}/reactions")]
+    public async Task<ActionResult<IEnumerable<WorkspaceChatReactionParticipantDto>>> GetReactionParticipants(long messageId, CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken);
+        if (user is null) return Unauthorized();
+        var message = await db.WorkspaceChatMessages.AsNoTracking().FirstOrDefaultAsync(x => x.WorkspaceChatMessageId == messageId, cancellationToken);
+        if (message is null) return NotFound();
+        if (!await CanAccessGroup(user, message.OrganizationGroupId, cancellationToken)) return Forbid();
+        var visibleFrom = await MessageVisibilityStart(user, message.OrganizationGroupId, cancellationToken);
+        if (visibleFrom.HasValue && message.SentAtUtc < visibleFrom.Value) return NotFound();
+        if (message.IsTombstoned || (message.ExpiresAtUtc.HasValue && message.ExpiresAtUtc <= DateTime.UtcNow)) return NotFound();
+        if (message.DeliveredAtUtc is null && message.SenderUserId != user.UserId) return NotFound();
+        if (await db.WorkspaceChatBlocks.AnyAsync(x => x.UserId == user.UserId && x.BlockedUserId == message.SenderUserId, cancellationToken)) return NotFound();
+        if (await db.WorkspaceChatMessageDeletions.AnyAsync(x => x.WorkspaceChatMessageId == messageId && x.UserId == user.UserId, cancellationToken)) return NotFound();
+        var preference = await db.WorkspaceChatPreferences.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == message.OrganizationGroupId && x.UserId == user.UserId, cancellationToken);
+        if (preference?.ClearBeforeUtc is not null && message.SentAtUtc <= preference.ClearBeforeUtc) return NotFound();
+        if (preference?.DisappearingMessagesHours is > 0 && message.SentAtUtc <= DateTime.UtcNow.AddHours(-preference.DisappearingMessagesHours.Value)) return NotFound();
+        return Ok(await db.WorkspaceChatReactions.AsNoTracking().Where(x => x.WorkspaceChatMessageId == messageId)
+            .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.WorkspaceChatReactionId)
+            .Select(x => new WorkspaceChatReactionParticipantDto(x.UserId, x.User.DisplayName, x.Emoji)).ToArrayAsync(cancellationToken));
+    }
+
     [HttpPost("{messageId:long}/reactions")]
     public async Task<ActionResult<WorkspaceChatMessageDto>> ToggleReaction(long messageId, WorkspaceChatReactionRequest request, CancellationToken cancellationToken)
     {
@@ -715,11 +737,11 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (message is null) return NotFound();
         if (!await CanAccessGroup(user, message.OrganizationGroupId, cancellationToken)) return Forbid();
         var existing = message.Reactions.FirstOrDefault(x => x.UserId == user.UserId && x.Emoji == emoji);
-        if (existing is null)
+        if (existing is null && !request.RemoveOnly)
         {
             message.Reactions.Add(new WorkspaceChatReaction { UserId = user.UserId, Emoji = emoji, CreatedAtUtc = DateTime.UtcNow });
         }
-        else
+        else if (existing is not null)
         {
             db.WorkspaceChatReactions.Remove(existing);
         }

@@ -1,3 +1,4 @@
+<app-managed-page-content [path]="contentPath()">
 <div class="content-page">
   @if (loading()) {
     <section class="state"><span class="loader" aria-hidden="true"></span><h1>Loading content…</h1></section>
@@ -76,3 +77,5 @@
     } @else { <section class="state"><h1>Content unavailable</h1><p>No published content is available for this page.</p></section> }
   } @else { <section class="state"><h1>Content unavailable</h1><p>{{ error() }}</p><button type="button" (click)="retry()">Try again</button></section> }
 </div>
+
+</app-managed-page-content>
