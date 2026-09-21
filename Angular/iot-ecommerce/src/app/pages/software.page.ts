@@ -110,7 +110,12 @@ import { AuthService } from '../core/auth.service';
             </div>
             <section class="apps-grid row-grid" aria-label="Active products row">
               @for (app of activeProductRow(); track app.softwareAppId) {
-                <article class="app-card">
+                <article
+                  class="app-card"
+                  role="link"
+                  tabindex="0"
+                  (click)="openSoftwareDetails(app)"
+                  (keydown)="onSoftwareCardKeydown($event, app)">
                   <button
                     type="button"
                     class="software-wishlist"
@@ -131,9 +136,7 @@ import { AuthService } from '../core/auth.service';
                   }
                   <p class="subtitle">{{ app.subtitle }}</p>
                   <div class="app-actions">
-                    @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
-                      <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
-                    }
+                    <button type="button" class="btn" (click)="$event.stopPropagation(); addToCart(app)">Add to Cart</button>
                   </div>
                 </article>
               }
@@ -152,7 +155,12 @@ import { AuthService } from '../core/auth.service';
             </div>
             <section class="apps-grid row-grid" aria-label="Upcoming products row">
               @for (app of upcomingProductRow(); track app.softwareAppId) {
-                <article class="app-card">
+                <article
+                  class="app-card"
+                  role="link"
+                  tabindex="0"
+                  (click)="openSoftwareDetails(app)"
+                  (keydown)="onSoftwareCardKeydown($event, app)">
                   <button
                     type="button"
                     class="software-wishlist"
@@ -168,11 +176,6 @@ import { AuthService } from '../core/auth.service';
                   <h3>{{ app.name }}</h3>
                   <span class="upcoming-pill card-pill">Upcoming</span>
                   <p class="subtitle">{{ app.subtitle }}</p>
-                  <div class="app-actions">
-                    @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
-                      <button type="button" class="btn" (click)="openSoftwareDetails(app)">View</button>
-                    }
-                  </div>
                 </article>
               }
             </section>
@@ -191,6 +194,7 @@ import { AuthService } from '../core/auth.service';
       padding: 1.5rem 2rem 2.5rem;
       font-family: 'Manrope', 'Segoe UI', sans-serif;
       background: #fff;
+      overflow-x: hidden;
     }
     .apps-header {
       position: sticky;
@@ -254,8 +258,8 @@ import { AuthService } from '../core/auth.service';
     }
     .software-wishlist {
       position: absolute;
-      top: .8rem;
-      right: .8rem;
+      top: 1rem;
+      right: 1rem;
       z-index: 3;
       width: 42px;
       height: 42px;
@@ -382,8 +386,8 @@ import { AuthService } from '../core/auth.service';
     .apps-grid {
       margin-top: 1.2rem;
       display: grid;
-      grid-template-columns: repeat(5, minmax(170px, 1fr));
-      gap: 1.2rem;
+      grid-template-columns: repeat(5, minmax(190px, 1fr));
+      gap: 1.4rem;
     }
     .product-sections {
       margin-top: 1.2rem;
@@ -432,18 +436,31 @@ import { AuthService } from '../core/auth.service';
     }
     .row-grid {
       margin-top: 0;
+      min-width: 0;
     }
     .app-card {
       position: relative;
-      border: 1px solid rgba(15, 23, 42, 0.16);
+      overflow: hidden;
+      border: 2px solid #dce5eb;
       border-radius: 1.1rem;
-      padding: 1.1rem 1rem 1.2rem;
+      padding: 1.25rem;
       background: #fff;
-      box-shadow: 0 16px 28px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 12px 28px rgba(15, 37, 48, 0.2), 0 3px 8px rgba(15, 37, 48, 0.12);
       display: grid;
       gap: .55rem;
       min-height: 290px;
+      min-width: 0;
+      width: 100%;
+      box-sizing: border-box;
+      cursor: pointer;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
     }
+    .app-card:hover {
+      transform: translateY(-2px);
+      border-color: #b9cbd5;
+      box-shadow: 0 20px 42px rgba(15, 37, 48, 0.25), 0 5px 12px rgba(15, 37, 48, 0.12);
+    }
+    .app-card:focus-visible { outline: 3px solid rgba(255, 0, 0, .35); outline-offset: 3px; }
     .app-icon {
       width: 108px;
       height: 108px;
@@ -460,7 +477,7 @@ import { AuthService } from '../core/auth.service';
     }
     h3 { margin: .2rem 0 0; font-size: 1.15rem; }
     .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
-    .app-actions { margin-top: auto; }
+    .app-actions { margin-top: auto; display: grid; gap: .65rem; }
     .btn {
       width: 100%;
       border-radius: .75rem;
@@ -527,8 +544,11 @@ import { AuthService } from '../core/auth.service';
     }
     @media (max-width: 520px) {
       .apps-shell { padding: 1.1rem 1rem 2rem; }
-      .apps-grid { grid-template-columns: 1fr; }
+      .apps-grid { grid-template-columns: minmax(0, 1fr); width: 100%; }
+      .product-sections, .product-row-section { min-width: 0; width: 100%; }
       .product-row-head { align-items: flex-start; }
+      .app-card { min-height: 270px; padding: 1.1rem; }
+      .software-wishlist { top: .75rem; right: .75rem; }
     }
   `
 })
@@ -663,6 +683,14 @@ export class SoftwarePageComponent implements OnInit {
   appLogoSrc(app: SoftwareApp): string {
     const product = this.softwareProductById().get(app.softwareAppId);
     return productLogoImageSrc(product, this.placeholderImage);
+  }
+
+  onSoftwareCardKeydown(event: KeyboardEvent, app: SoftwareApp): void {
+    if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) {
+      return;
+    }
+    event.preventDefault();
+    this.openSoftwareDetails(app);
   }
 
   isInWishlist(productId: number): boolean {
