@@ -9,7 +9,7 @@ import { PageContentDocumentComponent } from './page-content-document.component'
   template: `
     @if (loading()) { <p class="state" role="status">Loading content…</p> }
     @else if (error() && !fallbackOnError()) { <div class="state" role="alert"><p>Page content could not be loaded.</p><button type="button" (click)="load()">Retry</button></div> }
-    @else if (document(); as content) { <app-page-content-document [document]="content" [sourcePath]="path()" /> }
+    @else if (document(); as content) { <app-page-content-document [document]="content" [sourcePath]="path()" [showResourceExtras]="!hideResourceExtras()" /> }
     @else { <ng-content /> }
   `,
   styles: [':host{display:block;min-width:0}.state{padding:40px;text-align:center}button{min-height:44px;padding:10px 20px}']
@@ -21,6 +21,7 @@ export class ManagedPageContentComponent implements OnChanges, OnDestroy {
   readonly document = signal<PageContentDocument | null>(null);
   readonly loading = signal(false);
   readonly error = signal(false);
+  readonly hideResourceExtras = () => /^\/(blog|solutions|support|technologies)(\/|$)/.test(this.path());
   private subscription?: Subscription;
   private requestVersion = 0;
   ngOnChanges(): void { this.load(); }

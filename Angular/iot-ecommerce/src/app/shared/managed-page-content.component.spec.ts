@@ -26,26 +26,19 @@ describe('ManagedPageContentComponent', () => {
     expect(fixture.nativeElement.querySelector('p').textContent).toContain('\n\nNext paragraph');
     expect([...fixture.nativeElement.querySelectorAll('img')].map((image: any) => image.alt)).toEqual(['Two', 'One']);
   });
-  it('renders the resource card layout and filters cards by search and image type', () => {
+  it.each(['/blog', '/solutions/education', '/support/help-desk', '/technologies/iot'])(
+    'shows resource cards without search, filters, or newsletter on %s', (path) => {
     published.mockReturnValue(of({ title: 'Insights', sections: [
       { heading: 'Connected retail', text: 'A guide to connected stores', images: [{ mediaId: 4, altText: 'Store devices' }], publishedOn: null },
       { heading: 'Support desk', text: 'Build a faster help desk', images: [], publishedOn: null }
     ] }));
-    const fixture = TestBed.createComponent(Host); fixture.detectChanges();
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.path = path;
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.resource-card')).toHaveLength(2);
-    expect(fixture.nativeElement.querySelector('.newsletter-card')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.resource-card footer a').getAttribute('href')).toBe('/resource-detail?path=%2Fblog&section=0');
-
-    const search = fixture.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
-    search.value = 'support'; search.dispatchEvent(new Event('input')); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.resource-card')).toHaveLength(1);
-    expect(fixture.nativeElement.querySelector('.resource-card h2').textContent).toContain('Support desk');
-
-    search.value = ''; search.dispatchEvent(new Event('input'));
-    const filter = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    filter.value = 'images'; filter.dispatchEvent(new Event('change')); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.resource-card')).toHaveLength(1);
-    expect(fixture.nativeElement.querySelector('.resource-card h2').textContent).toContain('Connected retail');
+    expect(fixture.nativeElement.querySelector('.content-tools')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.newsletter-card')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.resource-card footer a').getAttribute('href')).toBe(`/resource-detail?path=${encodeURIComponent(path)}&section=0`);
   });
   it('ignores stale responses after a route change', () => {
     const pending = new Subject<PageContentDocument | null>(); published.mockReturnValueOnce(pending);

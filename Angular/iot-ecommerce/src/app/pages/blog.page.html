@@ -4,9 +4,6 @@
       <div><span class="eyebrow">Ideas &amp; resources</span><h1>Insights for building what comes next.</h1></div>
       <p>Practical thinking on connected products, dependable software, and the teams that bring them to life.</p>
     </header>
-    <nav class="filter-bar" aria-label="Filter blog articles">
-      @for (filter of filters; track filter) { <button type="button" [class.active]="activeFilter() === filter" (click)="selectFilter(filter)">{{ filter }}</button> }
-    </nav>
     <section class="card-grid" aria-label="Blog articles">
       @for (article of articles(); track article.slug) {
         <article class="resource-card">

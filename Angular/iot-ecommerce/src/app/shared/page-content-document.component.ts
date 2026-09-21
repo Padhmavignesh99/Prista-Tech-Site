@@ -16,6 +16,7 @@ type CardFilter = 'all' | 'images' | 'text';
         <h1>{{ document().title }}</h1>
       </header>
 
+      @if (showResourceExtras()) {
       <div class="content-tools" aria-label="Content tools">
         <label class="search-box">
           <span class="sr-only">Search content</span>
@@ -31,6 +32,7 @@ type CardFilter = 'all' | 'images' | 'text';
           </select>
         </label>
       </div>
+      }
 
       @if (cards().length) {
         <section class="card-grid" aria-label="{{ document().title }} content">
@@ -65,13 +67,16 @@ type CardFilter = 'all' | 'images' | 'text';
               </div>
             </article>
 
-            @if (visibleIndex === 4) { <ng-container [ngTemplateOutlet]="newsletter" /> }
+            @if (showResourceExtras() && visibleIndex === 4) { <ng-container [ngTemplateOutlet]="newsletter" /> }
           }
 
-          @if (cards().length < 5) { <ng-container [ngTemplateOutlet]="newsletter" /> }
+          @if (showResourceExtras() && cards().length < 5) { <ng-container [ngTemplateOutlet]="newsletter" /> }
         </section>
       } @else {
-        <section class="empty-results"><h2>No matching content</h2><p>Try another search or filter.</p></section>
+        <section class="empty-results">
+          <h2>{{ showResourceExtras() ? 'No matching content' : 'No content available' }}</h2>
+          @if (showResourceExtras()) { <p>Try another search or filter.</p> }
+        </section>
       }
     </main>
 
@@ -101,6 +106,7 @@ type CardFilter = 'all' | 'images' | 'text';
 export class PageContentDocumentComponent {
   readonly document = input.required<{ title: string; sections: PageContentSection[] }>();
   readonly sourcePath = input('/blog');
+  readonly showResourceExtras = input(true);
   readonly content = inject(PageContentService);
   readonly query = signal('');
   readonly filter = signal<CardFilter>('all');
