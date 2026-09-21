@@ -26,3 +26,12 @@ API/bin_locked_*/
 API/_build_check/
 API/build_diag.log
 **/.angular/
+
+# Local Codex build, test, and browser-profile artifacts
+.codex-build/
+**/.codex-build/
+**/.codex-image-artifacts/
+**/.chrome-cdp/
+**/.chrome-inspect*/
+**/.codex-chrome-profile/
+**/.codex-edge-*/

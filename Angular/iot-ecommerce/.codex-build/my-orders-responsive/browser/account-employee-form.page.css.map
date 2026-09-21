@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["angular:styles/component:css;44e7b9d77f2135c6657101ca0589971fb072b3a8d555b574ef74c8445abbfeb4;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/account-employee-form.page.ts"],
-  "sourcesContent": [".form-shell{max-width:760px;margin:0 auto;padding:1rem}.note{margin:.25rem 0 .85rem;color:#425466;font-size:.92rem}.form-card{display:grid;gap:.8rem;padding:1rem;border:1px solid #d8dde3;border-radius:.5rem;background:#fff}label{display:grid;gap:.35rem}input,select{padding:.45rem;border:1px solid #c7ced8;border-radius:.3rem}.actions{display:flex;gap:.6rem}.actions button{padding:.45rem .8rem}.error{color:#b00020}"],
-  "mappings": ";AAAA,CAAC;AAAW,aAAU;AAAM,UAAO,EAAE;AAAK,WAAQ;AAAI;AAAC,CAAC;AAAK,UAAO,OAAO,EAAE;AAAO,SAAM;AAAQ,aAAU;AAAM;AAAC,CAAC;AAAU,WAAQ;AAAK,OAAI;AAAM,WAAQ;AAAK,UAAO,IAAI,MAAM;AAAQ,iBAAc;AAAM,cAAW;AAAI;AAAC;AAAM,WAAQ;AAAK,OAAI;AAAM;AAAC;AAAM;AAAO,WAAQ;AAAO,UAAO,IAAI,MAAM;AAAQ,iBAAc;AAAK;AAAC,CAAC;AAAQ,WAAQ;AAAK,OAAI;AAAK;AAAC,CAA/B,QAAwC;AAAO,WAAQ,OAAO;AAAK;AAAC,CAAC;AAAM,SAAM;AAAO;",
-  "names": []
-}

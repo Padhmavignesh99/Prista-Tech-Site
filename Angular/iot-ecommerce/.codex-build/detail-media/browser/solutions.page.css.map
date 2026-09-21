@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["angular:styles/component:css;f344646e8c66eebfae3335ac6af6930fc174271e4fa93f0e4b82fad0b5a84cb7;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/solutions.page.ts"],
-  "sourcesContent": ["\n    .simple-page { padding: 1.2rem 1.1rem 1.6rem; }\n    .page-head { margin-bottom: .8rem; }\n    .page-head h2 { margin: 0 0 .35rem; font-size: 1.6rem; color: #143746; }\n    .page-head p { margin: 0; color: #3a5b69; }\n    .page-note { margin: 0; color: #577485; font-size: .92rem; }\n  "],
-  "mappings": ";AACI,CAAC;AAAc,WAAS,OAAO,OAAO;AAAQ;AAC9C,CAAC;AAAY,iBAAe;AAAO;AACnC,CADC,UACU;AAAK,UAAQ,EAAE,EAAE;AAAQ,aAAW;AAAQ,SAAO;AAAS;AACvE,CAFC,UAEU;AAAI,UAAQ;AAAG,SAAO;AAAS;AAC1C,CAAC;AAAY,UAAQ;AAAG,SAAO;AAAS,aAAW;AAAQ;",
-  "names": []
-}

@@ -794,7 +794,7 @@ a:focus-visible {
 }
 
 .content-shell section,
-.content-shell article,
+.content-shell article:not(.resource-card),
 .content-shell form,
 .content-shell table,
 .content-shell .card,

@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["angular:styles/component:css;7cc22c7a117d2d5c5801a1486864fe6f504da815312d21fafac158344d56e42e;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/workspace-chat/workspace-chat-system-message.component.ts"],
-  "sourcesContent": ["\n    :host { align-self: center; display: block; max-width: min(80%, 560px); }\n    .system-event-message { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid #d8dee5; border-radius: 9px; background: #eef1f4; color: #4b5965; font-size: 12px; line-height: 1.35; text-align: center; box-shadow: 0 1px 2px rgba(11, 20, 26, .06); }\n    time { flex: 0 0 auto; color: #74808a; font-size: 10px; }\n    @media (max-width: 900px) { :host { max-width: 90%; } .system-event-message { font-size: 11px; } }\n  "],
-  "mappings": ";AACI;AAAQ,cAAY;AAAQ,WAAS;AAAO,aAAW,IAAI,GAAG,EAAE;AAAQ;AACxE,CAAC;AAAuB,WAAS;AAAM,eAAa;AAAQ,OAAK;AAAK,WAAS,IAAI;AAAM,UAAQ,IAAI,MAAM;AAAS,iBAAe;AAAK,cAAY;AAAS,SAAO;AAAS,aAAW;AAAM,eAAa;AAAM,cAAY;AAAQ,cAAY,EAAE,IAAI,IAAI,KAAK,EAAE,EAAE,EAAE,EAAE,EAAE,EAAE;AAAM;AAClR;AAAO,QAAM,EAAE,EAAE;AAAM,SAAO;AAAS,aAAW;AAAM;AACxD,QAAO,WAAY;AAAS;AAAQ,eAAW;AAAK;AAAE,GAFrD;AAE6E,eAAW;AAAM;AAAE;",
-  "names": []
-}
