@@ -2,6 +2,7 @@ using API.Data;
 using API.DTOs;
 using API.Mappers;
 using API.Models;
+using API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,6 @@ public class CartController(AppDbContext dbContext) : ControllerBase
             return Unauthorized();
         }
         var cart = await dbContext.Carts
-            .AsNoTracking()
             .Include(c => c.Items)
             .FirstOrDefaultAsync(c => c.UserId == userId);
 
@@ -41,6 +41,16 @@ public class CartController(AppDbContext dbContext) : ControllerBase
             ));
         }
 
+        var productIds = cart.Items.Select(item => item.ProductId).Distinct().ToList();
+        var products = await dbContext.Products.AsNoTracking().Include(product => product.ProductPlans)
+            .Where(product => productIds.Contains(product.ProductId) && product.IsActive == true)
+            .ToDictionaryAsync(product => product.ProductId);
+        foreach (var item in cart.Items)
+        {
+            if (products.TryGetValue(item.ProductId, out var product)) item.UnitPrice = ResolveCartUnitPrice(product);
+        }
+        cart.UpdatedAtUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync();
         return Ok(cart.ToDto());
     }
 
@@ -126,14 +136,14 @@ public class CartController(AppDbContext dbContext) : ControllerBase
             return plans
                 .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
-                .Select(p => p.Price)
+                .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
                 .FirstOrDefault();
         }
 
         var duration0 = plans
             .Where(p => p.PlanType == "Individual" && p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)
-            .Select(p => p.Price)
+            .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
             .FirstOrDefault();
 
         if (duration0 > 0)
@@ -145,7 +155,7 @@ public class CartController(AppDbContext dbContext) : ControllerBase
         return plans
             .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
             .OrderBy(p => p.DurationInMonths)
-            .Select(p => p.Price)
+            .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
             .FirstOrDefault();
     }
 

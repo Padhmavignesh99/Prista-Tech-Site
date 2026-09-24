@@ -1,5 +1,5 @@
 ﻿import { CommonModule } from '@angular/common';
-import { Component, computed, signal, ChangeDetectionStrategy, OnDestroy, OnInit } from '@angular/core';
+import { Component, computed, signal, ChangeDetectionStrategy, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, NavigationEnd } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -93,6 +93,20 @@ type ProductSectionId =
            </nav>
         </div>
       </div>
+
+      @if (isAllProductsMode() && advertisedProducts().length > 0) {
+        <section class="product-advertisements" aria-label="Product advertisements">
+          <div class="advertisement-head"><h2>Special Offers</h2><div><button type="button" (click)="scrollAdvertisements(-1)" aria-label="Previous advertisement">‹</button><button type="button" (click)="scrollAdvertisements(1)" aria-label="Next advertisement">›</button></div></div>
+          <div class="advertisement-track" #advertisementTrack>
+            @for (product of advertisedProducts(); track product.productId) {
+              <article class="advertisement-card" (click)="openProduct(product)">
+                <img [src]="logoSrc(product)" [alt]="product.title" />
+                <div><span>Featured product</span><h3>{{ product.title }}</h3><div class="advertisement-price">@if (hasVisibleOffer(product)) { <del>{{ normalPrice(product) | currency:'INR' }}</del> }<strong>{{ displayedOfferPrice(product) | currency:'INR' }}</strong></div>@if (hasVisibleOffer(product)) { <small>{{ offerTimeLabel(product) }}</small> }</div>
+              </article>
+            }
+          </div>
+        </section>
+      }
 
       <ng-template #filtersFields>
         <div class="filter-group">
@@ -435,7 +449,7 @@ type ProductSectionId =
                             </div>
                           </div>
                           <div class="card-footer">
-                            <span class="price">{{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span>
+                            <span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }} @if (product.isOfferActive) { <small>{{ offerTimeRemaining(product) }}</small> }</span>
                             <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
                           </div>
                         </article>
@@ -621,7 +635,7 @@ type ProductSectionId =
                               </div>
                             </div>
                             <div class="card-footer">
-                              <span class="price">{{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span>
+                              <span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }} @if (product.isOfferActive) { <small>{{ offerTimeRemaining(product) }}</small> }</span>
                               <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
                             </div>
                           </article>
@@ -700,6 +714,17 @@ type ProductSectionId =
     .products-shell { background: #fff; border: 0; border-radius: 0; padding: 0; margin-top: 0; }
     .products-shell button { color: #000; }
     .products-shell.all-products-mode .products-hero { display: none; }
+    .product-advertisements { margin: 0 0 1.25rem; }
+    .advertisement-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+    .advertisement-head h2 { margin:0; }
+    .advertisement-head button { width:38px; height:38px; margin-left:.45rem; border:1px solid #d7e1e8; border-radius:50%; background:#fff; cursor:pointer; }
+    .advertisement-track { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(430px, 1fr); gap:1rem; overflow:auto; scroll-snap-type:x mandatory; padding:.75rem .1rem; }
+    .advertisement-card { scroll-snap-align:start; display:grid; grid-template-columns:150px 1fr; align-items:center; gap:1.25rem; min-height:180px; padding:1.25rem; border-radius:1rem; background:linear-gradient(135deg,#102f43,#0d6574); color:#fff; cursor:pointer; }
+    .advertisement-card img { width:140px; height:140px; object-fit:contain; border-radius:1rem; background:#fff; }
+    .advertisement-card h3 { margin:.35rem 0; font-size:1.5rem; }
+    .advertisement-price { display:flex; gap:.65rem; align-items:baseline; }
+    .advertisement-price strong { font-size:1.3rem; }
+    .advertisement-card small { display:block; margin-top:.4rem; font-weight:800; }
     .products-shell.all-products-mode .products-layout { padding-top: 1rem; }
     .products-hero {
       position: sticky;
@@ -2192,6 +2217,9 @@ type ProductSectionId =
   `
 })
 export class ProductsPageComponent implements OnInit, OnDestroy {
+  @ViewChild('advertisementTrack') advertisementTrack?: ElementRef<HTMLElement>;
+  private offerClock?: ReturnType<typeof setInterval>;
+  readonly now = signal(Date.now());
   readonly activeSectionId = signal<ProductSectionId>('category-overview');
   private readonly sectionIds: ProductSectionId[] = [
     'category-overview',
@@ -2308,6 +2336,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.offerClock = setInterval(() => this.now.set(Date.now()), 1000);
     const win = this.getWindow();
     if (!win) {
       return;
@@ -2341,6 +2370,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
       win.removeEventListener('resize', this.resizeHandler);
     }
     this.sectionObserver?.disconnect();
+    if (this.offerClock) clearInterval(this.offerClock);
     this.subscriptions.unsubscribe();
   }
 
@@ -2688,6 +2718,47 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   ] as const;
 
   readonly products = signal<Product[]>([]);
+  readonly advertisedProducts = computed(() => this.products().filter((product) => product.isApp !== true && product.isActive !== false && product.isAdvertisement));
+
+  openProduct(product: Product): void { void this.router.navigate(['/products', product.productId]); }
+
+  scrollAdvertisements(direction: -1 | 1): void {
+    const track = this.advertisementTrack?.nativeElement;
+    track?.scrollBy({ left: direction * Math.max(320, track.clientWidth * .85), behavior: 'smooth' });
+  }
+
+  normalPrice(product: Product): number {
+    return Number(product.productPlans.find((plan) => plan.planType === 'Individual' && plan.durationInMonths === 0)?.price ?? product.productPlans[0]?.price ?? product.price);
+  }
+
+  hasVisibleOffer(product: Product): boolean {
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && item.durationInMonths === 0) ?? product.productPlans[0];
+    const end = new Date(product.offerEndUtc || '').getTime();
+    return product.isAdvertisement && plan?.offerPrice != null && Number.isFinite(end) && this.now() < end;
+  }
+
+  displayedOfferPrice(product: Product): number {
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && item.durationInMonths === 0) ?? product.productPlans[0];
+    return Number(product.isOfferActive ? product.price : plan?.offerPrice ?? product.price);
+  }
+
+  offerTimeLabel(product: Product): string {
+    const start = new Date(product.offerStartUtc || '').getTime();
+    return this.now() < start ? `Offer starts in ${this.durationUntil(start)}` : `Offer ends in ${this.durationUntil(new Date(product.offerEndUtc || '').getTime())}`;
+  }
+
+  offerTimeRemaining(product: Product): string {
+    return this.durationUntil(new Date(product.offerEndUtc || '').getTime());
+  }
+
+  private durationUntil(target: number): string {
+    const remaining = Math.max(0, target - this.now());
+    const seconds = Math.floor(remaining / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return days > 0 ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m ${seconds % 60}s`;
+  }
   readonly categories = signal<ProductCategory[]>([]);
   readonly productSubcategories = signal<ProductSubcategory[]>([]);
   readonly searchText = signal('');

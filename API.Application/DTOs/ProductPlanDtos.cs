@@ -19,7 +19,7 @@ public class UpsertProductPlanRequest
     public decimal Price { get; set; }
 
     [Range(typeof(decimal), "0", "999999999")]
-    public decimal? Discount { get; set; }
+    public decimal? OfferPrice { get; set; }
 
     [Range(1, 120)]
     public int? GroupPlanMonth { get; set; }

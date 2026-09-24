@@ -4,6 +4,7 @@ using API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using API.Services;
 
 namespace API.Controllers;
 
@@ -18,9 +19,11 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<List<ProductPlanResponseDto>>> Get([FromQuery] int productId)
     {
         if (productId <= 0) return BadRequest("productId is required.");
+        var product = await db.Products.AsNoTracking().FirstOrDefaultAsync(x => x.ProductId == productId);
+        if (product is null) return NotFound("Product not found.");
         var individual = await db.ProductIndividualPlans.AsNoTracking().Where(x => x.ProductId == productId && x.IsActive != false).ToListAsync();
         var group = await db.ProductGroupPlans.AsNoTracking().Where(x => x.ProductId == productId && x.IsActive != false).ToListAsync();
-        return Ok(individual.Select(ToResponse).Concat(group.Select(ToResponse)).OrderBy(x => x.PlanType).ThenBy(x => x.DurationInMonths).ToList());
+        return Ok(individual.Select(x => ToResponse(x, product)).Concat(group.Select(x => ToResponse(x, product))).OrderBy(x => x.PlanType).ThenBy(x => x.DurationInMonths).ToList());
     }
 
     [HttpPut("{productId:int}")]
@@ -28,7 +31,7 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<List<ProductPlanResponseDto>>> ReplacePlans(int productId, List<UpsertProductPlanRequest> plans)
     {
         if (productId <= 0 || plans is null) return BadRequest("Invalid product plan payload.");
-        var product = await db.Products.AsNoTracking().Where(x => x.ProductId == productId).Select(x => new { x.ProductId, x.IsApp }).FirstOrDefaultAsync();
+        var product = await db.Products.AsNoTracking().Where(x => x.ProductId == productId).Select(x => new { x.ProductId, x.IsApp, x.IsAdvertisement, x.OfferStartUtc, x.OfferEndUtc }).FirstOrDefaultAsync();
         if (product is null) return NotFound("Product not found.");
 
         var normalized = plans.Select(p => new Normalized(
@@ -36,7 +39,7 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
             string.Equals(p.PlanType, "Group", StringComparison.OrdinalIgnoreCase) ? "Group" : "Individual",
             p.DurationInMonths,
             product.IsApp == true && !string.Equals(p.PlanType, "Group", StringComparison.OrdinalIgnoreCase) ? 1 : p.NoOfLicensesAssigned,
-            p.Price, p.Discount, product.IsApp == true && p.FreePlan, product.IsApp == true ? p.FreeMonth : null,
+            p.Price, p.OfferPrice, product.IsApp == true && p.FreePlan, product.IsApp == true ? p.FreeMonth : null,
             product.IsApp == true ? (p.PlanPoints ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray() : [], p.IsActive ?? true)).ToList();
 
         if (normalized.Count == 0) return BadRequest("At least one plan is required.");
@@ -47,7 +50,9 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
         }
         else if (normalized.Count != 1 || normalized[0].Type != "Individual" || normalized[0].Duration != 0) return BadRequest("Products must have exactly one individual price.");
         if (normalized.GroupBy(x => new { x.Type, x.Duration }).Any(x => x.Count() > 1)) return BadRequest("Duplicate plan duration found.");
-        if (normalized.Any(x => x.Licenses < 1 || x.Price < 0 || x.Discount < 0 || x.FreeMonth < 0)) return BadRequest("Plan values must be valid.");
+        if (normalized.Any(x => x.Licenses < 1 || x.Price < 0 || x.OfferPrice < 0 || x.FreeMonth < 0)) return BadRequest("Plan values must be valid.");
+        if (product.IsAdvertisement && (!product.OfferStartUtc.HasValue || !product.OfferEndUtc.HasValue || product.OfferEndUtc <= product.OfferStartUtc)) return BadRequest("Advertisement offer start and end times are required.");
+        if (product.IsAdvertisement && normalized.Any(x => !x.OfferPrice.HasValue || x.OfferPrice.Value >= x.Price)) return BadRequest("Each advertised plan requires an offer price lower than its normal price.");
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var individual = await db.ProductIndividualPlans.Where(x => x.ProductId == productId).ToListAsync();
@@ -81,9 +86,11 @@ public class ProductPlansController(AppDbContext db) : ControllerBase
         return await Get(productId);
     }
 
-    private static void Apply(ProductIndividualPlan e, Normalized x) { e.DurationInMonths = x.Duration; e.NoOfLicensesAssigned = 1; e.Price = x.Price; e.Discount = x.Discount; e.FreePlan = x.FreePlan; e.FreeMonth = x.FreeMonth; e.PlanPoints = x.Points; e.IsActive = x.Active; }
-    private static void Apply(ProductGroupPlan e, Normalized x) { e.DurationInMonths = x.Duration; e.NoOfLicenses = x.Licenses; e.Price = x.Price; e.Discount = x.Discount; e.FreePlan = x.FreePlan; e.FreeMonth = x.FreeMonth; e.PlanPoints = x.Points; e.IsActive = x.Active; }
-    private static ProductPlanResponseDto ToResponse(ProductIndividualPlan x) => new(x.ProductIndividualPlanId, x.ProductId, "Individual", x.DurationInMonths, 1, x.Price, x.Discount, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive);
-    private static ProductPlanResponseDto ToResponse(ProductGroupPlan x) => new(GroupIdOffset + x.ProductGroupPlanId, x.ProductId, "Group", x.DurationInMonths, x.NoOfLicenses, x.Price, x.Discount, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive);
-    private record Normalized(int? Id, string Type, int Duration, int Licenses, decimal Price, decimal? Discount, bool FreePlan, int? FreeMonth, string[] Points, bool Active);
+    private static void Apply(ProductIndividualPlan e, Normalized x) { e.DurationInMonths = x.Duration; e.NoOfLicensesAssigned = 1; e.Price = x.Price; e.OfferPrice = x.OfferPrice; e.FreePlan = x.FreePlan; e.FreeMonth = x.FreeMonth; e.PlanPoints = x.Points; e.IsActive = x.Active; }
+    private static void Apply(ProductGroupPlan e, Normalized x) { e.DurationInMonths = x.Duration; e.NoOfLicenses = x.Licenses; e.Price = x.Price; e.OfferPrice = x.OfferPrice; e.FreePlan = x.FreePlan; e.FreeMonth = x.FreeMonth; e.PlanPoints = x.Points; e.IsActive = x.Active; }
+    private static ProductPlanResponseDto ToResponse(ProductIndividualPlan x) => new(x.ProductIndividualPlanId, x.ProductId, "Individual", x.DurationInMonths, 1, x.Price, x.OfferPrice, x.Price, false, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive);
+    private static ProductPlanResponseDto ToResponse(ProductGroupPlan x) => new(GroupIdOffset + x.ProductGroupPlanId, x.ProductId, "Group", x.DurationInMonths, x.NoOfLicenses, x.Price, x.OfferPrice, x.Price, false, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive);
+    private static ProductPlanResponseDto ToResponse(ProductIndividualPlan x, Product product) { var active = ProductOfferPricing.IsActive(product, DateTime.UtcNow) && x.OfferPrice.HasValue; return new(x.ProductIndividualPlanId, x.ProductId, "Individual", x.DurationInMonths, 1, x.Price, x.OfferPrice, active ? x.OfferPrice!.Value : x.Price, active, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive); }
+    private static ProductPlanResponseDto ToResponse(ProductGroupPlan x, Product product) { var active = ProductOfferPricing.IsActive(product, DateTime.UtcNow) && x.OfferPrice.HasValue; return new(GroupIdOffset + x.ProductGroupPlanId, x.ProductId, "Group", x.DurationInMonths, x.NoOfLicenses, x.Price, x.OfferPrice, active ? x.OfferPrice!.Value : x.Price, active, null, null, null, x.FreePlan, x.FreeMonth, x.PlanPoints, x.IsActive); }
+    private record Normalized(int? Id, string Type, int Duration, int Licenses, decimal Price, decimal? OfferPrice, bool FreePlan, int? FreeMonth, string[] Points, bool Active);
 }

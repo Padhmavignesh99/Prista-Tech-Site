@@ -1,5 +1,6 @@
 using API.DTOs;
 using API.Models;
+using API.Services;
 
 namespace API.Mappers;
 
@@ -184,13 +185,17 @@ public static class ApiMappingExtensions
             product.Whereisused,
             product.YoutubeVideoLink,
             product.ShippingPrice,
-            ResolveDisplayDiscountPercent(product),
+            0,
             product.GstTax,
             ResolveDisplayPrice(product),
             product.SensorTypes,
             product.InterfaceTypes,
             product.IsHomeBanner,
             product.IsSmallBanner,
+            product.IsAdvertisement,
+            product.OfferStartUtc,
+            product.OfferEndUtc,
+            ProductOfferPricing.IsActive(product, DateTime.UtcNow),
             product.ShowUserReviews,
             product.ShowUserReviewForm,
             product.IsUpcoming,
@@ -206,7 +211,9 @@ public static class ApiMappingExtensions
                     p.DurationInMonths,
                     product.IsApp == true && p.PlanType == "Individual" ? 1 : p.NoOfLicensesAssigned,
                     p.Price,
-                    p.Discount,
+                    p.OfferPrice,
+                    ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow),
+                    ProductOfferPricing.IsActive(product, DateTime.UtcNow) && p.OfferPrice.HasValue,
                     p.GroupPlanMonth,
                     p.GroupPlanPrice,
                     p.GroupNoOfLicenses,
@@ -243,7 +250,7 @@ public static class ApiMappingExtensions
             var match = plans
                 .Where(p => p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
-                .Select(p => p.Price)
+                .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
                 .FirstOrDefault();
             return match;
         }
@@ -251,7 +258,7 @@ public static class ApiMappingExtensions
         var duration0 = plans
             .Where(p => p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)
-            .Select(p => p.Price)
+            .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
             .FirstOrDefault();
 
         if (duration0 > 0)
@@ -259,42 +266,7 @@ public static class ApiMappingExtensions
             return duration0;
         }
 
-        return plans.OrderBy(p => p.DurationInMonths).Select(p => p.Price).FirstOrDefault();
-    }
-
-    private static decimal ResolveDisplayDiscountPercent(Product product)
-    {
-        var plans = product.ProductPlans
-            .Where(p => p.IsActive != false && p.PlanType == "Individual")
-            .ToList();
-
-        if (plans.Count == 0)
-        {
-            return 0;
-        }
-
-        if (product.IsApp == true)
-        {
-            var match = plans
-                .Where(p => p.DurationInMonths > 0)
-                .OrderBy(p => p.DurationInMonths)
-                .Select(p => p.Discount ?? 0)
-                .FirstOrDefault();
-            return match;
-        }
-
-        var duration0 = plans
-            .Where(p => p.DurationInMonths == 0)
-            .OrderBy(p => p.ProductPlanId)
-            .Select(p => p.Discount ?? 0)
-            .FirstOrDefault();
-
-        if (duration0 > 0)
-        {
-            return duration0;
-        }
-
-        return plans.OrderBy(p => p.DurationInMonths).Select(p => p.Discount ?? 0).FirstOrDefault();
+        return plans.OrderBy(p => p.DurationInMonths).Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow)).FirstOrDefault();
     }
 
     public static OrderCancellationResponseDto ToDto(this OrderCancellationRequest cancellation, UserResponseDto? user = null) =>

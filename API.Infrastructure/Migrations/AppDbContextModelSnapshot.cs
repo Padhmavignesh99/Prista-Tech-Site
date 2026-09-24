@@ -1875,6 +1875,15 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("IsUpcoming")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsAdvertisement")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("OfferStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("OfferEndUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("KeyFeatures")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -2259,7 +2268,7 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductGroupPlanId"));
 
-                    b.Property<decimal?>("Discount")
+                    b.Property<decimal?>("OfferPrice")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DurationInMonths")
@@ -2335,7 +2344,7 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductIndividualPlanId"));
 
-                    b.Property<decimal?>("Discount")
+                    b.Property<decimal?>("OfferPrice")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DurationInMonths")
@@ -2378,7 +2387,7 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("ProductPlanId")
                         .HasColumnType("int");
 
-                    b.Property<decimal?>("Discount")
+                    b.Property<decimal?>("OfferPrice")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DurationInMonths")

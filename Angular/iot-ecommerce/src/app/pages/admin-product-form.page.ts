@@ -13,7 +13,7 @@ type AdminPlanRow = {
   productPlanId?: number;
   planType: 'Individual' | 'Group';
   price: number;
-  discount: number;
+  offerPrice?: number;
   durationInMonths: number;
   noOfLicensesAssigned: number;
   groupPlanMonth: number;
@@ -99,10 +99,9 @@ type AdminPlanRow = {
                         <span>No. of Licenses <span class="req">*</span></span>
                         <input type="number" min="1" step="1" [(ngModel)]="plan.noOfLicensesAssigned" readonly />
                       </label>
-                      <label class="mini">
-                        <span>Discount</span>
-                        <input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" />
-                      </label>
+                    }
+                    @if (isAdvertisement) {
+                      <label class="mini"><span>Offer Price <span class="req">*</span></span><input type="number" min="0" step="0.01" [(ngModel)]="plan.offerPrice" /></label>
                     }
                     @if (isApp()) {
                       <label class="mini plan-free-check">
@@ -148,7 +147,7 @@ type AdminPlanRow = {
                       <label class="mini"><span>Plan Price <span class="req">*</span></span><input type="number" min="0" step="0.01" [(ngModel)]="plan.price" /></label>
                       <label class="mini"><span>Plan Duration (Months) <span class="req">*</span></span><input type="number" min="1" step="1" [(ngModel)]="plan.durationInMonths" /></label>
                       <label class="mini"><span>No. of Licenses <span class="req">*</span></span><input type="number" min="1" step="1" [(ngModel)]="plan.noOfLicensesAssigned" /></label>
-                      <label class="mini"><span>Discount</span><input type="number" min="0" step="0.01" [(ngModel)]="plan.discount" /></label>
+                      @if (isAdvertisement) { <label class="mini"><span>Offer Price <span class="req">*</span></span><input type="number" min="0" step="0.01" [(ngModel)]="plan.offerPrice" /></label> }
                       <label class="mini plan-free-check"><span>Free Plan</span><input type="checkbox" [(ngModel)]="plan.freePlan" /></label>
                       <label class="mini"><span>Free Month</span><input type="number" min="1" step="1" [(ngModel)]="plan.freeMonth" [disabled]="!plan.freePlan" /></label>
                       <label class="mini plan-points">
@@ -191,6 +190,16 @@ type AdminPlanRow = {
           <input type="checkbox" [(ngModel)]="isUpcoming" />
           <span>Upcoming product</span>
         </label>
+
+        <label class="check-row">
+          <input type="checkbox" [(ngModel)]="isAdvertisement" />
+          <span>Give Advertisement</span>
+        </label>
+
+        @if (isAdvertisement) {
+          <label class="field"><span>Offer Start <span class="req">*</span></span><input type="datetime-local" [(ngModel)]="offerStartLocal" /></label>
+          <label class="field"><span>Offer End <span class="req">*</span></span><input type="datetime-local" [(ngModel)]="offerEndLocal" /></label>
+        }
 
         <label class="check-row">
           <input type="checkbox" [(ngModel)]="isActive" />
@@ -690,6 +699,9 @@ export class AdminProductFormPageComponent implements OnInit {
   selectedSensorTypes: string[] = [];
   selectedInterfaceTypes: string[] = [];
   isUpcoming = false;
+  isAdvertisement = false;
+  offerStartLocal = '';
+  offerEndLocal = '';
   isActive = true;
   logoFileNameBase64 = '';
   productPreviewImagesBase64: string[] = [];
@@ -768,7 +780,7 @@ export class AdminProductFormPageComponent implements OnInit {
           _key: crypto.randomUUID(),
           planType: 'Individual',
           price: 0,
-          discount: 0,
+          offerPrice: undefined,
           durationInMonths: this.isApp() ? 1 : 0,
           noOfLicensesAssigned: 1,
           groupPlanMonth: 0,
@@ -785,7 +797,7 @@ export class AdminProductFormPageComponent implements OnInit {
       ...p,
       planType: p.planType === 'Group' && this.isApp() ? 'Group' as const : 'Individual' as const,
       price: Number(p.price) || 0,
-      discount: Number(p.discount) || 0,
+      offerPrice: p.offerPrice == null ? undefined : Number(p.offerPrice),
       durationInMonths: this.isApp() ? Math.max(1, Number(p.durationInMonths) || 0) : Math.max(0, Number(p.durationInMonths) || 0),
       groupPlanMonth: 0,
       groupPlanPrice: 0,
@@ -892,7 +904,7 @@ export class AdminProductFormPageComponent implements OnInit {
       productPlanId: p.productPlanId,
       planType: p.planType,
       price: Number(p.price),
-      discount: Number(p.discount),
+      offerPrice: p.offerPrice == null ? undefined : Number(p.offerPrice),
       durationInMonths: Number(p.durationInMonths),
       noOfLicensesAssigned: p.planType === 'Individual' ? 1 : Number(p.noOfLicensesAssigned),
       freePlan: this.isApp() && p.freePlan === true,
@@ -900,8 +912,19 @@ export class AdminProductFormPageComponent implements OnInit {
       planPoints: this.isApp() ? p.planPoints.map((point) => point.trim()).filter(Boolean) : []
     }));
 
-    if (normalizedPlans.some((p) => !Number.isFinite(p.price) || p.price < 0 || !Number.isFinite(p.durationInMonths) || p.durationInMonths < 0 || !Number.isFinite(p.discount) || p.discount < 0 || !Number.isFinite(p.noOfLicensesAssigned) || p.noOfLicensesAssigned < 1)) {
-      this.toast.show('Please enter valid price, duration, license count, and discount for all product plans.');
+    if (normalizedPlans.some((p) => !Number.isFinite(p.price) || p.price < 0 || !Number.isFinite(p.durationInMonths) || p.durationInMonths < 0 || !Number.isFinite(p.noOfLicensesAssigned) || p.noOfLicensesAssigned < 1)) {
+      this.toast.show('Please enter valid price, duration, and license count for all product plans.');
+      return;
+    }
+
+    const offerStartUtc = this.localDateTimeToUtc(this.offerStartLocal);
+    const offerEndUtc = this.localDateTimeToUtc(this.offerEndLocal);
+    if (this.isAdvertisement && (!offerStartUtc || !offerEndUtc || new Date(offerEndUtc) <= new Date(offerStartUtc))) {
+      this.toast.show('Enter a valid offer start and end time.');
+      return;
+    }
+    if (this.isAdvertisement && normalizedPlans.some((p) => p.offerPrice == null || !Number.isFinite(p.offerPrice) || p.offerPrice < 0 || p.offerPrice >= p.price)) {
+      this.toast.show('Every advertised plan requires an offer price lower than its normal price.');
       return;
     }
 
@@ -937,6 +960,9 @@ export class AdminProductFormPageComponent implements OnInit {
       sensorTypes: this.isApp() ? [] : this.selectedSensorTypes,
       interfaceTypes: this.isApp() ? [] : this.selectedInterfaceTypes,
       isUpcoming: this.isUpcoming,
+      isAdvertisement: this.isAdvertisement,
+      offerStartUtc: this.isAdvertisement ? offerStartUtc : undefined,
+      offerEndUtc: this.isAdvertisement ? offerEndUtc : undefined,
       isActive: this.isActive
     };
 
@@ -965,7 +991,7 @@ export class AdminProductFormPageComponent implements OnInit {
           productPlanId: p.productPlanId,
           planType: p.planType,
           price: p.price,
-          discount: p.discount || 0,
+          offerPrice: this.isAdvertisement ? p.offerPrice : undefined,
           durationInMonths: p.durationInMonths,
           noOfLicensesAssigned: p.noOfLicensesAssigned,
           freePlan: p.freePlan,
@@ -1180,6 +1206,9 @@ export class AdminProductFormPageComponent implements OnInit {
         this.selectedSensorTypes = [...product.sensorTypes];
         this.selectedInterfaceTypes = [...product.interfaceTypes];
         this.isUpcoming = product.isUpcoming;
+        this.isAdvertisement = product.isAdvertisement;
+        this.offerStartLocal = this.utcToLocalDateTime(product.offerStartUtc);
+        this.offerEndLocal = this.utcToLocalDateTime(product.offerEndUtc);
         this.isActive = product.isActive ?? true;
         this.logoFileNameBase64 = product.logoFileNameBase64 ?? '';
         this.productPreviewImagesBase64 = [...(product.productPreviewImagesBase64 ?? [])];
@@ -1197,7 +1226,7 @@ export class AdminProductFormPageComponent implements OnInit {
                 productPlanId: p.productPlanId,
                 planType: p.planType,
                 price: p.price,
-                discount: p.discount ?? 0,
+                offerPrice: p.offerPrice,
                 durationInMonths: p.durationInMonths,
                 noOfLicensesAssigned: p.noOfLicensesAssigned,
                 groupPlanMonth: 0,
@@ -1213,7 +1242,7 @@ export class AdminProductFormPageComponent implements OnInit {
                   _key: crypto.randomUUID(),
                   planType: 'Individual',
                   price: Number(product.price) || 0,
-                  discount: Number(product.discountPrice) || 0,
+                  offerPrice: undefined,
                   durationInMonths: product.isApp ? 1 : 0,
                   noOfLicensesAssigned: 1,
                   groupPlanMonth: 0,
@@ -1258,7 +1287,7 @@ export class AdminProductFormPageComponent implements OnInit {
         _key: crypto.randomUUID(),
         planType,
         price: previous?.price ?? 0,
-        discount: 0,
+        offerPrice: undefined,
         durationInMonths: this.isApp() ? Math.max(1, Number(previous?.durationInMonths) || 1) : 0,
         noOfLicensesAssigned: planType === 'Individual' ? 1 : Math.max(1, Number(previous?.noOfLicensesAssigned) || 1),
         groupPlanMonth: 0,
@@ -1330,6 +1359,20 @@ export class AdminProductFormPageComponent implements OnInit {
   onCategoryChange(value: number): void {
     this.productCategoryId = Number(value);
     this.subcategoryId = null;
+  }
+
+  private localDateTimeToUtc(value: string): string | undefined {
+    if (!value) return undefined;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
+
+  private utcToLocalDateTime(value?: string): string {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 16);
   }
 
   private async fileToDataUrl(file: File): Promise<string> {

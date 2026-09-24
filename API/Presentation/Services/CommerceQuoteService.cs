@@ -3,6 +3,7 @@ using System.Text.Json;
 using API.Data;
 using API.DTOs;
 using API.Models;
+using API.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace API.Presentation.Services;
@@ -243,10 +244,14 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
     private static decimal? ResolveIndividualPrice(Product product, ProductVariant? variant, int? planId, ProductKind kind)
     {
-        if (kind == ProductKind.Physical) return variant is { Price: > 0 } ? variant.Price : null;
+        if (kind == ProductKind.Physical)
+        {
+            var physicalPlan = product.ProductPlans.Where(x => x.IsActive != false && x.PlanType == "Individual").OrderBy(x => x.DurationInMonths).FirstOrDefault();
+            return physicalPlan is not null ? ProductOfferPricing.EffectivePrice(product, physicalPlan, DateTime.UtcNow) : variant is { Price: > 0 } ? variant.Price : null;
+        }
         var plans = product.ProductPlans.Where(x => x.IsActive != false && x.PlanType == "Individual" && x.DurationInMonths > 0);
         var plan = planId.HasValue ? plans.FirstOrDefault(x => x.ProductPlanId == planId) : plans.OrderBy(x => x.DurationInMonths).FirstOrDefault();
-        return plan?.Price;
+        return plan is null ? null : ProductOfferPricing.EffectivePrice(product, plan, DateTime.UtcNow);
     }
 
     private async Task<Promotion?> ResolvePromotion(long userId, string? code, CheckoutQuote quote, DateTime now, CancellationToken cancellationToken)

@@ -1168,6 +1168,15 @@ public class OrganizationController(
         var adminEmployeeIds = (request.AdminEmployeeIds ?? new List<long>())
             .Where(activeMemberIds.Contains)
             .ToHashSet();
+        var ownerUserId = group.OwnerUserId ?? group.CreatedByUserId;
+        var ownerEmployeeId = activeMembers
+            .Where(member => member.TenantUserId == ownerUserId && member.TenantUser.EmployeeId.HasValue)
+            .Select(member => (long?)member.TenantUser.EmployeeId!.Value)
+            .FirstOrDefault();
+        if (ownerEmployeeId.HasValue && !adminEmployeeIds.Contains(ownerEmployeeId.Value))
+        {
+            return Conflict("The group owner must remain an admin. Transfer ownership before removing the owner's admin role.");
+        }
         if (adminEmployeeIds.Count == 0)
         {
             return BadRequest("A group must have at least one admin. Assign another member as admin before removing the current admin.");

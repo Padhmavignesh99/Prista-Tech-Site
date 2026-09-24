@@ -93,4 +93,17 @@ describe('AdminProductFormPageComponent', () => {
       expect(list?.querySelector('.plan-add-footer .add-plan')).toBeTruthy();
     }
   });
+
+  it('shows offer scheduling and plan offer price fields only for advertisements', async () => {
+    const fixture = TestBed.createComponent(AdminProductFormPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('input[type="datetime-local"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Offer Price');
+
+    fixture.componentInstance.isAdvertisement = true;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('input[type="datetime-local"]').length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('Offer Price');
+  });
 });

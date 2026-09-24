@@ -126,6 +126,10 @@ export interface Product {
   interfaceTypes: string[];
   isHomeBanner: boolean;
   isSmallBanner: boolean;
+  isAdvertisement: boolean;
+  offerStartUtc?: string;
+  offerEndUtc?: string;
+  isOfferActive: boolean;
   showUserReviews: boolean;
   showUserReviewForm: boolean;
   isUpcoming: boolean;
@@ -160,6 +164,9 @@ export interface ProductUpsertPayload {
   sensorTypes: string[];
   interfaceTypes: string[];
   isUpcoming: boolean;
+  isAdvertisement: boolean;
+  offerStartUtc?: string;
+  offerEndUtc?: string;
   isActive?: boolean;
 }
 
@@ -179,7 +186,9 @@ export interface ProductPlan {
   durationInMonths: number;
   noOfLicensesAssigned: number;
   price: number;
-  discount?: number;
+  offerPrice?: number;
+  effectivePrice: number;
+  isOfferActive: boolean;
   groupPlanMonth?: number;
   groupPlanPrice?: number;
   groupNoOfLicenses?: number;

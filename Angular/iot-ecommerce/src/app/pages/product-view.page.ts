@@ -19,7 +19,9 @@ type SoftwarePlanCard = {
   price: number;
   durationInMonths: number;
   noOfLicensesAssigned: number;
-  discount?: number;
+  offerPrice?: number;
+  effectivePrice?: number;
+  isOfferActive?: boolean;
   groupPlanMonth?: number;
   groupPlanPrice?: number;
   groupNoOfLicenses?: number;
@@ -115,7 +117,8 @@ type SoftwarePlanCard = {
               }
               @if (!isSoftwareProduct(product()!)) {
                 <div class="price-row">
-                  <p class="price"><strong>Price:</strong> {{ product()!.price | currency: 'INR' }}</p>
+                  <p class="price"><strong>Price:</strong> @if (hasVisibleProductOffer(product()!)) { <del>{{ normalProductPrice(product()!) | currency:'INR' }}</del> } {{ displayedProductOfferPrice(product()!) | currency: 'INR' }}</p>
+                  @if (hasVisibleProductOffer(product()!)) { <small class="offer-countdown">{{ productOfferTimeLabel(product()!) }}</small> }
                 <div class="action-row">
                   @if (isFromAdmin()) {
                     <button type="button" class="primary" (click)="goToUpdateProduct(product()!.productId)">Update Product</button>
@@ -148,11 +151,12 @@ type SoftwarePlanCard = {
                   <div class="plan-card">
                     <div class="plan-title">{{ planTitle(i) }}</div>
                     <div class="plan-price-wrap">
-                      @if (hasPlanDiscount(plan)) {
+                      @if (hasVisiblePlanOffer(plan)) {
                         <span class="plan-old-price">{{ displayPlanPrice(plan.price) }}</span>
                       }
                       <span class="plan-price">{{ displayPlanPrice(finalPlanPrice(plan)) }}</span>
                     </div>
+                    @if (hasVisiblePlanOffer(plan)) { <small class="offer-countdown">{{ productOfferTimeLabel(product()!) }}</small> }
                     <div class="plan-duration">{{ planDurationLabel(plan) }}</div>
                     <div class="plan-features">
                       <div class="feature-row">✓ {{ plan.durationInMonths }} month access</div>
@@ -181,8 +185,10 @@ type SoftwarePlanCard = {
                   <div class="plan-card group-plan-card">
                     <div class="plan-title">{{ planTitle(i) }}</div>
                     <div class="plan-price-wrap">
-                      <span class="plan-price">{{ displayPlanPrice(plan.price) }}</span>
+                      @if (hasVisiblePlanOffer(plan)) { <span class="plan-old-price">{{ displayPlanPrice(plan.price) }}</span> }
+                      <span class="plan-price">{{ displayPlanPrice(finalPlanPrice(plan)) }}</span>
                     </div>
+                    @if (hasVisiblePlanOffer(plan)) { <small class="offer-countdown">{{ productOfferTimeLabel(product()!) }}</small> }
                     <div class="plan-duration">{{ planDurationLabel(plan) }}</div>
                     <div class="plan-features">
                       <div class="feature-row">✓ {{ plan.durationInMonths }} month group access</div>
@@ -1226,6 +1232,8 @@ export class ProductViewPageComponent implements OnDestroy {
   private slideStartX = 0;
   private slideDeltaX = 0;
   private autoSlideTimer: ReturnType<typeof setInterval> | null = null;
+  private offerClock: ReturnType<typeof setInterval> | null = null;
+  readonly now = signal(Date.now());
   private readonly resizeHandler = () => this.updateSimilarVisible();
   private routeSub?: Subscription;
 
@@ -1246,7 +1254,10 @@ export class ProductViewPageComponent implements OnDestroy {
     @Inject(PLATFORM_ID) private readonly platformId: object
   ) {
     this.updateSimilarVisible();
-    if (isPlatformBrowser(this.platformId)) window.addEventListener('resize', this.resizeHandler, { passive: true });
+    if (isPlatformBrowser(this.platformId)) {
+      window.addEventListener('resize', this.resizeHandler, { passive: true });
+      this.offerClock = setInterval(() => this.now.set(Date.now()), 1000);
+    }
     this.routeSub = combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(([params]) => {
       const id = Number(params.get('id'));
       this.applyRouteContext();
@@ -1258,6 +1269,7 @@ export class ProductViewPageComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
     this.stopAutoSlide();
+    if (this.offerClock) clearInterval(this.offerClock);
     this.activeVideoUrl.set(null);
     if (isPlatformBrowser(this.platformId)) window.removeEventListener('resize', this.resizeHandler);
   }
@@ -1543,15 +1555,8 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   finalPlanPrice(plan: SoftwarePlanCard): number {
-    const basePrice = Math.max(0, Number(plan.price) || 0);
-    const discount = Math.max(0, Number(plan.discount ?? 0) || 0);
-    if (discount <= 0) {
-      return basePrice;
-    }
-    if (discount <= 100) {
-      return Math.max(0, basePrice - ((basePrice * discount) / 100));
-    }
-    return Math.max(0, basePrice - discount);
+    if (this.hasVisiblePlanOffer(plan)) return Math.max(0, Number(plan.isOfferActive ? plan.effectivePrice : plan.offerPrice) || 0);
+    return Math.max(0, Number(plan.price) || 0);
   }
 
   addSoftwarePlanToCart(product: Product, plan: SoftwarePlanCard, index: number): void {
@@ -1563,9 +1568,9 @@ export class ProductViewPageComponent implements OnDestroy {
         planName: this.planTitle(index),
         durationInMonths: plan.durationInMonths,
         name: product.title,
-        price: Number(plan.price),
+        price: this.finalPlanPrice(plan),
         shippingPrice: 0,
-        discountPrice: Number(plan.discount ?? 0),
+        discountPrice: 0,
         gstTax: 0,
         imageUrl: this.logoSrc(product)
       },
@@ -1585,7 +1590,7 @@ export class ProductViewPageComponent implements OnDestroy {
         planName: `Group ${this.planTitle(index)}`,
         durationInMonths: plan.durationInMonths,
         name: product.title,
-        price: Number(plan.price),
+        price: this.finalPlanPrice(plan),
         shippingPrice: 0,
         discountPrice: 0,
         gstTax: 0,
@@ -1606,7 +1611,9 @@ export class ProductViewPageComponent implements OnDestroy {
         price: Number(p.price) || 0,
         durationInMonths: Number(p.durationInMonths) || 1,
         noOfLicensesAssigned: Math.max(1, Number(p.noOfLicensesAssigned) || 1),
-        discount: Number(p.discount ?? 0) || 0,
+        offerPrice: p.offerPrice,
+        effectivePrice: p.effectivePrice,
+        isOfferActive: p.isOfferActive,
         freePlan: p.freePlan,
         freeMonth: p.freeMonth,
         planPoints: p.planPoints
@@ -1620,10 +1627,43 @@ export class ProductViewPageComponent implements OnDestroy {
 
     const base = Math.max(99, Number(product.price) || 99);
     return [
-      { planType: 'Individual', price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, discount: 0, freePlan: true, freeMonth: 1, planPoints: [] },
-      { planType: 'Individual', price: base, durationInMonths: 6, noOfLicensesAssigned: 1, discount: 10, freePlan: false, planPoints: [] },
-      { planType: 'Individual', price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, discount: 20, freePlan: false, planPoints: [] }
+      { planType: 'Individual', price: 0, durationInMonths: 1, noOfLicensesAssigned: 1, freePlan: true, freeMonth: 1, planPoints: [] },
+      { planType: 'Individual', price: base, durationInMonths: 6, noOfLicensesAssigned: 1, freePlan: false, planPoints: [] },
+      { planType: 'Individual', price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, freePlan: false, planPoints: [] }
     ];
+  }
+
+  normalProductPrice(product: Product): number {
+    return Number(product.productPlans.find((plan) => plan.planType === 'Individual' && plan.durationInMonths === 0)?.price ?? product.productPlans[0]?.price ?? product.price);
+  }
+
+  hasVisibleProductOffer(product: Product): boolean {
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && (product.isApp ? item.durationInMonths > 0 : item.durationInMonths === 0)) ?? product.productPlans[0];
+    const end = new Date(product.offerEndUtc || '').getTime();
+    return product.isAdvertisement && plan?.offerPrice != null && Number.isFinite(end) && this.now() < end;
+  }
+
+  displayedProductOfferPrice(product: Product): number {
+    if (!this.hasVisibleProductOffer(product)) return product.price;
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && (product.isApp ? item.durationInMonths > 0 : item.durationInMonths === 0)) ?? product.productPlans[0];
+    return Number(product.isOfferActive ? product.price : plan?.offerPrice ?? product.price);
+  }
+
+  hasVisiblePlanOffer(plan: SoftwarePlanCard): boolean {
+    const product = this.product();
+    const end = new Date(product?.offerEndUtc || '').getTime();
+    return !!product?.isAdvertisement && plan.offerPrice != null && Number.isFinite(end) && this.now() < end;
+  }
+
+  productOfferTimeLabel(product: Product): string {
+    const start = new Date(product.offerStartUtc || '').getTime();
+    const target = this.now() < start ? start : new Date(product.offerEndUtc || '').getTime();
+    const seconds = Math.floor(Math.max(0, target - this.now()) / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remaining = days > 0 ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m ${seconds % 60}s`;
+    return this.now() < start ? `Offer starts in ${remaining}` : `Offer ends in ${remaining}`;
   }
 
   private updateProductMetadata(product: Product): void {
@@ -1704,7 +1744,9 @@ export class ProductViewPageComponent implements OnDestroy {
         price: Number(plan.price) || 0,
         durationInMonths: Number(plan.durationInMonths) || 1,
         noOfLicensesAssigned: Math.max(1, Number(plan.noOfLicensesAssigned) || 1),
-        discount: 0,
+        offerPrice: plan.offerPrice,
+        effectivePrice: plan.effectivePrice,
+        isOfferActive: plan.isOfferActive,
         freePlan: plan.freePlan,
         freeMonth: plan.freeMonth,
         planPoints: plan.planPoints ?? []

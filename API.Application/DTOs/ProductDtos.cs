@@ -57,6 +57,10 @@ public record ProductResponseDto(
     IReadOnlyList<string> InterfaceTypes,
     bool IsHomeBanner,
     bool IsSmallBanner,
+    bool IsAdvertisement,
+    DateTime? OfferStartUtc,
+    DateTime? OfferEndUtc,
+    bool IsOfferActive,
     bool ShowUserReviews,
     bool ShowUserReviewForm,
     bool IsUpcoming,
@@ -136,6 +140,12 @@ public class UpsertProductRequest
     public List<string> InterfaceTypes { get; set; } = [];
 
     public bool IsUpcoming { get; set; }
+
+    public bool IsAdvertisement { get; set; }
+
+    public DateTime? OfferStartUtc { get; set; }
+
+    public DateTime? OfferEndUtc { get; set; }
 
     public bool? IsActive { get; set; } = true;
 

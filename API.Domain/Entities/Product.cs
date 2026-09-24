@@ -29,6 +29,9 @@ public partial class Product
     public bool IsHomeBanner { get; set; }
     public bool IsSmallBanner { get; set; }
     public bool IsUpcoming { get; set; }
+    public bool IsAdvertisement { get; set; }
+    public DateTime? OfferStartUtc { get; set; }
+    public DateTime? OfferEndUtc { get; set; }
     public bool? IsActive { get; set; }
     public bool? IsApp { get; set; }
     public bool ShowUserReviews { get; set; }

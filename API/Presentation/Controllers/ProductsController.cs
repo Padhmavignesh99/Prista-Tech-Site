@@ -94,6 +94,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.InterfaceTypes,
                 p.IsHomeBanner,
                 p.IsSmallBanner,
+                p.IsAdvertisement,
+                p.OfferStartUtc,
+                p.OfferEndUtc,
                 p.ShowUserReviews,
                 p.ShowUserReviewForm,
                 p.IsUpcoming,
@@ -106,7 +109,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 AppDisplayDiscount = p.ProductPlans
                     .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths > 0)
                     .OrderBy(pl => pl.DurationInMonths)
-                    .Select(pl => pl.Discount ?? 0m)
+                    .Select(pl => pl.OfferPrice ?? 0m)
                     .FirstOrDefault(),
                 ProductDurationZeroPrice = p.ProductPlans
                     .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths == 0)
@@ -116,7 +119,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 ProductDurationZeroDiscount = p.ProductPlans
                     .Where(pl => pl.IsActive != false && pl.PlanType == "Individual" && pl.DurationInMonths == 0)
                     .OrderBy(pl => pl.ProductPlanId)
-                    .Select(pl => pl.Discount ?? 0m)
+                    .Select(pl => pl.OfferPrice ?? 0m)
                     .FirstOrDefault(),
                 ProductFallbackPrice = p.ProductPlans
                     .Where(pl => pl.IsActive != false && pl.PlanType == "Individual")
@@ -126,7 +129,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 ProductFallbackDiscount = p.ProductPlans
                     .Where(pl => pl.IsActive != false && pl.PlanType == "Individual")
                     .OrderBy(pl => pl.DurationInMonths)
-                    .Select(pl => pl.Discount ?? 0m)
+                    .Select(pl => pl.OfferPrice ?? 0m)
                     .FirstOrDefault(),
                 ProductPlans = p.ProductPlans
                     .Where(pl => pl.IsActive != false)
@@ -139,7 +142,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                         pl.DurationInMonths,
                         p.IsApp == true && pl.PlanType == "Individual" ? 1 : pl.NoOfLicensesAssigned,
                         pl.Price,
-                        pl.Discount,
+                        pl.OfferPrice,
+                        pl.Price,
+                        false,
                         pl.GroupPlanMonth,
                         pl.GroupPlanPrice,
                         pl.GroupNoOfLicenses,
@@ -155,12 +160,14 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         var result = products.Select(p =>
         {
             var isSoftware = p.IsApp == true;
-            var price = isSoftware
+            var normalPrice = isSoftware
                 ? p.AppDisplayPrice
                 : (p.ProductDurationZeroPrice > 0 ? p.ProductDurationZeroPrice : p.ProductFallbackPrice);
-            var discount = isSoftware
+            var offerPrice = isSoftware
                 ? p.AppDisplayDiscount
                 : (p.ProductDurationZeroPrice > 0 ? p.ProductDurationZeroDiscount : p.ProductFallbackDiscount);
+            var offerActive = p.IsAdvertisement && p.OfferStartUtc.HasValue && p.OfferEndUtc.HasValue && p.OfferStartUtc.Value <= DateTime.UtcNow && DateTime.UtcNow < p.OfferEndUtc.Value;
+            var price = offerActive && offerPrice < normalPrice ? offerPrice : normalPrice;
 
             return new ProductResponseDto(
                 p.ProductId,
@@ -190,18 +197,22 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.Whereisused,
                 p.YoutubeVideoLink,
                 p.ShippingPrice,
-                discount,
+                0,
                 p.GstTax,
                 price,
                 p.SensorTypes,
                 p.InterfaceTypes,
                 p.IsHomeBanner,
                 p.IsSmallBanner,
+                p.IsAdvertisement,
+                p.OfferStartUtc,
+                p.OfferEndUtc,
+                offerActive,
                 p.ShowUserReviews,
                 p.ShowUserReviewForm,
                 p.IsUpcoming,
                 p.IsActive,
-                p.ProductPlans
+                p.ProductPlans.Select(pl => pl with { EffectivePrice = offerActive && pl.OfferPrice.HasValue ? pl.OfferPrice.Value : pl.Price, IsOfferActive = offerActive && pl.OfferPrice.HasValue }).ToList()
             );
         });
 
@@ -426,6 +437,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create(UpsertProductRequest request)
     {
+        if (!ValidOffer(request, out var offerError)) return BadRequest(offerError);
         var categoryExists = await dbContext.ProductCategories
             .AsNoTracking()
             .AnyAsync(c => c.ProductCategoryId == request.ProductCategoryId);
@@ -478,6 +490,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             SensorTypes = NormalizeList(request.SensorTypes),
             InterfaceTypes = NormalizeList(request.InterfaceTypes),
             IsUpcoming = request.IsUpcoming,
+            IsAdvertisement = request.IsAdvertisement,
+            OfferStartUtc = request.IsAdvertisement ? request.OfferStartUtc : null,
+            OfferEndUtc = request.IsAdvertisement ? request.OfferEndUtc : null,
             IsActive = request.IsActive ?? true,
             ShowUserReviews = false,
             ShowUserReviewForm = false
@@ -510,6 +525,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Update(int id, UpsertProductRequest request)
     {
+        if (!ValidOffer(request, out var offerError)) return BadRequest(offerError);
         var categoryExists = await dbContext.ProductCategories
             .AsNoTracking()
             .AnyAsync(c => c.ProductCategoryId == request.ProductCategoryId);
@@ -569,6 +585,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
         product.SensorTypes = NormalizeList(request.SensorTypes);
         product.InterfaceTypes = NormalizeList(request.InterfaceTypes);
         product.IsUpcoming = request.IsUpcoming;
+        product.IsAdvertisement = request.IsAdvertisement;
+        product.OfferStartUtc = request.IsAdvertisement ? request.OfferStartUtc : null;
+        product.OfferEndUtc = request.IsAdvertisement ? request.OfferEndUtc : null;
         product.IsActive = request.IsActive ?? true;
         product.ProductImages.Clear();
         foreach (var (imageData, index) in productPreviewImageBytesResult.Values.Select((value, index) => (value, index)))
@@ -592,6 +611,23 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
             .FirstAsync(p => p.ProductId == product.ProductId);
 
         return Ok(updated.ToDto());
+    }
+
+    private static bool ValidOffer(UpsertProductRequest request, out string error)
+    {
+        error = string.Empty;
+        if (!request.IsAdvertisement) return true;
+        if (!request.OfferStartUtc.HasValue || !request.OfferEndUtc.HasValue)
+        {
+            error = "Advertisement offer start and end times are required.";
+            return false;
+        }
+        if (request.OfferStartUtc.Value.Kind != DateTimeKind.Utc || request.OfferEndUtc.Value.Kind != DateTimeKind.Utc || request.OfferEndUtc <= request.OfferStartUtc)
+        {
+            error = "Advertisement offer times must be UTC and the end must be after the start.";
+            return false;
+        }
+        return true;
     }
 
     [HttpDelete("{id:int}")]

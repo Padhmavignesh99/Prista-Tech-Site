@@ -16,6 +16,7 @@ public static class DatabaseViewInitializer
 
         await dbContext.Database.ExecuteSqlRawAsync(
             """
+            DROP VIEW IF EXISTS "ProductPlans";
             CREATE OR REPLACE VIEW "ProductPlans" AS
             SELECT
                 "ProductIndividualPlanId" AS "ProductPlanId",
@@ -24,7 +25,7 @@ public static class DatabaseViewInitializer
                 "DurationInMonths",
                 "NoOfLicensesAssigned",
                 "Price",
-                "Discount",
+                "OfferPrice",
                 CAST(NULL AS integer) AS "GroupPlanMonth",
                 CAST(NULL AS numeric(18,2)) AS "GroupPlanPrice",
                 CAST(NULL AS integer) AS "GroupNoOfLicenses",
@@ -41,7 +42,7 @@ public static class DatabaseViewInitializer
                 "DurationInMonths",
                 "NoOfLicenses" AS "NoOfLicensesAssigned",
                 "Price",
-                "Discount",
+                "OfferPrice",
                 "DurationInMonths" AS "GroupPlanMonth",
                 "Price" AS "GroupPlanPrice",
                 "NoOfLicenses" AS "GroupNoOfLicenses",

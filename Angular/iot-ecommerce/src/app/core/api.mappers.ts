@@ -270,6 +270,10 @@ function normalizeProduct(raw: unknown): Product {
     interfaceTypes: toStringArray(pick(obj, 'interfaceTypes', 'InterfaceTypes')),
     isHomeBanner: toBooleanValue(pick(obj, 'isHomeBanner', 'IsHomeBanner'), false),
     isSmallBanner: toBooleanValue(pick(obj, 'isSmallBanner', 'IsSmallBanner'), false),
+    isAdvertisement: toBooleanValue(pick(obj, 'isAdvertisement', 'IsAdvertisement'), false),
+    offerStartUtc: toStringValue(pick(obj, 'offerStartUtc', 'OfferStartUtc')) || undefined,
+    offerEndUtc: toStringValue(pick(obj, 'offerEndUtc', 'OfferEndUtc')) || undefined,
+    isOfferActive: toBooleanValue(pick(obj, 'isOfferActive', 'IsOfferActive'), false),
     showUserReviews: toBooleanValue(pick(obj, 'showUserReviews', 'ShowUserReviews'), false),
     showUserReviewForm: toBooleanValue(pick(obj, 'showUserReviewForm', 'ShowUserReviewForm'), false),
     isUpcoming: toBooleanValue(pick(obj, 'isUpcoming', 'IsUpcoming'), false),
@@ -678,7 +682,7 @@ export function mapCancellations(raw: unknown): CancellationRequest[] {
 
 function normalizeProductPlan(raw: unknown): ProductPlan {
   const obj = asObject(raw);
-  const discount = toOptionalNumberValue(pick(obj, 'discount', 'Discount'));
+  const offerPrice = toOptionalNumberValue(pick(obj, 'offerPrice', 'OfferPrice'));
   const groupPlanMonth = toOptionalNumberValue(pick(obj, 'groupPlanMonth', 'GroupPlanMonth'));
   const groupPlanPrice = toOptionalNumberValue(pick(obj, 'groupPlanPrice', 'GroupPlanPrice'));
   const groupNoOfLicenses = toOptionalNumberValue(pick(obj, 'groupNoOfLicenses', 'GroupNoOfLicenses'));
@@ -693,7 +697,9 @@ function normalizeProductPlan(raw: unknown): ProductPlan {
     durationInMonths: toNumberValue(pick(obj, 'durationInMonths', 'DurationInMonths')),
     noOfLicensesAssigned: Math.max(1, toNumberValue(pick(obj, 'noOfLicensesAssigned', 'NoOfLicensesAssigned'), 1)),
     price: toNumberValue(pick(obj, 'price', 'Price')),
-    discount,
+    offerPrice,
+    effectivePrice: toNumberValue(pick(obj, 'effectivePrice', 'EffectivePrice'), toNumberValue(pick(obj, 'price', 'Price'))),
+    isOfferActive: toBooleanValue(pick(obj, 'isOfferActive', 'IsOfferActive'), false),
     groupPlanMonth,
     groupPlanPrice,
     groupNoOfLicenses,
@@ -1136,6 +1142,9 @@ export function toProductPayload(payload: ProductUpsertPayload): {
   sensorTypes: string[];
   interfaceTypes: string[];
   isUpcoming: boolean;
+  isAdvertisement: boolean;
+  offerStartUtc?: string;
+  offerEndUtc?: string;
   isActive?: boolean;
 } {
   return {
@@ -1165,6 +1174,9 @@ export function toProductPayload(payload: ProductUpsertPayload): {
     sensorTypes: payload.sensorTypes.map((item) => item.trim()).filter(Boolean),
     interfaceTypes: payload.interfaceTypes.map((item) => item.trim()).filter(Boolean),
     isUpcoming: !!payload.isUpcoming,
+    isAdvertisement: !!payload.isAdvertisement,
+    offerStartUtc: payload.offerStartUtc,
+    offerEndUtc: payload.offerEndUtc,
     isActive: payload.isActive
   };
 }

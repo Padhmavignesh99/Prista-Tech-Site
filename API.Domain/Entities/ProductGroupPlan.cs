@@ -7,7 +7,7 @@ public class ProductGroupPlan
     public int DurationInMonths { get; set; }
     public int NoOfLicenses { get; set; }
     public decimal Price { get; set; }
-    public decimal? Discount { get; set; }
+    public decimal? OfferPrice { get; set; }
     public bool FreePlan { get; set; }
     public int? FreeMonth { get; set; }
     public string[] PlanPoints { get; set; } = [];

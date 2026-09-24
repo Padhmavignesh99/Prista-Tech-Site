@@ -166,20 +166,20 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
                 {
                     return -1;
                 }
-                return selectedPlan.Price;
+                return ProductOfferPricing.EffectivePrice(product, selectedPlan, DateTime.UtcNow);
             }
 
             return plans
                 .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
                 .OrderBy(p => p.DurationInMonths)
-                .Select(p => p.Price)
+                .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
                 .FirstOrDefault();
         }
 
         var duration0 = plans
             .Where(p => p.PlanType == "Individual" && p.DurationInMonths == 0)
             .OrderBy(p => p.ProductPlanId)
-            .Select(p => p.Price)
+            .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
             .FirstOrDefault();
 
         if (duration0 > 0)
@@ -190,7 +190,7 @@ public class OrdersController(AppDbContext dbContext, IBackgroundTaskQueue backg
         return plans
             .Where(p => p.PlanType == "Individual" && p.DurationInMonths > 0)
             .OrderBy(p => p.DurationInMonths)
-            .Select(p => p.Price)
+            .Select(p => ProductOfferPricing.EffectivePrice(product, p, DateTime.UtcNow))
             .FirstOrDefault();
     }
 

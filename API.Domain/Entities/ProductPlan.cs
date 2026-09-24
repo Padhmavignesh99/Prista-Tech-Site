@@ -8,7 +8,7 @@ public class ProductPlan
     public int DurationInMonths { get; set; }
     public int NoOfLicensesAssigned { get; set; } = 1;
     public decimal Price { get; set; }
-    public decimal? Discount { get; set; }
+    public decimal? OfferPrice { get; set; }
     public int? GroupPlanMonth { get; set; }
     public decimal? GroupPlanPrice { get; set; }
     public int? GroupNoOfLicenses { get; set; }

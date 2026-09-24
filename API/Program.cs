@@ -36,6 +36,22 @@ if (app.Environment.IsDevelopment() || migrateOnly)
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "CountryName" character varying(120) NOT NULL DEFAULT '';
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "StateName" character varying(120) NOT NULL DEFAULT '';
+                ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "IsAdvertisement" boolean NOT NULL DEFAULT false;
+                ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "OfferStartUtc" timestamp with time zone NULL;
+                ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "OfferEndUtc" timestamp with time zone NULL;
+                DO $migration$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ProductIndividualPlans' AND column_name = 'Discount')
+                       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ProductIndividualPlans' AND column_name = 'OfferPrice') THEN
+                        ALTER TABLE "ProductIndividualPlans" RENAME COLUMN "Discount" TO "OfferPrice";
+                        UPDATE "ProductIndividualPlans" SET "OfferPrice" = NULL;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ProductGroupPlans' AND column_name = 'Discount')
+                       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ProductGroupPlans' AND column_name = 'OfferPrice') THEN
+                        ALTER TABLE "ProductGroupPlans" RENAME COLUMN "Discount" TO "OfferPrice";
+                        UPDATE "ProductGroupPlans" SET "OfferPrice" = NULL;
+                    END IF;
+                END $migration$;
                 UPDATE "UserAddresses" AS address
                 SET "CountryName" = country."Name", "StateName" = state."Name"
                 FROM "AddressCountries" AS country, "AddressStates" AS state

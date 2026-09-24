@@ -18,6 +18,7 @@ import { WorkspaceChatMessageMenuComponent } from './workspace-chat/workspace-ch
 import { WorkspaceChatRequestCenterComponent } from './workspace-chat/workspace-chat-request-center.component';
 import { WorkspaceChatNavigationComponent } from './workspace-chat/workspace-chat-navigation.component';
 import { WorkspaceChatSystemMessageComponent, workspaceChatMessageCountsAsUnread, workspaceChatMessageIsSystem } from './workspace-chat/workspace-chat-system-message.component';
+import { WorkspaceChatDeviceCapability, WorkspaceChatDevicePermissionStore } from './workspace-chat/workspace-chat-device-permissions';
 import { WORKSPACE_CHAT_TEXT_MAX_GRAPHEMES, workspaceChatGraphemes } from './workspace-chat/workspace-chat-message-limits';
 import { suppressLegacyEncryptedPreview, workspaceChatMessageIsReadable } from './workspace-chat/workspace-chat-readable-message';
 import { Contacts } from '@capacitor-community/contacts';
@@ -38,6 +39,7 @@ interface WorkspaceCallContext {
 }
 interface InCallMessage extends WorkspaceInCallMessage { isMine: boolean; }
 interface WorkspaceCallHistoryEntry { session: WorkspaceChatCallSession; group: GroupItem; }
+interface WorkspaceCallDialog { title: string; message: string; icon: string; confirmLabel: string; inputLabel?: string; placeholder?: string; }
 type ComposerTextFormat = 'bold' | 'italic' | 'underline' | 'strike' | 'monospace';
 const CHAT_LIMITS = {
   textCharacters: WORKSPACE_CHAT_TEXT_MAX_GRAPHEMES,
@@ -178,8 +180,8 @@ const CHAT_LIMITS = {
              </span>
              <button class="chat-title" type="button" (click)="openDetails()" [attr.aria-label]="isDirectChat() ? 'Open contact info' : 'Open group info'" aria-haspopup="dialog" [attr.aria-expanded]="detailsOpen()"><strong>{{ group.privacy === 'channel' ? '# ' : group.privacy === 'broadcast' ? '📣 ' : '' }}{{ directChatContact()?.displayName || group.name }}</strong><small>@if (isDirectChat()) { <span class="member-role">Friend</span> }<span class="online-status">{{ onlineCount() || group.employeeCount || 0 }} Online</span><span class="secret-chat-status"><span class="material-symbols-outlined" aria-hidden="true">lock</span>{{ isDirectChat() ? 'Private' : 'Secret' }} chat</span></small></button>
               <div class="chat-actions">
-                <button class="call-action" type="button" (click)="startCall('audio')" aria-label="Start audio call"><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></button>
-                <button class="call-action" type="button" (click)="startCall('video')" aria-label="Start video call"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="m16 10 5-3v10l-5-3"/></svg></button>
+                <button class="call-action audio-call-action" type="button" (click)="startCall('audio')" aria-label="Start audio call" title="Start audio call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg><span class="call-action-label">Audio</span></button>
+                <button class="call-action video-call-action" type="button" (click)="startCall('video')" aria-label="Start video call" title="Start video call"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="call-action-label">Video</span></button>
                <button class="call-action search-action" type="button" (click)="toggleMessageSearch()" aria-label="Search messages"><span class="material-symbols-outlined" aria-hidden="true">search</span></button>
                <button class="menu-trigger" type="button" (click)="toggleMenu()" aria-label="Chat options" [attr.aria-expanded]="menuOpen()"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button>
                @if (menuOpen()) {
@@ -422,7 +424,32 @@ const CHAT_LIMITS = {
                  @if (callNotice()) { <div class="call-notice">{{ callNotice() }}</div> }
                  @if (webinarMode() && !isCallModerator() && !waitingForAdmission()) { <div class="webinar-audience-note" role="status"><strong>Listen-only attendee</strong><span>Raise your hand to request speaking access from a host.</span></div> }
                  @if (liveCaption()) { <div class="live-caption" role="status" aria-live="assertive"><strong>Live caption</strong> {{ liveCaption() }}</div> }
-                 <footer>@if (!waitingForAdmission()) { @if (!webinarMode() || isCallModerator()) { <button type="button" (click)="toggleMicrophone()" [class.off]="microphoneMuted()">{{ microphoneMuted() ? 'Unmute' : 'Mute' }}</button><button type="button" (click)="toggleHold()" [class.off]="callOnHold()">{{ callOnHold() ? 'Resume' : 'Hold' }}</button><button type="button" (click)="toggleNoiseSuppression()" [class.off]="noiseSuppression()">Noise control</button> }<button type="button" (click)="selectAudioOutput()">Speaker</button><button type="button" (click)="shareMeetingInvite()">Share invite</button><button type="button" (click)="addWaitingCall()" [disabled]="!!pendingSecondCall()">Add call</button>@if (heldCalls().length) { <button type="button" (click)="mergeHeldCall()" [disabled]="!isCallModerator()">Merge calls</button> }@if (callType() === 'video' && (!webinarMode() || isCallModerator())) { <button type="button" (click)="toggleCamera()" [class.off]="cameraOff()">{{ cameraOff() ? 'Camera on' : 'Camera off' }}</button><button type="button" (click)="switchCamera()">Switch camera</button><button type="button" (click)="cycleVideoEffect()">Effects: {{ videoEffect() }}</button><button type="button" (click)="selectVirtualBackground()">Background image</button><button type="button" (click)="openPictureInPicture()">Picture in picture</button><button type="button" (click)="toggleScreenShare()" [class.off]="screenSharing()">{{ screenSharing() ? 'Stop sharing' : 'Share screen' }}</button> }@if (isCallModerator()) { <button type="button" (click)="createMeetingPoll()">Poll</button><button type="button" (click)="configureBreakoutRooms()">Breakout rooms</button><button type="button" (click)="openWhiteboard()">Whiteboard</button><button type="button" (click)="enableDialIn()" [disabled]="!meetingIntegration()?.dialInAvailable" [title]="meetingIntegration()?.dialInAvailable ? 'Enable phone dial-in' : 'Dial-in provider is not configured'">{{ meetingIntegration()?.dialInPhoneNumber ? 'Dial-in ready' : 'Join by phone' }}</button><button type="button" (click)="toggleMeetingLiveStream()" [disabled]="!meetingIntegration()?.liveStreamingAvailable" [title]="meetingIntegration()?.liveStreamingAvailable ? 'Stream this meeting' : 'Streaming provider is not configured'">{{ meetingIntegration()?.liveStreamStatus === 'live' || meetingIntegration()?.liveStreamStatus === 'starting' ? 'Stop live stream' : 'Live stream' }}</button> }<button type="button" (click)="toggleRaiseHand()" [class.off]="handRaised()">{{ handRaised() ? 'Lower hand' : 'Raise hand' }}</button><button type="button" (click)="toggleLiveCaptions()" [class.off]="captionsEnabled()">{{ captionsEnabled() ? 'Stop captions' : 'Live captions' }}</button><button type="button" (click)="configureLiveTranslation()" [class.off]="translationLanguage() !== 'off'">Translate: {{ translationLanguage() === 'off' ? 'Off' : translationLanguage() }}</button>@if (callTranscript.length) { <button type="button" (click)="saveMeetingNotes()">Save notes</button> }@if (!webinarMode() || isCallModerator()) { <button type="button" (click)="toggleCallRecording()" [class.off]="recordingCall()">{{ recordingCall() ? 'Stop recording' : 'Record' }}</button> } }<button type="button" class="hang-up" (click)="leaveActiveCall()">{{ waitingForAdmission() ? 'Leave' : 'End call' }}</button>@if (heldCalls().length) { <button type="button" class="hang-up secondary" (click)="endCall()">End all</button> }</footer>
+                 <footer class="call-command-bar">
+                   @if (!waitingForAdmission()) {
+                     @if (!webinarMode() || isCallModerator()) { <button type="button" class="primary-call-control" (click)="toggleMicrophone()" [class.off]="microphoneMuted()"><span class="material-symbols-outlined">{{ microphoneMuted() ? 'mic_off' : 'mic' }}</span><small>{{ microphoneMuted() ? 'Unmute' : 'Mute' }}</small></button> }
+                     @if (callType() === 'video' && (!webinarMode() || isCallModerator())) { <button type="button" class="primary-call-control" (click)="toggleCamera()" [class.off]="cameraOff()"><span class="material-symbols-outlined">{{ cameraOff() ? 'videocam_off' : 'videocam' }}</span><small>{{ cameraOff() ? 'Start video' : 'Stop video' }}</small></button> }
+                     <button type="button" class="primary-call-control" (click)="selectAudioOutput()"><span class="material-symbols-outlined">volume_up</span><small>Speaker</small></button>
+                     @if (callType() === 'video' && (!webinarMode() || isCallModerator())) { <button type="button" class="primary-call-control" (click)="toggleScreenShare()" [class.off]="screenSharing()"><span class="material-symbols-outlined">{{ screenSharing() ? 'stop_screen_share' : 'present_to_all' }}</span><small>{{ screenSharing() ? 'Stop share' : 'Share' }}</small></button> }
+                     <button type="button" class="primary-call-control" (click)="toggleInCallChat()" [class.active]="inCallChatOpen()"><span class="material-symbols-outlined">chat</span><small>Chat</small></button>
+                     <button type="button" class="primary-call-control" (click)="toggleRaiseHand()" [class.active]="handRaised()"><span class="material-symbols-outlined">front_hand</span><small>{{ handRaised() ? 'Lower hand' : 'Raise hand' }}</small></button>
+                     <button type="button" class="primary-call-control more-control" (click)="toggleCallMoreMenu()" [class.active]="callMoreMenuOpen()" aria-haspopup="menu" [attr.aria-expanded]="callMoreMenuOpen()"><span class="material-symbols-outlined">menu</span><small>More</small></button>
+                   }
+                   <button type="button" class="hang-up" (click)="leaveActiveCall()"><span class="material-symbols-outlined">call_end</span><small>{{ waitingForAdmission() ? 'Leave' : 'End' }}</small></button>
+                   @if (callMoreMenuOpen() && !waitingForAdmission()) { <section class="call-more-menu" role="menu" aria-label="More meeting controls">
+                     <header><strong>Meeting tools</strong><button type="button" (click)="callMoreMenuOpen.set(false)" aria-label="Close meeting tools"><span class="material-symbols-outlined">close</span></button></header>
+                     @if (!webinarMode() || isCallModerator()) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); toggleHold()"><span class="material-symbols-outlined">pause_circle</span>{{ callOnHold() ? 'Resume call' : 'Hold call' }}</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); toggleNoiseSuppression()"><span class="material-symbols-outlined">graphic_eq</span>Noise control</button> }
+                     <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); shareMeetingInvite()"><span class="material-symbols-outlined">ios_share</span>Share invite</button>
+                     <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); addWaitingCall()" [disabled]="!!pendingSecondCall()"><span class="material-symbols-outlined">add_call</span>Add call</button>
+                     @if (heldCalls().length) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); mergeHeldCall()" [disabled]="!isCallModerator()"><span class="material-symbols-outlined">call_merge</span>Merge calls</button> }
+                     @if (callType() === 'video' && (!webinarMode() || isCallModerator())) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); switchCamera()"><span class="material-symbols-outlined">cameraswitch</span>Switch camera</button><button type="button" role="menuitem" (click)="cycleVideoEffect()"><span class="material-symbols-outlined">auto_fix_high</span>Effects: {{ videoEffect() }}</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); selectVirtualBackground()"><span class="material-symbols-outlined">background_replace</span>Background image</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); openPictureInPicture()"><span class="material-symbols-outlined">picture_in_picture_alt</span>Picture in picture</button> }
+                     @if (isCallModerator()) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); createMeetingPoll()"><span class="material-symbols-outlined">poll</span>Poll</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); configureBreakoutRooms()"><span class="material-symbols-outlined">groups</span>Breakout rooms</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); openWhiteboard()"><span class="material-symbols-outlined">draw</span>Whiteboard</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); enableDialIn()" [disabled]="!meetingIntegration()?.dialInAvailable"><span class="material-symbols-outlined">dialpad</span>{{ meetingIntegration()?.dialInPhoneNumber ? 'Dial-in ready' : 'Join by phone' }}</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); toggleMeetingLiveStream()" [disabled]="!meetingIntegration()?.liveStreamingAvailable"><span class="material-symbols-outlined">cast</span>{{ meetingIntegration()?.liveStreamStatus === 'live' || meetingIntegration()?.liveStreamStatus === 'starting' ? 'Stop live stream' : 'Live stream' }}</button> }
+                     <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); toggleLiveCaptions()"><span class="material-symbols-outlined">closed_caption</span>{{ captionsEnabled() ? 'Stop captions' : 'Live captions' }}</button><button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); configureLiveTranslation()"><span class="material-symbols-outlined">translate</span>Translate: {{ translationLanguage() === 'off' ? 'Off' : translationLanguage() }}</button>
+                     @if (callTranscript.length) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); saveMeetingNotes()"><span class="material-symbols-outlined">note_add</span>Save notes</button> }
+                     @if (!webinarMode() || isCallModerator()) { <button type="button" role="menuitem" (click)="callMoreMenuOpen.set(false); toggleCallRecording()"><span class="material-symbols-outlined">radio_button_checked</span>{{ recordingCall() ? 'Stop recording' : 'Record' }}</button> }
+                     @if (heldCalls().length) { <button type="button" class="danger" role="menuitem" (click)="callMoreMenuOpen.set(false); endCall()"><span class="material-symbols-outlined">call_end</span>End all calls</button> }
+                   </section> }
+                 </footer>
+                 @if (callDialog(); as dialog) { <div class="call-dialog-backdrop" (click)="resolveCallDialog(null)"><form class="call-dialog" (ngSubmit)="resolveCallDialog(dialog.inputLabel ? callDialogValue : 'confirm')" (click)="$event.stopPropagation()"><header><span class="material-symbols-outlined">{{ dialog.icon }}</span><div><strong>{{ dialog.title }}</strong><small>{{ dialog.message }}</small></div><button type="button" (click)="resolveCallDialog(null)" aria-label="Close"><span class="material-symbols-outlined">close</span></button></header>@if (dialog.inputLabel) { <label>{{ dialog.inputLabel }}<input name="call-dialog-value" [(ngModel)]="callDialogValue" [placeholder]="dialog.placeholder || ''" autocomplete="off" /></label> }<footer><button type="button" (click)="resolveCallDialog(null)">Cancel</button><button type="submit" class="primary" [disabled]="dialog.inputLabel && !callDialogValue.trim()">{{ dialog.confirmLabel }}</button></footer></form></div> }
                </section>
              </div>
            }
@@ -508,8 +535,9 @@ const CHAT_LIMITS = {
                        <div class="group-member-row">
                          <span class="group-member-avatar" aria-hidden="true">{{ employeeInitials(member) }}</span>
                          <div class="group-member-copy"><strong>{{ employeeName(member) }}</strong><small>{{ member.primaryEmail }}</small></div>
-                         @if (!isDirectChat() && isGroupAdmin(group, member.empId)) { <span class="member-role">Admin</span> }
-                         @if (group.canManageMembers) {
+                         @if (!isDirectChat() && isGroupOwner(group, member)) { <span class="member-role owner-role">Owner</span> }
+                         @else if (!isDirectChat() && isGroupAdmin(group, member.empId)) { <span class="member-role">Admin</span> }
+                         @if (group.canManageMembers && !isGroupOwner(group, member)) {
                            <div class="member-menu">
                              <button type="button" class="member-menu-trigger" aria-label="Member options" [attr.aria-expanded]="memberActionMenuId() === member.empId" (click)="toggleMemberActionMenu(member.empId, $event)" [disabled]="memberActionBusy() === member.empId"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button>
                              @if (memberActionMenuId() === member.empId) {
@@ -2820,11 +2848,289 @@ const CHAT_LIMITS = {
       :host .group-member-row>.member-role {font-size:11px!important;padding:4px!important}
     }
 
+    /* Polished, office-ready call controls. */
+    :host .chat-actions>.call-action:not(.search-action),
+    :host .chat-open .chat-actions>.call-action:not(.search-action) {
+      display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;
+      width:auto!important;min-width:88px!important;height:42px!important;padding:0 14px!important;
+      border:1px solid #cbd5e1!important;border-radius:10px!important;background:#fff!important;color:#243b53!important;
+      box-shadow:0 1px 2px rgba(15,23,42,.06)!important;font:600 13px/1 Arial,"Helvetica Neue",sans-serif!important;
+      letter-spacing:.01em!important;cursor:pointer!important;transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease!important;
+    }
+    :host .chat-actions>.call-action:not(.search-action) svg {width:19px!important;height:19px!important;flex:0 0 19px!important;stroke:currentColor!important;stroke-width:1.9!important}
+    :host .chat-actions>.call-action:not(.search-action):hover {border-color:#8da2b8!important;background:#f8fafc!important;box-shadow:0 4px 12px rgba(15,23,42,.1)!important;transform:translateY(-1px)!important}
+    :host .chat-actions>.video-call-action:not(.search-action) {border-color:#345ee8!important;background:#345ee8!important;color:#fff!important;box-shadow:0 3px 10px rgba(52,94,232,.22)!important}
+    :host .chat-actions>.video-call-action:not(.search-action):hover {border-color:#294dcc!important;background:#294dcc!important;box-shadow:0 5px 14px rgba(52,94,232,.28)!important}
+    :host .chat-actions>.call-action:not(.search-action):active {transform:translateY(0)!important;box-shadow:0 1px 3px rgba(15,23,42,.12)!important}
+    :host .chat-actions>.call-action:not(.search-action):focus-visible {outline:3px solid rgba(52,94,232,.24)!important;outline-offset:2px!important}
+    :host .dark-mode .chat-actions>.call-action:not(.search-action) {border-color:#475569!important;background:#1e293b!important;color:#e2e8f0!important}
+    :host .dark-mode .chat-actions>.video-call-action:not(.search-action) {border-color:#6280ee!important;background:#4667df!important;color:#fff!important}
+    :host .high-contrast .chat-actions>.call-action:not(.search-action) {border:2px solid currentColor!important;box-shadow:none!important}
+    @media(max-width:900px) {
+      :host .chat-pane.mobile-open .chat-actions {grid-template-columns:repeat(3,36px)!important;width:108px!important;gap:0!important}
+      :host .chat-pane.mobile-open .chat-actions>.call-action:not(.search-action),
+      :host .chat-open .chat-actions>.call-action:not(.search-action) {
+        display:grid!important;place-items:center!important;width:36px!important;min-width:36px!important;height:36px!important;padding:0!important;
+        border-color:transparent!important;border-radius:10px!important;background:transparent!important;color:#334155!important;box-shadow:none!important;
+      }
+      :host .chat-pane.mobile-open .chat-actions>.video-call-action:not(.search-action) {background:#345ee8!important;color:#fff!important;box-shadow:0 2px 7px rgba(52,94,232,.24)!important}
+      :host .chat-pane.mobile-open .chat-actions>.call-action:not(.search-action) svg {width:20px!important;height:20px!important}
+      :host .chat-actions .call-action-label {display:none!important}
+    }
+    @media(prefers-reduced-motion:reduce) {
+      :host .chat-actions>.call-action:not(.search-action) {transition:none!important}
+    }
+
+    /* Premium conference toolbar for the active audio/video call screen. */
+    :host .call-stage>footer {
+      position:relative!important;z-index:12!important;align-self:center!important;justify-self:center!important;
+      display:flex!important;align-items:center!important;justify-content:center!important;flex-wrap:nowrap!important;gap:6px!important;
+      width:max-content!important;max-width:calc(100% - 40px)!important;min-height:72px!important;height:auto!important;
+      margin:0 auto 22px!important;padding:8px!important;overflow-x:auto!important;overflow-y:hidden!important;
+      border:1px solid rgba(255,255,255,.12)!important;border-radius:18px!important;
+      background:rgba(15,23,42,.94)!important;box-shadow:0 18px 48px rgba(2,6,23,.35),inset 0 1px rgba(255,255,255,.08)!important;
+      backdrop-filter:blur(18px)!important;scrollbar-width:none!important;box-sizing:border-box!important;
+    }
+    :host .call-stage>footer::-webkit-scrollbar {display:none!important}
+    :host .call-stage.chat-open>footer {max-width:calc(100% - 440px)!important;transform:translateX(-200px)!important}
+    :host .call-stage>footer button {
+      position:relative!important;display:none!important;place-items:center!important;flex:0 0 auto!important;
+      width:52px!important;min-width:52px!important;height:52px!important;margin:0!important;padding:0!important;
+      border:1px solid rgba(255,255,255,.1)!important;border-radius:14px!important;background:#273449!important;color:#f8fafc!important;
+      box-shadow:none!important;font-size:0!important;cursor:pointer!important;
+      transition:background-color .16s ease,border-color .16s ease,transform .16s ease!important;
+    }
+    :host .call-stage>footer button:nth-of-type(-n+5),
+    :host .call-stage>footer .hang-up {display:grid!important}
+    :host .call-stage>footer button:nth-of-type(-n+5)::after {
+      font-family:'Material Symbols Outlined'!important;font-size:24px!important;font-weight:400!important;line-height:1!important;
+    }
+    :host .call-stage>footer button:hover {border-color:rgba(255,255,255,.24)!important;background:#34435a!important;transform:translateY(-1px)!important}
+    :host .call-stage>footer button:active {transform:translateY(0)!important}
+    :host .call-stage>footer button.off {border-color:rgba(248,113,113,.34)!important;background:#4b2831!important;color:#fecaca!important}
+    :host .call-stage>footer button.off::before {content:'';position:absolute;width:28px;height:2px;border-radius:2px;background:#f87171;transform:rotate(-42deg)}
+    :host .call-stage>footer .hang-up {
+      grid-auto-flow:column!important;gap:8px!important;width:auto!important;min-width:118px!important;padding:0 17px!important;
+      border-color:#dc2626!important;border-radius:14px!important;background:#dc2626!important;color:#fff!important;
+      box-shadow:0 7px 18px rgba(220,38,38,.28)!important;font-size:14px!important;font-weight:700!important;
+    }
+    :host .call-stage>footer .hang-up::before {content:'call_end';font-family:'Material Symbols Outlined';font-size:22px;font-weight:400;line-height:1}
+    :host .call-stage>footer .hang-up::after {content:none!important}
+    :host .call-stage>footer .hang-up:hover {border-color:#b91c1c!important;background:#b91c1c!important}
+    :host .call-stage>footer button:focus-visible {outline:3px solid #93c5fd!important;outline-offset:3px!important}
+    :host .in-call-chat>header button {display:grid!important;place-items:center!important;width:40px!important;height:40px!important;padding:0!important;border:1px solid #d7deea!important;border-radius:10px!important;background:#fff!important}
+    :host .in-call-chat form>button {display:grid!important;place-items:center!important;width:48px!important;height:48px!important;border-radius:12px!important;background:#315ee7!important;color:#fff!important;cursor:pointer!important}
+    :host .in-call-chat form>button:disabled {background:#dce3ef!important;color:#8b98aa!important;cursor:not-allowed!important}
+    @media(max-width:900px) {
+      :host .call-stage>footer,
+      :host .call-stage.chat-open>footer {
+        width:calc(100% - 24px)!important;max-width:none!important;min-height:68px!important;margin:0 12px max(12px,env(safe-area-inset-bottom))!important;
+        padding:8px!important;gap:5px!important;border-radius:16px!important;background:rgba(15,23,42,.97)!important;transform:none!important;
+      }
+      :host .call-stage>footer button {width:44px!important;min-width:44px!important;height:44px!important;border-radius:12px!important}
+      :host .call-stage>footer button:nth-of-type(-n+5)::after {font-size:22px!important}
+      :host .call-stage>footer .hang-up {min-width:48px!important;width:48px!important;padding:0!important;border-radius:12px!important;font-size:0!important}
+      :host .call-stage>footer .hang-up::before {font-size:23px!important}
+    }
+    @media(max-width:390px) {
+      :host .call-stage>footer {justify-content:flex-start!important}
+      :host .call-stage>footer button {width:42px!important;min-width:42px!important;height:42px!important}
+      :host .call-stage>footer .hang-up {width:46px!important;min-width:46px!important}
+    }
+
+    /* Keep every meeting action reachable; the dock scrolls instead of hiding controls. */
+    :host .call-stage>footer {justify-content:flex-start!important;scroll-snap-type:x proximity!important;overscroll-behavior-x:contain!important}
+    :host .call-stage>footer button,
+    :host .call-stage>footer button:nth-of-type(n+6) {
+      display:inline-flex!important;align-items:center!important;justify-content:center!important;flex-direction:column!important;gap:4px!important;
+      width:auto!important;min-width:76px!important;height:56px!important;padding:6px 10px!important;
+      color:#e8edf5!important;font:600 10px/1.15 Arial,"Helvetica Neue",sans-serif!important;text-align:center!important;
+      white-space:nowrap!important;scroll-snap-align:start!important;box-sizing:border-box!important;
+    }
+    :host .call-stage>footer button:nth-of-type(-n+5) {min-width:64px!important;padding:5px 8px!important}
+    :host .call-stage>footer button:nth-of-type(-n+5)::after {font-size:22px!important}
+    :host .call-stage>footer button:disabled {display:inline-flex!important;opacity:.42!important;filter:saturate(.45)!important;cursor:not-allowed!important}
+    :host .call-stage>footer .hang-up {
+      position:sticky!important;right:0!important;z-index:2!important;display:inline-flex!important;flex-direction:row!important;
+      min-width:116px!important;height:56px!important;padding:0 16px!important;font-size:13px!important;
+      box-shadow:-10px 0 14px rgba(15,23,42,.94),0 7px 18px rgba(220,38,38,.28)!important;
+    }
+    :host .call-stage>footer .hang-up.secondary {right:0!important;min-width:92px!important;background:#7f1d1d!important;border-color:#991b1b!important}
+    @media(max-width:900px) {
+      :host .call-stage>footer {justify-content:flex-start!important;padding-right:8px!important}
+      :host .call-stage>footer button,
+      :host .call-stage>footer button:nth-of-type(n+6) {min-width:68px!important;width:auto!important;height:48px!important;padding:5px 8px!important;font-size:9px!important;border-radius:11px!important}
+      :host .call-stage>footer button:nth-of-type(-n+5) {min-width:54px!important}
+      :host .call-stage>footer button:nth-of-type(-n+5)::after {font-size:20px!important}
+      :host .call-stage>footer .hang-up {min-width:52px!important;width:52px!important;height:48px!important;padding:0!important;font-size:0!important;box-shadow:-8px 0 12px rgba(15,23,42,.96),0 5px 14px rgba(220,38,38,.28)!important}
+      :host .call-stage>footer .hang-up.secondary {min-width:58px!important;width:58px!important;font-size:9px!important}
+    }
+
+    /* Final call-dock geometry: stay inside the viewport and never clip behind OS/browser chrome. */
+    :host .call-overlay .call-stage>footer {
+      position:absolute!important;left:50%!important;right:auto!important;bottom:max(18px,env(safe-area-inset-bottom))!important;
+      display:flex!important;flex-wrap:wrap!important;align-content:center!important;justify-content:center!important;
+      width:min(1120px,calc(100% - 48px))!important;max-width:none!important;min-height:72px!important;max-height:148px!important;
+      margin:0!important;padding:9px!important;overflow-x:hidden!important;overflow-y:auto!important;
+      border:1px solid rgba(148,163,184,.3)!important;border-radius:20px!important;
+      background:rgba(10,18,32,.96)!important;box-shadow:0 18px 52px rgba(0,0,0,.4)!important;
+      transform:translateX(-50%)!important;box-sizing:border-box!important;
+    }
+    :host .call-overlay .call-stage.chat-open>footer {
+      left:calc((100% - 400px) / 2)!important;width:min(960px,calc(100% - 448px))!important;transform:translateX(-50%)!important;
+    }
+    :host .call-overlay .call-stage>footer button,
+    :host .royal-blue-theme .call-overlay .call-stage>footer button,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-overlay .call-stage>footer button {
+      display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;
+      min-width:72px!important;height:56px!important;padding:6px 10px!important;
+      border:1px solid #475569!important;border-radius:13px!important;background:#263449!important;color:#f8fafc!important;
+      box-shadow:0 1px 2px rgba(0,0,0,.2)!important;font:600 10px/1.15 Arial,"Helvetica Neue",sans-serif!important;
+      opacity:1!important;visibility:visible!important;
+    }
+    :host .call-overlay .call-stage>footer button:hover {border-color:#718198!important;background:#35465f!important;color:#fff!important}
+    :host .call-overlay .call-stage>footer button.off {border-color:#b4535a!important;background:#4a252c!important;color:#fee2e2!important}
+    :host .call-overlay .call-stage>footer button:disabled {border-color:#334155!important;background:#1b2638!important;color:#8491a3!important;opacity:.72!important}
+    :host .call-overlay .call-stage>footer .hang-up,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-overlay .call-stage>footer .hang-up {
+      position:static!important;order:99!important;min-width:112px!important;border-color:#ef3340!important;background:#df202b!important;color:#fff!important;
+      box-shadow:0 6px 16px rgba(223,32,43,.3)!important;
+    }
+    :host .call-overlay .call-stage>footer .hang-up:hover {border-color:#ff5963!important;background:#c91520!important}
+    :host .call-overlay .video-grid {padding-bottom:170px!important}
+    @media(max-width:900px) {
+      :host .call-overlay .call-stage>footer,
+      :host .call-overlay .call-stage.chat-open>footer {
+        left:12px!important;right:12px!important;bottom:max(10px,env(safe-area-inset-bottom))!important;
+        justify-content:flex-start!important;flex-wrap:nowrap!important;width:auto!important;max-width:none!important;min-height:68px!important;max-height:68px!important;
+        padding:7px 8px 10px!important;gap:6px!important;overflow-x:auto!important;overflow-y:hidden!important;
+        border-radius:16px!important;transform:none!important;scrollbar-width:thin!important;scrollbar-color:#64748b transparent!important;
+      }
+      :host .call-overlay .call-stage>footer::-webkit-scrollbar {display:block!important;height:3px!important}
+      :host .call-overlay .call-stage>footer::-webkit-scrollbar-thumb {border-radius:3px!important;background:#64748b!important}
+      :host .call-overlay .call-stage>footer button,
+      :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-overlay .call-stage>footer button {
+        min-width:62px!important;width:auto!important;height:48px!important;padding:5px 8px!important;border-radius:11px!important;font-size:9px!important;
+      }
+      :host .call-overlay .call-stage>footer button:nth-of-type(-n+5) {min-width:54px!important}
+      :host .call-overlay .call-stage>footer .hang-up,
+      :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-overlay .call-stage>footer .hang-up {
+        position:sticky!important;right:0!important;min-width:50px!important;width:50px!important;padding:0!important;font-size:0!important;
+        box-shadow:-9px 0 12px rgba(10,18,32,.96),0 5px 14px rgba(223,32,43,.28)!important;
+      }
+      :host .call-overlay .video-grid {padding-bottom:88px!important}
+    }
+
+    /* Meet-style primary command bar and overflow tools. */
+    :host .call-overlay .call-stage>.call-command-bar,
+    :host .call-overlay .call-stage.chat-open>.call-command-bar {
+      left:calc((100% - (var(--call-chat-width,0px))) / 2)!important;bottom:max(18px,env(safe-area-inset-bottom))!important;
+      display:flex!important;justify-content:center!important;align-items:center!important;flex-wrap:nowrap!important;
+      width:max-content!important;max-width:calc(100% - var(--call-chat-width,0px) - 32px)!important;height:76px!important;min-height:76px!important;
+      padding:8px 10px!important;gap:4px!important;overflow:visible!important;border-radius:20px!important;
+    }
+    :host .call-overlay .call-stage.chat-open {--call-chat-width:400px}
+    :host .call-command-bar>.primary-call-control,
+    :host .call-command-bar>.hang-up,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-command-bar>.primary-call-control,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-command-bar>.hang-up {
+      position:relative!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+      width:68px!important;min-width:68px!important;height:58px!important;padding:5px 4px!important;gap:3px!important;
+      border:0!important;border-radius:13px!important;background:transparent!important;color:#e8eef8!important;box-shadow:none!important;
+      font:600 11px/1.1 Arial,"Helvetica Neue",sans-serif!important;cursor:pointer!important;
+    }
+    :host .call-command-bar>.primary-call-control::before,
+    :host .call-command-bar>.primary-call-control::after {display:none!important;content:none!important}
+    :host .call-command-bar>.primary-call-control>.material-symbols-outlined {font-size:25px!important;line-height:28px!important;color:inherit!important}
+    :host .call-command-bar>.primary-call-control>small,
+    :host .call-command-bar>.hang-up>small {display:block!important;color:inherit!important;font:inherit!important;white-space:nowrap!important}
+    :host .call-command-bar>.primary-call-control:hover {background:#25344a!important;color:#fff!important}
+    :host .call-command-bar>.primary-call-control.active {background:#173f66!important;color:#93c5fd!important}
+    :host .call-command-bar>.primary-call-control.off {background:#4b252d!important;color:#fecaca!important}
+    :host .call-command-bar>.hang-up,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-command-bar>.hang-up {
+      position:relative!important;right:auto!important;order:0!important;width:68px!important;min-width:68px!important;height:58px!important;padding:5px 4px!important;
+      border-radius:13px!important;background:#dc2626!important;color:#fff!important;box-shadow:none!important;font-size:11px!important;
+    }
+    :host .call-command-bar>.hang-up::before,:host .call-command-bar>.hang-up::after {display:none!important;content:none!important}
+    :host .call-command-bar>.hang-up>.material-symbols-outlined {font-size:25px!important;line-height:28px!important}
+    :host .call-more-menu {
+      position:absolute!important;z-index:30!important;right:74px!important;bottom:calc(100% + 12px)!important;
+      display:grid!important;grid-template-columns:repeat(2,minmax(180px,1fr))!important;align-content:start!important;
+      width:min(430px,calc(100vw - 40px))!important;max-height:min(520px,calc(100dvh - 130px))!important;padding:10px!important;gap:4px!important;
+      overflow:auto!important;border:1px solid #d8e0ea!important;border-radius:16px!important;background:#fff!important;color:#172033!important;
+      box-shadow:0 22px 60px rgba(0,0,0,.32)!important;box-sizing:border-box!important;
+    }
+    :host .call-more-menu>header {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:6px 8px 10px;border-bottom:1px solid #e5eaf0;margin-bottom:4px}
+    :host .call-more-menu>header strong {font-size:15px!important;color:#172033!important}
+    :host .call-more-menu>header button {display:grid!important;place-items:center!important;width:34px!important;min-width:34px!important;height:34px!important;padding:0!important;border:0!important;border-radius:9px!important;background:#f1f5f9!important;color:#334155!important}
+    :host .call-more-menu>button,
+    :host .royal-blue-theme:not(.dark-mode):not(.high-contrast) .call-more-menu>button {
+      display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+      width:100%!important;min-width:0!important;height:44px!important;padding:0 11px!important;gap:10px!important;
+      border:0!important;border-radius:9px!important;background:#fff!important;color:#27364a!important;box-shadow:none!important;
+      font:600 12px/1.2 Arial,"Helvetica Neue",sans-serif!important;text-align:left!important;white-space:normal!important;
+    }
+    :host .call-more-menu>button::before,:host .call-more-menu>button::after {display:none!important;content:none!important}
+    :host .call-more-menu>button>.material-symbols-outlined {font-size:20px!important;color:#52657b!important}
+    :host .call-more-menu>button:hover {background:#eef4ff!important;color:#173d76!important}
+    :host .call-more-menu>button:disabled {background:#f8fafc!important;color:#94a3b8!important;opacity:1!important}
+    :host .call-more-menu>button.danger {color:#b4232c!important}
+    :host .call-dialog-backdrop {position:fixed;z-index:2200;inset:0;display:grid;place-items:center;padding:20px;background:rgba(7,14,26,.62);backdrop-filter:blur(5px)}
+    :host .call-dialog {width:min(460px,100%);padding:22px;border:1px solid #dbe3ee;border-radius:18px;background:#fff;color:#172033;box-shadow:0 26px 80px rgba(0,0,0,.34);box-sizing:border-box}
+    :host .call-dialog>header {display:grid;grid-template-columns:44px minmax(0,1fr) 36px;align-items:start;gap:12px;margin-bottom:20px}
+    :host .call-dialog>header>span {display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#eaf1ff;color:#315ee7;font-size:24px}
+    :host .call-dialog>header>div {display:grid;gap:5px}.call-dialog>header strong{font-size:19px}.call-dialog>header small{color:#64748b;font-size:13px;line-height:1.45}
+    :host .call-dialog>header>button {display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:9px;background:#f1f5f9;color:#475569;cursor:pointer}
+    :host .call-dialog>label {display:grid;gap:7px;color:#344256;font-size:12px;font-weight:700}
+    :host .call-dialog>label input {width:100%;height:44px;padding:0 12px;border:1px solid #bac6d6;border-radius:10px;background:#fff;color:#172033;font:14px Arial,sans-serif;box-sizing:border-box;outline:0}
+    :host .call-dialog>label input:focus {border-color:#315ee7;box-shadow:0 0 0 3px rgba(49,94,231,.14)}
+    :host .call-dialog>footer {position:static!important;display:flex!important;justify-content:flex-end!important;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;margin:22px 0 0!important;padding:0!important;gap:9px!important;overflow:visible!important;border:0!important;background:transparent!important;box-shadow:none!important;transform:none!important}
+    :host .call-dialog>footer button {display:inline-flex!important;width:auto!important;min-width:92px!important;height:40px!important;padding:0 15px!important;border:1px solid #cbd5e1!important;border-radius:9px!important;background:#fff!important;color:#334155!important;font:700 13px Arial,sans-serif!important}
+    :host .call-dialog>footer button.primary {border-color:#315ee7!important;background:#315ee7!important;color:#fff!important}
+    /* Keep call dialogs readable even when meeting/theme header rules are active. */
+    :host .call-overlay .call-dialog-backdrop>.call-dialog {background:#fff!important;color:#172033!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>header {background:#fff!important;color:#172033!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>header strong {color:#172033!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>header small {color:#64748b!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>label {color:#344256!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>label input {background:#fff!important;color:#172033!important;-webkit-text-fill-color:#172033!important}
+    :host .call-overlay .call-dialog-backdrop>.call-dialog>footer {background:transparent!important;color:#172033!important}
+    @media(max-width:900px) {
+      :host .call-overlay .call-stage>.call-command-bar,:host .call-overlay .call-stage.chat-open>.call-command-bar {--call-chat-width:0px;left:10px!important;right:10px!important;width:auto!important;max-width:none!important;height:70px!important;min-height:70px!important;padding:7px 5px!important;gap:1px!important;transform:none!important;overflow:visible!important}
+      :host .call-command-bar>.primary-call-control,:host .call-command-bar>.hang-up {flex:1 1 0!important;width:auto!important;min-width:45px!important;height:54px!important;padding:4px 2px!important;font-size:9px!important}
+      :host .call-command-bar>.primary-call-control>.material-symbols-outlined,:host .call-command-bar>.hang-up>.material-symbols-outlined {font-size:22px!important;line-height:25px!important}
+      :host .call-more-menu {position:fixed!important;left:10px!important;right:10px!important;bottom:92px!important;grid-template-columns:1fr!important;width:auto!important;max-height:62dvh!important;border-radius:18px!important}
+      :host .call-dialog-backdrop {align-items:end;padding:0}
+      :host .call-dialog {width:100%;padding:20px;border-radius:20px 20px 0 0}
+    }
+    @media(max-width:560px) {
+      :host .call-overlay .call-stage>.call-command-bar,:host .call-overlay .call-stage.chat-open>.call-command-bar {height:60px!important;min-height:60px!important;padding:6px 4px!important}
+      :host .call-command-bar>.primary-call-control,:host .call-command-bar>.hang-up {min-width:0!important;height:46px!important;padding:3px 1px!important}
+      :host .call-command-bar>.primary-call-control>small,:host .call-command-bar>.hang-up>small {display:none!important}
+      :host .call-command-bar>.primary-call-control>.material-symbols-outlined,:host .call-command-bar>.hang-up>.material-symbols-outlined {font-size:23px!important;line-height:28px!important}
+      :host .call-more-menu {bottom:80px!important}
+      :host .call-overlay .video-grid {padding-bottom:72px!important}
+    }
+    @media(max-width:900px) {
+      :host .call-stage.chat-open>.in-call-chat {
+        position:absolute!important;z-index:24!important;inset:0 0 82px!important;display:grid!important;
+        grid-template-rows:64px minmax(0,1fr) 92px!important;width:100%!important;height:auto!important;
+        border:0!important;background:#f8fafc!important;color:#172033!important;
+      }
+      :host .call-stage.chat-open>.in-call-chat>header {display:flex!important;align-items:center!important;justify-content:space-between!important;padding:0 16px!important;border-bottom:1px solid #dbe3ee!important;background:#fff!important}
+      :host .call-stage.chat-open>.in-call-chat>header strong {font-size:18px!important}
+      :host .call-stage.chat-open>.in-call-chat>.in-call-chat-messages {padding:16px!important}
+      :host .call-stage.chat-open>.in-call-chat form {padding:12px!important;background:#fff!important}
+      :host .call-stage.chat-open>.in-call-chat form>div {display:none!important}
+    }
+
   `
 })
 export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly devicePermissions = new WorkspaceChatDevicePermissionStore(() => this.auth.currentUserId());
   private readonly nativePush = inject(NativePushService);
   private readonly realtime = inject(WorkspaceChatRealtimeService);
   private readonly chatCrypto = inject(WorkspaceChatCryptoService);
@@ -2881,7 +3187,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    readonly onlineCount = signal(0);
    readonly typingNames = signal<string[]>([]);
    readonly callOpen = signal(false);
-   readonly inCallChatOpen = signal(true);
+   readonly inCallChatOpen = signal(false);
+   readonly callMoreMenuOpen = signal(false);
+   readonly callDialog = signal<WorkspaceCallDialog | null>(null);
+   callDialogValue = '';
+   private callDialogResolver?: (value: string | null) => void;
    readonly inCallMessages = signal<InCallMessage[]>([]);
    inCallDraft = '';
    readonly activeCallGroupId = signal<number | null>(null);
@@ -3304,6 +3614,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!target.closest('.composer-format-popover, .text-tools-button')) this.composerFormatOpen.set(false);
     if (!target.closest('.media-picker, [title="Emoji, GIF and stickers"]')) { this.mediaPickerOpen.set(false); this.reactionPickerMessage.set(null); }
     if (!target.closest('.mention-picker, .mention-menu-trigger, [title="Mention"]')) this.mentionPickerOpen.set(false);
+    if (!target.closest('.member-action-menu, .member-menu-trigger')) this.memberActionMenuId.set(null);
   }
 
   @HostListener('document:visibilitychange')
@@ -3954,6 +4265,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    memberTenantUserId(group: GroupItem, employee: EmployeeItem): number | undefined {
      return employee.tenantUserId || group.memberUsers?.find(member => Number(member.employeeId) === employee.empId)?.tenantUserId;
    }
+   isGroupOwner(group: GroupItem, employee: EmployeeItem): boolean {
+     const ownerUserId = Number(group.ownerUserId || group.createdByUserId || 0);
+     return ownerUserId > 0 && Number(this.memberTenantUserId(group, employee) || 0) === ownerUserId;
+   }
    isMemberBlocked(group: GroupItem, employee: EmployeeItem): boolean {
      const userId = this.memberTenantUserId(group, employee);
      return !!userId && this.blockedMemberUserIds().includes(userId);
@@ -4044,6 +4359,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    removeGroupMember(employee: EmployeeItem): void {
      const group = this.selectedGroup();
      if (!group || !group.canManageMembers || this.memberActionBusy()) return;
+     if (this.isGroupOwner(group, employee)) { window.alert('The group owner cannot be removed. Transfer ownership first.'); return; }
      if (!window.confirm(`Remove ${this.employeeName(employee)} from ${group.name}?`)) return;
      this.memberActionBusy.set(employee.empId);
      this.api.deleteGroupMember(group.groupId, employee.empId).subscribe({
@@ -4054,6 +4370,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
    toggleGroupAdmin(employee: EmployeeItem): void {
      const group = this.selectedGroup();
      if (!group || !group.canManageMembers || this.memberActionBusy()) return;
+     if (this.isGroupOwner(group, employee)) { window.alert('The group owner must remain an admin.'); return; }
      const adminIds = new Set((group.adminEmployeeIds || []).map(Number));
      const wasAdmin = adminIds.has(employee.empId);
      if (wasAdmin) adminIds.delete(employee.empId); else adminIds.add(employee.empId);
@@ -4655,12 +4972,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       try {
         await this.nativePush.requestPermissionAndRegister();
         const current = await LocalNotifications.checkPermissions();
-        if (current.display === 'prompt' || current.display === 'prompt-with-rationale') await LocalNotifications.requestPermissions();
+        const result = current.display === 'prompt' || current.display === 'prompt-with-rationale' ? await LocalNotifications.requestPermissions() : current;
+        if (result.display === 'granted') this.devicePermissions.grant('notifications');
       } catch { /* Native notification permission remains optional. */ }
       return;
     }
     if (!('Notification' in window) || Notification.permission !== 'default') return;
-    try { await Notification.requestPermission(); } catch { /* Browser notifications remain optional. */ }
+    try { if (await Notification.requestPermission() === 'granted') this.devicePermissions.grant('notifications'); } catch { /* Browser notifications remain optional. */ }
   }
 
   leaveCurrentGroup(): void {
@@ -5125,13 +5443,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async shareMeetingInvite(): Promise<void> {
     const group = this.groups().find(item => item.groupId === this.activeCallGroupId()) || this.selectedGroup(); const code = this.meetingAccessCode();
-    if (!group || !code) { window.alert('The meeting invitation is not ready yet.'); return; }
+    if (!group || !code) { await this.showCallMessage('Invite unavailable', 'The meeting invitation is not ready yet.', 'link_off'); return; }
     const url = new URL('/chat', window.location.origin); url.searchParams.set('groupId', String(group.groupId)); url.searchParams.set('meetingCode', code); url.searchParams.set('callType', this.callType()); url.searchParams.set('meetingMode', this.webinarMode() ? 'webinar' : 'meeting');
     const text = `Join ${group.name} ${this.webinarMode() ? 'webinar' : this.callType() + ' meeting'}. Access code: ${code}`;
     try {
       if (navigator.share) await navigator.share({ title: `${group.name} meeting`, text, url: url.toString() });
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); window.alert('Meeting invitation copied to the clipboard.'); }
-    } catch (error) { if ((error as DOMException)?.name !== 'AbortError') window.alert('Unable to share the meeting invitation.'); }
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); await this.showCallMessage('Invitation copied', 'The meeting link and access code were copied to the clipboard.', 'content_copy'); }
+    } catch (error) { if ((error as DOMException)?.name !== 'AbortError') await this.showCallMessage('Invite not shared', 'Unable to share the meeting invitation.', 'error'); }
   }
 
   async sendCallLink(): Promise<void> {
@@ -5158,29 +5476,31 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const groupId = this.activeCallGroupId(); const integration = this.meetingIntegration(); if (!groupId || !integration?.dialInAvailable) return;
     if (integration.dialInPhoneNumber) { await this.copyDialInDetails(); return; }
     try { this.meetingIntegration.set(await firstValueFrom(this.api.enableWorkspaceMeetingDialIn(groupId))); }
-    catch { window.alert('Unable to enable phone dial-in. Ask an administrator to verify the telephony gateway configuration.'); }
+    catch { await this.showCallMessage('Dial-in unavailable', 'Unable to enable phone dial-in. Ask an administrator to verify the telephony gateway configuration.', 'error'); }
   }
 
   async copyDialInDetails(): Promise<void> {
     const integration = this.meetingIntegration(); if (!integration?.dialInPhoneNumber) return;
     const value = `Dial ${integration.dialInPhoneNumber}\nAccess code: ${integration.dialInAccessCode || ''}`;
-    try { await navigator.clipboard.writeText(value); window.alert('Dial-in details copied to the clipboard.'); }
-    catch { window.alert(value); }
+    try { await navigator.clipboard.writeText(value); await this.showCallMessage('Dial-in copied', 'The phone number and access code were copied to the clipboard.', 'content_copy'); }
+    catch { await this.showCallMessage('Dial-in details', value, 'dialpad'); }
   }
 
   async toggleMeetingLiveStream(): Promise<void> {
     const groupId = this.activeCallGroupId(); const integration = this.meetingIntegration(); if (!groupId || !integration?.liveStreamingAvailable) return;
     if (integration.liveStreamStatus === 'live' || integration.liveStreamStatus === 'starting') {
-      if (!window.confirm('Stop the public live stream?')) return;
+      if (!await this.openCallConfirm('Stop live stream?', 'Viewers will no longer be able to watch this meeting.', 'Stop stream', 'cast')) return;
       try { this.meetingIntegration.set(await firstValueFrom(this.api.stopWorkspaceMeetingLiveStream(groupId))); }
-      catch { window.alert('Unable to stop the live stream. Check the provider dashboard before trying again.'); }
+      catch { await this.showCallMessage('Stream not stopped', 'Unable to stop the live stream. Check the provider dashboard before trying again.', 'error'); }
       return;
     }
-    const selected = window.prompt('Stream platform: YouTube or Facebook', 'YouTube')?.trim().toLowerCase();
-    if (!selected) return; if (selected !== 'youtube' && selected !== 'facebook') { window.alert('Choose YouTube or Facebook.'); return; }
-    const destinationId = window.prompt('Destination channel/page ID (optional; leave blank to use the provider default)')?.trim() || undefined;
+    const selected = (await this.openCallPrompt({ title: 'Start live stream', message: 'Choose YouTube or Facebook.', icon: 'cast', inputLabel: 'Streaming platform', placeholder: 'YouTube or Facebook' }, 'YouTube'))?.trim().toLowerCase();
+    if (!selected) return; if (selected !== 'youtube' && selected !== 'facebook') { await this.showCallMessage('Platform not supported', 'Choose YouTube or Facebook.', 'error'); return; }
+    const destinationValue = (await this.openCallPrompt({ title: 'Stream destination', message: 'Enter a destination ID, or keep “default” to use the configured destination.', icon: 'podcasts', inputLabel: 'Channel or page ID', placeholder: 'default' }, 'default'))?.trim();
+    if (!destinationValue) return;
+    const destinationId = destinationValue.toLowerCase() === 'default' ? undefined : destinationValue;
     try { this.meetingIntegration.set(await firstValueFrom(this.api.startWorkspaceMeetingLiveStream(groupId, selected, destinationId))); }
-    catch { window.alert('Unable to start the live stream. Ask an administrator to verify the media gateway and destination authorization.'); }
+    catch { await this.showCallMessage('Stream not started', 'Unable to start the live stream. Ask an administrator to verify the media gateway and destination authorization.', 'error'); }
   }
 
   private openMeetingDeepLink(groups: GroupItem[]): void {
@@ -5207,14 +5527,36 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     }, error: () => window.alert('This contact link is unavailable or belongs to your own account.') });
   }
 
+  private async acquireUserMedia(constraints: MediaStreamConstraints, capabilities: Array<'microphone' | 'camera'>): Promise<MediaStream> {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera and microphone access are unavailable in this browser.');
+    for (const capability of capabilities) {
+      const state = await this.browserPermissionState(capability);
+      if (state === 'denied') throw new Error(`${capability === 'camera' ? 'Camera' : 'Microphone'} access is blocked. Enable it once in the browser site settings.`);
+    }
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const granted: WorkspaceChatDeviceCapability[] = [];
+    if (capabilities.includes('microphone') && stream.getAudioTracks().length) granted.push('microphone');
+    if (capabilities.includes('camera') && stream.getVideoTracks().length) granted.push('camera');
+    this.devicePermissions.grant(...granted);
+    return stream;
+  }
+
+  private async browserPermissionState(capability: 'microphone' | 'camera'): Promise<PermissionState | 'unsupported'> {
+    if (!navigator.permissions?.query) return 'unsupported';
+    try {
+      const status = await navigator.permissions.query({ name: capability as PermissionName });
+      return status.state;
+    } catch { return 'unsupported'; }
+  }
+
   private async openCall(type: 'audio' | 'video', isHost = false, accessCode?: string, meetingMode: 'meeting' | 'webinar' = 'meeting', scheduledCallMessageId?: number): Promise<boolean> {
     const group = this.selectedGroup(); const groupId = group?.groupId;
     if (!groupId) return false;
     if (this.callOpen()) { window.alert('You already have an active call. End or leave it before joining another call.'); return false; }
     try {
-      this.localMedia = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: this.facingMode } : false });
+      this.localMedia = await this.acquireUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: this.facingMode } : false }, type === 'video' ? ['microphone', 'camera'] : ['microphone']);
       this.rawCameraTrack = this.localMedia.getVideoTracks()[0];
-      this.activeCallGroupId.set(groupId); this.activeCallName.set(group?.name || 'Call'); this.callType.set(type); this.webinarMode.set(meetingMode === 'webinar'); this.callOpen.set(true); this.inCallChatOpen.set(true); this.inCallMessages.set([]); this.inCallDraft = ''; this.microphoneMuted.set(false); this.cameraOff.set(false);
+      this.activeCallGroupId.set(groupId); this.activeCallName.set(group?.name || 'Call'); this.callType.set(type); this.webinarMode.set(meetingMode === 'webinar'); this.callOpen.set(true); this.inCallChatOpen.set(false); this.callMoreMenuOpen.set(false); this.inCallMessages.set([]); this.inCallDraft = ''; this.microphoneMuted.set(false); this.cameraOff.set(false);
       this.waitingForAdmission.set(false); this.isCallModerator.set(false); this.meetingAccessCode.set(''); this.waitingParticipants.set([]); this.callParticipants.set({}); this.breakoutRooms.set([]); this.currentBreakoutRoom.set('main'); this.breakoutRoster.set([]); this.callOnHold.set(false); this.noiseSuppression.set(true); this.videoEffect.set('none');
       const result = await this.realtime.joinCall(groupId, type, accessCode, !scheduledCallMessageId, meetingMode, scheduledCallMessageId);
       if (result.error) throw new Error(result.error);
@@ -5233,7 +5575,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       return true;
     } catch (error) {
       this.localMedia?.getTracks().forEach(track => track.stop());
-      this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(true); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set('');
+      this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(false); this.callMoreMenuOpen.set(false); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set('');
       window.alert(error instanceof Error && error.message ? error.message : 'Camera or microphone access is required to join the call.');
       return false;
     }
@@ -5292,10 +5634,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async configureBreakoutRooms(): Promise<void> {
     const groupId = this.activeCallGroupId(); if (!groupId) return;
-    const value = window.prompt('Breakout room names separated by commas', this.breakoutRooms().join(', ') || 'Room 1, Room 2')?.trim(); if (!value) return;
+    const value = (await this.openCallPrompt({ title: 'Breakout rooms', message: 'Create rooms for focused team discussions.', icon: 'groups', inputLabel: 'Room names separated by commas', placeholder: 'Design, Engineering, Operations' }, this.breakoutRooms().join(', ') || 'Room 1, Room 2'))?.trim(); if (!value) return;
     const rooms = value.split(',').map(room => room.trim()).filter(Boolean);
     try { this.breakoutRooms.set(await this.realtime.configureBreakoutRooms(groupId, rooms)); }
-    catch { window.alert('Unable to configure breakout rooms.'); }
+    catch { await this.showCallMessage('Breakout rooms unavailable', 'Unable to configure breakout rooms. Please try again.', 'error'); }
   }
 
   async assignBreakoutRoom(peerKeyOrConnectionId: string): Promise<void> {
@@ -5304,9 +5646,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!this.breakoutRooms().length) await this.configureBreakoutRooms();
     if (!this.breakoutRooms().length) return;
     const participant = keyedParticipant || this.breakoutRoster().find(item => item.connectionId === connectionId);
-    const room = window.prompt(`Move ${participant?.name || 'participant'} to:\nmain\n${this.breakoutRooms().join('\n')}`, participant?.roomName || 'main')?.trim(); if (!room) return;
+    const room = (await this.openCallPrompt({ title: 'Move participant', message: `Choose a room for ${participant?.name || 'this participant'}. Available: main, ${this.breakoutRooms().join(', ')}`, icon: 'move_up', inputLabel: 'Room name' }, participant?.roomName || 'main'))?.trim(); if (!room) return;
     try { await this.realtime.moveParticipantToBreakout(groupId, connectionId, room); }
-    catch { window.alert('Unable to move this participant to the selected room.'); }
+    catch { await this.showCallMessage('Move unsuccessful', 'Unable to move this participant to the selected room.', 'error'); }
   }
 
   private async handleBreakoutAssignment(event: { groupId: number; roomName: string; existingParticipants: WorkspaceCallParticipantInfo[] }): Promise<void> {
@@ -5321,18 +5663,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   async addWaitingCall(): Promise<void> {
     if (!this.callOpen() || this.pendingSecondCall()) return;
     const available = this.groups().filter(group => !this.joinedCallGroupIds.has(group.groupId));
-    if (!available.length) { window.alert('There are no other conversations available for call waiting.'); return; }
-    const choice = window.prompt(`Add a call from:\n${available.map((group, index) => `${index + 1}. ${group.name}`).join('\n')}`, '1')?.trim();
+    if (!available.length) { await this.showCallMessage('No calls available', 'There are no other conversations available for call waiting.', 'info'); return; }
+    const choice = (await this.openCallPrompt({ title: 'Add another call', message: available.map((group, index) => `${index + 1}. ${group.name}`).join(' · '), icon: 'add_call', inputLabel: 'Conversation number or name' }, '1'))?.trim();
     if (!choice) return;
     const target = available[Number(choice) - 1] || available.find(group => group.name.toLowerCase() === choice.toLowerCase());
-    if (!target) { window.alert('Choose a conversation from the list.'); return; }
-    const code = window.prompt(`Enter the 6-digit meeting code for ${target.name}`)?.trim();
-    if (!code || !/^\d{6}$/.test(code)) { if (code) window.alert('Enter the 6-digit meeting code.'); return; }
-    const requestedType = window.prompt('Call type: audio or video', this.callType())?.trim().toLowerCase();
+    if (!target) { await this.showCallMessage('Conversation not found', 'Choose a conversation from the displayed list.', 'error'); return; }
+    const code = (await this.openCallPrompt({ title: 'Meeting code', message: `Join the call in ${target.name}.`, icon: 'dialpad', inputLabel: 'Six-digit code', placeholder: '000000' }))?.trim();
+    if (!code || !/^\d{6}$/.test(code)) { if (code) await this.showCallMessage('Invalid meeting code', 'Enter the six-digit meeting code.', 'error'); return; }
+    const requestedType = (await this.openCallPrompt({ title: 'Call type', message: 'Choose audio or video.', icon: 'call', inputLabel: 'Type', placeholder: 'audio or video' }, this.callType()))?.trim().toLowerCase();
     if (requestedType !== 'audio' && requestedType !== 'video') return;
     try {
       if (requestedType === 'video' && !this.localMedia?.getVideoTracks().length) {
-        const camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: this.facingMode }, audio: false });
+        const camera = await this.acquireUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: this.facingMode }, audio: false }, ['camera']);
         const track = camera.getVideoTracks()[0]; if (track) { this.localMedia?.addTrack(track); this.rawCameraTrack = track; }
       }
       this.pendingCallRequests.set(target.groupId, { group: target, callType: requestedType });
@@ -5344,7 +5686,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       await this.activateSecondCall(target, requestedType, result);
     } catch (error) {
       this.pendingCallRequests.delete(target.groupId); this.pendingSecondCall.set(null);
-      window.alert(error instanceof Error && error.message ? error.message : 'The second call could not be joined.');
+      await this.showCallMessage('Call not joined', error instanceof Error && error.message ? error.message : 'The second call could not be joined.', 'error');
     }
   }
 
@@ -5368,12 +5710,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   async mergeHeldCall(): Promise<void> {
     const primaryGroupId = this.activeCallGroupId(); const mergeable = this.heldCalls().filter(call => call.isModerator);
     if (!primaryGroupId || !this.isCallModerator()) return;
-    if (!mergeable.length) { window.alert('You must be a host or co-host in both calls before merging them.'); return; }
-    const choice = mergeable.length === 1 ? '1' : window.prompt(`Merge with:\n${mergeable.map((call, index) => `${index + 1}. ${call.groupName}`).join('\n')}`, '1')?.trim();
+    if (!mergeable.length) { await this.showCallMessage('Cannot merge calls', 'You must be a host or co-host in both calls before merging them.', 'info'); return; }
+    const choice = mergeable.length === 1 ? '1' : (await this.openCallPrompt({ title: 'Merge calls', message: mergeable.map((call, index) => `${index + 1}. ${call.groupName}`).join(' · '), icon: 'call_merge', inputLabel: 'Call number' }, '1'))?.trim();
     const secondary = mergeable[Number(choice) - 1]; if (!secondary) return;
-    if (!window.confirm(`Merge ${secondary.groupName} into ${this.activeCallName()}? Everyone in both calls will join one conference.`)) return;
+    if (!await this.openCallConfirm('Merge these calls?', `${secondary.groupName} will join ${this.activeCallName()} as one conference.`, 'Merge calls', 'call_merge')) return;
     try { await this.realtime.mergeCalls(primaryGroupId, secondary.groupId); }
-    catch (error: any) { window.alert(typeof error?.message === 'string' ? error.message : 'The calls could not be merged.'); }
+    catch (error: any) { await this.showCallMessage('Calls not merged', typeof error?.message === 'string' ? error.message : 'The calls could not be merged.', 'error'); }
   }
 
   private async handleCallMerged(event: WorkspaceCallMergeResult): Promise<void> {
@@ -5451,7 +5793,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (this.virtualBackgroundUrl) URL.revokeObjectURL(this.virtualBackgroundUrl);
     this.virtualBackgroundUrl = undefined; this.virtualBackgroundImage = undefined;
     this.peers.forEach(peer => peer.close()); this.peers.clear(); this.pendingIce.clear(); this.remoteCallStreams.clear(); this.remotePeerIds.set([]);
-    this.localMedia?.getTracks().forEach(track => track.stop()); this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(true); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set(''); this.webinarMode.set(false); this.screenSharing.set(false); this.handRaised.set(false); this.recordingCall.set(false); this.whiteboardOpen.set(false); this.waitingForAdmission.set(false); this.isCallModerator.set(false); this.meetingAccessCode.set(''); this.meetingIntegration.set(null); this.meetingPollMessages.set([]); this.waitingParticipants.set([]); this.callParticipants.set({}); this.breakoutRooms.set([]); this.currentBreakoutRoom.set('main'); this.breakoutRoster.set([]); this.callOnHold.set(false); this.videoEffect.set('none');
+    this.localMedia?.getTracks().forEach(track => track.stop()); this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(false); this.callMoreMenuOpen.set(false); this.resolveCallDialog(null); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set(''); this.webinarMode.set(false); this.screenSharing.set(false); this.handRaised.set(false); this.recordingCall.set(false); this.whiteboardOpen.set(false); this.waitingForAdmission.set(false); this.isCallModerator.set(false); this.meetingAccessCode.set(''); this.meetingIntegration.set(null); this.meetingPollMessages.set([]); this.waitingParticipants.set([]); this.callParticipants.set({}); this.breakoutRooms.set([]); this.currentBreakoutRoom.set('main'); this.breakoutRoster.set([]); this.callOnHold.set(false); this.videoEffect.set('none');
     await Promise.all(joinedGroupIds.map(id => this.realtime.leaveCall(id)));
     this.joinedCallGroupIds.clear(); this.callContexts.clear(); this.pendingCallRequests.clear(); this.heldCalls.set([]); this.pendingSecondCall.set(null);
     if (groupId) this.api.getWorkspaceChatCallSessions(groupId).subscribe({ next: sessions => this.callSessions.set(sessions) });
@@ -5462,6 +5804,39 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const muted = !this.microphoneMuted();
     this.localMedia?.getAudioTracks().forEach(track => track.enabled = !muted);
     this.microphoneMuted.set(muted);
+  }
+
+  toggleInCallChat(): void {
+    this.callMoreMenuOpen.set(false);
+    this.inCallChatOpen.update(open => !open);
+  }
+
+  toggleCallMoreMenu(): void {
+    this.callMoreMenuOpen.update(open => !open);
+  }
+
+  resolveCallDialog(value: string | null): void {
+    const resolve = this.callDialogResolver;
+    this.callDialogResolver = undefined;
+    this.callDialog.set(null);
+    if (resolve) resolve(value);
+  }
+
+  private openCallPrompt(dialog: Omit<WorkspaceCallDialog, 'confirmLabel'> & { confirmLabel?: string }, initialValue = ''): Promise<string | null> {
+    this.resolveCallDialog(null);
+    this.callMoreMenuOpen.set(false);
+    this.callDialogValue = initialValue;
+    this.callDialog.set({ ...dialog, confirmLabel: dialog.confirmLabel || 'Continue' });
+    setTimeout(() => document.querySelector<HTMLInputElement>('.call-dialog input')?.focus());
+    return new Promise(resolve => this.callDialogResolver = resolve);
+  }
+
+  private async openCallConfirm(title: string, message: string, confirmLabel = 'Confirm', icon = 'info'): Promise<boolean> {
+    return (await this.openCallPrompt({ title, message, icon, confirmLabel })) === 'confirm';
+  }
+
+  private async showCallMessage(title: string, message: string, icon = 'info'): Promise<void> {
+    await this.openCallPrompt({ title, message, icon, confirmLabel: 'Close' });
   }
 
   toggleHold(): void {
@@ -5476,20 +5851,20 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     try {
       for (const track of this.localMedia?.getAudioTracks() || []) await track.applyConstraints({ echoCancellation: enabled, noiseSuppression: enabled, autoGainControl: enabled } as MediaTrackConstraints);
       this.noiseSuppression.set(enabled);
-    } catch { window.alert('Noise suppression controls are unavailable for the selected microphone.'); }
+    } catch { await this.showCallMessage('Noise control unavailable', 'Noise suppression controls are unavailable for the selected microphone.', 'error'); }
   }
 
   async selectAudioOutput(): Promise<void> {
     try {
       const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audiooutput');
-      if (!outputs.length) { window.alert('No alternate speaker or Bluetooth output is available.'); return; }
-      const choice = window.prompt(`Audio output:\n${outputs.map((device, index) => `${index + 1}. ${device.label || `Speaker ${index + 1}`}`).join('\n')}`, '1');
+      if (!outputs.length) { await this.showCallMessage('No audio outputs', 'No alternate speaker or Bluetooth output is available.', 'speaker'); return; }
+      const choice = await this.openCallPrompt({ title: 'Audio output', message: outputs.map((device, index) => `${index + 1}. ${device.label || `Speaker ${index + 1}`}`).join(' · '), icon: 'speaker', inputLabel: 'Output number' }, '1');
       const selected = outputs[Math.max(0, Number(choice || 1) - 1)]; if (!selected) return;
       const mediaElements = Array.from(document.querySelectorAll('.call-stage video, .call-stage audio')) as Array<HTMLMediaElement & { setSinkId?: (deviceId: string) => Promise<void> }>;
       const supported = mediaElements.filter(element => typeof element.setSinkId === 'function');
-      if (!supported.length) { window.alert('This browser does not support selecting an audio output.'); return; }
+      if (!supported.length) { await this.showCallMessage('Speaker selection unavailable', 'This browser does not support selecting an audio output.', 'info'); return; }
       await Promise.all(supported.map(element => element.setSinkId!(selected.deviceId)));
-    } catch { window.alert('Unable to switch the speaker output.'); }
+    } catch { await this.showCallMessage('Speaker not changed', 'Unable to switch the speaker output.', 'error'); }
   }
 
   cycleVideoEffect(): void {
@@ -5506,10 +5881,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private async setVideoEffect(effect: 'none' | 'soft' | 'low-light' | 'mono' | 'background-blur' | 'virtual-background'): Promise<void> {
     if (!this.rawCameraTrack || this.callType() !== 'video') return;
-    if (this.screenSharing()) { window.alert('Stop screen sharing before changing the camera effect.'); return; }
+    if (this.screenSharing()) { await this.showCallMessage('Effect unavailable', 'Stop screen sharing before changing the camera effect.', 'info'); return; }
     this.videoEffect.set(effect);
     try { await this.startVideoEffectProcessing(); }
-    catch { this.videoEffect.set('none'); this.stopVideoEffectProcessing(true); window.alert('This video effect is unavailable on this browser or device.'); }
+    catch { this.videoEffect.set('none'); this.stopVideoEffectProcessing(true); await this.showCallMessage('Effect unavailable', 'This video effect is unavailable on this browser or device.', 'error'); }
   }
 
   private async startVideoEffectProcessing(): Promise<void> {
@@ -5578,9 +5953,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async openPictureInPicture(): Promise<void> {
     const video = document.getElementById('workspace-local-video') as HTMLVideoElement | null;
-    if (!video || !document.pictureInPictureEnabled) { window.alert('Picture-in-picture is unavailable in this browser.'); return; }
+    if (!video || !document.pictureInPictureEnabled) { await this.showCallMessage('Picture-in-picture unavailable', 'Picture-in-picture is unavailable in this browser.', 'info'); return; }
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); }
-    catch { window.alert('Unable to open picture-in-picture.'); }
+    catch { await this.showCallMessage('Picture-in-picture unavailable', 'Unable to open picture-in-picture.', 'error'); }
   }
 
   toggleCamera(): void {
@@ -5595,13 +5970,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (this.callType() !== 'video') return;
     try {
       const effect = this.videoEffect(); this.stopVideoEffectProcessing(true); this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: this.facingMode }, audio: false });
+      const stream = await this.acquireUserMedia({ video: { facingMode: this.facingMode }, audio: false }, ['camera']);
       const nextTrack = stream.getVideoTracks()[0]; const previousTrack = this.rawCameraTrack;
       for (const peer of this.peers.values()) await peer.getSenders().find(sender => sender.track?.kind === 'video')?.replaceTrack(nextTrack);
       if (previousTrack && this.localMedia) { this.localMedia.removeTrack(previousTrack); previousTrack.stop(); } this.rawCameraTrack = nextTrack; if (this.localMedia && !this.localMedia.getVideoTracks().includes(nextTrack)) this.localMedia.addTrack(nextTrack);
       const video = document.getElementById('workspace-local-video') as HTMLVideoElement | null; if (video) video.srcObject = this.localMedia || null;
       if (effect !== 'none') await this.startVideoEffectProcessing();
-    } catch { window.alert('Unable to switch cameras on this device.'); }
+    } catch { await this.showCallMessage('Camera not switched', 'Unable to switch cameras on this device.', 'error'); }
   }
 
   async toggleScreenShare(): Promise<void> {
@@ -5632,7 +6007,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (this.captionsEnabled()) { this.captionsEnabled.set(false); this.speechRecognition?.stop(); this.liveCaption.set(''); return; }
     const speechWindow = window as typeof window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
     const Recognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
-    if (!Recognition) { window.alert('Live captions are not supported by this browser.'); return; }
+    if (!Recognition) { void this.showCallMessage('Captions unavailable', 'Live captions are not supported by this browser.', 'info'); return; }
     const recognition = new Recognition(); recognition.continuous = true; recognition.interimResults = true; recognition.lang = document.documentElement.lang || navigator.language || 'en-US';
     recognition.onresult = event => {
       let interim = '';
@@ -5649,13 +6024,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     recognition.onerror = () => { this.captionsEnabled.set(false); };
     recognition.onend = () => { if (this.captionsEnabled()) { try { recognition.start(); } catch { this.captionsEnabled.set(false); } } };
     this.speechRecognition = recognition; this.callTranscript = []; this.captionsEnabled.set(true);
-    try { recognition.start(); } catch { this.captionsEnabled.set(false); window.alert('Unable to start live captions.'); }
+    try { recognition.start(); } catch { this.captionsEnabled.set(false); void this.showCallMessage('Captions not started', 'Unable to start live captions.', 'error'); }
   }
 
   async configureLiveTranslation(): Promise<void> {
     if (this.translationLanguage() !== 'off') { this.translationLanguage.set('off'); return; }
-    const language = window.prompt('Translate live captions to which language code? (for example en, hi, ta)', 'en')?.trim().toLowerCase();
+    const language = (await this.openCallPrompt({ title: 'Live translation', message: 'Translate live captions during this meeting.', icon: 'translate', inputLabel: 'Language code', placeholder: 'For example: en, hi, ta', confirmLabel: 'Start translation' }, 'en'))?.trim().toLowerCase();
     if (language && /^[a-z]{2,3}(?:-[a-z]{2})?$/.test(language)) this.translationLanguage.set(language);
+    else if (language) await this.showCallMessage('Invalid language code', 'Enter a two or three letter language code, such as en, hi, or ta.', 'error');
   }
 
   private processLiveCaption(name: string, text: string, sourceLanguage: string): void {
@@ -5679,16 +6055,16 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (event.text) this.processLiveCaption(event.name, event.text, event.language);
   }
 
-  saveMeetingNotes(): void {
+  async saveMeetingNotes(): Promise<void> {
     const group = this.groups().find(item => item.groupId === this.activeCallGroupId()) || this.selectedGroup(); const transcript = this.callTranscript.join('\n').trim();
     if (!group || !transcript) return;
     void this.dispatchTextMessage(group, `Meeting notes\n\n${transcript}`, undefined, () => undefined);
-    window.alert('The meeting notes were shared in the conversation.');
+    await this.showCallMessage('Notes shared', 'The meeting notes were shared in the conversation.', 'note_add');
   }
 
-  toggleCallRecording(): void {
+  async toggleCallRecording(): Promise<void> {
     if (this.callRecorder?.state === 'recording') { this.callRecorder.stop(); return; }
-    if (!window.confirm('Start recording? Everyone in this call will be notified.')) return;
+    if (!await this.openCallConfirm('Start recording?', 'Everyone in this meeting will be notified that recording has started.', 'Start recording', 'radio_button_checked')) return;
     const tracks = [...(this.localMedia?.getTracks() || [])];
     this.peers.forEach(peer => peer.getReceivers().forEach(receiver => { if (receiver.track) tracks.push(receiver.track); }));
     if (!tracks.length) return;
@@ -5701,7 +6077,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         if (blob.size) this.saveCallRecording(blob);
       };
       this.callRecorder.start(1000); this.recordingCall.set(true); const groupId = this.activeCallGroupId(); if (groupId) void this.realtime.sendCallControl(groupId, 'recording', true);
-    } catch { window.alert('Call recording is not supported by this browser.'); }
+    } catch { await this.showCallMessage('Recording unavailable', 'Call recording is not supported by this browser.', 'error'); }
   }
 
   private saveCallRecording(blob: Blob): void {
@@ -5822,14 +6198,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   shareFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files || []);
-    if (files.length) this.shareFiles(files);
+    if (files.length) { this.devicePermissions.grant('files'); this.shareFiles(files); }
     input.value = '';
   }
 
   allowFileDrop(event: DragEvent): void { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); }
 
   handleFileDrop(event: DragEvent): void {
-    event.preventDefault(); const files = Array.from(event.dataTransfer?.files || []); if (files.length) this.shareFiles(files);
+    event.preventDefault(); const files = Array.from(event.dataTransfer?.files || []); if (files.length) { this.devicePermissions.grant('files'); this.shareFiles(files); }
   }
 
   private async shareFiles(files: File[]): Promise<void> {
@@ -6021,7 +6397,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   async toggleVoiceRecording(): Promise<void> {
     if (this.voiceRecorder?.state === 'recording') { this.voiceRecorder.stop(); return; }
     try {
-      this.voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.voiceStream = await this.acquireUserMedia({ audio: true }, ['microphone']);
       this.voiceChunks = [];
       this.voiceRecorder = new MediaRecorder(this.voiceStream);
       this.voiceRecorder.ondataavailable = event => { if (event.data.size) this.voiceChunks.push(event.data); };
@@ -6042,6 +6418,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   shareLocation(): void {
     const group = this.selectedGroup(); if (!group || !navigator.geolocation) { window.alert('Location sharing is unavailable on this device.'); return; }
     navigator.geolocation.getCurrentPosition(position => {
+      this.devicePermissions.grant('location');
       const latitude = position.coords.latitude.toFixed(6); const longitude = position.coords.longitude.toFixed(6);
       const url = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
       void this.sendStructuredMessage(group.groupId, 'location', `${latitude}, ${longitude}`, url);
@@ -6054,7 +6431,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const group = this.selectedGroup();
     if (!group || !navigator.geolocation) { window.alert('Live location is unavailable on this device.'); return; }
     this.liveLocationGroupId = group.groupId; this.liveLocationMessageId = undefined; this.liveLocationLastUpdate = 0; this.liveLocationCreating = false;
-    this.liveLocationWatchId = navigator.geolocation.watchPosition(position => this.publishLiveLocation(position), () => {
+    this.liveLocationWatchId = navigator.geolocation.watchPosition(position => { this.devicePermissions.grant('location'); void this.publishLiveLocation(position); }, () => {
       this.stopLiveLocation(); window.alert('Allow location access to share your live position.');
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     this.liveLocationSharing.set(true); this.composerToolsOpen.set(false);
@@ -6106,6 +6483,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
           window.alert('Contacts permission is required to choose an address-book contact.');
           return;
         }
+        this.devicePermissions.grant('contacts');
         const result = await Contacts.pickContact({ projection: { name: true, phones: true, emails: true, organization: true } });
         const contact = result.contact;
         name = contact.name?.display?.trim()
@@ -6171,14 +6549,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.createPollForGroup(groupId, false);
   }
 
-  createMeetingPoll(): void { const groupId = this.activeCallGroupId(); if (groupId) this.createPollForGroup(groupId, true); }
+  createMeetingPoll(): void { const groupId = this.activeCallGroupId(); if (groupId) void this.createPollForGroup(groupId, true); }
 
   private async createPollForGroup(groupId: number, meetingPoll: boolean): Promise<void> {
-    const question = window.prompt('Poll question')?.trim(); if (!question) return;
-    const value = window.prompt('Options separated by commas')?.trim(); if (!value) return;
+    const question = (await this.openCallPrompt({ title: meetingPoll ? 'Create meeting poll' : 'Create poll', message: 'Ask a clear question for participants to answer.', icon: 'poll', inputLabel: 'Question', placeholder: 'What should the team prioritize?' }))?.trim(); if (!question) return;
+    const value = (await this.openCallPrompt({ title: 'Poll options', message: 'Provide at least two answer choices.', icon: 'format_list_bulleted', inputLabel: 'Options separated by commas', placeholder: 'Option one, Option two' }))?.trim(); if (!value) return;
     const options = value.split(',').map(option => option.trim()).filter(Boolean);
-    if (options.length < 2) { window.alert('Enter at least two options.'); return; }
-    const allowsMultiple = window.confirm('Allow members to choose multiple options?');
+    if (options.length < 2) { await this.showCallMessage('More options required', 'Enter at least two poll options.', 'error'); return; }
+    const allowsMultiple = await this.openCallConfirm('Multiple selections?', 'Allow participants to choose more than one option?', 'Allow multiple', 'checklist');
     try {
       const encryptedEnvelopes = await this.protectedEnvelopePayload(groupId, { kind: 'poll', question, options });
       const requestQuestion = encryptedEnvelopes?.length ? 'Encrypted poll' : question;
@@ -6187,7 +6565,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const readable = encryptedEnvelopes?.length && message.poll ? { ...message, decryptedBody: question, poll: { ...message.poll, question, options: message.poll.options.map((option, index) => ({ ...option, text: options[index] || option.text })) } } : message;
       if (readable.groupId === this.selectedGroup()?.groupId) this.upsertMessage(readable);
       if (meetingPoll || readable.groupId === this.activeCallGroupId()) this.meetingPollMessages.update(items => [...items.filter(item => item.id !== readable.id), readable]);
-    } catch (error: any) { window.alert(this.chatSendErrorMessage(error) || 'The poll could not be saved.'); }
+    } catch (error: any) { await this.showCallMessage('Poll not created', this.chatSendErrorMessage(error) || 'The poll could not be saved.', 'error'); }
     this.composerToolsOpen.set(false);
   }
 

@@ -819,6 +819,23 @@ a:focus-visible {
   box-shadow: 0 12px 28px rgba(15, 37, 48, .18), 0 3px 8px rgba(15, 37, 48, .1) !important;
 }
 
+.content-shell app-software-page article.release-card {
+  background: var(--release-background) !important;
+  border: none !important;
+  box-shadow: 0 18px 34px rgba(15, 23, 42, .18) !important;
+}
+
+.content-shell app-products-page article.advertisement-card {
+  background: linear-gradient(135deg, #102f43, #0d6574) !important;
+  border: none !important;
+  box-shadow: 0 18px 34px rgba(15, 23, 42, .18) !important;
+}
+
+.content-shell app-software-page article.release-card :is(div, span, strong, del),
+.content-shell app-products-page article.advertisement-card :is(div, span, strong, small, h3, del) {
+  color: #fff !important;
+}
+
 .content-shell app-products-page article.product-card:hover,
 .content-shell app-products-page article.category-card:hover,
 .content-shell app-software-page article.app-card:hover,

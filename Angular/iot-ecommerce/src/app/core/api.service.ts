@@ -486,7 +486,7 @@ export class ApiService {
       .pipe(map((res) => mapProductPlans(res)));
   }
 
-  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; planType: 'Individual' | 'Group'; durationInMonths: number; noOfLicensesAssigned: number; price: number; discount?: number; freePlan?: boolean; freeMonth?: number; planPoints?: string[]; isActive?: boolean }>): Observable<ProductPlan[]> {
+  replaceProductPlans(productId: number, plans: Array<{ productPlanId?: number; planType: 'Individual' | 'Group'; durationInMonths: number; noOfLicensesAssigned: number; price: number; offerPrice?: number; freePlan?: boolean; freeMonth?: number; planPoints?: string[]; isActive?: boolean }>): Observable<ProductPlan[]> {
     return this.http
       .put<unknown>(`${appConfigValues.apiBaseUrl}/productplans/${Number(productId)}`, plans)
       .pipe(map((res) => mapProductPlans(res)));

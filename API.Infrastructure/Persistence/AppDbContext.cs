@@ -679,7 +679,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.PlanType).HasMaxLength(20).IsRequired();
             entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
             entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
-            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.OfferPrice).HasColumnType("decimal(18,2)");
             entity.Property(x => x.GroupPlanPrice).HasColumnType("decimal(18,2)");
             entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer);
             entity.Property(x => x.PlanPoints).HasColumnType("nvarchar(max)");
@@ -693,7 +693,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(x => x.ProductIndividualPlanId);
             entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
-            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.OfferPrice).HasColumnType("decimal(18,2)");
             entity.Property(x => x.NoOfLicensesAssigned).HasDefaultValue(1);
             entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer).HasColumnType("nvarchar(max)");
             entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
@@ -704,7 +704,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasKey(x => x.ProductGroupPlanId);
             entity.Property(x => x.Price).HasColumnType("decimal(18,2)");
-            entity.Property(x => x.Discount).HasColumnType("decimal(18,2)");
+            entity.Property(x => x.OfferPrice).HasColumnType("decimal(18,2)");
             entity.Property(x => x.PlanPoints).HasConversion(StringArrayConverter, StringArrayComparer).HasColumnType("nvarchar(max)");
             entity.HasIndex(x => new { x.ProductId, x.DurationInMonths }).IsUnique();
             entity.HasOne(x => x.Product).WithMany(p => p.ProductGroupPlans).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);

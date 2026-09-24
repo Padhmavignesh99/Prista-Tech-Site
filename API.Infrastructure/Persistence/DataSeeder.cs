@@ -267,7 +267,7 @@ public static class DataSeeder
                 Product = seededProducts[i],
                 DurationInMonths = 0,
                 Price = prices[i],
-                Discount = 0,
+                OfferPrice = null,
                 IsActive = true
             });
         }
@@ -570,10 +570,10 @@ public static class DataSeeder
             if (productPlanByProductId.TryGetValue(productId, out var existingPlan))
             {
                 // Only auto-fill if it's still default/blank-ish. Avoid overwriting admin-entered values.
-                if (existingPlan.Price == 0 && (existingPlan.Discount ?? 0) == 0)
+                if (existingPlan.Price == 0 && (existingPlan.OfferPrice ?? 0) == 0)
                 {
                     existingPlan.Price = price;
-                    existingPlan.Discount = discount;
+                    existingPlan.OfferPrice = null;
                     existingPlan.IsActive = true;
                 }
 
@@ -588,7 +588,7 @@ public static class DataSeeder
                     ProductId = productId,
                     DurationInMonths = 0,
                     Price = price,
-                    Discount = discount,
+                    OfferPrice = null,
                     IsActive = true
                 });
             }
@@ -642,10 +642,10 @@ public static class DataSeeder
             var group = await db.ProductGroupPlans.FirstOrDefaultAsync(p => p.ProductId == productId && p.DurationInMonths == durationInMonths);
             if (group is null)
             {
-                db.ProductGroupPlans.Add(new ProductGroupPlan { ProductId = productId, DurationInMonths = durationInMonths, NoOfLicenses = licenses, Price = price, Discount = discount, IsActive = true });
+                db.ProductGroupPlans.Add(new ProductGroupPlan { ProductId = productId, DurationInMonths = durationInMonths, NoOfLicenses = licenses, Price = price, OfferPrice = null, IsActive = true });
                 return;
             }
-            if (group.Price == 0) { group.NoOfLicenses = licenses; group.Price = price; group.Discount = discount; }
+            if (group.Price == 0) { group.NoOfLicenses = licenses; group.Price = price; group.OfferPrice = null; }
             group.IsActive = true;
             return;
         }
@@ -661,7 +661,7 @@ public static class DataSeeder
                 DurationInMonths = durationInMonths,
                 NoOfLicensesAssigned = 1,
                 Price = price,
-                Discount = discount,
+                OfferPrice = null,
                 IsActive = true
             });
             return;
@@ -671,7 +671,7 @@ public static class DataSeeder
         {
             plan.NoOfLicensesAssigned = licenses;
             plan.Price = price;
-            plan.Discount = discount;
+            plan.OfferPrice = null;
         }
         plan.IsActive = true;
     }

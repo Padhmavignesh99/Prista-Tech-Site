@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, signal, ViewChild, ElementRef, OnInit } from '@angular/core';
+import { Component, computed, signal, ViewChild, ElementRef, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { SoftwareAppsService } from '../core/software-apps.service';
@@ -19,21 +19,21 @@ import { AuthService } from '../core/auth.service';
     <section class="apps-shell">
       <header class="apps-header">
         <h1>Prista Apps</h1>
-        <p class="apps-sub">Discover software tools, utilities, and platforms built for modern operations.</p>
       </header>
 
-      <section class="release">
-        <div class="release-head">
-          <h2>New Release</h2>
-          <div class="release-controls" aria-label="Carousel controls">
-            <button type="button" class="circle" (click)="scrollRelease(-1)" aria-label="Scroll left"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
-            <button type="button" class="circle" (click)="scrollRelease(1)" aria-label="Scroll right"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+      @if (newReleases().length > 0) {
+        <section class="release" aria-label="App advertisements">
+          <div class="release-head">
+            <h2>New Release</h2>
+            <div class="release-controls" aria-label="Advertisement carousel controls">
+              <button type="button" class="circle" (click)="scrollRelease(-1)" aria-label="Scroll left"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+              <button type="button" class="circle" (click)="scrollRelease(1)" aria-label="Scroll right"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            </div>
           </div>
-        </div>
 
-        <div class="release-track" #releaseTrack>
-          @for (app of newReleases(); track app.softwareAppId) {
-            <article class="release-card" [style.background]="app.heroBackground || fallbackHero" tabindex="0">
+          <div class="release-track" #releaseTrack>
+            @for (app of newReleases(); track app.softwareAppId) {
+              <article class="release-card" [style.--release-background]="app.heroBackground || fallbackHero" tabindex="0">
               <button
                 type="button"
                 class="software-wishlist release-wishlist"
@@ -46,6 +46,12 @@ import { AuthService } from '../core/auth.service';
               <div class="release-left">
                 <div class="release-kicker">{{ app.heroKicker || 'New tools for your workflow' }}</div>
                 <div class="release-title">{{ app.name }}</div>
+                @if (softwareProductById().get(app.softwareAppId); as product) {
+                  @if (hasVisibleOffer(product)) {
+                    <div class="offer-price"><del>{{ normalPrice(product) | currency:'INR' }}</del><strong>{{ advertisedPrice(product) | currency:'INR' }}</strong></div>
+                    <div class="offer-time">{{ offerTimeLabel(product) }}</div>
+                  } @else { <div class="offer-price"><strong>{{ product.price | currency:'INR' }}</strong></div> }
+                }
                 @if (apps.isIndividualPlanSubscribed(app.softwareAppId)) {
                   <div class="subscribed-pill">Subscribed</div>
                 } @else if (apps.isGroupPlanSubscribed(app.softwareAppId)) {
@@ -62,10 +68,11 @@ import { AuthService } from '../core/auth.service';
                   <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
                 </div>
               </div>
-            </article>
-          }
-        </div>
-      </section>
+              </article>
+            }
+          </div>
+        </section>
+      }
 
       <section class="filters" aria-label="Filters">
         <div class="filter-left">
@@ -134,7 +141,6 @@ import { AuthService } from '../core/auth.service';
                   } @else if (apps.isGroupPlanSubscribed(app.softwareAppId)) {
                     <span class="subscribed-pill card-pill">Group Plan Subscribed</span>
                   }
-                  <p class="subtitle">{{ app.subtitle }}</p>
                   <div class="app-actions">
                     <button type="button" class="btn" (click)="$event.stopPropagation(); addToCart(app)">Add to Cart</button>
                   </div>
@@ -175,7 +181,6 @@ import { AuthService } from '../core/auth.service';
                   </div>
                   <h3>{{ app.name }}</h3>
                   <span class="upcoming-pill card-pill">Upcoming</span>
-                  <p class="subtitle">{{ app.subtitle }}</p>
                 </article>
               }
             </section>
@@ -197,17 +202,14 @@ import { AuthService } from '../core/auth.service';
       overflow-x: hidden;
     }
     .apps-header {
-      position: sticky;
-      top: var(--sticky-title-top, calc(var(--header-offset, 0rem) + var(--header-height, 5.3rem)));
-      z-index: 2500;
+      position: relative;
+      z-index: 1;
       margin: -1.5rem -2rem 1.1rem;
       padding: 1rem 2rem .85rem;
       background: #fff;
       border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
     }
     .apps-header h1 { margin: 0; font-size: 2.05rem; letter-spacing: -0.02em; }
-    .apps-sub { margin: .35rem 0 0; color: rgba(15, 23, 42, 0.72); }
 
     .page-error { margin: 1rem 0 0; color: #b91c1c; font-weight: 700; }
 
@@ -255,6 +257,7 @@ import { AuthService } from '../core/auth.service';
       box-shadow: 0 18px 34px rgba(15, 23, 42, 0.18);
       overflow: hidden;
       position: relative;
+      background: var(--release-background) !important;
     }
     .software-wishlist {
       position: absolute;
@@ -289,6 +292,10 @@ import { AuthService } from '../core/auth.service';
     .release-left { position: relative; z-index: 1; }
     .release-kicker { font-size: .95rem; line-height: 1.2; max-width: 26ch; opacity: .95; }
     .release-title { margin-top: .55rem; font-weight: 900; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .offer-price { display: flex; align-items: baseline; gap: .65rem; margin-top: .55rem; }
+    .offer-price del { opacity: .75; }
+    .offer-price strong { font-size: 1.25rem; }
+    .offer-time { margin-top: .3rem; font-size: .82rem; font-weight: 800; }
     .subscribed-pill {
       margin-top: .5rem;
       display: inline-flex;
@@ -476,7 +483,6 @@ import { AuthService } from '../core/auth.service';
       border: 1px solid #d7e6ed;
     }
     h3 { margin: .2rem 0 0; font-size: 1.15rem; }
-    .subtitle { margin: 0; color: rgba(15, 23, 42, 0.68); line-height: 1.35; }
     .app-actions { margin-top: auto; display: grid; gap: .65rem; }
     .btn {
       width: 100%;
@@ -552,11 +558,13 @@ import { AuthService } from '../core/auth.service';
     }
   `
 })
-export class SoftwarePageComponent implements OnInit {
+export class SoftwarePageComponent implements OnInit, OnDestroy {
   @ViewChild('releaseTrack') releaseTrack?: ElementRef<HTMLElement>;
   readonly fallbackHero = 'linear-gradient(135deg, #0b5cff 0%, #0636c6 55%, #0b5cff 100%)';
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
   private readonly productRowSize = 5;
+  private offerClock?: ReturnType<typeof setInterval>;
+  readonly now = signal(Date.now());
 
   readonly selectedCategory = signal('All');
   readonly searchText = signal('');
@@ -581,6 +589,7 @@ export class SoftwarePageComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.offerClock = setInterval(() => this.now.set(Date.now()), 1000);
     this.api.getProducts(false, undefined, undefined, undefined, true).subscribe({
       next: (items) => {
         const softwareOnly = (items ?? []).filter((product) => product.isApp === true);
@@ -622,7 +631,40 @@ export class SoftwarePageComponent implements OnInit {
     return this.apps.apps().filter((app) => allowedIds.has(app.softwareAppId));
   });
 
-  readonly newReleases = computed(() => this.visibleApps().filter((a) => !!a.isNewRelease));
+  readonly newReleases = computed(() => this.visibleApps().filter((app) => this.softwareProductById().get(app.softwareAppId)?.isAdvertisement === true));
+
+  normalPrice(product: Product): number {
+    return Number(product.productPlans.find((plan) => plan.planType === 'Individual' && plan.durationInMonths > 0)?.price ?? product.price);
+  }
+
+  hasVisibleOffer(product: Product): boolean {
+    const end = new Date(product.offerEndUtc || '').getTime();
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && item.durationInMonths > 0);
+    return product.isAdvertisement && plan?.offerPrice != null && Number.isFinite(end) && this.now() < end;
+  }
+
+  advertisedPrice(product: Product): number {
+    const plan = product.productPlans.find((item) => item.planType === 'Individual' && item.durationInMonths > 0);
+    return Number(product.isOfferActive ? product.price : plan?.offerPrice ?? product.price);
+  }
+
+  offerTimeLabel(product: Product): string {
+    const start = new Date(product.offerStartUtc || '').getTime();
+    return this.now() < start ? `Offer starts in ${this.durationUntil(start)}` : `Offer ends in ${this.durationUntil(new Date(product.offerEndUtc || '').getTime())}`;
+  }
+
+  offerTimeRemaining(product: Product): string {
+    return this.durationUntil(new Date(product.offerEndUtc || '').getTime());
+  }
+
+  private durationUntil(target: number): string {
+    const remaining = Math.max(0, target - this.now());
+    const seconds = Math.floor(remaining / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return days > 0 ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m ${seconds % 60}s`;
+  }
 
   readonly filtered = computed(() => {
     const query = this.searchText().trim().toLowerCase();
@@ -658,12 +700,13 @@ export class SoftwarePageComponent implements OnInit {
   }
 
   addToCart(app: SoftwareApp): void {
+    const product = this.softwareProductById().get(app.softwareAppId);
     this.cart.addItem(
       {
         productId: app.softwareAppId,
         isSoftware: true,
         name: app.name,
-        price: Number(app.price),
+        price: Number(product?.price ?? app.price),
         shippingPrice: 0,
         discountPrice: 0,
         gstTax: 0
@@ -684,6 +727,8 @@ export class SoftwarePageComponent implements OnInit {
     const product = this.softwareProductById().get(app.softwareAppId);
     return productLogoImageSrc(product, this.placeholderImage);
   }
+
+  ngOnDestroy(): void { if (this.offerClock) clearInterval(this.offerClock); }
 
   onSoftwareCardKeydown(event: KeyboardEvent, app: SoftwareApp): void {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) {
