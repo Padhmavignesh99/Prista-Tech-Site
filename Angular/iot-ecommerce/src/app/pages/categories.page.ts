@@ -1,295 +1,49 @@
-﻿import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { ProductCategory } from '../core/models';
+import { Product, ProductCategory } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
-import { Subscription } from 'rxjs';
+
+type Filter = 'all'|'security'|'video'|'iot'|'infrastructure';
 
 @Component({
-  selector: 'app-categories-page',
-  standalone: true,
+  selector: 'app-categories-page', standalone: true,
   template: `
-    <section class="category-page" [class.software-page]="categoryTypeLabel() === 'Software'">
-      <header class="page-head">
-        <h2>{{ categoryTypeLabel() }} Category</h2>
-      </header>
-
-      @if (categories().length === 0) {
-        <p class="empty">No {{ categoryTypeLabel().toLowerCase() }} categories found.</p>
-      } @else {
-        <div class="category-grid">
-          @for (category of categories(); track category.productCategoryId) {
-            <article
-              class="category-item-card"
-              role="button"
-              tabindex="0"
-              (click)="openCategory(category)"
-              (keydown.enter)="openCategory(category)"
-              (keydown.space)="openCategory(category); $event.preventDefault()">
-              <div class="category-item-image-wrap">
-                <img class="category-item-image" [src]="imageSrc(category.imageBase64)" [alt]="category.title" loading="lazy" />
-              </div>
-              <div class="category-item-content">
-                <h3 class="category-item-title">{{ category.title }}</h3>
-                <p class="category-item-desc">{{ categorySummary(category) }}</p>
-                <button type="button" class="category-item-cta">
-                  Explore now <span aria-hidden="true">›</span>
-                </button>
-              </div>
-            </article>
-          }
-        </div>
-      }
-    </section>
-  `,
+  <main class="catalog">
+    <header class="hero">
+      <span class="eyebrow"><i></i>{{ label()==='Software'?'Enterprise software solutions':'Enterprise hardware & IoT solutions' }}</span>
+      <small class="count">{{ categories().length }} Categories</small>
+      <h1>{{ label()==='Product'?'Hardware':label() }} <em>Categories</em></h1>
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m15.5 15.5 4.5 4.5"></path></svg><input #q type="search" [value]="query()" (input)="query.set(q.value)" [placeholder]="label()==='Software'?'Search software categories...':'Search product categories...'"></label>
+    </header>
+    @if (shown().length) {
+      <section class="grid">
+        @for(c of shown();track c.productCategoryId){
+          <article tabindex="0" role="link" (click)="open(c)" (keydown.enter)="open(c)" (keydown.space)="open(c);$event.preventDefault()">
+            <figure><img [src]="image(c.imageBase64)" [alt]="c.title"><b>{{ code(c) }}</b></figure>
+            <div class="copy"><header><h2>{{c.title}}</h2><mark>{{total(c)}} {{label()==='Software'?'apps':'items'}}</mark></header><p>{{summary(c)}}</p><footer><small>{{meta(c)}}</small><button tabindex="-1">Explore now ›</button></footer></div>
+          </article>
+        }
+      </section>
+    } @else { <section class="empty"><strong>No matching categories</strong><span>Try a different search or filter.</span></section> }
+    <aside class="toast"><i></i>Showing {{shown().length}} of {{categories().length}} categories</aside>
+    <section class="trust"><div><strong>{{categories().length}}</strong><b>Enterprise Categories</b><span>Continuous catalog sync</span></div><div><strong>99.98%</strong><b>Hardware Uptime</b><span>Mission-critical redundancy</span></div><div><strong>ISO 27001</strong><b>Security Certified</b><span>End-to-end encrypted signals</span></div><div><strong>24/7/365</strong><b>Tier-3 Support</b><span>Global field response</span></div></section>
+  </main>`,
   styles: `
-    .category-page {
-      padding: 1.8rem 1.1rem 2rem;
-      background: #f3e5ef;
-      border-radius: 1rem;
-    }
-    .page-head {
-      margin-bottom: 1.1rem;
-      display: flex;
-      justify-content: center;
-    }
-    .page-head h2 {
-      margin: 0;
-      font-size: 2.2rem;
-      color: #7a2f55;
-      letter-spacing: .06em;
-      text-transform: uppercase;
-      font-weight: 900;
-      line-height: 1;
-    }
-    .category-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: .75rem;
-      max-width: 820px;
-      margin: 0 auto;
-    }
-    .category-item-card {
-      display: grid;
-      grid-template-columns: 92px 1fr;
-      align-items: center;
-      gap: .55rem;
-      border-radius: .7rem;
-      border: 1px solid #dce5eb;
-      background: #ffffff;
-      padding: .55rem .65rem;
-      box-shadow: 0 10px 24px rgba(15, 37, 48, .16), 0 2px 6px rgba(15, 37, 48, .08) !important;
-      cursor: pointer;
-      transition: transform 140ms ease, box-shadow 140ms ease;
-    }
-    .category-item-card:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 16px 32px rgba(15, 37, 48, .2) !important;
-    }
-    .category-item-image-wrap {
-      height: 76px;
-      width: 92px;
-      background: transparent;
-      border-radius: .45rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-    .category-item-image {
-      width: 100%;
-      max-width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
-    .category-item-content {
-      display: grid;
-      gap: .22rem;
-      padding: .1rem 0;
-    }
-    .category-item-title {
-      margin: 0;
-      font-size: 1.07rem;
-      font-weight: 800;
-      color: #1f1f1f;
-      line-height: 1.2;
-    }
-    .category-item-desc {
-      margin: 0;
-      color: #59616d;
-      font-size: .78rem;
-      line-height: 1.28;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-    .category-item-cta {
-      display: inline-flex;
-      align-items: center;
-      gap: .22rem;
-      width: fit-content;
-      border: 0;
-      background: transparent;
-      color: #202020;
-      font-weight: 700;
-      font-size: .86rem;
-      padding: 0;
-      cursor: pointer;
-    }
-    .category-item-cta:hover {
-      text-decoration: underline;
-    }
-    @media (max-width: 900px) {
-      .category-grid {
-        max-width: 760px;
-      }
-    }
-    @media (max-width: 767px) {
-      :host {
-        display: block;
-      }
-      .category-page {
-        padding: 1.05rem .45rem 1.35rem;
-        background: #fff;
-        border-radius: 0;
-      }
-      .page-head {
-        margin-bottom: 1.2rem;
-      }
-      .page-head h2 {
-        font-size: 1.35rem;
-        color: #0b0b0b;
-        letter-spacing: .035em;
-        line-height: 1.2;
-      }
-      .category-grid {
-        grid-template-columns: 1fr;
-        gap: .65rem;
-        max-width: none;
-      }
-      .category-item-card {
-        grid-template-columns: 90px minmax(0, 1fr);
-        min-height: 102px;
-        gap: .9rem;
-        padding: .65rem .7rem;
-        border: 1px solid #dce5eb;
-        border-radius: .65rem;
-        box-shadow: 0 10px 24px rgba(15, 37, 48, .16), 0 2px 6px rgba(15, 37, 48, .08) !important;
-      }
-      .category-item-card:hover {
-        transform: none;
-        box-shadow: 0 10px 24px rgba(15, 37, 48, .16), 0 2px 6px rgba(15, 37, 48, .08) !important;
-      }
-      .category-item-image-wrap {
-        height: 90px;
-        width: 90px;
-        border-radius: .3rem;
-      }
-      .category-item-image {
-        object-fit: cover;
-      }
-      .category-item-content {
-        align-content: center;
-        gap: .16rem;
-        min-width: 0;
-        padding: 0;
-      }
-      .category-item-title {
-        font-size: 1rem;
-        color: #090909;
-        line-height: 1.25;
-      }
-      .category-item-desc {
-        color: #5b3434;
-        font-size: .8rem;
-        line-height: 1.55;
-        -webkit-line-clamp: 2;
-      }
-      .category-item-cta {
-        color: #d00000 !important;
-        font-size: .82rem;
-        line-height: 1.4;
-        padding: 0 !important;
-        width: auto !important;
-        min-height: 0;
-        box-shadow: none !important;
-      }
-      .category-item-cta:hover,
-      .category-item-cta:active {
-        color: #b00000 !important;
-        background: transparent !important;
-      }
-    }
-    .empty {
-      margin: 0;
-      color: #577485;
-      font-size: .92rem;
-      text-align: center;
-    }
+  :host{display:block;font-family:Inter,Manrope,"Segoe UI",sans-serif;color:#111827}*{box-sizing:border-box}.catalog{min-height:70vh;padding:52px clamp(24px,3.8vw,62px) 70px;background:#f7f9fc}.hero{position:relative;max-width:780px;margin:0 auto 42px;text-align:center}.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:6px 15px;border:1px solid #ffd1d8;border-radius:99px;background:#fff1f3;color:#c70b2d;font-size:11px;font-weight:800;letter-spacing:.055em;text-transform:uppercase}.eyebrow i{width:5px;height:5px;border-radius:50%;background:#f00035}.count{display:none}h1{margin:15px 0 9px;color:#0b1220;font-size:42px;line-height:1.12;letter-spacing:-.035em}h1 em{color:#ed1743;font-style:normal}.search{display:flex!important;align-items:center;width:min(620px,100%)!important;height:48px!important;margin:28px auto 0!important;padding:0 16px!important;border:1px solid #cad5e4!important;border-radius:12px!important;background:#fff!important;box-shadow:0 5px 16px rgba(15,23,42,.06)!important;overflow:hidden}.search svg{flex:0 0 19px;width:19px;height:19px;fill:none;stroke:#8196b2;stroke-width:1.8}.search input{display:block!important;width:100%!important;height:46px!important;min-height:0!important;margin:0!important;padding:0 12px!important;border:0!important;border-radius:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;color:#172033!important;font:13px inherit!important}.search input:focus{border:0!important;outline:0!important;box-shadow:none!important}.search input::placeholder{color:#8ba0bd}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1240px;margin:auto}.grid article{display:grid!important;grid-template-columns:100px minmax(0,1fr);gap:18px;min-height:192px;padding:22px;border:1px solid #dbe3ed!important;border-radius:17px!important;background:#fff!important;box-shadow:0 10px 26px rgba(15,23,42,.10)!important;cursor:pointer;transition:.18s}.grid article:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(15,23,42,.14)!important}.grid article:focus-visible{outline:3px solid #ed174344;outline-offset:3px}figure{position:relative;width:100px;height:100px;margin:0;overflow:hidden;border-radius:12px;background:#eaf0f5}figure img{width:100%;height:100%;object-fit:cover}figure:after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#030712d1)}figure b{position:absolute;z-index:1;left:10px;bottom:8px;color:#ff8797;font-size:10px}.copy{display:flex;min-width:0;flex-direction:column}.copy header{display:flex;align-items:flex-start;gap:8px}.copy h2{flex:1;min-width:0;margin:2px 0 0;color:#080d17;font-size:16px;line-height:1.25}.copy mark{flex:none;padding:5px 9px;border:1px solid #dbe4ef;border-radius:99px;background:#f2f6fa;color:#627792;font-size:10px}.copy>p{display:-webkit-box;margin:9px 0 12px;overflow:hidden;color:#41516a;font-size:12px;line-height:1.55;-webkit-box-orient:vertical;-webkit-line-clamp:2}.copy footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:13px;border-top:1px solid #edf1f5}.copy small{color:#6a7d97;font-size:10px}.copy button{padding:0;border:0;background:none;color:#ed0033;font-size:11px;font-weight:800}.trust{display:grid;grid-template-columns:repeat(4,1fr);max-width:1240px;margin:58px auto 0;padding:25px 12px;border:1px solid #dbe3ed;border-radius:15px;background:#fff}.trust div{display:grid;justify-items:center;gap:5px;text-align:center}.trust div+div{border-left:1px solid #e8edf3}.trust strong{font-size:26px}.trust div:nth-child(2) strong{color:#ed1743}.trust b{color:#526580;font-size:11px;text-transform:uppercase}.trust span{color:#91a0b4;font-size:10px}.toast{display:none}.empty{display:grid;justify-items:center;gap:7px;max-width:600px;margin:70px auto;padding:38px;border:1px dashed #cad5e4;border-radius:16px;color:#708198}.empty strong{color:#172033;font-size:18px}
+  @media(max-width:1050px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:700px){.catalog{padding:18px 12px 92px;background:#f8fafc}.hero{margin:0 0 18px;text-align:left}.eyebrow{padding:3px 9px;font-size:8px}.count{display:block;position:absolute;top:2px;right:0;color:#8b9bb0;font-size:9px}h1{margin:9px 0 3px;font-size:20px}h1 em{color:inherit}.search{height:36px!important;margin-top:16px!important;padding:0 11px!important;border-radius:9px!important}.search svg{width:15px;height:15px;flex-basis:15px}.search input{height:34px!important;padding:0 9px!important;font-size:10px!important}.grid{grid-template-columns:1fr;gap:10px}.grid article{grid-template-columns:51px minmax(0,1fr);gap:10px;min-height:68px;padding:10px;border:1px solid #e5ebf2!important;border-radius:13px!important;background:#fff!important;box-shadow:0 5px 15px rgba(15,23,42,.10)!important}.grid article:hover{transform:none;box-shadow:0 5px 15px rgba(15,23,42,.10)!important}figure{width:51px;height:51px;border-radius:9px}figure img{object-fit:contain;padding:6px}figure:after{display:none}figure b{left:50%;bottom:2px;padding:1px 3px;transform:translateX(-50%);border-radius:2px;background:#e6edf4;color:#8090a5;font-size:6px}.copy header{align-items:center}.copy h2{margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.copy mark{padding:3px 6px;border:0;border-radius:4px;font-size:7px}.copy>p{display:block;margin:3px 0 2px;overflow:hidden;font-size:8px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}.copy footer{display:block;margin:0;padding:0;border:0}.copy small{display:none}.copy button{font-size:8px}.trust{display:none}.toast{position:fixed;z-index:10;left:50%;bottom:72px;display:flex;align-items:center;gap:7px;width:max-content;padding:8px 13px;transform:translateX(-50%);border-radius:99px;background:#172033;color:#fff;box-shadow:0 8px 22px #0f172a40;font-size:8px}.toast i{width:6px;height:6px;border-radius:50%;background:#19d5b0}}
   `
 })
-export class CategoriesPageComponent implements OnInit, OnDestroy {
-  readonly categories = signal<ProductCategory[]>([]);
-  readonly categoryTypeLabel = signal('Product');
-  private readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
-  private routeSub: Subscription | null = null;
-
-  constructor(
-    private readonly api: ApiService,
-    private readonly route: ActivatedRoute,
-    private readonly router: Router
-  ) {}
-
-  ngOnInit(): void {
-    this.routeSub = this.route.queryParamMap.subscribe((params) => {
-      const typeParam = (params.get('type') || 'product').trim().toLowerCase();
-      const normalizedType = typeParam === 'software' ? 'software' : 'product';
-      this.categoryTypeLabel.set(normalizedType === 'software' ? 'Software' : 'Product');
-      this.loadCategories(normalizedType);
-    });
-  }
-
-  ngOnDestroy(): void {
-    if (this.routeSub) {
-      this.routeSub.unsubscribe();
-      this.routeSub = null;
-    }
-  }
-
-  openCategory(category: ProductCategory): void {
-    const type = (category.type || this.categoryTypeLabel()).trim().toLowerCase() === 'software'
-      ? 'software'
-      : 'product';
-    void this.router.navigate(['/products'], {
-      queryParams: { categoryId: category.productCategoryId, type, view: 'category' }
-    });
-  }
-
-  imageSrc(base64?: string): string {
-    return toImageDataUrl(base64, this.placeholderImage);
-  }
-
-  categorySummary(category: ProductCategory): string {
-    const text = (category.whatWeOffer || '').trim();
-    if (text) {
-      return text.length > 70 ? `${text.slice(0, 67).trim()}...` : text;
-    }
-    return this.categoryTypeLabel() === 'Software'
-      ? 'Best tools and platforms for your organization.'
-      : 'Get essentials delivered to your deployment.';
-  }
-
-  private loadCategories(categoryType: 'product' | 'software'): void {
-    this.api.getProductCategories(true).subscribe({
-      next: (items) => {
-        const filtered = (items ?? [])
-          .filter((category) => (category.type || 'Product').trim().toLowerCase() === categoryType)
-          .sort((a, b) => a.title.localeCompare(b.title));
-        this.categories.set(filtered);
-      },
-      error: () => this.categories.set([])
-    });
-  }
+export class CategoriesPageComponent implements OnInit,OnDestroy {
+  readonly categories=signal<ProductCategory[]>([]); readonly products=signal<Product[]>([]); readonly label=signal('Product'); readonly query=signal(''); readonly active=signal<Filter>('all');
+  readonly filters:{key:Filter,name:string}[]=[{key:'all',name:'All Systems'},{key:'security',name:'Access & Security'},{key:'video',name:'Surveillance & Video'},{key:'iot',name:'Smart Sensing & IoT'},{key:'infrastructure',name:'Infrastructure & Power'}];
+  readonly shown=computed(()=>{const q=this.query().trim().toLowerCase(),f=this.active();return this.categories().filter(c=>{const t=`${c.title} ${c.whatWeOffer||''}`.toLowerCase();return(!q||t.includes(q))&&(f==='all'||this.kind(c)===f)})});
+  private sub:Subscription|null=null;
+  constructor(private api:ApiService,private route:ActivatedRoute,private router:Router){}
+  ngOnInit(){this.sub=this.route.queryParamMap.subscribe(p=>{const type=(p.get('type')||'product').toLowerCase()==='software'?'software':'product';this.label.set(type==='software'?'Software':'Product');this.query.set('');this.active.set('all');forkJoin({categories:this.api.getProductCategories(true),products:this.api.getProducts()}).subscribe({next:r=>{this.categories.set(r.categories.filter(c=>(c.type||'Product').toLowerCase()===type).sort((a,b)=>a.title.localeCompare(b.title)));this.products.set(r.products.filter(x=>type==='software'?x.isApp===true:x.isApp!==true))},error:()=>{this.categories.set([]);this.products.set([])}})})}
+  ngOnDestroy(){this.sub?.unsubscribe()} open(c:ProductCategory){void this.router.navigate(['/products'],{queryParams:{categoryId:c.productCategoryId,type:this.label().toLowerCase(),view:'category',from:'categories'}})}
+  image(v?:string){return toImageDataUrl(v,'/nav-logo.svg')} total(c:ProductCategory){return this.products().filter(p=>p.productCategoryId===c.productCategoryId).length} summary(c:ProductCategory){return(c.whatWeOffer||'Commercial-grade systems engineered for reliable enterprise deployment.').trim()} code(c:ProductCategory){return c.title.replace(/[^a-z0-9 ]/gi,'').split(/\s+/).map(x=>x[0]).join('').slice(0,8).toUpperCase()} meta(c:ProductCategory){return({security:'Enterprise Security',video:'High-definition Systems',iot:'Connected Intelligence',infrastructure:'Commercial Grade',all:'Enterprise Ready'} as Record<Filter,string>)[this.kind(c)]}
+  private kind(c:ProductCategory):Filter{const t=`${c.title} ${c.whatWeOffer||''}`.toLowerCase();if(/camera|video|surveillance|intercom|hilook|thermal/.test(t))return'video';if(/access|alarm|security|fire|inspection|gate|turnstile/.test(t))return'security';if(/sensor|sensing|iot|traffic|automation/.test(t))return'iot';if(/power|energy|display|audio|accessor|infrastructure/.test(t))return'infrastructure';return'all'}
 }

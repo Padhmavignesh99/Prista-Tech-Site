@@ -1930,6 +1930,38 @@ html body .app-shell .content-shell .page-container:not(:has(app-workspace-chat-
   cursor: not-allowed;
 }
 
+/* Product catalogue text controls intentionally do not use the global raised-button theme. */
+html body .app-shell .content-shell .page-container app-products-page :is(
+  .products-subnav .subnav-link,
+  .catalog-breadcrumb a,
+  .filter-toggle,
+  .desktop-filter-menu
+) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-top-color: transparent !important;
+  border-right-color: transparent !important;
+  border-left-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  text-shadow: none !important;
+  transform: none !important;
+}
+
+html body .app-shell .content-shell .page-container app-products-page .catalog-breadcrumb a {
+  color: #60718a !important;
+}
+
+html body .app-shell .content-shell .page-container app-products-page .products-subnav .subnav-link {
+  color: #ff513b !important;
+  border-bottom-color: #ff513b !important;
+}
+
+html body .app-shell .content-shell .page-container app-products-page :is(.filter-toggle, .desktop-filter-menu) {
+  color: #111827 !important;
+}
+
 /* Group Overview navigation must retain its navy-rail treatment over the global button theme. */
 html body .app-shell .content-shell .page-container app-account-groups-page .group-workspace-breadcrumb {
   display: flex !important;

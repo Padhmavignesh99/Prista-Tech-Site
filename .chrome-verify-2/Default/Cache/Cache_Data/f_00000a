@@ -1,0 +1,472 @@
+import { injectQuery as __vite__injectQuery } from "/@vite/client";import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/chunk-BMJ3KR5C.js");import {
+  AuthService
+} from "/chunk-XXNIJ5X4.js";
+import {
+  appConfigValues
+} from "/chunk-OJCQFX3T.js";
+import {
+  __export
+} from "/chunk-CZJLB7T5.js";
+
+// src/app/pages/workspace-chat/workspace-chat-photo-editor.component.ts
+import { Component, input, output, signal, viewChild } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_core.js?v=19bc4bdf";
+import * as i0 from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_core.js?v=19bc4bdf";
+var _c0 = ["dialog"];
+var _c1 = ["preview"];
+function WorkspaceChatPhotoEditorComponent_Conditional_8_Template(rf, ctx) {
+  if (rf & 1) {
+    i0.\u0275\u0275domElementStart(0, "p", 6);
+    i0.\u0275\u0275text(1, "Loading picture\u2026");
+    i0.\u0275\u0275domElementEnd();
+  }
+}
+function WorkspaceChatPhotoEditorComponent_Conditional_9_Template(rf, ctx) {
+  if (rf & 1) {
+    i0.\u0275\u0275domElementStart(0, "p", 7);
+    i0.\u0275\u0275text(1);
+    i0.\u0275\u0275domElementEnd();
+  }
+  if (rf & 2) {
+    const ctx_r1 = i0.\u0275\u0275nextContext();
+    i0.\u0275\u0275advance();
+    i0.\u0275\u0275textInterpolate(ctx_r1.error());
+  }
+}
+function cropBounds(width, height, rotation, zoom) {
+  const swapped = Math.abs(rotation % 180) === 90;
+  const w = swapped ? height : width, h = swapped ? width : height;
+  const scale = 512 / Math.min(w, h) * Math.max(1, Math.min(4, zoom));
+  return { scale, x: Math.max(0, (w * scale - 512) / 2), y: Math.max(0, (h * scale - 512) / 2) };
+}
+function clampCropPosition(x, y, bounds) {
+  return {
+    x: Math.max(-bounds.x, Math.min(bounds.x, x)),
+    y: Math.max(-bounds.y, Math.min(bounds.y, y))
+  };
+}
+var WorkspaceChatPhotoEditorComponent = class _WorkspaceChatPhotoEditorComponent {
+  source = input.required(
+    ...ngDevMode ? [{ debugName: "source" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  title = input(
+    "Adjust group picture",
+    ...ngDevMode ? [{ debugName: "title" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  previewLabel = input(
+    "Group picture crop preview",
+    ...ngDevMode ? [{ debugName: "previewLabel" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  applied = output();
+  cancelled = output();
+  dialog = viewChild.required(
+    "dialog",
+    ...ngDevMode ? [{ debugName: "dialog" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  preview = viewChild.required(
+    "preview",
+    ...ngDevMode ? [{ debugName: "preview" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  loading = signal(
+    true,
+    ...ngDevMode ? [{ debugName: "loading" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  error = signal(
+    "",
+    ...ngDevMode ? [{ debugName: "error" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  ready = signal(
+    false,
+    ...ngDevMode ? [{ debugName: "ready" }] : (
+      /* istanbul ignore next */
+      []
+    )
+  );
+  zoom = 1;
+  rotation = 0;
+  x = 0;
+  y = 0;
+  image;
+  opener;
+  pointer;
+  destroyed = false;
+  ngAfterViewInit() {
+    this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : void 0;
+    this.dialog().nativeElement.showModal();
+    const image = this.image = new Image();
+    image.onload = () => {
+      if (this.destroyed)
+        return;
+      this.loading.set(false);
+      this.ready.set(true);
+      this.reset();
+    };
+    image.onerror = () => {
+      if (!this.destroyed) {
+        this.loading.set(false);
+        this.error.set("Unable to load this picture. Choose another image.");
+      }
+    };
+    image.src = this.source();
+  }
+  ngOnDestroy() {
+    this.destroyed = true;
+    if (this.image) {
+      this.image.onload = null;
+      this.image.onerror = null;
+      this.image.src = "";
+    }
+    this.dialog().nativeElement.close();
+    if (this.opener?.isConnected)
+      this.opener.focus({ preventScroll: true });
+  }
+  reset() {
+    this.zoom = 1;
+    this.rotation = 0;
+    this.x = 0;
+    this.y = 0;
+    this.draw();
+  }
+  rotate(degrees) {
+    this.rotation = (this.rotation + degrees + 360) % 360;
+    this.x = 0;
+    this.y = 0;
+    this.draw();
+  }
+  setZoom(event) {
+    this.zoom = Number(event.target.value);
+    this.draw();
+  }
+  draw() {
+    const image = this.image;
+    if (!image || !this.ready())
+      return;
+    const bounds = cropBounds(image.naturalWidth, image.naturalHeight, this.rotation, this.zoom);
+    const position = clampCropPosition(this.x, this.y, bounds);
+    this.x = position.x;
+    this.y = position.y;
+    const context = this.preview().nativeElement.getContext("2d");
+    if (!context) {
+      this.ready.set(false);
+      this.error.set("Picture editing is unavailable in this browser.");
+      return;
+    }
+    context.clearRect(0, 0, 512, 512);
+    context.save();
+    context.translate(256 + this.x, 256 + this.y);
+    context.rotate(this.rotation * Math.PI / 180);
+    context.scale(bounds.scale, bounds.scale);
+    context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+    context.restore();
+  }
+  startDrag(event) {
+    if (!this.ready() || this.pointer || event.button !== 0)
+      return;
+    this.preview().nativeElement.setPointerCapture(event.pointerId);
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+  drag(event) {
+    if (!this.pointer || this.pointer.id !== event.pointerId)
+      return;
+    const ratio = 512 / this.preview().nativeElement.getBoundingClientRect().width;
+    this.x += (event.clientX - this.pointer.x) * ratio;
+    this.y += (event.clientY - this.pointer.y) * ratio;
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.draw();
+  }
+  endDrag() {
+    this.pointer = void 0;
+  }
+  moveWithKeys(event) {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const move = moves[event.key];
+    if (!move || !this.ready())
+      return;
+    event.preventDefault();
+    const step = event.shiftKey ? 32 : 8;
+    this.x += move[0] * step;
+    this.y += move[1] * step;
+    this.draw();
+  }
+  apply() {
+    if (!this.ready())
+      return;
+    try {
+      this.applied.emit(this.preview().nativeElement.toDataURL("image/png"));
+    } catch {
+      this.error.set("Unable to prepare this picture. Please try another image.");
+    }
+  }
+  trapFocus(event) {
+    if (event.key !== "Tab")
+      return;
+    const controls = Array.from(this.dialog().nativeElement.querySelectorAll('button:not(:disabled),input:not(:disabled),[tabindex="0"]'));
+    const first = controls[0], last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+  static \u0275fac = function WorkspaceChatPhotoEditorComponent_Factory(__ngFactoryType__) {
+    return new (__ngFactoryType__ || _WorkspaceChatPhotoEditorComponent)();
+  };
+  static \u0275cmp = /* @__PURE__ */ i0.\u0275\u0275defineComponent({ type: _WorkspaceChatPhotoEditorComponent, selectors: [["app-workspace-chat-photo-editor"]], viewQuery: function WorkspaceChatPhotoEditorComponent_Query(rf, ctx) {
+    if (rf & 1) {
+      i0.\u0275\u0275viewQuerySignal(ctx.dialog, _c0, 5)(ctx.preview, _c1, 5);
+    }
+    if (rf & 2) {
+      i0.\u0275\u0275queryAdvance(2);
+    }
+  }, inputs: { source: [1, "source"], title: [1, "title"], previewLabel: [1, "previewLabel"] }, outputs: { applied: "applied", cancelled: "cancelled" }, decls: 25, vars: 10, consts: [["dialog", ""], ["preview", ""], ["aria-labelledby", "photo-adjust-title", 3, "cancel", "keydown"], ["id", "photo-adjust-title"], ["id", "photo-adjust-help"], ["width", "512", "height", "512", "tabindex", "0", "role", "img", "aria-describedby", "photo-adjust-help", 3, "pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "keydown"], ["role", "status"], ["role", "alert"], ["type", "range", "min", "1", "max", "4", "step", "0.01", 3, "input", "value", "disabled"], [1, "controls"], ["type", "button", 3, "click", "disabled"], ["type", "button", 3, "click"], ["type", "button", 1, "apply", 3, "click", "disabled"]], template: function WorkspaceChatPhotoEditorComponent_Template(rf, ctx) {
+    if (rf & 1) {
+      const _r1 = i0.\u0275\u0275getCurrentView();
+      i0.\u0275\u0275domElementStart(0, "dialog", 2, 0);
+      i0.\u0275\u0275domListener("cancel", function WorkspaceChatPhotoEditorComponent_Template_dialog_cancel_0_listener($event) {
+        i0.\u0275\u0275restoreView(_r1);
+        $event.preventDefault();
+        return i0.\u0275\u0275resetView(ctx.cancelled.emit());
+      })("keydown", function WorkspaceChatPhotoEditorComponent_Template_dialog_keydown_0_listener($event) {
+        return ctx.trapFocus($event);
+      });
+      i0.\u0275\u0275domElementStart(2, "h2", 3);
+      i0.\u0275\u0275text(3);
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275domElementStart(4, "p", 4);
+      i0.\u0275\u0275text(5, "Drag to position, or focus the picture and use arrow keys.");
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275domElementStart(6, "canvas", 5, 1);
+      i0.\u0275\u0275domListener("pointerdown", function WorkspaceChatPhotoEditorComponent_Template_canvas_pointerdown_6_listener($event) {
+        return ctx.startDrag($event);
+      })("pointermove", function WorkspaceChatPhotoEditorComponent_Template_canvas_pointermove_6_listener($event) {
+        return ctx.drag($event);
+      })("pointerup", function WorkspaceChatPhotoEditorComponent_Template_canvas_pointerup_6_listener() {
+        return ctx.endDrag();
+      })("pointercancel", function WorkspaceChatPhotoEditorComponent_Template_canvas_pointercancel_6_listener() {
+        return ctx.endDrag();
+      })("lostpointercapture", function WorkspaceChatPhotoEditorComponent_Template_canvas_lostpointercapture_6_listener() {
+        return ctx.endDrag();
+      })("keydown", function WorkspaceChatPhotoEditorComponent_Template_canvas_keydown_6_listener($event) {
+        return ctx.moveWithKeys($event);
+      });
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275conditionalCreate(8, WorkspaceChatPhotoEditorComponent_Conditional_8_Template, 2, 0, "p", 6);
+      i0.\u0275\u0275conditionalCreate(9, WorkspaceChatPhotoEditorComponent_Conditional_9_Template, 2, 1, "p", 7);
+      i0.\u0275\u0275domElementStart(10, "label");
+      i0.\u0275\u0275text(11, "Zoom ");
+      i0.\u0275\u0275domElementStart(12, "input", 8);
+      i0.\u0275\u0275domListener("input", function WorkspaceChatPhotoEditorComponent_Template_input_input_12_listener($event) {
+        return ctx.setZoom($event);
+      });
+      i0.\u0275\u0275domElementEnd()();
+      i0.\u0275\u0275domElementStart(13, "div", 9)(14, "button", 10);
+      i0.\u0275\u0275domListener("click", function WorkspaceChatPhotoEditorComponent_Template_button_click_14_listener() {
+        return ctx.rotate(-90);
+      });
+      i0.\u0275\u0275text(15, "Rotate left");
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275domElementStart(16, "button", 10);
+      i0.\u0275\u0275domListener("click", function WorkspaceChatPhotoEditorComponent_Template_button_click_16_listener() {
+        return ctx.rotate(90);
+      });
+      i0.\u0275\u0275text(17, "Rotate right");
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275domElementStart(18, "button", 10);
+      i0.\u0275\u0275domListener("click", function WorkspaceChatPhotoEditorComponent_Template_button_click_18_listener() {
+        return ctx.reset();
+      });
+      i0.\u0275\u0275text(19, "Reset");
+      i0.\u0275\u0275domElementEnd()();
+      i0.\u0275\u0275domElementStart(20, "footer")(21, "button", 11);
+      i0.\u0275\u0275domListener("click", function WorkspaceChatPhotoEditorComponent_Template_button_click_21_listener() {
+        return ctx.cancelled.emit();
+      });
+      i0.\u0275\u0275text(22, "Cancel");
+      i0.\u0275\u0275domElementEnd();
+      i0.\u0275\u0275domElementStart(23, "button", 12);
+      i0.\u0275\u0275domListener("click", function WorkspaceChatPhotoEditorComponent_Template_button_click_23_listener() {
+        return ctx.apply();
+      });
+      i0.\u0275\u0275text(24, "Apply");
+      i0.\u0275\u0275domElementEnd()()();
+    }
+    if (rf & 2) {
+      i0.\u0275\u0275advance(3);
+      i0.\u0275\u0275textInterpolate(ctx.title());
+      i0.\u0275\u0275advance(3);
+      i0.\u0275\u0275attribute("aria-label", ctx.previewLabel());
+      i0.\u0275\u0275advance(2);
+      i0.\u0275\u0275conditional(ctx.loading() ? 8 : -1);
+      i0.\u0275\u0275advance();
+      i0.\u0275\u0275conditional(ctx.error() ? 9 : -1);
+      i0.\u0275\u0275advance(3);
+      i0.\u0275\u0275domProperty("value", ctx.zoom)("disabled", !ctx.ready());
+      i0.\u0275\u0275advance(2);
+      i0.\u0275\u0275domProperty("disabled", !ctx.ready());
+      i0.\u0275\u0275advance(2);
+      i0.\u0275\u0275domProperty("disabled", !ctx.ready());
+      i0.\u0275\u0275advance(2);
+      i0.\u0275\u0275domProperty("disabled", !ctx.ready());
+      i0.\u0275\u0275advance(5);
+      i0.\u0275\u0275domProperty("disabled", !ctx.ready());
+    }
+  }, styles: ["\ndialog[_ngcontent-%COMP%] {\n  box-sizing: border-box;\n  width: min(440px, calc(100vw - 24px));\n  max-height: calc(100dvh - 24px);\n  overflow: auto;\n  margin: auto;\n  padding: 20px;\n  border: 1px solid #cbd5e1;\n  border-radius: 16px;\n  background: #fff;\n  color: #17253b;\n  box-shadow: 0 16px 60px #0004;\n  font: 14px Arial, sans-serif;\n}\ndialog[_ngcontent-%COMP%]::backdrop {\n  background: #102c4580;\n}\nh2[_ngcontent-%COMP%] {\n  margin: 0;\n  font-size: 21px;\n}\np[_ngcontent-%COMP%] {\n  line-height: 1.5;\n}\n[role=alert][_ngcontent-%COMP%] {\n  color: #b42318;\n}\ncanvas[_ngcontent-%COMP%] {\n  display: block;\n  width: min(100%, 300px, 45dvh);\n  height: auto;\n  aspect-ratio: 1;\n  margin: 16px auto;\n  border-radius: 50%;\n  background: #e8edf5;\n  touch-action: none;\n  cursor: grab;\n}\ncanvas[_ngcontent-%COMP%]:active {\n  cursor: grabbing;\n}\nlabel[_ngcontent-%COMP%] {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n}\ninput[_ngcontent-%COMP%] {\n  min-width: 0;\n  flex: 1;\n}\n.controls[_ngcontent-%COMP%], \nfooter[_ngcontent-%COMP%] {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 16px;\n}\nfooter[_ngcontent-%COMP%] {\n  justify-content: flex-end;\n}\nbutton[_ngcontent-%COMP%] {\n  min-height: 44px;\n  padding: 8px 12px;\n  border: 1px solid #cbd5e1;\n  border-radius: 8px;\n  background: #f1f5f9;\n  color: #17253b;\n  font: inherit;\n  cursor: pointer;\n}\nbutton.apply[_ngcontent-%COMP%] {\n  background: #4263eb;\n  color: white;\n}\nbutton[_ngcontent-%COMP%]:disabled {\n  opacity: .5;\n  cursor: default;\n}\n[_ngcontent-%COMP%]:is(button, input, canvas):focus-visible {\n  outline: 3px solid #4263eb;\n  outline-offset: 2px;\n}\n/*# sourceMappingURL=workspace-chat-photo-editor.component.css.map */"] });
+};
+(() => {
+  (typeof ngDevMode === "undefined" || ngDevMode) && i0.\u0275setClassMetadata(WorkspaceChatPhotoEditorComponent, [{
+    type: Component,
+    args: [{ selector: "app-workspace-chat-photo-editor", standalone: true, template: `
+    <dialog #dialog aria-labelledby="photo-adjust-title" (cancel)="$event.preventDefault(); cancelled.emit()" (keydown)="trapFocus($event)">
+      <h2 id="photo-adjust-title">{{ title() }}</h2>
+      <p id="photo-adjust-help">Drag to position, or focus the picture and use arrow keys.</p>
+      <canvas #preview width="512" height="512" tabindex="0" role="img" [attr.aria-label]="previewLabel()" aria-describedby="photo-adjust-help"
+        (pointerdown)="startDrag($event)" (pointermove)="drag($event)" (pointerup)="endDrag()" (pointercancel)="endDrag()" (lostpointercapture)="endDrag()" (keydown)="moveWithKeys($event)"></canvas>
+      @if (loading()) { <p role="status">Loading picture\u2026</p> }
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <label>Zoom <input type="range" min="1" max="4" step="0.01" [value]="zoom" [disabled]="!ready()" (input)="setZoom($event)" /></label>
+      <div class="controls">
+        <button type="button" [disabled]="!ready()" (click)="rotate(-90)">Rotate left</button>
+        <button type="button" [disabled]="!ready()" (click)="rotate(90)">Rotate right</button>
+        <button type="button" [disabled]="!ready()" (click)="reset()">Reset</button>
+      </div>
+      <footer><button type="button" (click)="cancelled.emit()">Cancel</button><button type="button" class="apply" [disabled]="!ready()" (click)="apply()">Apply</button></footer>
+    </dialog>
+  `, styles: ["/* angular:styles/component:css;513954003de55c080e15136caec9e837e1e36d6669762523a5b8a90cb2d5096e;D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/src/app/pages/workspace-chat/workspace-chat-photo-editor.component.ts */\ndialog {\n  box-sizing: border-box;\n  width: min(440px, calc(100vw - 24px));\n  max-height: calc(100dvh - 24px);\n  overflow: auto;\n  margin: auto;\n  padding: 20px;\n  border: 1px solid #cbd5e1;\n  border-radius: 16px;\n  background: #fff;\n  color: #17253b;\n  box-shadow: 0 16px 60px #0004;\n  font: 14px Arial, sans-serif;\n}\ndialog::backdrop {\n  background: #102c4580;\n}\nh2 {\n  margin: 0;\n  font-size: 21px;\n}\np {\n  line-height: 1.5;\n}\n[role=alert] {\n  color: #b42318;\n}\ncanvas {\n  display: block;\n  width: min(100%, 300px, 45dvh);\n  height: auto;\n  aspect-ratio: 1;\n  margin: 16px auto;\n  border-radius: 50%;\n  background: #e8edf5;\n  touch-action: none;\n  cursor: grab;\n}\ncanvas:active {\n  cursor: grabbing;\n}\nlabel {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n}\ninput {\n  min-width: 0;\n  flex: 1;\n}\n.controls,\nfooter {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 16px;\n}\nfooter {\n  justify-content: flex-end;\n}\nbutton {\n  min-height: 44px;\n  padding: 8px 12px;\n  border: 1px solid #cbd5e1;\n  border-radius: 8px;\n  background: #f1f5f9;\n  color: #17253b;\n  font: inherit;\n  cursor: pointer;\n}\nbutton.apply {\n  background: #4263eb;\n  color: white;\n}\nbutton:disabled {\n  opacity: .5;\n  cursor: default;\n}\n:is(button, input, canvas):focus-visible {\n  outline: 3px solid #4263eb;\n  outline-offset: 2px;\n}\n/*# sourceMappingURL=workspace-chat-photo-editor.component.css.map */\n"] }]
+  }], null, { source: [{ type: i0.Input, args: [{ isSignal: true, alias: "source", required: true }] }], title: [{ type: i0.Input, args: [{ isSignal: true, alias: "title", required: false }] }], previewLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "previewLabel", required: false }] }], applied: [{ type: i0.Output, args: ["applied"] }], cancelled: [{ type: i0.Output, args: ["cancelled"] }], dialog: [{ type: i0.ViewChild, args: ["dialog", { isSignal: true }] }], preview: [{ type: i0.ViewChild, args: ["preview", { isSignal: true }] }] });
+})();
+(() => {
+  (typeof ngDevMode === "undefined" || ngDevMode) && i0.\u0275setClassDebugInfo(WorkspaceChatPhotoEditorComponent, { className: "WorkspaceChatPhotoEditorComponent", filePath: "src/app/pages/workspace-chat/workspace-chat-photo-editor.component.ts", lineNumber: 53 });
+})();
+(() => {
+  const id = "src%2Fapp%2Fpages%2Fworkspace-chat%2Fworkspace-chat-photo-editor.component.ts%40WorkspaceChatPhotoEditorComponent";
+  function WorkspaceChatPhotoEditorComponent_HmrLoad(t) {
+    import(
+      /* @vite-ignore */
+      __vite__injectQuery(i0.\u0275\u0275getReplaceMetadataURL(id, t, import.meta.url), 'import')
+    ).then((m) => m.default && i0.\u0275\u0275replaceMetadata(WorkspaceChatPhotoEditorComponent, m.default, [i0], [Component], import.meta, id));
+  }
+  (typeof ngDevMode === "undefined" || ngDevMode) && WorkspaceChatPhotoEditorComponent_HmrLoad(Date.now());
+  (typeof ngDevMode === "undefined" || ngDevMode) && (import.meta.hot && import.meta.hot.on("angular:component-update", (d) => d.id === id && WorkspaceChatPhotoEditorComponent_HmrLoad(d.timestamp)));
+})();
+
+// src/app/core/native-push.service.ts
+var native_push_service_exports = {};
+__export(native_push_service_exports, {
+  NativePushService: () => NativePushService
+});
+import { Injectable, effect, inject } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_core.js?v=19bc4bdf";
+import { HttpClient } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_common_http.js?v=19bc4bdf";
+import { Router } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_router.js?v=19bc4bdf";
+import { Capacitor } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@capacitor_core.js?v=19bc4bdf";
+import { PushNotifications } from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@capacitor_push-notifications.js?v=19bc4bdf";
+import * as i02 from "/@fs/D:/AI/CodeX/E-Commerence/Prista-Tech-Site/Angular/iot-ecommerce/.angular/cache/22.1.5/iot-ecommerce/vite/deps/@angular_core.js?v=19bc4bdf";
+var NativePushService = class _NativePushService {
+  http = inject(HttpClient);
+  auth = inject(AuthService);
+  router = inject(Router);
+  listeners = [];
+  listenersReady = false;
+  registeredToken = "";
+  constructor() {
+    effect(() => {
+      if (!Capacitor.isNativePlatform() || !this.auth.isAuthenticated())
+        return;
+      void this.initialize();
+    });
+  }
+  async requestPermissionAndRegister() {
+    if (!Capacitor.isNativePlatform() || !this.auth.isAuthenticated())
+      return false;
+    await this.initialize();
+    let permission = await PushNotifications.checkPermissions();
+    if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale")
+      permission = await PushNotifications.requestPermissions();
+    if (permission.receive !== "granted")
+      return false;
+    await PushNotifications.register();
+    return true;
+  }
+  async initialize() {
+    if (this.listenersReady) {
+      const permission2 = await PushNotifications.checkPermissions();
+      if (permission2.receive === "granted")
+        await PushNotifications.register();
+      return;
+    }
+    this.listenersReady = true;
+    this.listeners.push(await PushNotifications.addListener("registration", ({ value }) => this.registerToken(value)));
+    this.listeners.push(await PushNotifications.addListener("registrationError", () => {
+      this.registeredToken = "";
+    }));
+    this.listeners.push(await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+      const actionUrl = String(notification.data?.["actionUrl"] ?? notification.data?.["ActionUrl"] ?? "");
+      if (actionUrl.startsWith("/chat"))
+        void this.router.navigateByUrl(actionUrl);
+    }));
+    const permission = await PushNotifications.checkPermissions();
+    if (permission.receive === "granted")
+      await PushNotifications.register();
+  }
+  registerToken(token) {
+    const normalized = token.trim();
+    if (!normalized || normalized === this.registeredToken || !this.auth.isAuthenticated())
+      return;
+    const platform = Capacitor.getPlatform();
+    if (platform !== "android" && platform !== "ios")
+      return;
+    this.http.post(`${appConfigValues.apiBaseUrl}/notifications/push/devices`, {
+      token: normalized,
+      platform,
+      deviceName: `${platform === "ios" ? "iOS" : "Android"} \xB7 ${navigator.userAgent.slice(0, 120)}`
+    }).subscribe({
+      next: () => {
+        this.registeredToken = normalized;
+      },
+      error: () => {
+        this.registeredToken = "";
+      }
+    });
+  }
+  static \u0275fac = function NativePushService_Factory(__ngFactoryType__) {
+    return new (__ngFactoryType__ || _NativePushService)();
+  };
+  static \u0275prov = /* @__PURE__ */ i02.\u0275\u0275defineInjectable({ token: _NativePushService, factory: _NativePushService.\u0275fac, providedIn: "root" });
+};
+(() => {
+  (typeof ngDevMode === "undefined" || ngDevMode) && i02.\u0275setClassMetadata(NativePushService, [{
+    type: Injectable,
+    args: [{ providedIn: "root" }]
+  }], () => [], null);
+})();
+
+export {
+  WorkspaceChatPhotoEditorComponent,
+  NativePushService,
+  native_push_service_exports
+};
+//# debugId=fb93f38f-026a-55c7-bae6-579a51022a09
+
+
+//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJzb3VyY2VzIjpbInNyYy9hcHAvcGFnZXMvd29ya3NwYWNlLWNoYXQvd29ya3NwYWNlLWNoYXQtcGhvdG8tZWRpdG9yLmNvbXBvbmVudC50cyIsInNyYy9hcHAvY29yZS9uYXRpdmUtcHVzaC5zZXJ2aWNlLnRzIl0sInNvdXJjZXNDb250ZW50IjpbImltcG9ydCB7IEFmdGVyVmlld0luaXQsIENvbXBvbmVudCwgRWxlbWVudFJlZiwgT25EZXN0cm95LCBpbnB1dCwgb3V0cHV0LCBzaWduYWwsIHZpZXdDaGlsZCB9IGZyb20gJ0Bhbmd1bGFyL2NvcmUnO1xuXG5leHBvcnQgZnVuY3Rpb24gY3JvcEJvdW5kcyh3aWR0aDogbnVtYmVyLCBoZWlnaHQ6IG51bWJlciwgcm90YXRpb246IG51bWJlciwgem9vbTogbnVtYmVyKSB7XG4gIGNvbnN0IHN3YXBwZWQgPSBNYXRoLmFicyhyb3RhdGlvbiAlIDE4MCkgPT09IDkwO1xuICBjb25zdCB3ID0gc3dhcHBlZCA/IGhlaWdodCA6IHdpZHRoLCBoID0gc3dhcHBlZCA/IHdpZHRoIDogaGVpZ2h0O1xuICBjb25zdCBzY2FsZSA9IDUxMiAvIE1hdGgubWluKHcsIGgpICogTWF0aC5tYXgoMSwgTWF0aC5taW4oNCwgem9vbSkpO1xuICByZXR1cm4geyBzY2FsZSwgeDogTWF0aC5tYXgoMCwgKHcgKiBzY2FsZSAtIDUxMikgLyAyKSwgeTogTWF0aC5tYXgoMCwgKGggKiBzY2FsZSAtIDUxMikgLyAyKSB9O1xufVxuXG5leHBvcnQgZnVuY3Rpb24gY2xhbXBDcm9wUG9zaXRpb24oXG4gIHg6IG51bWJlcixcbiAgeTogbnVtYmVyLFxuICBib3VuZHM6IFBpY2s8UmV0dXJuVHlwZTx0eXBlb2YgY3JvcEJvdW5kcz4sICd4JyB8ICd5Jz4sXG4pIHtcbiAgcmV0dXJuIHtcbiAgICB4OiBNYXRoLm1heCgtYm91bmRzLngsIE1hdGgubWluKGJvdW5kcy54LCB4KSksXG4gICAgeTogTWF0aC5tYXgoLWJvdW5kcy55LCBNYXRoLm1pbihib3VuZHMueSwgeSkpLFxuICB9O1xufVxuXG5AQ29tcG9uZW50KHtcbiAgc2VsZWN0b3I6ICdhcHAtd29ya3NwYWNlLWNoYXQtcGhvdG8tZWRpdG9yJyxcbiAgc3RhbmRhbG9uZTogdHJ1ZSxcbiAgdGVtcGxhdGU6IGBcbiAgICA8ZGlhbG9nICNkaWFsb2cgYXJpYS1sYWJlbGxlZGJ5PVwicGhvdG8tYWRqdXN0LXRpdGxlXCIgKGNhbmNlbCk9XCIkZXZlbnQucHJldmVudERlZmF1bHQoKTsgY2FuY2VsbGVkLmVtaXQoKVwiIChrZXlkb3duKT1cInRyYXBGb2N1cygkZXZlbnQpXCI+XG4gICAgICA8aDIgaWQ9XCJwaG90by1hZGp1c3QtdGl0bGVcIj57eyB0aXRsZSgpIH19PC9oMj5cbiAgICAgIDxwIGlkPVwicGhvdG8tYWRqdXN0LWhlbHBcIj5EcmFnIHRvIHBvc2l0aW9uLCBvciBmb2N1cyB0aGUgcGljdHVyZSBhbmQgdXNlIGFycm93IGtleXMuPC9wPlxuICAgICAgPGNhbnZhcyAjcHJldmlldyB3aWR0aD1cIjUxMlwiIGhlaWdodD1cIjUxMlwiIHRhYmluZGV4PVwiMFwiIHJvbGU9XCJpbWdcIiBbYXR0ci5hcmlhLWxhYmVsXT1cInByZXZpZXdMYWJlbCgpXCIgYXJpYS1kZXNjcmliZWRieT1cInBob3RvLWFkanVzdC1oZWxwXCJcbiAgICAgICAgKHBvaW50ZXJkb3duKT1cInN0YXJ0RHJhZygkZXZlbnQpXCIgKHBvaW50ZXJtb3ZlKT1cImRyYWcoJGV2ZW50KVwiIChwb2ludGVydXApPVwiZW5kRHJhZygpXCIgKHBvaW50ZXJjYW5jZWwpPVwiZW5kRHJhZygpXCIgKGxvc3Rwb2ludGVyY2FwdHVyZSk9XCJlbmREcmFnKClcIiAoa2V5ZG93bik9XCJtb3ZlV2l0aEtleXMoJGV2ZW50KVwiPjwvY2FudmFzPlxuICAgICAgQGlmIChsb2FkaW5nKCkpIHsgPHAgcm9sZT1cInN0YXR1c1wiPkxvYWRpbmcgcGljdHVyZeKApjwvcD4gfVxuICAgICAgQGlmIChlcnJvcigpKSB7IDxwIHJvbGU9XCJhbGVydFwiPnt7IGVycm9yKCkgfX08L3A+IH1cbiAgICAgIDxsYWJlbD5ab29tIDxpbnB1dCB0eXBlPVwicmFuZ2VcIiBtaW49XCIxXCIgbWF4PVwiNFwiIHN0ZXA9XCIwLjAxXCIgW3ZhbHVlXT1cInpvb21cIiBbZGlzYWJsZWRdPVwiIXJlYWR5KClcIiAoaW5wdXQpPVwic2V0Wm9vbSgkZXZlbnQpXCIgLz48L2xhYmVsPlxuICAgICAgPGRpdiBjbGFzcz1cImNvbnRyb2xzXCI+XG4gICAgICAgIDxidXR0b24gdHlwZT1cImJ1dHRvblwiIFtkaXNhYmxlZF09XCIhcmVhZHkoKVwiIChjbGljayk9XCJyb3RhdGUoLTkwKVwiPlJvdGF0ZSBsZWZ0PC9idXR0b24+XG4gICAgICAgIDxidXR0b24gdHlwZT1cImJ1dHRvblwiIFtkaXNhYmxlZF09XCIhcmVhZHkoKVwiIChjbGljayk9XCJyb3RhdGUoOTApXCI+Um90YXRlIHJpZ2h0PC9idXR0b24+XG4gICAgICAgIDxidXR0b24gdHlwZT1cImJ1dHRvblwiIFtkaXNhYmxlZF09XCIhcmVhZHkoKVwiIChjbGljayk9XCJyZXNldCgpXCI+UmVzZXQ8L2J1dHRvbj5cbiAgICAgIDwvZGl2PlxuICAgICAgPGZvb3Rlcj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiAoY2xpY2spPVwiY2FuY2VsbGVkLmVtaXQoKVwiPkNhbmNlbDwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzPVwiYXBwbHlcIiBbZGlzYWJsZWRdPVwiIXJlYWR5KClcIiAoY2xpY2spPVwiYXBwbHkoKVwiPkFwcGx5PC9idXR0b24+PC9mb290ZXI+XG4gICAgPC9kaWFsb2c+XG4gIGAsXG4gIHN0eWxlczogYFxuICAgIGRpYWxvZyB7Ym94LXNpemluZzpib3JkZXItYm94O3dpZHRoOm1pbig0NDBweCxjYWxjKDEwMHZ3IC0gMjRweCkpO21heC1oZWlnaHQ6Y2FsYygxMDBkdmggLSAyNHB4KTtvdmVyZmxvdzphdXRvO21hcmdpbjphdXRvO3BhZGRpbmc6MjBweDtib3JkZXI6MXB4IHNvbGlkICNjYmQ1ZTE7Ym9yZGVyLXJhZGl1czoxNnB4O2JhY2tncm91bmQ6I2ZmZjtjb2xvcjojMTcyNTNiO2JveC1zaGFkb3c6MCAxNnB4IDYwcHggIzAwMDQ7Zm9udDoxNHB4IEFyaWFsLHNhbnMtc2VyaWZ9XG4gICAgZGlhbG9nOjpiYWNrZHJvcCB7YmFja2dyb3VuZDojMTAyYzQ1ODB9XG4gICAgaDIge21hcmdpbjowO2ZvbnQtc2l6ZToyMXB4fSBwIHtsaW5lLWhlaWdodDoxLjV9IFtyb2xlPWFsZXJ0XSB7Y29sb3I6I2I0MjMxOH1cbiAgICBjYW52YXMge2Rpc3BsYXk6YmxvY2s7d2lkdGg6bWluKDEwMCUsMzAwcHgsNDVkdmgpO2hlaWdodDphdXRvO2FzcGVjdC1yYXRpbzoxO21hcmdpbjoxNnB4IGF1dG87Ym9yZGVyLXJhZGl1czo1MCU7YmFja2dyb3VuZDojZThlZGY1O3RvdWNoLWFjdGlvbjpub25lO2N1cnNvcjpncmFifVxuICAgIGNhbnZhczphY3RpdmUge2N1cnNvcjpncmFiYmluZ30gbGFiZWwge2Rpc3BsYXk6ZmxleDthbGlnbi1pdGVtczpjZW50ZXI7Z2FwOjEycHh9IGlucHV0IHttaW4td2lkdGg6MDtmbGV4OjF9XG4gICAgLmNvbnRyb2xzLGZvb3RlciB7ZGlzcGxheTpmbGV4O2ZsZXgtd3JhcDp3cmFwO2dhcDo4cHg7bWFyZ2luLXRvcDoxNnB4fSBmb290ZXIge2p1c3RpZnktY29udGVudDpmbGV4LWVuZH1cbiAgICBidXR0b24ge21pbi1oZWlnaHQ6NDRweDtwYWRkaW5nOjhweCAxMnB4O2JvcmRlcjoxcHggc29saWQgI2NiZDVlMTtib3JkZXItcmFkaXVzOjhweDtiYWNrZ3JvdW5kOiNmMWY1Zjk7Y29sb3I6IzE3MjUzYjtmb250OmluaGVyaXQ7Y3Vyc29yOnBvaW50ZXJ9XG4gICAgYnV0dG9uLmFwcGx5IHtiYWNrZ3JvdW5kOiM0MjYzZWI7Y29sb3I6d2hpdGV9IGJ1dHRvbjpkaXNhYmxlZCB7b3BhY2l0eTouNTtjdXJzb3I6ZGVmYXVsdH1cbiAgICA6aXMoYnV0dG9uLGlucHV0LGNhbnZhcyk6Zm9jdXMtdmlzaWJsZSB7b3V0bGluZTozcHggc29saWQgIzQyNjNlYjtvdXRsaW5lLW9mZnNldDoycHh9XG4gIGBcbn0pXG5leHBvcnQgY2xhc3MgV29ya3NwYWNlQ2hhdFBob3RvRWRpdG9yQ29tcG9uZW50IGltcGxlbWVudHMgQWZ0ZXJWaWV3SW5pdCwgT25EZXN0cm95IHtcbiAgcmVhZG9ubHkgc291cmNlID0gaW5wdXQucmVxdWlyZWQ8c3RyaW5nPigpO1xuICByZWFkb25seSB0aXRsZSA9IGlucHV0KCdBZGp1c3QgZ3JvdXAgcGljdHVyZScpO1xuICByZWFkb25seSBwcmV2aWV3TGFiZWwgPSBpbnB1dCgnR3JvdXAgcGljdHVyZSBjcm9wIHByZXZpZXcnKTtcbiAgcmVhZG9ubHkgYXBwbGllZCA9IG91dHB1dDxzdHJpbmc+KCk7XG4gIHJlYWRvbmx5IGNhbmNlbGxlZCA9IG91dHB1dDx2b2lkPigpO1xuICByZWFkb25seSBkaWFsb2cgPSB2aWV3Q2hpbGQucmVxdWlyZWQ8RWxlbWVudFJlZjxIVE1MRGlhbG9nRWxlbWVudD4+KCdkaWFsb2cnKTtcbiAgcmVhZG9ubHkgcHJldmlldyA9IHZpZXdDaGlsZC5yZXF1aXJlZDxFbGVtZW50UmVmPEhUTUxDYW52YXNFbGVtZW50Pj4oJ3ByZXZpZXcnKTtcbiAgcmVhZG9ubHkgbG9hZGluZyA9IHNpZ25hbCh0cnVlKTtcbiAgcmVhZG9ubHkgZXJyb3IgPSBzaWduYWwoJycpO1xuICByZWFkb25seSByZWFkeSA9IHNpZ25hbChmYWxzZSk7XG4gIHpvb20gPSAxO1xuICByb3RhdGlvbiA9IDA7XG4gIHggPSAwO1xuICB5ID0gMDtcbiAgcHJpdmF0ZSBpbWFnZT86IEhUTUxJbWFnZUVsZW1lbnQ7XG4gIHByaXZhdGUgb3BlbmVyPzogSFRNTEVsZW1lbnQ7XG4gIHByaXZhdGUgcG9pbnRlcj86IHsgaWQ6IG51bWJlcjsgeDogbnVtYmVyOyB5OiBudW1iZXIgfTtcbiAgcHJpdmF0ZSBkZXN0cm95ZWQgPSBmYWxzZTtcblxuICBuZ0FmdGVyVmlld0luaXQoKTogdm9pZCB7XG4gICAgdGhpcy5vcGVuZXIgPSBkb2N1bWVudC5hY3RpdmVFbGVtZW50IGluc3RhbmNlb2YgSFRNTEVsZW1lbnQgPyBkb2N1bWVudC5hY3RpdmVFbGVtZW50IDogdW5kZWZpbmVkO1xuICAgIHRoaXMuZGlhbG9nKCkubmF0aXZlRWxlbWVudC5zaG93TW9kYWwoKTtcbiAgICBjb25zdCBpbWFnZSA9IHRoaXMuaW1hZ2UgPSBuZXcgSW1hZ2UoKTtcbiAgICBpbWFnZS5vbmxvYWQgPSAoKSA9PiB7XG4gICAgICBpZiAodGhpcy5kZXN0cm95ZWQpIHJldHVybjtcbiAgICAgIHRoaXMubG9hZGluZy5zZXQoZmFsc2UpOyB0aGlzLnJlYWR5LnNldCh0cnVlKTsgdGhpcy5yZXNldCgpO1xuICAgIH07XG4gICAgaW1hZ2Uub25lcnJvciA9ICgpID0+IHsgaWYgKCF0aGlzLmRlc3Ryb3llZCkgeyB0aGlzLmxvYWRpbmcuc2V0KGZhbHNlKTsgdGhpcy5lcnJvci5zZXQoJ1VuYWJsZSB0byBsb2FkIHRoaXMgcGljdHVyZS4gQ2hvb3NlIGFub3RoZXIgaW1hZ2UuJyk7IH0gfTtcbiAgICBpbWFnZS5zcmMgPSB0aGlzLnNvdXJjZSgpO1xuICB9XG4gIG5nT25EZXN0cm95KCk6IHZvaWQge1xuICAgIHRoaXMuZGVzdHJveWVkID0gdHJ1ZTtcbiAgICBpZiAodGhpcy5pbWFnZSkgeyB0aGlzLmltYWdlLm9ubG9hZCA9IG51bGw7IHRoaXMuaW1hZ2Uub25lcnJvciA9IG51bGw7IHRoaXMuaW1hZ2Uuc3JjID0gJyc7IH1cbiAgICB0aGlzLmRpYWxvZygpLm5hdGl2ZUVsZW1lbnQuY2xvc2UoKTtcbiAgICBpZiAodGhpcy5vcGVuZXI/LmlzQ29ubmVjdGVkKSB0aGlzLm9wZW5lci5mb2N1cyh7IHByZXZlbnRTY3JvbGw6IHRydWUgfSk7XG4gIH1cbiAgcmVzZXQoKTogdm9pZCB7IHRoaXMuem9vbSA9IDE7IHRoaXMucm90YXRpb24gPSAwOyB0aGlzLnggPSAwOyB0aGlzLnkgPSAwOyB0aGlzLmRyYXcoKTsgfVxuICByb3RhdGUoZGVncmVlczogbnVtYmVyKTogdm9pZCB7XG4gICAgdGhpcy5yb3RhdGlvbiA9ICh0aGlzLnJvdGF0aW9uICsgZGVncmVlcyArIDM2MCkgJSAzNjA7XG4gICAgdGhpcy54ID0gMDtcbiAgICB0aGlzLnkgPSAwO1xuICAgIHRoaXMuZHJhdygpO1xuICB9XG4gIHNldFpvb20oZXZlbnQ6IEV2ZW50KTogdm9pZCB7IHRoaXMuem9vbSA9IE51bWJlcigoZXZlbnQudGFyZ2V0IGFzIEhUTUxJbnB1dEVsZW1lbnQpLnZhbHVlKTsgdGhpcy5kcmF3KCk7IH1cbiAgZHJhdygpOiB2b2lkIHtcbiAgICBjb25zdCBpbWFnZSA9IHRoaXMuaW1hZ2U7XG4gICAgaWYgKCFpbWFnZSB8fCAhdGhpcy5yZWFkeSgpKSByZXR1cm47XG4gICAgY29uc3QgYm91bmRzID0gY3JvcEJvdW5kcyhpbWFnZS5uYXR1cmFsV2lkdGgsIGltYWdlLm5hdHVyYWxIZWlnaHQsIHRoaXMucm90YXRpb24sIHRoaXMuem9vbSk7XG4gICAgY29uc3QgcG9zaXRpb24gPSBjbGFtcENyb3BQb3NpdGlvbih0aGlzLngsIHRoaXMueSwgYm91bmRzKTtcbiAgICB0aGlzLnggPSBwb3NpdGlvbi54OyB0aGlzLnkgPSBwb3NpdGlvbi55O1xuICAgIGNvbnN0IGNvbnRleHQgPSB0aGlzLnByZXZpZXcoKS5uYXRpdmVFbGVtZW50LmdldENvbnRleHQoJzJkJyk7XG4gICAgaWYgKCFjb250ZXh0KSB7IHRoaXMucmVhZHkuc2V0KGZhbHNlKTsgdGhpcy5lcnJvci5zZXQoJ1BpY3R1cmUgZWRpdGluZyBpcyB1bmF2YWlsYWJsZSBpbiB0aGlzIGJyb3dzZXIuJyk7IHJldHVybjsgfVxuICAgIGNvbnRleHQuY2xlYXJSZWN0KDAsIDAsIDUxMiwgNTEyKTtcbiAgICBjb250ZXh0LnNhdmUoKTsgY29udGV4dC50cmFuc2xhdGUoMjU2ICsgdGhpcy54LCAyNTYgKyB0aGlzLnkpOyBjb250ZXh0LnJvdGF0ZSh0aGlzLnJvdGF0aW9uICogTWF0aC5QSSAvIDE4MCk7IGNvbnRleHQuc2NhbGUoYm91bmRzLnNjYWxlLCBib3VuZHMuc2NhbGUpO1xuICAgIGNvbnRleHQuZHJhd0ltYWdlKGltYWdlLCAtaW1hZ2UubmF0dXJhbFdpZHRoIC8gMiwgLWltYWdlLm5hdHVyYWxIZWlnaHQgLyAyKTsgY29udGV4dC5yZXN0b3JlKCk7XG4gIH1cbiAgc3RhcnREcmFnKGV2ZW50OiBQb2ludGVyRXZlbnQpOiB2b2lkIHtcbiAgICBpZiAoIXRoaXMucmVhZHkoKSB8fCB0aGlzLnBvaW50ZXIgfHwgZXZlbnQuYnV0dG9uICE9PSAwKSByZXR1cm47XG4gICAgdGhpcy5wcmV2aWV3KCkubmF0aXZlRWxlbWVudC5zZXRQb2ludGVyQ2FwdHVyZShldmVudC5wb2ludGVySWQpO1xuICAgIHRoaXMucG9pbnRlciA9IHsgaWQ6IGV2ZW50LnBvaW50ZXJJZCwgeDogZXZlbnQuY2xpZW50WCwgeTogZXZlbnQuY2xpZW50WSB9O1xuICB9XG4gIGRyYWcoZXZlbnQ6IFBvaW50ZXJFdmVudCk6IHZvaWQge1xuICAgIGlmICghdGhpcy5wb2ludGVyIHx8IHRoaXMucG9pbnRlci5pZCAhPT0gZXZlbnQucG9pbnRlcklkKSByZXR1cm47XG4gICAgY29uc3QgcmF0aW8gPSA1MTIgLyB0aGlzLnByZXZpZXcoKS5uYXRpdmVFbGVtZW50LmdldEJvdW5kaW5nQ2xpZW50UmVjdCgpLndpZHRoO1xuICAgIHRoaXMueCArPSAoZXZlbnQuY2xpZW50WCAtIHRoaXMucG9pbnRlci54KSAqIHJhdGlvOyB0aGlzLnkgKz0gKGV2ZW50LmNsaWVudFkgLSB0aGlzLnBvaW50ZXIueSkgKiByYXRpbztcbiAgICB0aGlzLnBvaW50ZXIgPSB7IGlkOiBldmVudC5wb2ludGVySWQsIHg6IGV2ZW50LmNsaWVudFgsIHk6IGV2ZW50LmNsaWVudFkgfTsgdGhpcy5kcmF3KCk7XG4gIH1cbiAgZW5kRHJhZygpOiB2b2lkIHsgdGhpcy5wb2ludGVyID0gdW5kZWZpbmVkOyB9XG4gIG1vdmVXaXRoS2V5cyhldmVudDogS2V5Ym9hcmRFdmVudCk6IHZvaWQge1xuICAgIGNvbnN0IG1vdmVzOiBSZWNvcmQ8c3RyaW5nLCBbbnVtYmVyLCBudW1iZXJdPiA9IHsgQXJyb3dMZWZ0OiBbLTEsIDBdLCBBcnJvd1JpZ2h0OiBbMSwgMF0sIEFycm93VXA6IFswLCAtMV0sIEFycm93RG93bjogWzAsIDFdIH07XG4gICAgY29uc3QgbW92ZSA9IG1vdmVzW2V2ZW50LmtleV07IGlmICghbW92ZSB8fCAhdGhpcy5yZWFkeSgpKSByZXR1cm47XG4gICAgZXZlbnQucHJldmVudERlZmF1bHQoKTsgY29uc3Qgc3RlcCA9IGV2ZW50LnNoaWZ0S2V5ID8gMzIgOiA4OyB0aGlzLnggKz0gbW92ZVswXSAqIHN0ZXA7IHRoaXMueSArPSBtb3ZlWzFdICogc3RlcDsgdGhpcy5kcmF3KCk7XG4gIH1cbiAgYXBwbHkoKTogdm9pZCB7XG4gICAgaWYgKCF0aGlzLnJlYWR5KCkpIHJldHVybjtcbiAgICB0cnkgeyB0aGlzLmFwcGxpZWQuZW1pdCh0aGlzLnByZXZpZXcoKS5uYXRpdmVFbGVtZW50LnRvRGF0YVVSTCgnaW1hZ2UvcG5nJykpOyB9XG4gICAgY2F0Y2ggeyB0aGlzLmVycm9yLnNldCgnVW5hYmxlIHRvIHByZXBhcmUgdGhpcyBwaWN0dXJlLiBQbGVhc2UgdHJ5IGFub3RoZXIgaW1hZ2UuJyk7IH1cbiAgfVxuICB0cmFwRm9jdXMoZXZlbnQ6IEtleWJvYXJkRXZlbnQpOiB2b2lkIHtcbiAgICBpZiAoZXZlbnQua2V5ICE9PSAnVGFiJykgcmV0dXJuO1xuICAgIGNvbnN0IGNvbnRyb2xzID0gQXJyYXkuZnJvbSh0aGlzLmRpYWxvZygpLm5hdGl2ZUVsZW1lbnQucXVlcnlTZWxlY3RvckFsbDxIVE1MRWxlbWVudD4oJ2J1dHRvbjpub3QoOmRpc2FibGVkKSxpbnB1dDpub3QoOmRpc2FibGVkKSxbdGFiaW5kZXg9XCIwXCJdJykpO1xuICAgIGNvbnN0IGZpcnN0ID0gY29udHJvbHNbMF0sIGxhc3QgPSBjb250cm9sc1tjb250cm9scy5sZW5ndGggLSAxXTtcbiAgICBpZiAoZXZlbnQuc2hpZnRLZXkgJiYgZG9jdW1lbnQuYWN0aXZlRWxlbWVudCA9PT0gZmlyc3QpIHsgZXZlbnQucHJldmVudERlZmF1bHQoKTsgbGFzdD8uZm9jdXMoKTsgfVxuICAgIGVsc2UgaWYgKCFldmVudC5zaGlmdEtleSAmJiBkb2N1bWVudC5hY3RpdmVFbGVtZW50ID09PSBsYXN0KSB7IGV2ZW50LnByZXZlbnREZWZhdWx0KCk7IGZpcnN0Py5mb2N1cygpOyB9XG4gIH1cbn1cbiIsImltcG9ydCB7IEluamVjdGFibGUsIGVmZmVjdCwgaW5qZWN0IH0gZnJvbSAnQGFuZ3VsYXIvY29yZSc7XG5pbXBvcnQgeyBIdHRwQ2xpZW50IH0gZnJvbSAnQGFuZ3VsYXIvY29tbW9uL2h0dHAnO1xuaW1wb3J0IHsgUm91dGVyIH0gZnJvbSAnQGFuZ3VsYXIvcm91dGVyJztcbmltcG9ydCB7IENhcGFjaXRvciwgUGx1Z2luTGlzdGVuZXJIYW5kbGUgfSBmcm9tICdAY2FwYWNpdG9yL2NvcmUnO1xuaW1wb3J0IHsgUHVzaE5vdGlmaWNhdGlvbnMgfSBmcm9tICdAY2FwYWNpdG9yL3B1c2gtbm90aWZpY2F0aW9ucyc7XG5pbXBvcnQgeyBhcHBDb25maWdWYWx1ZXMgfSBmcm9tICcuL2NvbmZpZyc7XG5pbXBvcnQgeyBBdXRoU2VydmljZSB9IGZyb20gJy4vYXV0aC5zZXJ2aWNlJztcblxuQEluamVjdGFibGUoeyBwcm92aWRlZEluOiAncm9vdCcgfSlcbmV4cG9ydCBjbGFzcyBOYXRpdmVQdXNoU2VydmljZSB7XG4gIHByaXZhdGUgcmVhZG9ubHkgaHR0cCA9IGluamVjdChIdHRwQ2xpZW50KTtcbiAgcHJpdmF0ZSByZWFkb25seSBhdXRoID0gaW5qZWN0KEF1dGhTZXJ2aWNlKTtcbiAgcHJpdmF0ZSByZWFkb25seSByb3V0ZXIgPSBpbmplY3QoUm91dGVyKTtcbiAgcHJpdmF0ZSByZWFkb25seSBsaXN0ZW5lcnM6IFBsdWdpbkxpc3RlbmVySGFuZGxlW10gPSBbXTtcbiAgcHJpdmF0ZSBsaXN0ZW5lcnNSZWFkeSA9IGZhbHNlO1xuICBwcml2YXRlIHJlZ2lzdGVyZWRUb2tlbiA9ICcnO1xuXG4gIGNvbnN0cnVjdG9yKCkge1xuICAgIGVmZmVjdCgoKSA9PiB7XG4gICAgICBpZiAoIUNhcGFjaXRvci5pc05hdGl2ZVBsYXRmb3JtKCkgfHwgIXRoaXMuYXV0aC5pc0F1dGhlbnRpY2F0ZWQoKSkgcmV0dXJuO1xuICAgICAgdm9pZCB0aGlzLmluaXRpYWxpemUoKTtcbiAgICB9KTtcbiAgfVxuXG4gIGFzeW5jIHJlcXVlc3RQZXJtaXNzaW9uQW5kUmVnaXN0ZXIoKTogUHJvbWlzZTxib29sZWFuPiB7XG4gICAgaWYgKCFDYXBhY2l0b3IuaXNOYXRpdmVQbGF0Zm9ybSgpIHx8ICF0aGlzLmF1dGguaXNBdXRoZW50aWNhdGVkKCkpIHJldHVybiBmYWxzZTtcbiAgICBhd2FpdCB0aGlzLmluaXRpYWxpemUoKTtcbiAgICBsZXQgcGVybWlzc2lvbiA9IGF3YWl0IFB1c2hOb3RpZmljYXRpb25zLmNoZWNrUGVybWlzc2lvbnMoKTtcbiAgICBpZiAocGVybWlzc2lvbi5yZWNlaXZlID09PSAncHJvbXB0JyB8fCBwZXJtaXNzaW9uLnJlY2VpdmUgPT09ICdwcm9tcHQtd2l0aC1yYXRpb25hbGUnKSBwZXJtaXNzaW9uID0gYXdhaXQgUHVzaE5vdGlmaWNhdGlvbnMucmVxdWVzdFBlcm1pc3Npb25zKCk7XG4gICAgaWYgKHBlcm1pc3Npb24ucmVjZWl2ZSAhPT0gJ2dyYW50ZWQnKSByZXR1cm4gZmFsc2U7XG4gICAgYXdhaXQgUHVzaE5vdGlmaWNhdGlvbnMucmVnaXN0ZXIoKTtcbiAgICByZXR1cm4gdHJ1ZTtcbiAgfVxuXG4gIHByaXZhdGUgYXN5bmMgaW5pdGlhbGl6ZSgpOiBQcm9taXNlPHZvaWQ+IHtcbiAgICBpZiAodGhpcy5saXN0ZW5lcnNSZWFkeSkge1xuICAgICAgY29uc3QgcGVybWlzc2lvbiA9IGF3YWl0IFB1c2hOb3RpZmljYXRpb25zLmNoZWNrUGVybWlzc2lvbnMoKTtcbiAgICAgIGlmIChwZXJtaXNzaW9uLnJlY2VpdmUgPT09ICdncmFudGVkJykgYXdhaXQgUHVzaE5vdGlmaWNhdGlvbnMucmVnaXN0ZXIoKTtcbiAgICAgIHJldHVybjtcbiAgICB9XG4gICAgdGhpcy5saXN0ZW5lcnNSZWFkeSA9IHRydWU7XG4gICAgdGhpcy5saXN0ZW5lcnMucHVzaChhd2FpdCBQdXNoTm90aWZpY2F0aW9ucy5hZGRMaXN0ZW5lcigncmVnaXN0cmF0aW9uJywgKHsgdmFsdWUgfSkgPT4gdGhpcy5yZWdpc3RlclRva2VuKHZhbHVlKSkpO1xuICAgIHRoaXMubGlzdGVuZXJzLnB1c2goYXdhaXQgUHVzaE5vdGlmaWNhdGlvbnMuYWRkTGlzdGVuZXIoJ3JlZ2lzdHJhdGlvbkVycm9yJywgKCkgPT4geyB0aGlzLnJlZ2lzdGVyZWRUb2tlbiA9ICcnOyB9KSk7XG4gICAgdGhpcy5saXN0ZW5lcnMucHVzaChhd2FpdCBQdXNoTm90aWZpY2F0aW9ucy5hZGRMaXN0ZW5lcigncHVzaE5vdGlmaWNhdGlvbkFjdGlvblBlcmZvcm1lZCcsICh7IG5vdGlmaWNhdGlvbiB9KSA9PiB7XG4gICAgICBjb25zdCBhY3Rpb25VcmwgPSBTdHJpbmcobm90aWZpY2F0aW9uLmRhdGE/LlsnYWN0aW9uVXJsJ10gPz8gbm90aWZpY2F0aW9uLmRhdGE/LlsnQWN0aW9uVXJsJ10gPz8gJycpO1xuICAgICAgaWYgKGFjdGlvblVybC5zdGFydHNXaXRoKCcvY2hhdCcpKSB2b2lkIHRoaXMucm91dGVyLm5hdmlnYXRlQnlVcmwoYWN0aW9uVXJsKTtcbiAgICB9KSk7XG4gICAgY29uc3QgcGVybWlzc2lvbiA9IGF3YWl0IFB1c2hOb3RpZmljYXRpb25zLmNoZWNrUGVybWlzc2lvbnMoKTtcbiAgICBpZiAocGVybWlzc2lvbi5yZWNlaXZlID09PSAnZ3JhbnRlZCcpIGF3YWl0IFB1c2hOb3RpZmljYXRpb25zLnJlZ2lzdGVyKCk7XG4gIH1cblxuICBwcml2YXRlIHJlZ2lzdGVyVG9rZW4odG9rZW46IHN0cmluZyk6IHZvaWQge1xuICAgIGNvbnN0IG5vcm1hbGl6ZWQgPSB0b2tlbi50cmltKCk7XG4gICAgaWYgKCFub3JtYWxpemVkIHx8IG5vcm1hbGl6ZWQgPT09IHRoaXMucmVnaXN0ZXJlZFRva2VuIHx8ICF0aGlzLmF1dGguaXNBdXRoZW50aWNhdGVkKCkpIHJldHVybjtcbiAgICBjb25zdCBwbGF0Zm9ybSA9IENhcGFjaXRvci5nZXRQbGF0Zm9ybSgpO1xuICAgIGlmIChwbGF0Zm9ybSAhPT0gJ2FuZHJvaWQnICYmIHBsYXRmb3JtICE9PSAnaW9zJykgcmV0dXJuO1xuICAgIHRoaXMuaHR0cC5wb3N0KGAke2FwcENvbmZpZ1ZhbHVlcy5hcGlCYXNlVXJsfS9ub3RpZmljYXRpb25zL3B1c2gvZGV2aWNlc2AsIHtcbiAgICAgIHRva2VuOiBub3JtYWxpemVkLFxuICAgICAgcGxhdGZvcm0sXG4gICAgICBkZXZpY2VOYW1lOiBgJHtwbGF0Zm9ybSA9PT0gJ2lvcycgPyAnaU9TJyA6ICdBbmRyb2lkJ30gwrcgJHtuYXZpZ2F0b3IudXNlckFnZW50LnNsaWNlKDAsIDEyMCl9YFxuICAgIH0pLnN1YnNjcmliZSh7XG4gICAgICBuZXh0OiAoKSA9PiB7IHRoaXMucmVnaXN0ZXJlZFRva2VuID0gbm9ybWFsaXplZDsgfSxcbiAgICAgIGVycm9yOiAoKSA9PiB7IHRoaXMucmVnaXN0ZXJlZFRva2VuID0gJyc7IH1cbiAgICB9KTtcbiAgfVxufVxuIl0sIm1hcHBpbmdzIjoiOzs7Ozs7Ozs7OztBQUFBLFNBQXdCLFdBQWtDLE9BQU8sUUFBUSxRQUFRLGlCQUFpQjs7Ozs7O0FBNkIxRSxJQUFBLCtCQUFBLEdBQUEsS0FBQSxDQUFBO0FBQWlCLElBQUEsb0JBQUEsR0FBQSx1QkFBQTtBQUFnQixJQUFBLDZCQUFBOzs7OztBQUNuQyxJQUFBLCtCQUFBLEdBQUEsS0FBQSxDQUFBO0FBQWdCLElBQUEsb0JBQUEsQ0FBQTtBQUFhLElBQUEsNkJBQUE7Ozs7QUFBYixJQUFBLHVCQUFBO0FBQUEsSUFBQSwrQkFBQSxPQUFBLE1BQUEsQ0FBQTs7O0FBNUJoQyxTQUFVLFdBQVcsT0FBZSxRQUFnQixVQUFrQixNQUFZO0FBQ3RGLFFBQU0sVUFBVSxLQUFLLElBQUksV0FBVyxHQUFHLE1BQU07QUFDN0MsUUFBTSxJQUFJLFVBQVUsU0FBUyxPQUFPLElBQUksVUFBVSxRQUFRO0FBQzFELFFBQU0sUUFBUSxNQUFNLEtBQUssSUFBSSxHQUFHLENBQUMsSUFBSSxLQUFLLElBQUksR0FBRyxLQUFLLElBQUksR0FBRyxJQUFJLENBQUM7QUFDbEUsU0FBTyxFQUFFLE9BQU8sR0FBRyxLQUFLLElBQUksSUFBSSxJQUFJLFFBQVEsT0FBTyxDQUFDLEdBQUcsR0FBRyxLQUFLLElBQUksSUFBSSxJQUFJLFFBQVEsT0FBTyxDQUFDLEVBQUM7QUFDOUY7QUFFTSxTQUFVLGtCQUNkLEdBQ0EsR0FDQSxRQUFzRDtBQUV0RCxTQUFPO0lBQ0wsR0FBRyxLQUFLLElBQUksQ0FBQyxPQUFPLEdBQUcsS0FBSyxJQUFJLE9BQU8sR0FBRyxDQUFDLENBQUM7SUFDNUMsR0FBRyxLQUFLLElBQUksQ0FBQyxPQUFPLEdBQUcsS0FBSyxJQUFJLE9BQU8sR0FBRyxDQUFDLENBQUM7O0FBRWhEO0FBa0NNLElBQU8sb0NBQVAsTUFBTyxtQ0FBcUU7RUFDdkUsU0FBUyxNQUFNOzs7Ozs7RUFDZixRQUFRO0lBQU07Ozs7OztFQUNkLGVBQWU7SUFBTTs7Ozs7O0VBQ3JCLFVBQVUsT0FBYTtFQUN2QixZQUFZLE9BQVc7RUFDdkIsU0FBUyxVQUFVO0lBQXdDOzs7Ozs7RUFDM0QsVUFBVSxVQUFVO0lBQXdDOzs7Ozs7RUFDNUQsVUFBVTtJQUFPOzs7Ozs7RUFDakIsUUFBUTtJQUFPOzs7Ozs7RUFDZixRQUFRO0lBQU87Ozs7OztFQUN4QixPQUFPO0VBQ1AsV0FBVztFQUNYLElBQUk7RUFDSixJQUFJO0VBQ0k7RUFDQTtFQUNBO0VBQ0EsWUFBWTtFQUVwQixrQkFBdUI7QUFDckIsU0FBSyxTQUFTLFNBQVMseUJBQXlCLGNBQWMsU0FBUyxnQkFBZ0I7QUFDdkYsU0FBSyxPQUFNLEVBQUcsY0FBYyxVQUFTO0FBQ3JDLFVBQU0sUUFBUSxLQUFLLFFBQVEsSUFBSSxNQUFLO0FBQ3BDLFVBQU0sU0FBUyxNQUFLO0FBQ2xCLFVBQUksS0FBSztBQUFXO0FBQ3BCLFdBQUssUUFBUSxJQUFJLEtBQUs7QUFBRyxXQUFLLE1BQU0sSUFBSSxJQUFJO0FBQUcsV0FBSyxNQUFLO0lBQzNEO0FBQ0EsVUFBTSxVQUFVLE1BQUs7QUFBRyxVQUFJLENBQUMsS0FBSyxXQUFXO0FBQUUsYUFBSyxRQUFRLElBQUksS0FBSztBQUFHLGFBQUssTUFBTSxJQUFJLG9EQUFvRDtNQUFHO0lBQUU7QUFDaEosVUFBTSxNQUFNLEtBQUssT0FBTTtFQUN6QjtFQUNBLGNBQW1CO0FBQ2pCLFNBQUssWUFBWTtBQUNqQixRQUFJLEtBQUssT0FBTztBQUFFLFdBQUssTUFBTSxTQUFTO0FBQU0sV0FBSyxNQUFNLFVBQVU7QUFBTSxXQUFLLE1BQU0sTUFBTTtJQUFJO0FBQzVGLFNBQUssT0FBTSxFQUFHLGNBQWMsTUFBSztBQUNqQyxRQUFJLEtBQUssUUFBUTtBQUFhLFdBQUssT0FBTyxNQUFNLEVBQUUsZUFBZSxLQUFJLENBQUU7RUFDekU7RUFDQSxRQUFhO0FBQUcsU0FBSyxPQUFPO0FBQUcsU0FBSyxXQUFXO0FBQUcsU0FBSyxJQUFJO0FBQUcsU0FBSyxJQUFJO0FBQUcsU0FBSyxLQUFJO0VBQUk7RUFDdkYsT0FBTyxTQUFzQjtBQUMzQixTQUFLLFlBQVksS0FBSyxXQUFXLFVBQVUsT0FBTztBQUNsRCxTQUFLLElBQUk7QUFDVCxTQUFLLElBQUk7QUFDVCxTQUFLLEtBQUk7RUFDWDtFQUNBLFFBQVEsT0FBbUI7QUFBRyxTQUFLLE9BQU8sT0FBUSxNQUFNLE9BQTRCLEtBQUs7QUFBRyxTQUFLLEtBQUk7RUFBSTtFQUN6RyxPQUFZO0FBQ1YsVUFBTSxRQUFRLEtBQUs7QUFDbkIsUUFBSSxDQUFDLFNBQVMsQ0FBQyxLQUFLLE1BQUs7QUFBSTtBQUM3QixVQUFNLFNBQVMsV0FBVyxNQUFNLGNBQWMsTUFBTSxlQUFlLEtBQUssVUFBVSxLQUFLLElBQUk7QUFDM0YsVUFBTSxXQUFXLGtCQUFrQixLQUFLLEdBQUcsS0FBSyxHQUFHLE1BQU07QUFDekQsU0FBSyxJQUFJLFNBQVM7QUFBRyxTQUFLLElBQUksU0FBUztBQUN2QyxVQUFNLFVBQVUsS0FBSyxRQUFPLEVBQUcsY0FBYyxXQUFXLElBQUk7QUFDNUQsUUFBSSxDQUFDLFNBQVM7QUFBRSxXQUFLLE1BQU0sSUFBSSxLQUFLO0FBQUcsV0FBSyxNQUFNLElBQUksaURBQWlEO0FBQUc7SUFBUTtBQUNsSCxZQUFRLFVBQVUsR0FBRyxHQUFHLEtBQUssR0FBRztBQUNoQyxZQUFRLEtBQUk7QUFBSSxZQUFRLFVBQVUsTUFBTSxLQUFLLEdBQUcsTUFBTSxLQUFLLENBQUM7QUFBRyxZQUFRLE9BQU8sS0FBSyxXQUFXLEtBQUssS0FBSyxHQUFHO0FBQUcsWUFBUSxNQUFNLE9BQU8sT0FBTyxPQUFPLEtBQUs7QUFDdEosWUFBUSxVQUFVLE9BQU8sQ0FBQyxNQUFNLGVBQWUsR0FBRyxDQUFDLE1BQU0sZ0JBQWdCLENBQUM7QUFBRyxZQUFRLFFBQU87RUFDOUY7RUFDQSxVQUFVLE9BQTBCO0FBQ2xDLFFBQUksQ0FBQyxLQUFLLE1BQUssS0FBTSxLQUFLLFdBQVcsTUFBTSxXQUFXO0FBQUc7QUFDekQsU0FBSyxRQUFPLEVBQUcsY0FBYyxrQkFBa0IsTUFBTSxTQUFTO0FBQzlELFNBQUssVUFBVSxFQUFFLElBQUksTUFBTSxXQUFXLEdBQUcsTUFBTSxTQUFTLEdBQUcsTUFBTSxRQUFPO0VBQzFFO0VBQ0EsS0FBSyxPQUEwQjtBQUM3QixRQUFJLENBQUMsS0FBSyxXQUFXLEtBQUssUUFBUSxPQUFPLE1BQU07QUFBVztBQUMxRCxVQUFNLFFBQVEsTUFBTSxLQUFLLFFBQU8sRUFBRyxjQUFjLHNCQUFxQixFQUFHO0FBQ3pFLFNBQUssTUFBTSxNQUFNLFVBQVUsS0FBSyxRQUFRLEtBQUs7QUFBTyxTQUFLLE1BQU0sTUFBTSxVQUFVLEtBQUssUUFBUSxLQUFLO0FBQ2pHLFNBQUssVUFBVSxFQUFFLElBQUksTUFBTSxXQUFXLEdBQUcsTUFBTSxTQUFTLEdBQUcsTUFBTSxRQUFPO0FBQUksU0FBSyxLQUFJO0VBQ3ZGO0VBQ0EsVUFBZTtBQUFHLFNBQUssVUFBVTtFQUFXO0VBQzVDLGFBQWEsT0FBMkI7QUFDdEMsVUFBTSxRQUEwQyxFQUFFLFdBQVcsQ0FBQyxJQUFJLENBQUMsR0FBRyxZQUFZLENBQUMsR0FBRyxDQUFDLEdBQUcsU0FBUyxDQUFDLEdBQUcsRUFBRSxHQUFHLFdBQVcsQ0FBQyxHQUFHLENBQUMsRUFBQztBQUM3SCxVQUFNLE9BQU8sTUFBTSxNQUFNLEdBQUc7QUFBRyxRQUFJLENBQUMsUUFBUSxDQUFDLEtBQUssTUFBSztBQUFJO0FBQzNELFVBQU0sZUFBYztBQUFJLFVBQU0sT0FBTyxNQUFNLFdBQVcsS0FBSztBQUFHLFNBQUssS0FBSyxLQUFLLENBQUMsSUFBSTtBQUFNLFNBQUssS0FBSyxLQUFLLENBQUMsSUFBSTtBQUFNLFNBQUssS0FBSTtFQUM3SDtFQUNBLFFBQWE7QUFDWCxRQUFJLENBQUMsS0FBSyxNQUFLO0FBQUk7QUFDbkIsUUFBSTtBQUFFLFdBQUssUUFBUSxLQUFLLEtBQUssUUFBTyxFQUFHLGNBQWMsVUFBVSxXQUFXLENBQUM7SUFBRyxRQUN4RTtBQUFFLFdBQUssTUFBTSxJQUFJLDJEQUEyRDtJQUFHO0VBQ3ZGO0VBQ0EsVUFBVSxPQUEyQjtBQUNuQyxRQUFJLE1BQU0sUUFBUTtBQUFPO0FBQ3pCLFVBQU0sV0FBVyxNQUFNLEtBQUssS0FBSyxPQUFNLEVBQUcsY0FBYyxpQkFBOEIsMkRBQTJELENBQUM7QUFDbEosVUFBTSxRQUFRLFNBQVMsQ0FBQyxHQUFHLE9BQU8sU0FBUyxTQUFTLFNBQVMsQ0FBQztBQUM5RCxRQUFJLE1BQU0sWUFBWSxTQUFTLGtCQUFrQixPQUFPO0FBQUUsWUFBTSxlQUFjO0FBQUksWUFBTSxNQUFLO0lBQUksV0FDeEYsQ0FBQyxNQUFNLFlBQVksU0FBUyxrQkFBa0IsTUFBTTtBQUFFLFlBQU0sZUFBYztBQUFJLGFBQU8sTUFBSztJQUFJO0VBQ3pHOztxQ0FyRlcsb0NBQWlDO0VBQUE7NEVBQWpDLG9DQUFpQyxXQUFBLENBQUEsQ0FBQSxpQ0FBQSxDQUFBLEdBQUEsV0FBQSxTQUFBLHdDQUFBLElBQUEsS0FBQTtBQUFBLFFBQUEsS0FBQSxHQUFBOzs7Ozs7Ozs7QUE1QjFDLE1BQUEsK0JBQUEsR0FBQSxVQUFBLEdBQUEsQ0FBQTtBQUFxRCxNQUFBLDJCQUFBLFVBQUEsU0FBQSxvRUFBQSxRQUFBO0FBQUEsUUFBQSwyQkFBQSxHQUFBO0FBQVUsZUFBQSxlQUFBO0FBQXVCLGVBQUEseUJBQUUsSUFBQSxVQUFBLEtBQUEsQ0FBZ0I7TUFBQSxDQUFBLEVBQUMsV0FBQSxTQUFBLHFFQUFBLFFBQUE7QUFBQSxlQUFZLElBQUEsVUFBQSxNQUFBO01BQWlCLENBQUE7QUFDcEksTUFBQSwrQkFBQSxHQUFBLE1BQUEsQ0FBQTtBQUE0QixNQUFBLG9CQUFBLENBQUE7QUFBYSxNQUFBLDZCQUFBO0FBQ3pDLE1BQUEsK0JBQUEsR0FBQSxLQUFBLENBQUE7QUFBMEIsTUFBQSxvQkFBQSxHQUFBLDREQUFBO0FBQTBELE1BQUEsNkJBQUE7QUFDcEYsTUFBQSwrQkFBQSxHQUFBLFVBQUEsR0FBQSxDQUFBO0FBQ0UsTUFBQSwyQkFBQSxlQUFBLFNBQUEseUVBQUEsUUFBQTtBQUFBLGVBQWUsSUFBQSxVQUFBLE1BQUE7TUFBaUIsQ0FBQSxFQUFDLGVBQUEsU0FBQSx5RUFBQSxRQUFBO0FBQUEsZUFBZ0IsSUFBQSxLQUFBLE1BQUE7TUFBWSxDQUFBLEVBQUMsYUFBQSxTQUFBLHlFQUFBO0FBQUEsZUFBYyxJQUFBLFFBQUE7TUFBUyxDQUFBLEVBQUMsaUJBQUEsU0FBQSw2RUFBQTtBQUFBLGVBQWtCLElBQUEsUUFBQTtNQUFTLENBQUEsRUFBQyxzQkFBQSxTQUFBLGtGQUFBO0FBQUEsZUFBdUIsSUFBQSxRQUFBO01BQVMsQ0FBQSxFQUFDLFdBQUEsU0FBQSxxRUFBQSxRQUFBO0FBQUEsZUFBWSxJQUFBLGFBQUEsTUFBQTtNQUFvQixDQUFBO0FBQUUsTUFBQSw2QkFBQTtBQUN2TCxNQUFBLGlDQUFBLEdBQUEsMERBQUEsR0FBQSxHQUFBLEtBQUEsQ0FBQTtBQUNBLE1BQUEsaUNBQUEsR0FBQSwwREFBQSxHQUFBLEdBQUEsS0FBQSxDQUFBO0FBQ0EsTUFBQSwrQkFBQSxJQUFBLE9BQUE7QUFBTyxNQUFBLG9CQUFBLElBQUEsT0FBQTtBQUFLLE1BQUEsK0JBQUEsSUFBQSxTQUFBLENBQUE7QUFBcUYsTUFBQSwyQkFBQSxTQUFBLFNBQUEsbUVBQUEsUUFBQTtBQUFBLGVBQVMsSUFBQSxRQUFBLE1BQUE7TUFBZSxDQUFBO0FBQTdHLE1BQUEsNkJBQUEsRUFBaUg7QUFDN0gsTUFBQSwrQkFBQSxJQUFBLE9BQUEsQ0FBQSxFQUFzQixJQUFBLFVBQUEsRUFBQTtBQUN3QixNQUFBLDJCQUFBLFNBQUEsU0FBQSxzRUFBQTtBQUFBLGVBQVMsSUFBQSxPQUFBLEdBQVU7TUFBQyxDQUFBO0FBQUUsTUFBQSxvQkFBQSxJQUFBLGFBQUE7QUFBVyxNQUFBLDZCQUFBO0FBQzdFLE1BQUEsK0JBQUEsSUFBQSxVQUFBLEVBQUE7QUFBNEMsTUFBQSwyQkFBQSxTQUFBLFNBQUEsc0VBQUE7QUFBQSxlQUFTLElBQUEsT0FBTyxFQUFFO01BQUMsQ0FBQTtBQUFFLE1BQUEsb0JBQUEsSUFBQSxjQUFBO0FBQVksTUFBQSw2QkFBQTtBQUM3RSxNQUFBLCtCQUFBLElBQUEsVUFBQSxFQUFBO0FBQTRDLE1BQUEsMkJBQUEsU0FBQSxTQUFBLHNFQUFBO0FBQUEsZUFBUyxJQUFBLE1BQUE7TUFBTyxDQUFBO0FBQUUsTUFBQSxvQkFBQSxJQUFBLE9BQUE7QUFBSyxNQUFBLDZCQUFBLEVBQVM7QUFFOUUsTUFBQSwrQkFBQSxJQUFBLFFBQUEsRUFBUSxJQUFBLFVBQUEsRUFBQTtBQUFzQixNQUFBLDJCQUFBLFNBQUEsU0FBQSxzRUFBQTtBQUFBLGVBQVMsSUFBQSxVQUFBLEtBQUE7TUFBZ0IsQ0FBQTtBQUFFLE1BQUEsb0JBQUEsSUFBQSxRQUFBO0FBQU0sTUFBQSw2QkFBQTtBQUFTLE1BQUEsK0JBQUEsSUFBQSxVQUFBLEVBQUE7QUFBMEQsTUFBQSwyQkFBQSxTQUFBLFNBQUEsc0VBQUE7QUFBQSxlQUFTLElBQUEsTUFBQTtNQUFPLENBQUE7QUFBRSxNQUFBLG9CQUFBLElBQUEsT0FBQTtBQUFLLE1BQUEsNkJBQUEsRUFBUyxFQUFTOzs7QUFaL0ksTUFBQSx1QkFBQSxDQUFBO0FBQUEsTUFBQSwrQkFBQSxJQUFBLE1BQUEsQ0FBQTtBQUVzQyxNQUFBLHVCQUFBLENBQUE7O0FBRWxFLE1BQUEsdUJBQUEsQ0FBQTtBQUFBLE1BQUEsMkJBQUEsSUFBQSxRQUFBLElBQUEsSUFBQSxFQUFBO0FBQ0EsTUFBQSx1QkFBQTtBQUFBLE1BQUEsMkJBQUEsSUFBQSxNQUFBLElBQUEsSUFBQSxFQUFBO0FBQzRELE1BQUEsdUJBQUEsQ0FBQTtBQUFBLE1BQUEsMkJBQUEsU0FBQSxJQUFBLElBQUEsRUFBYyxZQUFBLENBQUEsSUFBQSxNQUFBLENBQUE7QUFFbEQsTUFBQSx1QkFBQSxDQUFBO0FBQUEsTUFBQSwyQkFBQSxZQUFBLENBQUEsSUFBQSxNQUFBLENBQUE7QUFDQSxNQUFBLHVCQUFBLENBQUE7QUFBQSxNQUFBLDJCQUFBLFlBQUEsQ0FBQSxJQUFBLE1BQUEsQ0FBQTtBQUNBLE1BQUEsdUJBQUEsQ0FBQTtBQUFBLE1BQUEsMkJBQUEsWUFBQSxDQUFBLElBQUEsTUFBQSxDQUFBO0FBRW9GLE1BQUEsdUJBQUEsQ0FBQTtBQUFBLE1BQUEsMkJBQUEsWUFBQSxDQUFBLElBQUEsTUFBQSxDQUFBOzs7OzsrRUFlckcsbUNBQWlDLENBQUE7VUFoQzdDO3VCQUNXLG1DQUFpQyxZQUMvQixNQUFJLFVBQ047Ozs7Ozs7Ozs7Ozs7Ozs7S0FnQlQsUUFBQSxDQUFBLGlyREFBQSxFQUFBLENBQUE7MmJBbUJtRSxVQUFRLEVBQUEsVUFBQSxLQUFBLENBQUEsRUFBQSxDQUFBLEdBQUEsU0FBQSxDQUFBLEVBQUEsTUFBQSxjQUFBLE1BQUEsQ0FDUCxXQUFTLEVBQUEsVUFBQSxLQUFBLENBQUEsRUFBQSxDQUFBLEVBQUEsQ0FBQTtBQUFBLEdBQUE7O2dGQVBuRSxtQ0FBaUMsRUFBQSxXQUFBLHFDQUFBLFVBQUEseUVBQUEsWUFBQSxHQUFBLENBQUE7QUFBQSxHQUFBOzs7Ozs7OzhEQUFqQyxtQ0FBaUMsRUFBQSxTQUFBLENBQUEsRUFBQSxHQUFBLENBQUEsU0FBQSxHQUFBLGFBQUEsRUFBQSxDQUFBO0VBQUE7QUFBQSxHQUFBLE9BQUEsY0FBQSxlQUFBLGNBQUEsMENBQUEsS0FBQSxJQUFBLENBQUE7QUFBQSxHQUFBLE9BQUEsY0FBQSxlQUFBLGVBQUEsWUFBQSxPQUFBLFlBQUEsSUFBQSxHQUFBLDRCQUFBLENBQUEsTUFBQSxFQUFBLE9BQUEsTUFBQSwwQ0FBQSxFQUFBLFNBQUEsQ0FBQTtBQUFBLEdBQUE7OztBQ3BEOUM7Ozs7U0FBUyxZQUFZLFFBQVEsY0FBYztBQUMzQyxTQUFTLGtCQUFrQjtBQUMzQixTQUFTLGNBQWM7QUFDdkIsU0FBUyxpQkFBdUM7QUFDaEQsU0FBUyx5QkFBeUI7O0FBSzVCLElBQU8sb0JBQVAsTUFBTyxtQkFBaUI7RUFDWCxPQUFPLE9BQU8sVUFBVTtFQUN4QixPQUFPLE9BQU8sV0FBVztFQUN6QixTQUFTLE9BQU8sTUFBTTtFQUN0QixZQUFvQyxDQUFBO0VBQzdDLGlCQUFpQjtFQUNqQixrQkFBa0I7RUFFMUIsY0FBQTtBQUNFLFdBQU8sTUFBSztBQUNWLFVBQUksQ0FBQyxVQUFVLGlCQUFnQixLQUFNLENBQUMsS0FBSyxLQUFLLGdCQUFlO0FBQUk7QUFDbkUsV0FBSyxLQUFLLFdBQVU7SUFDdEIsQ0FBQztFQUNIO0VBRUEsTUFBTSwrQkFBZ0Q7QUFDcEQsUUFBSSxDQUFDLFVBQVUsaUJBQWdCLEtBQU0sQ0FBQyxLQUFLLEtBQUssZ0JBQWU7QUFBSSxhQUFPO0FBQzFFLFVBQU0sS0FBSyxXQUFVO0FBQ3JCLFFBQUksYUFBYSxNQUFNLGtCQUFrQixpQkFBZ0I7QUFDekQsUUFBSSxXQUFXLFlBQVksWUFBWSxXQUFXLFlBQVk7QUFBeUIsbUJBQWEsTUFBTSxrQkFBa0IsbUJBQWtCO0FBQzlJLFFBQUksV0FBVyxZQUFZO0FBQVcsYUFBTztBQUM3QyxVQUFNLGtCQUFrQixTQUFRO0FBQ2hDLFdBQU87RUFDVDtFQUVBLE1BQWMsYUFBMkI7QUFDdkMsUUFBSSxLQUFLLGdCQUFnQjtBQUN2QixZQUFNQSxjQUFhLE1BQU0sa0JBQWtCLGlCQUFnQjtBQUMzRCxVQUFJQSxZQUFXLFlBQVk7QUFBVyxjQUFNLGtCQUFrQixTQUFRO0FBQ3RFO0lBQ0Y7QUFDQSxTQUFLLGlCQUFpQjtBQUN0QixTQUFLLFVBQVUsS0FBSyxNQUFNLGtCQUFrQixZQUFZLGdCQUFnQixDQUFDLEVBQUUsTUFBSyxNQUFPLEtBQUssY0FBYyxLQUFLLENBQUMsQ0FBQztBQUNqSCxTQUFLLFVBQVUsS0FBSyxNQUFNLGtCQUFrQixZQUFZLHFCQUFxQixNQUFLO0FBQUcsV0FBSyxrQkFBa0I7SUFBSSxDQUFDLENBQUM7QUFDbEgsU0FBSyxVQUFVLEtBQUssTUFBTSxrQkFBa0IsWUFBWSxtQ0FBbUMsQ0FBQyxFQUFFLGFBQVksTUFBTTtBQUM5RyxZQUFNLFlBQVksT0FBTyxhQUFhLE9BQU8sV0FBVyxLQUFLLGFBQWEsT0FBTyxXQUFXLEtBQUssRUFBRTtBQUNuRyxVQUFJLFVBQVUsV0FBVyxPQUFPO0FBQUcsYUFBSyxLQUFLLE9BQU8sY0FBYyxTQUFTO0lBQzdFLENBQUMsQ0FBQztBQUNGLFVBQU0sYUFBYSxNQUFNLGtCQUFrQixpQkFBZ0I7QUFDM0QsUUFBSSxXQUFXLFlBQVk7QUFBVyxZQUFNLGtCQUFrQixTQUFRO0VBQ3hFO0VBRVEsY0FBYyxPQUFvQjtBQUN4QyxVQUFNLGFBQWEsTUFBTSxLQUFJO0FBQzdCLFFBQUksQ0FBQyxjQUFjLGVBQWUsS0FBSyxtQkFBbUIsQ0FBQyxLQUFLLEtBQUssZ0JBQWU7QUFBSTtBQUN4RixVQUFNLFdBQVcsVUFBVSxZQUFXO0FBQ3RDLFFBQUksYUFBYSxhQUFhLGFBQWE7QUFBTztBQUNsRCxTQUFLLEtBQUssS0FBSyxHQUFHLGdCQUFnQixVQUFVLCtCQUErQjtNQUN6RSxPQUFPO01BQ1A7TUFDQSxZQUFZLEdBQUcsYUFBYSxRQUFRLFFBQVEsU0FBUyxTQUFNLFVBQVUsVUFBVSxNQUFNLEdBQUcsR0FBRyxDQUFDO0tBQzdGLEVBQUUsVUFBVTtNQUNYLE1BQU0sTUFBSztBQUFHLGFBQUssa0JBQWtCO01BQVk7TUFDakQsT0FBTyxNQUFLO0FBQUcsYUFBSyxrQkFBa0I7TUFBSTtLQUMzQztFQUNIOztxQ0F2RFcsb0JBQWlCO0VBQUE7Z0ZBQWpCLG9CQUFpQixTQUFqQixtQkFBaUIsV0FBQSxZQURKLE9BQU0sQ0FBQTs7O2dGQUNuQixtQkFBaUIsQ0FBQTtVQUQ3QjtXQUFXLEVBQUUsWUFBWSxPQUFNLENBQUU7OzsiLCJuYW1lcyI6WyJwZXJtaXNzaW9uIl0sImRlYnVnSWQiOiJmYjkzZjM4Zi0wMjZhLTU1YzctYmFlNi01NzlhNTEwMjJhMDkifQ==

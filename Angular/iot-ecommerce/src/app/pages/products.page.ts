@@ -51,7 +51,8 @@ type ProductSectionId =
               }
             </button>
             <div class="products-head-text">
-              <h2>{{ headerTitle() }}</h2>
+              <div class="catalog-breadcrumb"><a href="/" (click)="goHome();$event.preventDefault()">Home</a>@if (selectedCategory(); as category) {@if (openedFromCategories()) { <span>/</span><a href="/categories" (click)="goToCategories();$event.preventDefault()">{{ selectedCatalogType()==='software'?'Software':'Hardware' }} Categories</a> }<span>/</span><b aria-current="page">{{ category.title }}</b>}</div>
+              <div class="catalog-title-line"><h2>{{ headerTitle() }}</h2><span class="catalog-count">{{ filteredProducts().length }} Products</span></div>
             </div>
             <button
               type="button"
@@ -65,28 +66,28 @@ type ProductSectionId =
           </div>
            <nav class="products-subnav" aria-label="Product sections">
              @if (categoryOnly()) {
-               <button type="button" class="subnav-link" data-section="category-overview" [class.active]="activeSectionId() === 'category-overview'" (click)="scrollToSection('category-overview')">Overview</button>
+               @if (hasWhatWeOffer()) { <a href="#category-overview" class="subnav-link" data-section="category-overview" [class.active]="activeSectionId() === 'category-overview'" (click)="scrollToSection('category-overview');$event.preventDefault()">Overview</a> }
                @if (hasCategoryProducts()) {
-                 <button type="button" class="subnav-link" data-section="product-list" [class.active]="activeSectionId() === 'product-list'" (click)="scrollToSection('product-list')">Product List</button>
+                 <a href="#product-list" class="subnav-link" data-section="product-list" [class.active]="activeSectionId() === 'product-list'" (click)="scrollToSection('product-list');$event.preventDefault()">Product List <b>{{ filteredProducts().length }}</b></a>
                }
                @if (hasWhatWeOffer()) {
-                 <button type="button" class="subnav-link" data-section="what-we-offer" [class.active]="activeSectionId() === 'what-we-offer'" (click)="scrollToSection('what-we-offer')">What We Offer</button>
+                 <a href="#what-we-offer" class="subnav-link" data-section="what-we-offer" [class.active]="activeSectionId() === 'what-we-offer'" (click)="scrollToSection('what-we-offer');$event.preventDefault()">What We Offer</a>
                }
                @if (hasTools()) {
-                 <button type="button" class="subnav-link" data-section="tools" [class.active]="activeSectionId() === 'tools'" (click)="scrollToSection('tools')">Tools</button>
+                 <a href="#tools" class="subnav-link" data-section="tools" [class.active]="activeSectionId() === 'tools'" (click)="scrollToSection('tools');$event.preventDefault()">Tools</a>
                }
                @if (hasWatchVideos()) {
-                 <button type="button" class="subnav-link" data-section="watch-video" [class.active]="activeSectionId() === 'watch-video'" (click)="scrollToSection('watch-video')">Watch Video</button>
+                 <a href="#watch-video" class="subnav-link" data-section="watch-video" [class.active]="activeSectionId() === 'watch-video'" (click)="scrollToSection('watch-video');$event.preventDefault()">Watch Video</a>
                }
                @if (hasDownloads()) {
-                 <button type="button" class="subnav-link" data-section="download" [class.active]="activeSectionId() === 'download'" (click)="scrollToSection('download')">Download</button>
+                 <a href="#download" class="subnav-link" data-section="download" [class.active]="activeSectionId() === 'download'" (click)="scrollToSection('download');$event.preventDefault()">Download</a>
                }
                @if (hasSoftware()) {
-                 <button type="button" class="subnav-link" data-section="software" [class.active]="activeSectionId() === 'software'" (click)="scrollToSection('software')">Software</button>
+                 <a href="#software" class="subnav-link" data-section="software" [class.active]="activeSectionId() === 'software'" (click)="scrollToSection('software');$event.preventDefault()">Software</a>
                }
-               <button type="button" class="subnav-link" data-section="contact-sales" [class.active]="activeSectionId() === 'contact-sales'" (click)="scrollToSection('contact-sales')">Contact Sales</button>
+               <a href="#contact-sales" class="subnav-link" data-section="contact-sales" [class.active]="activeSectionId() === 'contact-sales'" (click)="scrollToSection('contact-sales');$event.preventDefault()">Contact Sales</a>
                @if (hasRelatedLinks()) {
-                 <button type="button" class="subnav-link" data-section="related-links" [class.active]="activeSectionId() === 'related-links'" (click)="scrollToSection('related-links')">Related Links</button>
+                 <a href="#related-links" class="subnav-link" data-section="related-links" [class.active]="activeSectionId() === 'related-links'" (click)="scrollToSection('related-links');$event.preventDefault()">Related Links</a>
                }
              }
              <span class="subnav-indicator" aria-hidden="true"></span>
@@ -228,7 +229,7 @@ type ProductSectionId =
       <div class="products-layout">
         <div class="content-area">
           @if (categoryOnly() && selectedCategory(); as category) {
-            <section id="category-overview" class="products-section category-overview">
+            @if (hasWhatWeOffer()) { <section id="category-overview" class="products-section category-overview">
               <div class="overview-card">
                 <div class="overview-media">
                   <img [src]="categoryImageSrc(category)" [alt]="category.title" loading="lazy" />
@@ -252,7 +253,7 @@ type ProductSectionId =
                   }
                 </div>
               </div>
-            </section>
+            </section> }
 
             @if (hasWhatWeOffer()) {
               <section id="what-we-offer" class="products-section intro-section">
@@ -313,19 +314,20 @@ type ProductSectionId =
               </section>
             }
 
-            <section id="product-list" class="products-section">
-              <h3>Product List</h3>
+            <section id="product-list" class="products-section catalog-tab-section" aria-labelledby="product-list-title">
+              <h3 id="product-list-title" class="section-title">Product List</h3>
               <div class="product-list-layout">
-                <aside class="sidebar">
+                <aside class="sidebar" [class.collapsed]="!filterPanelOpen()">
                   <div class="sidebar-head">
-                    <h3>Filters</h3>
+                    <a href="#filters" role="button" class="filter-toggle" (click)="filterPanelOpen.set(!filterPanelOpen());$event.preventDefault()" [attr.aria-expanded]="filterPanelOpen()" aria-label="Open or close filters"><span class="filter-menu-icon"><i></i><i></i><i></i></span><b>Filters</b></a>
                     <button type="button" class="reset-btn" (click)="resetFilters()">Reset</button>
                   </div>
-                  <ng-container [ngTemplateOutlet]="filtersFields"></ng-container>
+                  @if (filterPanelOpen()) { <ng-container [ngTemplateOutlet]="filtersFields"></ng-container> }
                 </aside>
 
                 <div class="product-list-area">
                   <div class="top-controls">
+                    <a href="#filters" role="button" class="desktop-filter-menu" (click)="filterPanelOpen.set(!filterPanelOpen());$event.preventDefault()" [attr.aria-expanded]="filterPanelOpen()"><span class="filter-menu-icon"><i></i><i></i><i></i></span><b>Filters</b></a>
                     <label class="product-search-control">
                       <span class="sr-only">Search products</span>
                       <input
@@ -359,7 +361,7 @@ type ProductSectionId =
 
                   <div class="mobile-filter-sort" aria-label="Product filters and sorting">
                     <button type="button" class="mobile-filter-button" (click)="toggleMobileMenu()">
-                      <span aria-hidden="true">☷</span> Filter &amp; Sort
+                      <span class="filter-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span> Filter &amp; Sort
                     </button>
                     <label class="mobile-sort-control">
                       <span>Sort:</span>
@@ -368,6 +370,11 @@ type ProductSectionId =
                           <option [value]="sortOption.value">{{ sortOption.label }}</option>
                         }
                       </select>
+                    </label>
+                    <label class="mobile-compare-control">
+                      <span>Compare</span>
+                      <span class="switch-wrap"><input type="checkbox" [ngModel]="compareEnabled()" (ngModelChange)="setCompareEnabled(!!$event)" /><span class="switch-slider"></span></span>
+                      <b>{{ compareEnabled() ? 'ON' : 'OFF' }}</b>
                     </label>
                   </div>
 
@@ -426,12 +433,19 @@ type ProductSectionId =
                               <span>Compare</span>
                             </label>
                           }
+                          <span class="product-kicker">{{ product.interfaceTypes[0] || product.productCategoryName || 'Enterprise Product' }}</span>
                           <img class="product-logo" [src]="logoSrc(product)" [alt]="product.title" loading="lazy" />
                           <h3>{{ product.title }}</h3>
+                          @if (selectedCatalogType() !== 'software') {
+                            <p class="product-summary">{{ product.shortDescription || product.productDescription || 'Enterprise-ready product with dependable performance and flexible deployment options.' }}</p>
+                          }
+                          <div class="product-tags">@for (tag of product.sensorTypes.slice(0, 2); track tag) { <span>{{ tag }}</span> } @for (tag of product.interfaceTypes.slice(0, 2); track tag) { <span>{{ tag }}</span> }</div>
                           <div class="category-mobile-card-content">
                             <div class="category-mobile-card-copy">
                               <h3>{{ product.title }}</h3>
-                              <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                              @if (selectedCatalogType() !== 'software') {
+                                <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                              }
                               <div class="category-mobile-card-actions">
                                 <label class="category-mobile-compare" (click)="$event.stopPropagation()">
                                   <span>Compare</span>
@@ -448,10 +462,7 @@ type ProductSectionId =
                               </div>
                             </div>
                           </div>
-                          <div class="card-footer">
-                            <span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }} @if (product.isOfferActive) { <small>{{ offerTimeRemaining(product) }}</small> }</span>
-                            <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
-                          </div>
+                          <div class="card-footer"><div class="price-block"><small>Starting from</small><span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span><em>excl. GST</em></div><div class="stock">In Stock</div><div class="card-actions"><button type="button" class="cart-action" (click)="addToCart($event, product)">▢&nbsp; Add to Cart</button></div></div>
                         </article>
                       }
                     </div>
@@ -472,8 +483,8 @@ type ProductSectionId =
               </div>
             </section>
 
-            <section id="contact-sales" class="products-section">
-              <h3>Contact Sales</h3>
+            <section id="contact-sales" class="products-section catalog-tab-section" aria-labelledby="contact-sales-title">
+              <h3 id="contact-sales-title" class="section-title">Contact Sales</h3>
               <button type="button" class="contact-sales-button" (click)="goToContact()">Contact Sales</button>
             </section>
 
@@ -499,19 +510,21 @@ type ProductSectionId =
             }
           } @else {
             @if (isAllProductsMode()) {
-              <section id="product-list" class="products-section">
+              <section id="product-list" class="products-section catalog-tab-section" aria-labelledby="all-product-list-title">
+                <h3 id="all-product-list-title" class="section-title">Product List</h3>
                 <div class="product-list-layout">
-                  <aside class="sidebar">
+                  <aside class="sidebar" [class.collapsed]="!filterPanelOpen()">
                     <div class="sidebar-head">
-                      <h3>Filters</h3>
+                      <a href="#filters" role="button" class="filter-toggle" (click)="filterPanelOpen.set(!filterPanelOpen());$event.preventDefault()" [attr.aria-expanded]="filterPanelOpen()" aria-label="Open or close filters"><span class="filter-menu-icon"><i></i><i></i><i></i></span><b>Filters</b></a>
                       <button type="button" class="reset-btn" (click)="resetFilters()">Reset</button>
                     </div>
-                    <ng-container [ngTemplateOutlet]="filtersFields"></ng-container>
+                    @if (filterPanelOpen()) { <ng-container [ngTemplateOutlet]="filtersFields"></ng-container> }
                   </aside>
 
                   <div class="product-list-area">
                     <h2 class="all-products-title">{{ headerTitle() }}</h2>
                     <div class="top-controls">
+                      <a href="#filters" role="button" class="desktop-filter-menu" (click)="filterPanelOpen.set(!filterPanelOpen());$event.preventDefault()" [attr.aria-expanded]="filterPanelOpen()"><span class="filter-menu-icon"><i></i><i></i><i></i></span><b>Filters</b></a>
                       <label class="product-search-control">
                         <span class="sr-only">Search products</span>
                         <input
@@ -545,7 +558,7 @@ type ProductSectionId =
 
                     <div class="mobile-filter-sort" aria-label="Product filters and sorting">
                       <button type="button" class="mobile-filter-button" (click)="toggleMobileMenu()">
-                        <span aria-hidden="true">☷</span> Filter &amp; Sort
+                        <span class="filter-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span> Filter &amp; Sort
                       </button>
                       <label class="mobile-sort-control">
                         <span>Sort:</span>
@@ -554,6 +567,11 @@ type ProductSectionId =
                             <option [value]="sortOption.value">{{ sortOption.label }}</option>
                           }
                         </select>
+                      </label>
+                      <label class="mobile-compare-control">
+                        <span>Compare</span>
+                        <span class="switch-wrap"><input type="checkbox" [ngModel]="compareEnabled()" (ngModelChange)="setCompareEnabled(!!$event)" /><span class="switch-slider"></span></span>
+                        <b>{{ compareEnabled() ? 'ON' : 'OFF' }}</b>
                       </label>
                     </div>
 
@@ -612,12 +630,19 @@ type ProductSectionId =
                                 <span>Compare</span>
                               </label>
                             }
+                            <span class="product-kicker">{{ product.interfaceTypes[0] || product.productCategoryName || 'Enterprise Product' }}</span>
                             <img class="product-logo" [src]="logoSrc(product)" [alt]="product.title" loading="lazy" />
                             <h3>{{ product.title }}</h3>
+                            @if (selectedCatalogType() !== 'software') {
+                              <p class="product-summary">{{ product.shortDescription || product.productDescription || 'Enterprise-ready product with dependable performance and flexible deployment options.' }}</p>
+                            }
+                            <div class="product-tags">@for (tag of product.sensorTypes.slice(0, 2); track tag) { <span>{{ tag }}</span> } @for (tag of product.interfaceTypes.slice(0, 2); track tag) { <span>{{ tag }}</span> }</div>
                             <div class="category-mobile-card-content">
                               <div class="category-mobile-card-copy">
                                 <h3>{{ product.title }}</h3>
-                                <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                                @if (selectedCatalogType() !== 'software') {
+                                  <p>{{ product.shortDescription || product.productDescription || 'Explore product details and specifications.' }}</p>
+                                }
                                 <div class="category-mobile-card-actions">
                                   <label class="category-mobile-compare" (click)="$event.stopPropagation()">
                                     <span>Compare</span>
@@ -634,10 +659,7 @@ type ProductSectionId =
                                 </div>
                               </div>
                             </div>
-                            <div class="card-footer">
-                              <span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }} @if (product.isOfferActive) { <small>{{ offerTimeRemaining(product) }}</small> }</span>
-                              <button type="button" (click)="addToCart($event, product)">Add to Cart</button>
-                            </div>
+                            <div class="card-footer"><div class="price-block"><small>Starting from</small><span class="price">@if (product.isOfferActive) { <del>{{ normalPrice(product) | currency:'INR':'symbol':'1.0-0' }}</del> } {{ product.price | currency: 'INR':'symbol':'1.0-0' }}</span><em>excl. GST</em></div><div class="stock">In Stock</div><div class="card-actions"><button type="button" class="cart-action" (click)="addToCart($event, product)">▢&nbsp; Add to Cart</button></div></div>
                           </article>
                         }
                       </div>
@@ -2214,6 +2236,84 @@ type ProductSectionId =
         accent-color: #bd0000;
       }
     }
+
+    /* Premium catalogue treatment shared by hardware, software and category views. */
+    .products-shell { background:#f6f8fb; color:#111827; }
+    .products-hero { padding:1.25rem 2.2rem 0; margin:0; background:#f6f8fb; box-shadow:none!important; }
+    .hero-card { padding:1.45rem 1.8rem 0; border:1px solid #dbe3ed; border-radius:16px; background:#fff; box-shadow:none!important; }
+    .catalog-breadcrumb { display:flex;align-items:center;gap:.1rem;margin:0 0 1rem;color:#60718a;font-size:.75rem; }
+    .catalog-breadcrumb a { width:auto!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;color:#60718a!important;font:inherit;text-decoration:none;cursor:pointer; }
+    .catalog-breadcrumb a:hover { color:#34445d!important;text-decoration:underline; }
+    .catalog-breadcrumb b { color:#ff513b;font-weight:800; }
+    .catalog-breadcrumb span { margin:0 .42rem; color:#a2afbf; }
+    .catalog-title-line { display:flex; align-items:center; gap:.75rem; }
+    .catalog-title-line h2 { margin:0; color:#0b101b; font-size:1.65rem; letter-spacing:-.025em; }
+    .catalog-count { padding:.28rem .6rem; border:1px solid #ffc8bf; border-radius:999px; background:#fff1ef; color:#ef412f; font-size:.7rem; font-weight:800; }
+    .products-subnav { margin-top:1.3rem; }
+    .products-subnav .subnav-link { padding-left:0!important;padding-right:0!important;margin-right:2rem!important;border:0!important;border-bottom:2px solid #ff513b!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;filter:none!important;text-shadow:none!important;text-decoration:none!important; }
+    .products-subnav .subnav-link b { display:inline-grid; min-width:22px; height:22px; margin-left:.25rem; place-items:center; border-radius:999px; background:#ffebe7; color:#f0442f; font-size:.68rem; }
+    .products-layout { padding:1.25rem 2.2rem 2.5rem; }
+    .products-section { margin:0 0 1.3rem; }
+    .category-overview { display:block; }
+    #product-list>.section-title { display:block!important;width:100%;max-width:1240px;margin:0 auto 1rem!important;padding:0!important;color:#101827!important;font-size:1.35rem!important;font-weight:800!important;line-height:1.25;text-align:left!important; }
+    #product-list,#contact-sales,#category-overview,#what-we-offer,#tools,#watch-video,#download,#software,#related-links { scroll-margin-top:calc(var(--header-height,5rem) + 1.25rem); }
+    .products-section>.section-title { display:block!important;margin:0 0 1rem!important;padding:0!important;color:#101827!important;font-size:1.35rem!important;font-weight:800!important;line-height:1.25;text-align:left!important; }
+    .product-list-layout { position:relative;grid-template-columns:1fr;gap:1.25rem; }
+    .sidebar { position:absolute;z-index:850;top:68px;left:0;width:min(310px,calc(100vw - 2rem));max-height:min(680px,calc(100vh - var(--header-height,5rem) - 2rem));padding:1rem;overflow:auto;border:1px solid #dbe3ed;border-radius:14px;background:#fff;box-shadow:12px 8px 30px rgba(15,23,42,.16);transform:translateX(0);opacity:1;transition:transform .28s ease,opacity .22s ease; }
+    .sidebar.collapsed { width:min(310px,calc(100vw - 2rem));padding:1rem;transform:translateX(calc(-100% - 2rem));opacity:0;pointer-events:none; }
+    .product-list-layout:has(.sidebar.collapsed) { grid-template-columns:1fr; }
+    .sidebar h3 { color:#111827; }
+    .filter-toggle,.desktop-filter-menu { display:flex!important;align-items:center;justify-content:center;gap:.55rem;width:auto!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;filter:none!important;text-shadow:none!important;color:#111827!important;font-size:1rem;font-weight:800;text-decoration:none!important;cursor:pointer;white-space:nowrap; }
+    .filter-toggle b,.desktop-filter-menu b { padding:0!important;background:transparent!important;box-shadow:none!important;filter:none!important;text-shadow:none!important;font:inherit; }
+    .filter-menu-icon { display:grid!important;width:20px;gap:4px;flex:0 0 20px; }
+    .filter-menu-icon i { display:block;width:20px;height:2px;border-radius:2px;background:#111827; }
+    .sidebar.collapsed .reset-btn { display:none; }
+    .filter-group { padding:.8rem 0; border:0; border-top:1px solid #edf1f5; border-radius:0; background:transparent; }
+    .price-range-card { padding:.25rem 0; border:0; box-shadow:none; }
+    .top-controls { position:relative;grid-template-columns:minmax(280px,1fr) 190px 180px;align-items:center;padding:.8rem .8rem .8rem 165px!important;column-gap:1rem!important;border:1px solid #dbe3ed;border-radius:14px;background:#fff;box-shadow:0 2px 5px rgba(15,23,42,.04); }
+    .desktop-filter-menu { position:absolute;left:12px;top:12px;bottom:12px;width:135px!important;border:1px solid #ff513b!important;border-radius:9px!important;background:#fff!important; }
+    .product-search-control { height:42px!important;padding:0 0 0 2.55rem!important;border:1px solid #d5deea!important;border-radius:9px!important;background:#f8fafc!important;box-shadow:none!important;overflow:hidden;background-image:radial-gradient(circle at 1rem 1.15rem,transparent 5px,#71839c 6px,#71839c 7px,transparent 8px),linear-gradient(45deg,transparent 45%,#71839c 46%,#71839c 55%,transparent 56%)!important;background-size:1rem 1rem,.45rem .45rem!important;background-position:.25rem .55rem,1.15rem 1.33rem!important;background-repeat:no-repeat!important; }
+    .product-search-control input { height:40px!important;min-height:0!important;margin:0!important;padding:0 .8rem!important;border:0!important;border-radius:0!important;outline:0!important;background:transparent!important;box-shadow:none!important; }
+    .product-search-control input:focus { border:0!important;outline:0!important;box-shadow:none!important; }
+    .sort-control { height:42px;padding:0 0 0 .75rem!important;border:1px solid #d5deea!important;border-radius:9px!important;display:flex!important;align-items:center;gap:.2rem!important;background:#f8fafc!important;box-shadow:none!important;overflow:hidden; }
+    .sort-control select { height:40px!important;min-height:0!important;margin:0!important;padding:.2rem 1.8rem .2rem .35rem!important;border:0!important;border-radius:0!important;outline:0!important;background-color:transparent!important;box-shadow:none!important; }
+    .top-controls .compare-switch { height:42px!important;padding:0 .65rem!important;border-color:#d5deea!important;background:#f8fafc!important;box-shadow:none!important;overflow:hidden; }
+    .top-controls .compare-switch .switch-wrap { flex:0 0 42px; }
+    .top-controls .compare-switch .switch-text { min-width:24px;font-size:.7rem; }
+    .product-grid { gap:1.25rem; }
+    .product-card { position:relative;grid-template-rows:260px auto auto auto auto!important;align-content:start;gap:.55rem;padding:0;overflow:hidden;border:1px solid #dbe3ed;border-radius:15px;box-shadow:0 3px 8px rgba(15,23,42,.06); }
+    .product-card:hover { border-color:#cbd6e3; box-shadow:0 13px 28px rgba(15,23,42,.11); }
+    .product-kicker { position:absolute; z-index:3; top:.75rem; left:.75rem; max-width:65%; padding:.25rem .5rem; overflow:hidden; border-radius:4px; background:#172033; color:#fff; font-size:.62rem; font-weight:900; text-overflow:ellipsis; text-transform:uppercase; white-space:nowrap; }
+    .product-card .product-logo { width:100%;height:260px;padding:0;border:0;border-radius:0;background:#f1f4f7;object-fit:cover; }
+    .product-card>h3,.product-summary,.product-tags { margin-left:1rem; margin-right:1rem; }
+    .product-card>h3 { min-height:auto; color:#101522; font-size:1rem; line-height:1.3; }
+    .product-summary { display:-webkit-box; margin-top:0; margin-bottom:0; overflow:hidden; color:#60718a; font-size:.72rem; line-height:1.45; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+    .product-tags { display:flex; flex-wrap:wrap; align-content:start; gap:.3rem; }
+    .product-tags span { padding:.2rem .38rem; border-radius:4px; background:#f0f4f8; color:#34445d; font-size:.62rem; }
+    .product-card .card-footer { display:grid; grid-template-columns:1fr auto; gap:.6rem; margin:0 1rem 1rem; padding-top:.8rem; border-top:1px solid #edf1f5; }
+    .price-block { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem; }
+    .price-block>small { flex-basis:100%; color:#8292a9; font-size:.62rem; }
+    .price-block .price { color:#0a101c; font-size:1.1rem; font-weight:900; }
+    .price-block em { color:#8292a9; font-size:.58rem; font-style:normal; }
+    .stock { align-self:center; padding:.25rem .45rem; border:1px solid #bcebd4; border-radius:4px; background:#ecfdf5; color:#008a55; font-size:.58rem; }
+    .card-actions { display:grid;grid-column:1/-1;grid-template-columns:1fr;gap:.55rem; }
+    .product-card .card-actions button { min-height:38px; border-radius:9px; font-size:.72rem; font-weight:800; }
+    .product-card .details-action { border:1px solid #cad5e4; background:#fff; color:#172033; }
+    .product-card .cart-action { border:1px solid #f0442f; background:#ff513b; color:#fff; }
+    .product-card .card-wishlist-btn { top:.7rem; right:.7rem; width:32px; height:32px; border-radius:50%; color:#8192aa; box-shadow:none; }
+    .product-card.compare-on { border-style:solid; }
+    .product-card .compare-check { position:absolute;z-index:4;top:2.9rem;left:.75rem;margin:0;padding:.25rem .45rem;border-radius:5px;background:rgba(255,255,255,.94);box-shadow:0 2px 7px rgba(15,23,42,.08); }
+    .pagination { justify-content:flex-end; padding:.8rem; border:1px solid #dbe3ed; border-radius:13px; background:#fff; }
+    .page-btn { width:34px; height:34px; border:1px solid #dbe3ed; border-radius:8px; font-size:.75rem; }
+    .page-btn.active { border-color:#ff513b; background:#ff513b; box-shadow:none; }
+    #contact-sales { padding:2rem; border-radius:16px; background:#101a2c; color:#fff; }
+    #contact-sales>h3 { color:#fff; }
+    #contact-sales .contact-sales-button { border:0; background:#ff513b; color:#fff; }
+
+    .mobile-compare-control { display: none; }
+
+    @media(max-width:680px){
+      .products-hero{padding:.65rem .6rem 0!important}.hero-card{padding:.4rem 0 0;border:0;border-radius:0;background:transparent;box-shadow:none!important}.catalog-breadcrumb{margin:0 0 .55rem;font-size:.58rem}.catalog-title-line{gap:.5rem}.catalog-title-line h2,.products-shell.category-mode .products-head h2{font-size:1.35rem}.catalog-count{padding:.2rem .45rem;font-size:.58rem}.products-shell.category-mode .products-subnav{margin-top:.75rem;padding-bottom:.4rem;border:0;border-radius:9px;background:#fff;box-shadow:none!important}.products-shell.category-mode .products-subnav .subnav-link{padding:.7rem 0 .55rem!important;margin:0 1.25rem 0 0!important;font-size:.58rem;letter-spacing:0;border-bottom:2px solid #ff513b!important}.products-layout,.products-shell.category-mode .products-layout{margin:0!important;padding:.75rem .6rem 1.5rem!important}.product-list-layout{display:block}.sidebar,.desktop-filter-menu{display:none!important}.top-controls,.products-shell.category-mode .top-controls{display:block;padding:0!important;border:0;background:transparent;box-shadow:none}.products-section>h3,#product-list>h3{margin:.3rem 0 .75rem;font-size:1rem}.product-search-control,.products-shell.category-mode .product-search-control{height:38px!important;padding-left:2.2rem!important;border:1px solid #dbe3ed!important;border-radius:9px!important;background-color:#fff!important}.product-search-control input,.products-shell.category-mode .product-search-control input{height:36px!important;padding:0 .7rem!important;border:0!important;border-radius:0!important;background:transparent!important;font-size:.7rem!important}.products-shell.category-mode .mobile-filter-sort{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:.55rem 0;gap:.45rem}.mobile-filter-button{min-height:34px;padding:0 .75rem;border-color:#dbe3ed;border-radius:8px;font-size:.65rem;letter-spacing:0}.mobile-sort-control{min-height:34px;padding:0 .5rem;border:1px solid #dbe3ed;border-radius:8px;background:#fff}.mobile-compare-control{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;min-height:36px;padding:0 .65rem;border:1px solid #dbe3ed;border-radius:8px;background:#fff;color:#172033;font-size:.65rem;font-weight:800}.mobile-compare-control .switch-wrap{width:36px;height:20px}.mobile-compare-control .switch-slider{width:36px;height:20px}.mobile-compare-control .switch-slider::after{top:2px;left:2px;width:16px;height:16px}.mobile-compare-control .switch-wrap input:checked+.switch-slider::after{transform:translateX(16px)}.mobile-compare-control b{min-width:22px;color:#526580;font-size:.58rem;text-align:right}.products-shell.category-mode .compare-bar{display:flex!important;position:static;margin:.55rem 0;padding:.5rem .65rem;border-radius:8px;box-shadow:none}.products-shell.category-mode .compare-bar p{font-size:.62rem}.products-shell.category-mode .compare-bar button{font-size:.62rem}.product-grid,.products-shell.category-mode .product-grid{gap:.65rem}.product-card,.products-shell.category-mode .product-card{display:grid;grid-template-columns:1fr!important;grid-template-rows:auto!important;gap:.4rem;padding:0!important;border:1px solid #dbe3ed!important;border-radius:12px!important;box-shadow:0 3px 9px rgba(15,23,42,.07)!important}.product-card .product-logo,.products-shell.category-mode .product-card>.product-logo{grid-row:auto;width:100%;height:240px;padding:0;border-radius:0;background:#eef2f5;object-fit:cover}.product-card>h3{display:-webkit-box!important;margin:.35rem .75rem 0;min-height:auto;font-size:.78rem}.product-summary{margin:0 .75rem;font-size:.62rem}.product-tags{margin:0 .75rem}.product-tags span{font-size:.52rem}.category-mobile-card-content{display:none!important}.product-card .card-footer,.products-shell.category-mode .product-card>.card-footer{display:grid;grid-column:auto;grid-template-columns:1fr auto;margin:.15rem .75rem .75rem;padding-top:.55rem}.price-block .price{font-size:.92rem}.card-actions{grid-template-columns:1fr;gap:.4rem}.product-card .card-actions button{min-height:34px;font-size:.62rem}.product-kicker{top:.5rem;left:.5rem;font-size:.5rem}.product-card .card-wishlist-btn{top:.5rem;right:.5rem;width:28px;height:28px}.product-card .compare-check{top:2.5rem;left:.5rem;font-size:.6rem}.pagination{justify-content:center;margin-top:.75rem;padding:.6rem}.page-btn{width:30px;height:30px}.trust{}#contact-sales{padding:1rem;margin-top:.75rem}#contact-sales>h3{font-size:.9rem}}
   `
 })
 export class ProductsPageComponent implements OnInit, OnDestroy {
@@ -2768,6 +2868,9 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly selectedMaxPrice = signal<number | null>(null);
   readonly selectedSort = signal<(typeof this.sortOptions)[number]['value']>('title-asc');
   readonly categoryTypeFilter = signal<'all' | 'product' | 'software'>('all');
+  readonly openedFromCategories = signal(false);
+  readonly filterPanelOpen = signal(false);
+  readonly selectedCatalogType = computed(() => this.categoryTypeFilter());
   readonly filtersOpen = signal(false);
   readonly compareEnabled = signal(false);
   readonly compareSelectedIds = signal<number[]>([]);
@@ -3091,9 +3194,14 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
 
     this.subscriptions.add(
       this.route.queryParamMap.subscribe((params) => {
+        // Keep category filters closed until the user explicitly opens them.
+        // Reset both variants when this component is reused for another route.
+        this.filterPanelOpen.set(false);
+        this.closeMobileMenu();
         const raw = params.get('categoryId');
         const type = (params.get('type') || '').trim().toLowerCase();
         const view = (params.get('view') || '').toLowerCase();
+        this.openedFromCategories.set((params.get('from') || '').toLowerCase() === 'categories');
         const viewAll = view === 'all';
         const categoryOnly = view === 'category';
         this.categoryTypeFilter.set(type === 'product' || type === 'software' ? type : 'all');
@@ -3141,6 +3249,12 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
         document.getElementById('drawer-filters')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
+  }
+
+  goHome(): void { void this.router.navigateByUrl('/'); }
+
+  goToCategories(): void {
+    void this.router.navigate(['/categories'], { queryParams: { type: this.categoryTypeFilter() === 'software' ? 'software' : 'product' } });
   }
 
   setCompareEnabled(enabled: boolean): void {
