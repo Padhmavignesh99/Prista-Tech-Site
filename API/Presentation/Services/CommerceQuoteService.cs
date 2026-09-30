@@ -36,6 +36,9 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         if (request.Items.Any(x => x.IsGroupPlan))
             return CommerceOperationResult<CheckoutQuoteDto>.Fail(409, "group_license_flow_required", "Group plans must use the existing group-license checkout process.");
 
+        if (request.Items.Any(x => x.ComboOfferId.HasValue != x.ComboLinkId.HasValue))
+            return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "Combo offer and link must be provided together.");
+
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var now = DateTime.UtcNow;
         await ReleaseExpiredReservations(now, cancellationToken);
@@ -50,6 +53,25 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         if (products.Count != productIds.Length)
             return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_product", "One or more products are missing or inactive.");
+
+        var comboGroups = request.Items.Where(x => x.ComboLinkId.HasValue).GroupBy(x => x.ComboLinkId!.Value).ToArray();
+        var comboIds = comboGroups.Select(x => x.First().ComboOfferId!.Value).Distinct().ToArray();
+        var comboOffers = await db.ComboOffers.AsNoTracking().Where(x => comboIds.Contains(x.Id) && x.IsActive)
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        foreach (var group in comboGroups)
+        {
+            var lines = group.ToArray();
+            if (lines.Length != 2 || lines[0].ComboOfferId != lines[1].ComboOfferId ||
+                !comboOffers.TryGetValue(lines[0].ComboOfferId!.Value, out var offer) ||
+                offer.DiscountPercent <= 0 || offer.DiscountPercent > 100)
+                return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "The combo offer is unavailable.");
+            var hardware = lines.FirstOrDefault(x => x.ProductId == offer.HardwareProductId && products[x.ProductId].IsApp != true);
+            var software = lines.FirstOrDefault(x => x.ProductPlanId == offer.SoftwarePlanId && products[x.ProductId].IsApp == true);
+            if (hardware is null || software is null || hardware == software || hardware.Quantity != software.Quantity ||
+                software.ProductVariantId.HasValue || hardware.ProductPlanId.HasValue ||
+                !products[software.ProductId].ProductPlans.Any(x => x.ProductPlanId == offer.SoftwarePlanId && x.IsActive != false && x.PlanType == "Individual" && x.DurationInMonths > 0))
+                return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "The selected hardware and software plan do not match this offer.");
+        }
 
         var hasPhysical = request.Items.Any(x => products[x.ProductId].IsApp != true);
         var shippingAddress = await ResolveShippingAddress(userId, request.ShippingAddressId, hasPhysical, cancellationToken);
@@ -80,6 +102,8 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             var item = new CheckoutQuoteItem
             {
                 ProductId = product.ProductId,
+                ComboOfferId = requestItem.ComboOfferId,
+                ComboLinkId = requestItem.ComboLinkId,
                 ProductVariantId = variant?.Id,
                 ProductPlanId = requestItem.ProductPlanId,
                 Quantity = requestItem.Quantity,
@@ -119,8 +143,11 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_coupon", "The coupon is invalid, expired, ineligible, or has reached its usage limit.");
 
         quote.CouponCode = promotion?.Code;
-        quote.DiscountAmount = CalculateDiscount(quote.SubtotalAmount, promotion);
-        AllocateTotals(quote);
+        var comboDiscount = quote.Items.Where(x => x.ComboOfferId.HasValue)
+            .Sum(x => Money(x.UnitPrice * x.Quantity * comboOffers[x.ComboOfferId!.Value].DiscountPercent / 100m));
+        var couponBase = quote.Items.Where(x => !x.ComboOfferId.HasValue).Sum(x => Money(x.UnitPrice * x.Quantity));
+        quote.DiscountAmount = comboDiscount + CalculateDiscount(couponBase, promotion);
+        AllocateTotals(quote, comboOffers);
 
         db.CheckoutQuotes.Add(quote);
         db.OutboxMessages.Add(NewOutbox("checkout.quote-created", quote.Id.ToString(), new { quote.Id, quote.UserId, quote.TotalAmount, quote.ExpiresAtUtc }));
@@ -157,19 +184,11 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         foreach (var quotedItem in quote.Items)
         {
-            decimal? currentPrice;
-            if (quotedItem.ProductKind == ProductKind.Physical)
-            {
-                currentPrice = await db.ProductVariants.AsNoTracking()
-                    .Where(x => x.Id == quotedItem.ProductVariantId && x.ProductId == quotedItem.ProductId && x.IsActive)
-                    .Select(x => (decimal?)x.Price).FirstOrDefaultAsync(cancellationToken);
-            }
-            else
-            {
-                currentPrice = await db.ProductPlans.AsNoTracking()
-                    .Where(x => x.ProductPlanId == quotedItem.ProductPlanId && x.ProductId == quotedItem.ProductId && x.IsActive != false && x.PlanType == "Individual")
-                    .Select(x => (decimal?)x.Price).FirstOrDefaultAsync(cancellationToken);
-            }
+            var currentProduct = await db.Products.AsNoTracking().Include(x => x.ProductPlans).Include(x => x.Variants)
+                .FirstOrDefaultAsync(x => x.ProductId == quotedItem.ProductId && x.IsActive == true, cancellationToken);
+            var currentVariant = currentProduct?.Variants.FirstOrDefault(x => x.Id == quotedItem.ProductVariantId && x.IsActive);
+            var currentPrice = currentProduct is null || (quotedItem.ProductKind == ProductKind.Physical && currentVariant is null)
+                ? null : ResolveIndividualPrice(currentProduct, currentVariant, quotedItem.ProductPlanId, quotedItem.ProductKind);
             if (!currentPrice.HasValue || Money(currentPrice.Value) != Money(quotedItem.UnitPrice))
             {
                 quote.Status = CheckoutQuoteStatus.Cancelled;
@@ -178,6 +197,23 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return CommerceOperationResult<V2OrderCreatedDto>.Fail(409, "price_changed", "A catalog price changed. Request a new quote before ordering.");
+            }
+        }
+
+        var offerIds = quote.Items.Where(x => x.ComboOfferId.HasValue).Select(x => x.ComboOfferId!.Value).Distinct().ToArray();
+        if (offerIds.Length > 0)
+        {
+            var activeOffers = await db.ComboOffers.AsNoTracking().Where(x => offerIds.Contains(x.Id) && x.IsActive)
+                .ToDictionaryAsync(x => x.Id, cancellationToken);
+            if (activeOffers.Count != offerIds.Length || quote.Items.Where(x => x.ComboOfferId.HasValue).Any(x =>
+                    Money(x.UnitPrice * x.Quantity * activeOffers[x.ComboOfferId!.Value].DiscountPercent / 100m) != x.DiscountAmount))
+            {
+                quote.Status = CheckoutQuoteStatus.Cancelled;
+                foreach (var reservation in quote.Reservations.Where(x => x.Status == InventoryReservationStatus.Active))
+                    reservation.Status = InventoryReservationStatus.Released;
+                await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return CommerceOperationResult<V2OrderCreatedDto>.Fail(409, "combo_changed", "A combo offer changed. Request a new quote.");
             }
         }
 
@@ -196,6 +232,9 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             Items = quote.Items.Select(x => new OrderItem
             {
                 ProductId = x.ProductId,
+                ProductPlanId = x.ProductPlanId,
+                ComboOfferId = x.ComboOfferId,
+                ComboLinkId = x.ComboLinkId,
                 ProductVariantId = x.ProductVariantId,
                 PlanType = x.PlanType,
                 Quantity = x.Quantity,
@@ -259,14 +298,15 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         if (string.IsNullOrWhiteSpace(code)) return null;
         var normalized = code.Trim().ToUpperInvariant();
         var promotion = await db.Promotions.Include(x => x.Redemptions).FirstOrDefaultAsync(x => x.Code == normalized && x.IsActive && x.StartsAtUtc <= now && x.EndsAtUtc > now, cancellationToken);
-        if (promotion is null || quote.SubtotalAmount < promotion.MinimumOrderAmount) return null;
+        var eligibleSubtotal = quote.Items.Where(x => !x.ComboOfferId.HasValue).Sum(x => x.UnitPrice * x.Quantity);
+        if (promotion is null || eligibleSubtotal < promotion.MinimumOrderAmount) return null;
         if (promotion.GlobalUsageLimit.HasValue && promotion.Redemptions.Count >= promotion.GlobalUsageLimit) return null;
         if (promotion.Redemptions.Count(x => x.UserId == userId) >= promotion.PerCustomerUsageLimit) return null;
-        if (promotion.ProductId.HasValue && quote.Items.All(x => x.ProductId != promotion.ProductId)) return null;
+        if (promotion.ProductId.HasValue && quote.Items.All(x => x.ComboOfferId.HasValue || x.ProductId != promotion.ProductId)) return null;
         if (promotion.ProductCategoryId.HasValue)
         {
             var eligibleProductIds = await db.Products.Where(x => x.ProductCategoryId == promotion.ProductCategoryId).Select(x => x.ProductId).ToListAsync(cancellationToken);
-            if (quote.Items.All(x => !eligibleProductIds.Contains(x.ProductId))) return null;
+            if (quote.Items.All(x => x.ComboOfferId.HasValue || !eligibleProductIds.Contains(x.ProductId))) return null;
         }
         return promotion;
     }
@@ -281,22 +321,28 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         return Money(Math.Clamp(value, 0, subtotal));
     }
 
-    private static void AllocateTotals(CheckoutQuote quote)
+    private static void AllocateTotals(CheckoutQuote quote, IReadOnlyDictionary<int, ComboOffer> comboOffers)
     {
-        decimal allocatedDiscount = 0;
         decimal allocatedTax = 0;
         var items = quote.Items.ToList();
+        var eligibleSubtotal = items.Where(x => !x.ComboOfferId.HasValue).Sum(x => Money(x.UnitPrice * x.Quantity));
+        var comboTotal = items.Where(x => x.ComboOfferId.HasValue)
+            .Sum(x => Money(x.UnitPrice * x.Quantity * comboOffers[x.ComboOfferId!.Value].DiscountPercent / 100m));
+        var couponRemaining = quote.DiscountAmount - comboTotal;
+        var eligibleItems = items.Where(x => !x.ComboOfferId.HasValue).ToArray();
         for (var index = 0; index < items.Count; index++)
         {
             var item = items[index];
             var gross = Money(item.UnitPrice * item.Quantity);
-            var discount = index == items.Count - 1
-                ? quote.DiscountAmount - allocatedDiscount
-                : Money(quote.SubtotalAmount == 0 ? 0 : quote.DiscountAmount * gross / quote.SubtotalAmount);
+            var discount = item.ComboOfferId.HasValue
+                ? Money(gross * comboOffers[item.ComboOfferId.Value].DiscountPercent / 100m)
+                : ReferenceEquals(item, eligibleItems.LastOrDefault())
+                    ? couponRemaining
+                    : Money(eligibleSubtotal == 0 ? 0 : (quote.DiscountAmount - comboTotal) * gross / eligibleSubtotal);
+            if (!item.ComboOfferId.HasValue) couponRemaining -= discount;
             item.DiscountAmount = discount;
             item.TaxAmount = Money((gross - discount) * item.GstRate / 100m);
             item.LineTotal = Money(gross - discount + item.TaxAmount + item.ShippingAmount);
-            allocatedDiscount += discount;
             allocatedTax += item.TaxAmount;
         }
         quote.TaxAmount = Money(allocatedTax);

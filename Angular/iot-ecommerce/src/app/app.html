@@ -184,7 +184,7 @@
               }
             </button>
             @if (menuOpen) {
-              <div #menuPopover class="menu-popover" (click)="$event.stopPropagation()">
+              <div #menuPopover class="menu-popover" [class.groups-open]="profileFlyoutOpen === 'groups'" (click)="$event.stopPropagation()">
                 <div class="menu-profile-head" (mouseenter)="closeProfileFlyout()">
                   <div class="menu-avatar-wrap">
                     @if (activeAccountImage()) {
@@ -692,70 +692,49 @@
     </div>
   </footer>
   }
-  @if (!hideChromeLayout) {
+  @if (!hideChromeLayout || isChatRoute) {
     <nav
       class="mobile-home-nav"
-      [class.has-group-menu]="auth.isAuthenticated() && !accountContext.isGroupAccount()"
+      [class.has-five-tabs]="!accountContext.isGroupAccount()"
       aria-label="Mobile navigation">
       @if (accountContext.isGroupAccount()) {
-        <a routerLink="/account/groups" [class.active]="isMyGroupRoute">
+        <a routerLink="/account/groups" [class.active]="isMyGroupRoute" aria-label="My Group">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c.4-4 2.4-6 6-6s5.6 2 6 6M14 15c3.8-.6 6 1.1 6.5 4.5"></path></svg>
-          My Group
+          <span class="mobile-nav-label">My Group</span>
         </a>
-        <a routerLink="/my-apps" [class.active]="isMyAppsRoute">
+        <a routerLink="/my-apps" [class.active]="isMyAppsRoute" aria-label="My Apps">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
-          My Apps
+          <span class="mobile-nav-label">My Apps</span>
         </a>
-        <a routerLink="/chat" [class.active]="isChatRoute">
+        <a routerLink="/chat" [class.active]="isChatRoute" aria-label="Chat">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v14H7l-3 3V4Z"></path><path d="M7 8h10M7 12h7"></path></svg>
-          Chat
+          <span class="mobile-nav-label">Chat</span>
+        </a>
+        <a routerLink="/account" [class.active]="isAccountMobileNavActive" aria-label="Account">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
+          <span class="mobile-nav-label">Account</span>
         </a>
       } @else {
-        @if (isWishlistRoute) {
-          <a routerLink="/">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3Z"></path></svg>
-            Home
-          </a>
-          <a routerLink="/products">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h9"></path></svg>
-            Products
-          </a>
-          <a routerLink="/wishlist" class="active">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S3 16 3 9.5A4.5 4.5 0 0 1 12 8a4.5 4.5 0 0 1 9 1.5C21 16 12 21 12 21Z"></path></svg>
-            Wishlist
-          </a>
-          <a routerLink="/my-orders">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h10l3 3v15H6Z"></path><path d="M9 11h7M9 15h7"></path></svg>
-            Quotes
-          </a>
-          <a routerLink="/account">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
-            Account
-          </a>
-        } @else {
-        <a routerLink="/" [class.active]="isHomeRoute">
+        <a routerLink="/" [class.active]="isHomeRoute" aria-label="Home">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3Z"></path></svg>
-          Home
+          <span class="mobile-nav-label">Home</span>
         </a>
-        @if (auth.isAuthenticated()) {
-          <a routerLink="/account/groups" [class.active]="isMyGroupRoute">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c.4-4 2.4-6 6-6s5.6 2 6 6M14 15c3.8-.6 6 1.1 6.5 4.5"></path></svg>
-            My Group
-          </a>
-        }
-        <a routerLink="/categories" [queryParams]="{ type: 'product' }" [class.active]="isProductsNavActive()">
+        <a routerLink="/categories" [queryParams]="{ type: 'product' }" [class.active]="isProductsNavActive()" aria-label="Hardware Product">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5Z"></path><path d="m4 7.5 8 4.5 8-4.5M12 12v9"></path></svg>
-          Product
+          <span class="mobile-nav-label">Hardware Product</span>
         </a>
-        <a routerLink="/categories" [queryParams]="{ type: 'software' }" [class.active]="isSoftwareNavActive()">
+        <a routerLink="/categories" [queryParams]="{ type: 'software' }" [class.active]="isSoftwareNavActive()" aria-label="Software Product">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M7 6.5h.01M10 6.5h.01"></path></svg>
-          Software
+          <span class="mobile-nav-label">Software Product</span>
         </a>
-        <a routerLink="/account" [class.active]="isAccountMobileNavActive">
+        <a routerLink="/my-apps" [class.active]="isMyAppsRoute" aria-label="My Apps">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+          <span class="mobile-nav-label">My Apps</span>
+        </a>
+        <a routerLink="/account" [class.active]="isAccountMobileNavActive" aria-label="Account">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c.5-4 2.8-6 7-6s6.5 2 7 6"></path></svg>
-          Account
+          <span class="mobile-nav-label">Account</span>
         </a>
-        }
       }
     </nav>
   }

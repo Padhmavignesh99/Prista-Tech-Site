@@ -6,7 +6,7 @@ import { ActivatedRoute, Params, Router } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { CartService } from '../core/cart.service';
-import { Product, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
+import { ComboOffer, Product, ProductPlan, ProductReview, SoftwareApp } from '../core/models';
 import { SoftwareAppsService } from '../core/software-apps.service';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
@@ -72,6 +72,26 @@ type SoftwarePlanCard = {
               </button>
             }
           </div>
+
+          @if (!isSoftwareProduct(product()!) && !isFromAdmin() && comboOffers().length) {
+            <section class="combo-offers" aria-label="Hardware and software combo offers">
+              <h3>Complete your setup</h3>
+              <p>Choose a software plan to buy with {{ product()!.title }}.</p>
+              <div class="combo-grid">
+                @for (offer of comboOffers(); track offer.id) {
+                  <article class="combo-card">
+                    <strong>{{ offer.softwareTitle }}</strong>
+                    <span>{{ offer.durationInMonths }} month access</span>
+                    @for (point of offer.planPoints; track point) { <span class="combo-point">✓ {{ point }}</span> }
+                    <span>Regular {{ comboRegularPrice(product()!, offer) | currency:'INR' }}</span>
+                    <strong>{{ comboPrice(product()!, offer) | currency:'INR' }}</strong>
+                    <span>Save {{ comboSaving(product()!, offer) | currency:'INR' }} ({{ offer.discountPercent }}%)</span>
+                    <button type="button" (click)="addComboToCart(product()!, offer)">Add combo to cart</button>
+                  </article>
+                }
+              </div>
+            </section>
+          }
 
           <div class="product-head">
             <div class="preview-gallery">
@@ -479,6 +499,12 @@ type SoftwarePlanCard = {
     </section>
   `,
   styles: `
+    .combo-offers { margin: 1rem 0; padding: 1.25rem; border: 1px solid #d9e4ed; border-radius: 1rem; background: #f8fbfd; }
+    .combo-offers h3 { margin: 0 0 .3rem; }
+    .combo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .combo-card { display: grid; gap: .45rem; padding: 1rem; border: 1px solid #cadbe6; border-radius: .8rem; background: white; }
+    .combo-card strong { font-size: 1.1rem; }
+    .combo-card button { padding: .7rem 1rem; background: #c90000; color: white; border: 0; border-radius: .5rem; cursor: pointer; }
     .view-shell { background: transparent; border: none; border-radius: 0; padding: 1rem 0; }
     .detail-back-row {
       display: flex;
@@ -1213,6 +1239,7 @@ export class ProductViewPageComponent implements OnDestroy {
   readonly similarMessage = signal('');
   readonly similarIndex = signal(0);
   readonly softwarePlans = signal<ProductPlan[]>([]);
+  readonly comboOffers = signal<ComboOffer[]>([]);
   readonly userGroupCount = signal(0);
   similarVisibleCount = 4;
   readonly reviews = signal<ProductReview[]>([]);
@@ -1333,6 +1360,7 @@ export class ProductViewPageComponent implements OnDestroy {
   private loadProductDetails(id: number): void {
     if (!Number.isFinite(id) || id <= 0) {
       this.product.set(null);
+      this.comboOffers.set([]);
       this.softwarePlans.set([]);
       this.stopAutoSlide();
       this.loading.set(false);
@@ -1346,6 +1374,10 @@ export class ProductViewPageComponent implements OnDestroy {
     this.api.getProductById(id, fromAdmin).subscribe({
       next: (product) => {
         this.product.set(product);
+        this.comboOffers.set([]);
+        if (!this.isSoftwareProduct(product) && !fromAdmin) {
+          this.api.getComboOffers(product.productId).subscribe({ next: offers => this.comboOffers.set(offers), error: () => this.comboOffers.set([]) });
+        }
         this.updateProductMetadata(product);
         this.loadSoftwarePlans(product);
         this.currentImageIndex.set(0);
@@ -1631,6 +1663,29 @@ export class ProductViewPageComponent implements OnDestroy {
       { planType: 'Individual', price: base, durationInMonths: 6, noOfLicensesAssigned: 1, freePlan: false, planPoints: [] },
       { planType: 'Individual', price: Math.round(base * 2), durationInMonths: 12, noOfLicensesAssigned: 1, freePlan: false, planPoints: [] }
     ];
+  }
+
+  comboRegularPrice(product: Product, offer: ComboOffer): number {
+    return Number(product.price) + Number(offer.softwarePrice);
+  }
+
+  comboSaving(product: Product, offer: ComboOffer): number {
+    return Math.round(this.comboRegularPrice(product, offer) * offer.discountPercent) / 100;
+  }
+
+  comboPrice(product: Product, offer: ComboOffer): number {
+    return this.comboRegularPrice(product, offer) - this.comboSaving(product, offer);
+  }
+
+  addComboToCart(product: Product, offer: ComboOffer): void {
+    this.cart.addCombo(
+      { productId: product.productId, name: product.title, price: Number(product.price),
+        shippingPrice: product.shippingPrice, gstTax: product.gstTax, imageUrl: this.logoSrc(product) },
+      { productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true,
+        name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths,
+        price: Number(offer.softwarePrice) }, offer.id, offer.discountPercent);
+    this.toast.show('Combo added to cart.');
+    void this.router.navigateByUrl('/cart');
   }
 
   normalProductPrice(product: Product): number {

@@ -426,7 +426,8 @@ public class PaymentsController(
                 continue;
             }
 
-            var matchedPlan = ResolvePaidPlan(allPlans.Where(p => p.ProductId == item.ProductId), item.UnitPrice);
+            var matchedPlan = ResolvePaidPlan(allPlans.Where(p => p.ProductId == item.ProductId &&
+                (!item.ProductPlanId.HasValue || p.ProductPlanId == item.ProductPlanId.Value)), item.UnitPrice);
 
             if (matchedPlan.Plan is null)
             {

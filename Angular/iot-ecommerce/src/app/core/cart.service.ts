@@ -1,6 +1,9 @@
 import { Injectable, computed, signal } from '@angular/core';
 
 export interface CartItem {
+  comboOfferId?: number;
+  comboLinkId?: string;
+  comboDiscountPercent?: number;
   lineKey: string;
   productId: number;
   isSoftware?: boolean;
@@ -34,7 +37,7 @@ export class CartService {
     this.itemsSignal().reduce((sum, i) => sum + (i.price * i.quantity * this.toNonNegative(i.gstTax)) / 100, 0)
   );
   readonly discountTotal = computed(() =>
-    this.itemsSignal().reduce((sum, i) => sum + (i.price * i.quantity * this.toNonNegative(i.discountPrice)) / 100, 0)
+    this.itemsSignal().reduce((sum, i) => sum + (i.price * i.quantity * this.toNonNegative(i.comboDiscountPercent ?? i.discountPrice)) / 100, 0)
   );
   readonly totalAmount = computed(() => this.subtotalAmount() + this.shippingPrice() + this.gstTotal() - this.discountTotal());
 
@@ -53,6 +56,7 @@ export class CartService {
 
     if (isSoftwarePlan) {
       items = items.filter((i) =>
+        !!i.comboLinkId ||
         Number(i.productId) !== Number(item.productId) ||
         !this.isSoftwareLike(i) ||
         (i.isGroupPlan === true) !== (item.isGroupPlan === true)
@@ -83,10 +87,25 @@ export class CartService {
     ]);
   }
 
+  addCombo(hardware: Omit<CartItem, 'quantity' | 'lineKey'>, software: Omit<CartItem, 'quantity' | 'lineKey'>,
+    offerId: number, discountPercent: number): void {
+    const link = crypto.randomUUID();
+    const common = { comboOfferId: offerId, comboLinkId: link, comboDiscountPercent: discountPercent };
+    this.setItems([...this.itemsSignal(),
+      { ...hardware, ...common, quantity: 1, lineKey: `${link}:hardware` },
+      { ...software, ...common, quantity: 1, lineKey: `${link}:software` }
+    ]);
+  }
+
   increment(target: string | number): void {
     const items = [...this.itemsSignal()];
     const existing = items.find((i) => this.matchesTarget(i, target));
     if (!existing) {
+      return;
+    }
+
+    if (existing.comboLinkId) {
+      this.setItems(items.map(i => i.comboLinkId === existing.comboLinkId ? { ...i, quantity: i.quantity + 1 } : i));
       return;
     }
 
@@ -101,6 +120,12 @@ export class CartService {
       return;
     }
 
+    if (existing.comboLinkId) {
+      if (existing.quantity <= 1) { this.remove(target); return; }
+      this.setItems(items.map(i => i.comboLinkId === existing.comboLinkId ? { ...i, quantity: i.quantity - 1 } : i));
+      return;
+    }
+
     if (existing.quantity <= 1) {
       this.remove(target);
       return;
@@ -111,7 +136,11 @@ export class CartService {
   }
 
   remove(target: string | number): void {
-    this.setItems(this.itemsSignal().filter((i) => !this.matchesTarget(i, target)));
+    const link = this.itemsSignal().find(i => this.matchesTarget(i, target))?.comboLinkId;
+    this.setItems(this.itemsSignal().filter(i => !this.matchesTarget(i, target)).map(i =>
+      link && i.comboLinkId === link
+        ? { ...i, comboLinkId: undefined, comboOfferId: undefined, comboDiscountPercent: undefined }
+        : i));
   }
 
   clear(): void {
@@ -165,9 +194,16 @@ export class CartService {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
+            const validLinks = new Set<string>(parsed.filter((x: CartItem) => x.comboLinkId)
+              .map((x: CartItem) => x.comboLinkId!)
+              .filter((link: string) => parsed.filter((x: CartItem) => x.comboLinkId === link).length === 2));
             const restored = parsed
+              .filter((item: CartItem) => !item.comboLinkId || validLinks.has(item.comboLinkId))
               .map((item) => ({
-                lineKey: this.resolveLineKey(Number(item.productId), Number(item.productPlanId), item.isGroupPlan === true),
+                lineKey: typeof item.lineKey === 'string' && item.lineKey ? item.lineKey : this.resolveLineKey(Number(item.productId), Number(item.productPlanId), item.isGroupPlan === true),
+                comboOfferId: item.comboOfferId,
+                comboLinkId: item.comboLinkId,
+                comboDiscountPercent: item.comboDiscountPercent,
                 productId: Number(item.productId),
                 isSoftware: item.isSoftware === true,
                 isGroupPlan: item.isGroupPlan === true,

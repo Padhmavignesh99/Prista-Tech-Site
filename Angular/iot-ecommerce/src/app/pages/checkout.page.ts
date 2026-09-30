@@ -113,6 +113,7 @@ type CheckoutTab = 'shipping' | 'review';
                         <img class="product-thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
                         <span>
                           {{ item.name }}
+                          @if (item.comboLinkId) { <small class="plan-note">Combo offer · {{ item.comboDiscountPercent }}% off with paired item</small> }
                           @if (item.planName || item.durationInMonths) {
                             <small class="plan-note">
                               {{ item.planName || 'Plan' }}
@@ -393,6 +394,8 @@ export class CheckoutPageComponent implements OnInit {
       productId: i.productId,
       productPlanId: i.productPlanId,
       isGroupPlan: i.isGroupPlan === true,
+      comboOfferId: i.comboOfferId,
+      comboLinkId: i.comboLinkId,
       quantity: i.quantity
     }));
     if (items.length === 0) {
@@ -424,7 +427,7 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   private placeGroupLicenseOrder(
-    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
+    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean; comboOfferId?: number; comboLinkId?: string }>
   ): void {
     this.api
       .checkout(
@@ -441,7 +444,7 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   private placeCommerceOrder(
-    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean }>
+    items: Array<{ productId: number; productPlanId?: number; quantity: number; isGroupPlan?: boolean; comboOfferId?: number; comboLinkId?: string }>
   ): void {
     const shippingAddressId = this.requiresShippingAddress() ? this.selectedAddressId() : null;
     this.api.createCheckoutQuote(shippingAddressId, items).subscribe({

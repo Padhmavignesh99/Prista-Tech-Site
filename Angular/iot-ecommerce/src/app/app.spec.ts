@@ -151,8 +151,55 @@ describe('App', () => {
 
     const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.mobile-home-nav > a')]
       .map(link => link.textContent?.trim());
-    expect(labels).toEqual(['Home', 'Product', 'Software', 'Account']);
+    expect(labels).toEqual(['Home', 'Hardware Product', 'Software Product', 'My Apps', 'Account']);
     expect(labels).not.toContain('Requests');
     expect(labels).not.toContain('Profile');
+  });
+
+  it('shows the three Group Account mobile tabs', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.componentInstance.accountContext.selectGroup({ groupId: 7, isActive: true } as GroupItem);
+    fixture.detectChanges();
+
+    const nav = (fixture.nativeElement as HTMLElement).querySelector('.mobile-home-nav');
+    const labels = [...(nav?.querySelectorAll<HTMLAnchorElement>(':scope > a') ?? [])]
+      .map(link => link.textContent?.trim());
+    expect(labels).toEqual(['My Group', 'My Apps', 'Chat', 'Account']);
+    expect(nav?.classList.contains('has-five-tabs')).toBe(false);
+
+    fixture.componentInstance.accountContext.clearGroup();
+  });
+
+  it('keeps the Group Account navigation visible on Chat', () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/chat');
+    fixture.componentInstance.accountContext.selectGroup({ groupId: 7, isActive: true } as GroupItem);
+    fixture.detectChanges();
+
+    const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.mobile-home-nav > a')]
+      .map(link => link.textContent?.trim());
+    expect(labels).toEqual(['My Group', 'My Apps', 'Chat', 'Account']);
+
+    fixture.componentInstance.accountContext.clearGroup();
+  });
+
+  it('opens the Groups list from the profile menu', () => {
+    const fixture = TestBed.createComponent(App);
+    vi.spyOn(fixture.componentInstance.auth, 'isAuthenticated').mockReturnValue(true);
+    fixture.componentInstance.profileGroups.set([
+      { groupId: 7, name: 'PristaTech Developer Team', isActive: true } as GroupItem
+    ]);
+    fixture.componentInstance.menuOpen = true;
+    fixture.detectChanges();
+
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.menu-flyout-trigger');
+    trigger?.click();
+    fixture.detectChanges();
+
+    const popover = (fixture.nativeElement as HTMLElement).querySelector('.menu-popover');
+    expect(popover?.classList.contains('groups-open')).toBe(true);
+    expect(popover?.querySelector('.menu-side-list')?.textContent).toContain('PristaTech Developer Team');
+    expect(popover?.querySelector('.menu-side-list')?.textContent).toContain('Add Group');
   });
 });

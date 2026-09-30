@@ -469,6 +469,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
             }
 
             @if (tab() === 'products') {
+              <button type="button" (click)="manageComboOffers()">Manage combo offers</button>
               <table>
                 <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Type</th><th>Price</th><th>Group Plan Month</th><th>Group Plan Price</th><th>Group Licenses</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
@@ -2702,6 +2703,10 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   addProduct(): void {
     void this.router.navigate(['/admin/products/new']);
+  }
+
+  manageComboOffers(): void {
+    void this.router.navigate(['/admin/combo-offers']);
   }
 
   editProduct(item: Product): void {

@@ -609,7 +609,7 @@ const CHAT_LIMITS = {
           <h2>{{ group.name }}</h2><p>{{ group.about || 'Shared Engineering & DevOps' }}</p><h4>MEMBERS</h4><div class="member-stack"><span>ME</span><span>+{{ group.employeeCount || 0 }}</span></div><h4>SHARED FILES</h4>@for (message of mediaMessages().slice(-5); track message.id) { <button class="shared-file-item" type="button" (click)="downloadAttachment(message)">{{ message.attachmentName || message.body }}</button> } @empty { <p>No shared files yet.</p> }<h4>RECENT CALLS</h4>@for (session of callSessions().slice(0, 3); track session.id) { <div class="call-history-item"><strong>{{ session.callType === 'video' ? 'Video' : 'Audio' }} · {{ session.status }}</strong><small>{{ session.startedAtUtc | date:'short' }} · {{ session.participants.length }} participant(s)</small><button type="button" (click)="downloadAttendance(session)">Attendance CSV</button></div> } @empty { <p>No call history yet.</p> }@if (group.canManageMembers) { <button class="leave-button" type="button" (click)="deleteCurrentGroup()">Delete Team</button> } @else { <button class="leave-button" type="button" (click)="leaveCurrentGroup()">Leave Team</button> }
         </aside>
       }
-      <nav class="mobile-primary-nav" aria-label="Chat navigation"><a routerLink="/chat" [class.active]="activeSection() === 'chat' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'chat' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span>Chat</a><a routerLink="/chat" [queryParams]="{ view: 'groups' }" [class.active]="activeSection() === 'groups' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'groups' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span>Groups</a><a routerLink="/chat" [queryParams]="{ view: 'calls' }" [class.active]="activeSection() === 'calls' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'calls' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span>Calls</a><a routerLink="/chat" [queryParams]="{ view: 'friends' }" [class.active]="directChatPanelOpen()" [attr.aria-current]="directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 19c0-3 2-5 6-5 2.1 0 3.7.6 4.7 1.7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 2.3 2.3"/></svg></span>Find</a></nav>
+      <nav class="mobile-primary-nav" aria-label="Chat navigation"><a routerLink="/chat" aria-label="Chat" [class.active]="activeSection() === 'chat' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'chat' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M4 4h16v14H7l-3 3V4Z"/><path d="M7 8h10M7 12h7"/></svg></span><span class="mobile-nav-label">Chat</span></a><a routerLink="/chat" [queryParams]="{ view: 'groups' }" aria-label="Groups" [class.active]="activeSection() === 'groups' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'groups' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2"/><path d="M3 19c0-3 2-5 6-5s6 2 6 5M15 15c3 0 5 1 5 4"/></svg></span><span class="mobile-nav-label">Groups</span></a><a routerLink="/chat" [queryParams]="{ view: 'calls' }" aria-label="Calls" [class.active]="activeSection() === 'calls' && !directChatPanelOpen()" [attr.aria-current]="activeSection() === 'calls' && !directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><path d="M6 3h4l2 5-3 2c1.5 3 3 4.5 6 6l2-3 4 2v4c0 1-1 2-2 2C10 20 4 14 4 5c0-1 1-2 2-2Z"/></svg></span><span class="mobile-nav-label">Calls</span></a><a routerLink="/chat" [queryParams]="{ view: 'friends' }" aria-label="Find" [class.active]="directChatPanelOpen()" [attr.aria-current]="directChatPanelOpen() ? 'page' : null"><span><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 19c0-3 2-5 6-5 2.1 0 3.7.6 4.7 1.7"/><circle cx="18" cy="17" r="3"/><path d="m20.2 19.2 2.3 2.3"/></svg></span><span class="mobile-nav-label">Find</span></a></nav>
     </section>
   `,
   styles: `
@@ -3123,6 +3123,27 @@ const CHAT_LIMITS = {
       :host .call-stage.chat-open>.in-call-chat>.in-call-chat-messages {padding:16px!important}
       :host .call-stage.chat-open>.in-call-chat form {padding:12px!important;background:#fff!important}
       :host .call-stage.chat-open>.in-call-chat form>div {display:none!important}
+    }
+
+    @media(max-width:767px) {
+      :host,
+      :host .messenger-shell[class],
+      :host .messenger-shell.chat-open {
+        height:100%!important;
+        max-height:100%!important;
+      }
+    }
+
+    @media(max-width:900px) {
+      :host :is(.mobile-primary-nav,.mobile-chat-nav,.mobile-thread-nav,.calls-mobile-nav) :is(a,button) {
+        font-size:0!important;
+        line-height:0!important;
+        gap:0!important;
+      }
+
+      :host .mobile-primary-nav .mobile-nav-label {
+        display:none!important;
+      }
     }
 
   `

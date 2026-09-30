@@ -17,6 +17,7 @@ import { AdminUserFormPageComponent } from './pages/admin-user-form.page';
 import { AdminUserAddressesPageComponent } from './pages/admin-user-addresses.page';
 import { AdminUserAddressFormPageComponent } from './pages/admin-user-address-form.page';
 import { AdminProductFormPageComponent } from './pages/admin-product-form.page';
+import { AdminComboOffersPageComponent } from './pages/admin-combo-offers.page';
 import { AdminProductCategoryFormPageComponent } from './pages/admin-product-category-form.page';
 import { AdminProductSubcategoryFormPageComponent } from './pages/admin-product-subcategory-form.page';
 import { AdminUserViewPageComponent } from './pages/admin-user-view.page';
@@ -177,6 +178,7 @@ export const routes: Routes = [
   { path: 'admin/users/:id/addresses', component: AdminUserAddressesPageComponent, canActivate: [adminGuard] },
   { path: 'admin/users/:id', component: AdminUserFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/products/new', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
+  { path: 'admin/combo-offers', component: AdminComboOffersPageComponent, canActivate: [adminGuard] },
   { path: 'admin/products/:id', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/product-categories/new', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },
   { path: 'admin/product-categories/:id', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },

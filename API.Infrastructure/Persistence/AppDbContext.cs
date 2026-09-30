@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
     public DbSet<CheckoutQuote> CheckoutQuotes => Set<CheckoutQuote>();
     public DbSet<CheckoutQuoteItem> CheckoutQuoteItems => Set<CheckoutQuoteItem>();
+    public DbSet<ComboOffer> ComboOffers => Set<ComboOffer>();
     public DbSet<Promotion> Promotions => Set<Promotion>();
     public DbSet<PromotionRedemption> PromotionRedemptions => Set<PromotionRedemption>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
@@ -1440,7 +1441,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.ShippingAmount).HasPrecision(18, 2);
             entity.Property(x => x.LineTotal).HasPrecision(18, 2);
             entity.HasIndex(x => x.CheckoutQuoteId);
+            entity.HasIndex(x => x.ComboLinkId);
             entity.HasOne(x => x.CheckoutQuote).WithMany(x => x.Items).HasForeignKey(x => x.CheckoutQuoteId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ComboOffer>(entity =>
+        {
+            entity.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            entity.HasIndex(x => new { x.HardwareProductId, x.SoftwarePlanId }).IsUnique();
+            entity.HasOne<Product>().WithMany().HasForeignKey(x => x.HardwareProductId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<InventoryReservation>(entity =>

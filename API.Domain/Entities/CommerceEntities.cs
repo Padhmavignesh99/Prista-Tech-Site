@@ -102,6 +102,8 @@ public class CheckoutQuote
 
 public class CheckoutQuoteItem
 {
+    public int? ComboOfferId { get; set; }
+    public Guid? ComboLinkId { get; set; }
     public long Id { get; set; }
     public Guid CheckoutQuoteId { get; set; }
     public CheckoutQuote CheckoutQuote { get; set; } = null!;

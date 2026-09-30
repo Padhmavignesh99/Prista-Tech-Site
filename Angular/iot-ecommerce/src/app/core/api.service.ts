@@ -12,6 +12,8 @@ import {
   ApiUser,
   CancellationRequest,
   CareerSubmission,
+  ComboOffer,
+  ComboOfferUpsert,
   CheckoutQuote,
   AssignLicensePageData,
   AssignLicenseItem,
@@ -233,6 +235,8 @@ export class ApiService {
       productPlanId?: number;
       quantity: number;
       isGroupPlan?: boolean;
+      comboOfferId?: number;
+      comboLinkId?: string;
     }>,
     couponCode?: string
   ): Observable<CheckoutQuote> {
@@ -249,6 +253,17 @@ export class ApiService {
       { quoteId },
       { headers: { 'Idempotency-Key': idempotencyKey } }
     );
+  }
+
+  getComboOffers(hardwareProductId?: number): Observable<ComboOffer[]> {
+    const query = hardwareProductId ? `?hardwareProductId=${hardwareProductId}` : '';
+    return this.http.get<ComboOffer[]>(`${appConfigValues.apiBaseUrl}/combo-offers${query}`);
+  }
+
+  saveComboOffer(offer: ComboOfferUpsert, id?: number): Observable<ComboOffer> {
+    return id
+      ? this.http.put<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`, offer)
+      : this.http.post<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers`, offer);
   }
 
   getMyOrders(): Observable<Order[]> {

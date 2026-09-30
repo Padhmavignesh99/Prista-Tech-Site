@@ -91,6 +91,22 @@ export interface ProductSubcategory {
   isActive?: boolean;
 }
 
+export interface ComboOffer {
+  id: number;
+  hardwareProductId: number;
+  hardwareTitle: string;
+  softwarePlanId: number;
+  softwareProductId: number;
+  softwareTitle: string;
+  durationInMonths: number;
+  planPoints: string[];
+  softwarePrice: number;
+  discountPercent: number;
+  isActive: boolean;
+}
+
+export type ComboOfferUpsert = Pick<ComboOffer, 'hardwareProductId' | 'softwarePlanId' | 'discountPercent' | 'isActive'>;
+
 export interface Product {
   productId: number;
   title: string;

@@ -53,6 +53,7 @@ import { ToastService } from '../core/toast.service';
                     <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
                     <span class="info">
                       <span class="name">{{ item.name }}</span>
+                      @if (item.comboLinkId) { <span class="plan-meta">Combo offer · {{ item.comboDiscountPercent }}% off with paired item</span> }
                       @if (item.planName || item.durationInMonths) {
                         <span class="plan-meta">
                           <span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>
@@ -64,7 +65,7 @@ import { ToastService } from '../core/toast.service';
                   </button>
                 </div>
                 <div class="col qty">
-                  @if (isSoftwareItem(item)) {
+                  @if (isSoftwareItem(item) && !item.comboLinkId) {
                     <span class="plan-duration">Plan Duration: {{ planDurationLabel(item) }}</span>
                   } @else {
                     <button type="button" class="qty-btn" (click)="cart.decrement(item.lineKey)">-</button>

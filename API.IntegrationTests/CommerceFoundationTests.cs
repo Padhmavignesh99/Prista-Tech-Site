@@ -32,6 +32,29 @@ public sealed class CommerceFoundationTests
     }
 
     [Fact]
+    public async Task Incomplete_combo_link_is_rejected_before_checkout()
+    {
+        await using var db = CreateContext();
+        var service = new CommerceQuoteService(db);
+        var result = await service.CreateQuote(42, new CreateCheckoutQuoteRequest
+        {
+            Items = [new CreateCheckoutQuoteItemRequest { ProductId = 1, Quantity = 1, ComboOfferId = 3 }]
+        }, CancellationToken.None);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("invalid_combo", result.Code);
+    }
+
+    [Fact]
+    public void Combo_offer_pair_is_unique()
+    {
+        using var db = CreateContext();
+        var entity = db.Model.FindEntityType(typeof(ComboOffer))!;
+        Assert.Contains(entity.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name)
+            .SequenceEqual([nameof(ComboOffer.HardwareProductId), nameof(ComboOffer.SoftwarePlanId)]));
+    }
+
+    [Fact]
     public void Inventory_uses_sql_rowversion_for_concurrency()
     {
         using var db = CreateContext();

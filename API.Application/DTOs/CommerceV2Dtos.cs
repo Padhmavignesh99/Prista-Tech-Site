@@ -12,6 +12,8 @@ public sealed class CreateCheckoutQuoteRequest
 
 public sealed class CreateCheckoutQuoteItemRequest
 {
+    public int? ComboOfferId { get; set; }
+    public Guid? ComboLinkId { get; set; }
     [Range(1, int.MaxValue)] public int ProductId { get; set; }
     public int? ProductVariantId { get; set; }
     public int? ProductPlanId { get; set; }
