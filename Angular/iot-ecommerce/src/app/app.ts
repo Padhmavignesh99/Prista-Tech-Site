@@ -945,7 +945,7 @@ export class App implements OnDestroy {
   }
 
   html body .app-shell :is(.content-shell, .page-container, .mobile-drawer, .mobile-home-nav, .mobile-notification-popover):not(:has(app-admin-dashboard-page))
-    :is(p, li, label, input, textarea, select, button, a, td, th, span, strong, b, em, time):not(.material-symbols-outlined):not(.mobile-menu-icon):not(.nav-icon):not(.cart-icon):not(.icon),
+    :is(p, li, label, input, textarea, select, button, a, td, th, span, strong, b, em, time):not(.material-symbols-outlined):not(.mobile-menu-icon):not(.nav-icon):not(.cart-icon):not(.icon):not(.mobile-nav-label),
   html body .app-shell :is(
     app-admin-product-form-page,
     app-admin-product-category-form-page,

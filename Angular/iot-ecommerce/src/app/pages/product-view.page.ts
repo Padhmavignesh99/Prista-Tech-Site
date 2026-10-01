@@ -854,10 +854,10 @@ type SoftwarePlanCard = {
     .review-actions button:disabled { opacity: .5; cursor: not-allowed; }
     .review-actions .hint { color: #4a6b78; font-size: .9rem; }
     .similar-section { margin-top: .4rem; position: relative; }
-    .similar-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
-    .similar-card { border: 1px solid #d7e6ed; border-radius: .8rem; padding: .55rem; display: grid; gap: .45rem; background: #fff; box-shadow: 0 10px 26px rgba(13, 47, 64, .08); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; cursor: pointer; min-height: 100%; }
+    .similar-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; padding: .5rem .25rem 1rem; }
+    .similar-card { border: 1px solid #d7e6ed; border-radius: 1rem; padding: .8rem; display: grid; align-content: start; gap: .65rem; background: #fff; box-shadow: 0 8px 24px rgba(13, 47, 64, .13); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; cursor: pointer; min-height: 100%; overflow: hidden; }
     .similar-card:hover, .similar-card:focus-visible { transform: translateY(-3px); box-shadow: 0 16px 32px rgba(13, 47, 64, .14); border-color: #adc8d6; outline: none; }
-    .similar-card img { width: 100%; height: 130px; object-fit: cover; border-radius: .55rem; border: 1px solid #d7e6ed; }
+    .similar-card img { width: 100%; height: 150px; object-fit: contain; border-radius: .65rem; border: 1px solid #d7e6ed; }
     .similar-meta { display: grid; gap: .15rem; }
     .similar-meta .title { margin: 0; font-weight: 700; color: #1c3f4a; }
     .similar-meta .price { margin: 0; color: #0f6f83; font-weight: 700; }
@@ -1199,20 +1199,20 @@ type SoftwarePlanCard = {
         overscroll-behavior-x: contain;
         scroll-snap-type: x mandatory;
         scrollbar-width: none;
-        padding: 0 .05rem .2rem;
+        padding: .35rem .25rem 1rem;
       }
       .similar-grid::-webkit-scrollbar { display: none; }
       .similar-card {
         flex: 0 0 calc((100% - .35rem) / 2);
         scroll-snap-align: start;
         gap: .25rem;
-        padding: .3rem;
-        border-radius: .35rem;
-        box-shadow: none;
+        padding: .5rem;
+        border-radius: .7rem;
+        box-shadow: 0 5px 16px rgba(13, 47, 64, .13);
       }
       .similar-card img {
-        height: 3rem;
-        border-radius: .25rem;
+        height: 4rem;
+        border-radius: .45rem;
       }
       .similar-meta .title { font-size: .55rem; }
       .similar-meta .price { font-size: .52rem; }
