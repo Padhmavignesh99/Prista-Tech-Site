@@ -35,3 +35,18 @@ API/build_diag.log
 **/.chrome-inspect*/
 **/.codex-chrome-profile/
 **/.codex-edge-*/
+
+# Browser verification profiles and captures
+.chrome-*/
+.edge-*/
+*-verify.png
+*-check.png
+desktop-category.png
+mobile-category.png
+Screenshot 20*.png
+Angular/iot-ecommerce/.codex-dark-*.png
+
+# Runtime uploads and test output
+API/App_Data/
+**/test-results/
+**/*.csproj.lscache
