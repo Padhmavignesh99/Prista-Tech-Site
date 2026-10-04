@@ -5,11 +5,12 @@ import { Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { NewsItem, Product, ProductCategory } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
+import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [CurrencyPipe],
+  imports: [CurrencyPipe, ComboOfferBannerComponent],
   template: `
     <section class="ai-video-hero">
       <div class="ai-video-frame">
@@ -92,6 +93,7 @@ import { toImageDataUrl } from '../core/image-data-url';
         </div>
       </section>
     }
+    <app-combo-offer-banner returnFrom="home" />
     <div class="home-content">
       @if (smallBannerProduct(); as smallBanner) {
         <section class="tech-render">

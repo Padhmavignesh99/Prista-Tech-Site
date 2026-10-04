@@ -55,6 +55,21 @@ public sealed class CommerceFoundationTests
     }
 
     [Fact]
+    public void Combo_offer_has_component_prices_and_optional_discount()
+    {
+        using var db = CreateContext();
+        var entity = db.Model.FindEntityType(typeof(ComboOffer))!;
+
+        Assert.False(entity.FindProperty(nameof(ComboOffer.HardwarePrice))!.IsNullable);
+        Assert.False(entity.FindProperty(nameof(ComboOffer.SoftwarePrice))!.IsNullable);
+        Assert.True(entity.FindProperty(nameof(ComboOffer.DiscountPercent))!.IsNullable);
+        Assert.False(entity.FindProperty(nameof(ComboOffer.OfferStartUtc))!.IsNullable);
+        Assert.False(entity.FindProperty(nameof(ComboOffer.OfferEndUtc))!.IsNullable);
+        Assert.Contains(entity.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([
+            nameof(ComboOffer.IsActive), nameof(ComboOffer.OfferStartUtc), nameof(ComboOffer.OfferEndUtc)]));
+    }
+
+    [Fact]
     public void Inventory_uses_sql_rowversion_for_concurrency()
     {
         using var db = CreateContext();

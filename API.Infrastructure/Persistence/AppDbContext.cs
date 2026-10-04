@@ -1447,7 +1447,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         builder.Entity<ComboOffer>(entity =>
         {
+            entity.Property(x => x.HardwarePrice).HasPrecision(18, 2);
+            entity.Property(x => x.SoftwarePrice).HasPrecision(18, 2);
             entity.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            entity.HasIndex(x => new { x.IsActive, x.OfferStartUtc, x.OfferEndUtc });
             entity.HasIndex(x => new { x.HardwareProductId, x.SoftwarePlanId }).IsUnique();
             entity.HasOne<Product>().WithMany().HasForeignKey(x => x.HardwareProductId).OnDelete(DeleteBehavior.Restrict);
         });

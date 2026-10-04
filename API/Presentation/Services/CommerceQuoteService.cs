@@ -56,14 +56,15 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         var comboGroups = request.Items.Where(x => x.ComboLinkId.HasValue).GroupBy(x => x.ComboLinkId!.Value).ToArray();
         var comboIds = comboGroups.Select(x => x.First().ComboOfferId!.Value).Distinct().ToArray();
-        var comboOffers = await db.ComboOffers.AsNoTracking().Where(x => comboIds.Contains(x.Id) && x.IsActive)
+        var comboOffers = await db.ComboOffers.AsNoTracking().Where(x => comboIds.Contains(x.Id) && x.IsActive &&
+                x.OfferStartUtc <= now && now < x.OfferEndUtc)
             .ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var group in comboGroups)
         {
             var lines = group.ToArray();
             if (lines.Length != 2 || lines[0].ComboOfferId != lines[1].ComboOfferId ||
                 !comboOffers.TryGetValue(lines[0].ComboOfferId!.Value, out var offer) ||
-                offer.DiscountPercent <= 0 || offer.DiscountPercent > 100)
+                offer.HardwarePrice <= 0 || offer.SoftwarePrice <= 0 || offer.DiscountPercent is <= 0 or > 100)
                 return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "The combo offer is unavailable.");
             var hardware = lines.FirstOrDefault(x => x.ProductId == offer.HardwareProductId && products[x.ProductId].IsApp != true);
             var software = lines.FirstOrDefault(x => x.ProductPlanId == offer.SoftwarePlanId && products[x.ProductId].IsApp == true);
@@ -92,7 +93,9 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             if (requestItem.ProductVariantId.HasValue && variant is null)
                 return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_variant", $"Variant is invalid for product {product.ProductId}.");
 
-            var unitPrice = ResolveIndividualPrice(product, variant, requestItem.ProductPlanId, kind);
+            var unitPrice = requestItem.ComboOfferId.HasValue
+                ? ResolveComboPrice(comboOffers[requestItem.ComboOfferId.Value], product, requestItem.ProductPlanId, kind)
+                : ResolveIndividualPrice(product, variant, requestItem.ProductPlanId, kind);
             if (unitPrice is null)
                 return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_plan", $"An active individual plan is required for product {product.ProductId}.");
 
@@ -144,7 +147,7 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         quote.CouponCode = promotion?.Code;
         var comboDiscount = quote.Items.Where(x => x.ComboOfferId.HasValue)
-            .Sum(x => Money(x.UnitPrice * x.Quantity * comboOffers[x.ComboOfferId!.Value].DiscountPercent / 100m));
+            .Sum(x => Money(x.UnitPrice * x.Quantity * (comboOffers[x.ComboOfferId!.Value].DiscountPercent ?? 0m) / 100m));
         var couponBase = quote.Items.Where(x => !x.ComboOfferId.HasValue).Sum(x => Money(x.UnitPrice * x.Quantity));
         quote.DiscountAmount = comboDiscount + CalculateDiscount(couponBase, promotion);
         AllocateTotals(quote, comboOffers);
@@ -182,13 +185,25 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             return CommerceOperationResult<V2OrderCreatedDto>.Fail(409, "quote_expired", "Checkout quote has expired. Request a new quote.");
         }
 
+        var offerIds = quote.Items.Where(x => x.ComboOfferId.HasValue).Select(x => x.ComboOfferId!.Value).Distinct().ToArray();
+        var orderNow = DateTime.UtcNow;
+        var activeOffers = await db.ComboOffers.AsNoTracking().Where(x => offerIds.Contains(x.Id) && x.IsActive &&
+                x.OfferStartUtc <= orderNow && orderNow < x.OfferEndUtc)
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
         foreach (var quotedItem in quote.Items)
         {
             var currentProduct = await db.Products.AsNoTracking().Include(x => x.ProductPlans).Include(x => x.Variants)
                 .FirstOrDefaultAsync(x => x.ProductId == quotedItem.ProductId && x.IsActive == true, cancellationToken);
             var currentVariant = currentProduct?.Variants.FirstOrDefault(x => x.Id == quotedItem.ProductVariantId && x.IsActive);
-            var currentPrice = currentProduct is null || (quotedItem.ProductKind == ProductKind.Physical && currentVariant is null)
-                ? null : ResolveIndividualPrice(currentProduct, currentVariant, quotedItem.ProductPlanId, quotedItem.ProductKind);
+            decimal? currentPrice;
+            if (currentProduct is null)
+                currentPrice = null;
+            else if (quotedItem.ComboOfferId.HasValue && activeOffers.TryGetValue(quotedItem.ComboOfferId.Value, out var currentOffer))
+                currentPrice = ResolveComboPrice(currentOffer, currentProduct, quotedItem.ProductPlanId, quotedItem.ProductKind);
+            else
+                currentPrice = currentProduct is null || (quotedItem.ProductKind == ProductKind.Physical && currentVariant is null)
+                    ? null : ResolveIndividualPrice(currentProduct, currentVariant, quotedItem.ProductPlanId, quotedItem.ProductKind);
             if (!currentPrice.HasValue || Money(currentPrice.Value) != Money(quotedItem.UnitPrice))
             {
                 quote.Status = CheckoutQuoteStatus.Cancelled;
@@ -200,13 +215,10 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             }
         }
 
-        var offerIds = quote.Items.Where(x => x.ComboOfferId.HasValue).Select(x => x.ComboOfferId!.Value).Distinct().ToArray();
         if (offerIds.Length > 0)
         {
-            var activeOffers = await db.ComboOffers.AsNoTracking().Where(x => offerIds.Contains(x.Id) && x.IsActive)
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
             if (activeOffers.Count != offerIds.Length || quote.Items.Where(x => x.ComboOfferId.HasValue).Any(x =>
-                    Money(x.UnitPrice * x.Quantity * activeOffers[x.ComboOfferId!.Value].DiscountPercent / 100m) != x.DiscountAmount))
+                    Money(x.UnitPrice * x.Quantity * (activeOffers[x.ComboOfferId!.Value].DiscountPercent ?? 0m) / 100m) != x.DiscountAmount))
             {
                 quote.Status = CheckoutQuoteStatus.Cancelled;
                 foreach (var reservation in quote.Reservations.Where(x => x.Status == InventoryReservationStatus.Active))
@@ -293,6 +305,13 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         return plan is null ? null : ProductOfferPricing.EffectivePrice(product, plan, DateTime.UtcNow);
     }
 
+    private static decimal? ResolveComboPrice(ComboOffer offer, Product product, int? planId, ProductKind kind)
+    {
+        if (kind == ProductKind.Physical) return offer.HardwarePrice;
+        var hasValidPlan = product.ProductPlans.Any(x => x.ProductPlanId == planId && x.DurationInMonths > 0);
+        return hasValidPlan ? offer.SoftwarePrice : null;
+    }
+
     private async Task<Promotion?> ResolvePromotion(long userId, string? code, CheckoutQuote quote, DateTime now, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
@@ -327,7 +346,7 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         var items = quote.Items.ToList();
         var eligibleSubtotal = items.Where(x => !x.ComboOfferId.HasValue).Sum(x => Money(x.UnitPrice * x.Quantity));
         var comboTotal = items.Where(x => x.ComboOfferId.HasValue)
-            .Sum(x => Money(x.UnitPrice * x.Quantity * comboOffers[x.ComboOfferId!.Value].DiscountPercent / 100m));
+            .Sum(x => Money(x.UnitPrice * x.Quantity * (comboOffers[x.ComboOfferId!.Value].DiscountPercent ?? 0m) / 100m));
         var couponRemaining = quote.DiscountAmount - comboTotal;
         var eligibleItems = items.Where(x => !x.ComboOfferId.HasValue).ToArray();
         for (var index = 0; index < items.Count; index++)
@@ -335,7 +354,7 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
             var item = items[index];
             var gross = Money(item.UnitPrice * item.Quantity);
             var discount = item.ComboOfferId.HasValue
-                ? Money(gross * comboOffers[item.ComboOfferId.Value].DiscountPercent / 100m)
+                ? Money(gross * (comboOffers[item.ComboOfferId.Value].DiscountPercent ?? 0m) / 100m)
                 : ReferenceEquals(item, eligibleItems.LastOrDefault())
                     ? couponRemaining
                     : Money(eligibleSubtotal == 0 ? 0 : (quote.DiscountAmount - comboTotal) * gross / eligibleSubtotal);

@@ -255,8 +255,11 @@ export class ApiService {
     );
   }
 
-  getComboOffers(hardwareProductId?: number): Observable<ComboOffer[]> {
-    const query = hardwareProductId ? `?hardwareProductId=${hardwareProductId}` : '';
+  getComboOffers(hardwareProductId?: number, softwareProductId?: number): Observable<ComboOffer[]> {
+    const params = new URLSearchParams();
+    if (hardwareProductId) params.set('hardwareProductId', String(hardwareProductId));
+    if (softwareProductId) params.set('softwareProductId', String(softwareProductId));
+    const query = params.size ? `?${params.toString()}` : '';
     return this.http.get<ComboOffer[]>(`${appConfigValues.apiBaseUrl}/combo-offers${query}`);
   }
 

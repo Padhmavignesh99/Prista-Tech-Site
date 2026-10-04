@@ -11,6 +11,7 @@ import { Product, ProductCategory, ProductSubcategory } from '../core/models';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
 import { toImageDataUrl } from '../core/image-data-url';
+import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
 type ProductSectionId =
   | 'category-overview'
@@ -26,7 +27,7 @@ type ProductSectionId =
 @Component({
   selector: 'app-products-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ComboOfferBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="products-shell" [class.all-products-mode]="isAllProductsMode()" [class.category-mode]="categoryOnly()">
@@ -94,6 +95,8 @@ type ProductSectionId =
            </nav>
         </div>
       </div>
+
+      <app-combo-offer-banner />
 
       @if (isAllProductsMode() && advertisedProducts().length > 0) {
         <section class="product-advertisements" aria-label="Product advertisements">

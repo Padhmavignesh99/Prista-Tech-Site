@@ -40,6 +40,7 @@ export const routes: Routes = [
   { path: 'categories', component: CategoriesPageComponent },
   { path: 'products', component: ProductsPageComponent },
   { path: 'products/compare', component: ProductComparePageComponent },
+  { path: 'combo-offers/:id', loadComponent: () => import('./pages/combo-offer-detail.page').then((m) => m.ComboOfferDetailPageComponent) },
   { path: 'products/:id', component: ProductViewPageComponent },
   { path: 'solutions', component: SiteContentPageComponent, data: { section: 'solutions' } },
   { path: 'solutions/:slug/:track', loadComponent: () => import('./pages/site-content-detail.page').then((m) => m.SiteContentDetailPageComponent), data: { section: 'solutions' } },

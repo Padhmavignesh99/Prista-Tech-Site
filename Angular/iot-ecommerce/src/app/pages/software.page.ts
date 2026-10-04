@@ -1,74 +1,90 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, signal, ViewChild, ElementRef, OnDestroy, OnInit } from '@angular/core';
+import { Component, computed, signal, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { SoftwareAppsService } from '../core/software-apps.service';
-import { Product, SoftwareApp } from '../core/models';
+import { ComboOffer, Product, SoftwareApp } from '../core/models';
 import { CartService } from '../core/cart.service';
 import { ToastService } from '../core/toast.service';
 import { ApiService } from '../core/api.service';
-import { productLogoImageSrc } from '../core/image-data-url';
+import { productLogoImageSrc, toImageDataUrl } from '../core/image-data-url';
 import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
+import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
+
+type ReleaseSlide =
+  | { key: string; kind: 'offer'; app: SoftwareApp; product: Product }
+  | { key: string; kind: 'combo'; offer: ComboOffer; app?: SoftwareApp; product?: Product };
 
 @Component({
   selector: 'app-software-page',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ComboOfferBannerComponent],
   template: `
     <section class="apps-shell">
       <header class="apps-header">
         <h1>Prista Apps</h1>
       </header>
 
-      @if (newReleases().length > 0) {
-        <section class="release" aria-label="App advertisements">
+      <app-combo-offer-banner returnFrom="software" />
+
+      @if (releaseSlides().length > 0) {
+        <section class="release" aria-label="Software offers carousel">
           <div class="release-head">
             <h2>New Release</h2>
-            <div class="release-controls" aria-label="Advertisement carousel controls">
-              <button type="button" class="circle" (click)="scrollRelease(-1)" aria-label="Scroll left"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
-              <button type="button" class="circle" (click)="scrollRelease(1)" aria-label="Scroll right"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+            <span class="release-count">{{ releaseIndex() + 1 }} / {{ releaseSlides().length }}</span>
+            <div class="release-controls" aria-label="Offer carousel controls">
+              <button type="button" class="circle" (click)="moveRelease(-1)" aria-label="Previous offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+              <button type="button" class="circle" (click)="moveRelease(1)" aria-label="Next offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
             </div>
           </div>
 
-          <div class="release-track" #releaseTrack>
-            @for (app of newReleases(); track app.softwareAppId) {
-              <article class="release-card" [style.--release-background]="app.heroBackground || fallbackHero" tabindex="0">
-              <button
-                type="button"
-                class="software-wishlist release-wishlist"
-                [class.active]="isInWishlist(app.softwareAppId)"
-                (click)="toggleWishlist($event, app)"
-                [attr.aria-pressed]="isInWishlist(app.softwareAppId)"
-                [attr.aria-label]="isInWishlist(app.softwareAppId) ? 'Remove ' + app.name + ' from wishlist' : 'Add ' + app.name + ' to wishlist'">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
-              </button>
-              <div class="release-left">
-                <div class="release-kicker">{{ app.heroKicker || 'New tools for your workflow' }}</div>
-                <div class="release-title">{{ app.name }}</div>
-                @if (softwareProductById().get(app.softwareAppId); as product) {
-                  @if (hasVisibleOffer(product)) {
-                    <div class="offer-price"><del>{{ normalPrice(product) | currency:'INR' }}</del><strong>{{ advertisedPrice(product) | currency:'INR' }}</strong></div>
-                    <div class="offer-time">{{ offerTimeLabel(product) }}</div>
-                  } @else { <div class="offer-price"><strong>{{ product.price | currency:'INR' }}</strong></div> }
+          <div class="release-viewport">
+            <div class="release-track">
+              @for (slide of releaseSlides(); track slide.key; let slideIndex = $index) {
+                @if (slide.kind === 'offer') {
+                  <article class="release-card offer-slide" [class.active-slide]="slideIndex === releaseIndex()" [style.--release-background]="slide.app.heroBackground || fallbackHero">
+                    <span class="slide-badge">SOFTWARE OFFER</span>
+                    <button type="button" class="software-wishlist release-wishlist" [class.active]="isInWishlist(slide.app.softwareAppId)" (click)="toggleWishlist($event, slide.app)" [attr.aria-label]="isInWishlist(slide.app.softwareAppId) ? 'Remove from wishlist' : 'Add to wishlist'">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+                    </button>
+                    <div class="release-left">
+                      <div class="release-kicker">{{ slide.app.heroKicker || 'Limited-time software offer' }}</div>
+                      <div class="release-title">{{ slide.app.name }}</div>
+                      <div class="offer-price"><del>{{ normalPrice(slide.product) | currency:'INR' }}</del><strong>{{ advertisedPrice(slide.product) | currency:'INR' }}</strong></div>
+                      <div class="offer-time">{{ offerTimeLabel(slide.product) }}</div>
+                      <button type="button" class="release-cta" (click)="openSoftwareDetails(slide.app)">View Offer</button>
+                    </div>
+                    <div class="release-right"><div class="release-mark"><img [src]="appLogoSrc(slide.app)" [alt]="slide.app.name + ' logo'" loading="lazy" /></div></div>
+                  </article>
+                } @else {
+                  <article class="release-card combo-slide" [class.active-slide]="slideIndex === releaseIndex()">
+                    <span class="slide-badge combo-badge">COMBO OFFER</span>
+                    <button type="button" class="software-wishlist release-wishlist" [class.active]="isComboInWishlist(slide.offer.id)" (click)="toggleComboWishlist($event, slide.offer)" [attr.aria-label]="isComboInWishlist(slide.offer.id) ? 'Remove combo from wishlist' : 'Add combo to wishlist'">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" /></svg>
+                    </button>
+                    <div class="release-left">
+                      <div class="release-kicker">Hardware + software bundle</div>
+                      <div class="release-title combo-title"><span>{{ slide.offer.hardwareTitle }}</span><b>+</b><span>{{ slide.offer.softwareTitle }}</span></div>
+                      <div class="combo-parts"><span>Hardware {{ slide.offer.hardwarePrice | currency:'INR' }}</span><span>Software {{ slide.offer.softwarePrice | currency:'INR' }}</span><span>{{ slide.offer.durationInMonths }} month plan</span></div>
+                      <div class="offer-price"><del>{{ comboRegularPrice(slide.offer) | currency:'INR' }}</del><strong>{{ comboPrice(slide.offer) | currency:'INR' }}</strong></div>
+                      @if (slide.offer.discountPercent) { <div class="combo-saving">Save {{ slide.offer.discountPercent }}%</div> }
+                      <div class="offer-time">Ends in {{ comboTimeRemaining(slide.offer) }}</div>
+                      <button type="button" class="release-cta" (click)="openComboDetails(slide.offer)">View Combo</button>
+                    </div>
+                    <div class="release-right combo-images">
+                      <div class="release-mark"><img [src]="comboHardwareLogo(slide.offer)" [alt]="slide.offer.hardwareTitle" loading="lazy" /></div>
+                      <div class="release-plus">+</div>
+                      <div class="release-mark"><img [src]="slide.app ? appLogoSrc(slide.app) : placeholderImage" [alt]="slide.offer.softwareTitle" loading="lazy" /></div>
+                    </div>
+                  </article>
                 }
-                @if (apps.isIndividualPlanSubscribed(app.softwareAppId)) {
-                  <div class="subscribed-pill">Subscribed</div>
-                } @else if (apps.isGroupPlanSubscribed(app.softwareAppId)) {
-                  <div class="subscribed-pill">Group Plan Subscribed</div>
-                }
-                @if (apps.canViewFromSoftwarePage(app.softwareAppId)) {
-                  <button type="button" class="release-cta" (click)="openSoftwareDetails(app); $event.stopPropagation()">
-                    View
-                  </button>
-                }
-              </div>
-              <div class="release-right" aria-hidden="true">
-              <div class="release-mark">
-                  <img [src]="appLogoSrc(app)" [alt]="app.name + ' logo'" loading="lazy" />
-                </div>
-              </div>
-              </article>
+              }
+            </div>
+          </div>
+          <div class="release-dots" aria-label="Choose an offer">
+            @for (slide of releaseSlides(); track slide.key; let index = $index) {
+              <button type="button" [class.active]="index === releaseIndex()" (click)="goToRelease(index)" [attr.aria-label]="'Show offer ' + (index + 1)"></button>
             }
           </div>
         </section>
@@ -222,6 +238,7 @@ import { AuthService } from '../core/auth.service';
       margin-bottom: .8rem;
     }
     .release-head h2 { margin: 0; font-size: 1.1rem; color: rgba(15, 23, 42, 0.85); }
+    .release-count { margin-left: auto; color:#64748b; font-size:.82rem; font-weight:800; }
     .release-controls { display: flex; gap: .55rem; }
     .circle {
       width: 36px; height: 36px;
@@ -233,17 +250,10 @@ import { AuthService } from '../core/auth.service';
     }
     .circle:hover { transform: translateY(-1px); box-shadow: 0 12px 20px rgba(15, 23, 42, 0.12); }
 
+    .release-viewport { overflow:hidden; border-radius:1.05rem; }
     .release-track {
-      display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(520px, 1fr);
-      gap: 1rem;
-      overflow: auto;
-      scroll-snap-type: x mandatory;
       padding: .4rem .25rem .9rem;
     }
-    .release-track::-webkit-scrollbar { height: 8px; }
-    .release-track::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.18); border-radius: 999px; }
 
     .release-card {
       scroll-snap-align: start;
@@ -259,6 +269,11 @@ import { AuthService } from '../core/auth.service';
       position: relative;
       background: var(--release-background) !important;
     }
+    .release-card.active-slide { display:grid; animation:release-enter .38s ease both; }
+    @keyframes release-enter { from { opacity:0; transform:translateX(22px); } to { opacity:1; transform:translateX(0); } }
+    .combo-slide { --release-background: linear-gradient(125deg,#32144f 0%,#54207a 48%,#bd2148 135%); }
+    .slide-badge { position:absolute; z-index:3; left:1.3rem; top:1rem; padding:.32rem .6rem; border-radius:999px; background:rgba(255,255,255,.94); color:#1646b5; font-size:.66rem; font-weight:900; letter-spacing:.07em; }
+    .combo-badge { color:#a51d3d; }
     .software-wishlist {
       position: absolute;
       top: 1rem;
@@ -289,13 +304,19 @@ import { AuthService } from '../core/auth.service';
       background: radial-gradient(800px 260px at 10% 30%, rgba(255,255,255,.18), transparent 60%);
       pointer-events: none;
     }
-    .release-left { position: relative; z-index: 1; }
+    .release-left { position: relative; z-index: 1; padding-top:1.5rem; }
     .release-kicker { font-size: .95rem; line-height: 1.2; max-width: 26ch; opacity: .95; }
     .release-title { margin-top: .55rem; font-weight: 900; font-size: 1.6rem; letter-spacing: -0.02em; }
     .offer-price { display: flex; align-items: baseline; gap: .65rem; margin-top: .55rem; }
     .offer-price del { opacity: .75; }
     .offer-price strong { font-size: 1.25rem; }
     .offer-time { margin-top: .3rem; font-size: .82rem; font-weight: 800; }
+    .combo-title { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; }
+    .combo-title span:first-child { color:#ffd086; }
+    .combo-title span:last-child { color:#91e8ff; }
+    .combo-parts { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.65rem; }
+    .combo-parts span { padding:.3rem .55rem; border:1px solid rgba(255,255,255,.22); border-radius:999px; background:rgba(255,255,255,.1); font-size:.75rem; }
+    .combo-saving { display:inline-flex; margin-top:.4rem; padding:.25rem .5rem; border-radius:999px; background:#d9ffe6; color:#087443; font-size:.75rem; font-weight:900; }
     .subscribed-pill {
       margin-top: .5rem;
       display: inline-flex;
@@ -324,6 +345,9 @@ import { AuthService } from '../core/auth.service';
     }
     .release-cta:hover { background: rgba(255,255,255,0.14); }
     .release-right { position: relative; z-index: 1; display: grid; place-items: center; }
+    .combo-images { grid-template-columns:auto auto auto; gap:.7rem; }
+    .combo-images .release-mark { width:100px; height:100px; }
+    .release-plus { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,.94); color:#8c214e; font-size:1.35rem; font-weight:900; }
     .release-mark {
       width: 120px; height: 120px;
       border-radius: 28px;
@@ -341,6 +365,9 @@ import { AuthService } from '../core/auth.service';
       background: rgba(255, 255, 255, 0.9);
       padding: .35rem;
     }
+    .release-dots { display:flex; justify-content:center; gap:.45rem; margin-top:.15rem; }
+    .release-dots button { width:9px; height:9px; padding:0; border:0; border-radius:50%; background:#cbd5e1; cursor:pointer; transition:width .2s ease,background .2s ease; }
+    .release-dots button.active { width:26px; border-radius:999px; background:#f04a2e; }
 
     .filters {
       margin-top: .9rem;
@@ -392,7 +419,7 @@ import { AuthService } from '../core/auth.service';
 
     .apps-grid {
       margin-top: 1.2rem;
-      display: grid;
+      display: none;
       grid-template-columns: repeat(5, minmax(190px, 1fr));
       gap: 1.4rem;
     }
@@ -539,12 +566,10 @@ import { AuthService } from '../core/auth.service';
 
     @media (max-width: 1100px) {
       .apps-grid { grid-template-columns: repeat(3, minmax(200px, 1fr)); }
-      .release-track { grid-auto-columns: minmax(440px, 1fr); }
     }
     @media (max-width: 860px) {
       .filters { grid-template-columns: 1fr; }
       .apps-grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
-      .release-track { grid-auto-columns: minmax(340px, 1fr); }
       .release-card { grid-template-columns: 1fr; gap: .9rem; }
       .release-right { justify-content: start; }
     }
@@ -559,12 +584,13 @@ import { AuthService } from '../core/auth.service';
   `
 })
 export class SoftwarePageComponent implements OnInit, OnDestroy {
-  @ViewChild('releaseTrack') releaseTrack?: ElementRef<HTMLElement>;
   readonly fallbackHero = 'linear-gradient(135deg, #0b5cff 0%, #0636c6 55%, #0b5cff 100%)';
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
   private readonly productRowSize = 5;
   private offerClock?: ReturnType<typeof setInterval>;
+  private releaseClock?: ReturnType<typeof setInterval>;
   readonly now = signal(Date.now());
+  readonly releaseIndex = signal(0);
 
   readonly selectedCategory = signal('All');
   readonly searchText = signal('');
@@ -572,6 +598,7 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
   readonly upcomingProductStart = signal(0);
   readonly softwareCategoryOptions = signal<string[]>([]);
   readonly softwareProducts = signal<Product[]>([]);
+  readonly comboOffers = signal<ComboOffer[]>([]);
   readonly softwareProductById = computed(() => new Map(this.softwareProducts().map((product) => [product.productId, product])));
 
   constructor(
@@ -589,7 +616,11 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.offerClock = setInterval(() => this.now.set(Date.now()), 1000);
+    this.offerClock = setInterval(() => {
+      this.now.set(Date.now());
+      if (this.releaseIndex() >= this.releaseSlides().length) this.releaseIndex.set(0);
+    }, 1000);
+    this.releaseClock = setInterval(() => this.moveRelease(1, false), 6000);
     this.api.getProducts(false, undefined, undefined, undefined, true).subscribe({
       next: (items) => {
         const softwareOnly = (items ?? []).filter((product) => product.isApp === true);
@@ -621,6 +652,11 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
       },
       error: () => this.softwareCategoryOptions.set([])
     });
+
+    this.api.getComboOffers().subscribe({
+      next: offers => this.comboOffers.set(offers ?? []),
+      error: () => this.comboOffers.set([])
+    });
   }
 
   readonly visibleApps = computed(() => {
@@ -631,7 +667,19 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
     return this.apps.apps().filter((app) => allowedIds.has(app.softwareAppId));
   });
 
-  readonly newReleases = computed(() => this.visibleApps().filter((app) => this.softwareProductById().get(app.softwareAppId)?.isAdvertisement === true));
+  readonly releaseSlides = computed<ReleaseSlide[]>(() => {
+    const productById = this.softwareProductById();
+    const appById = new Map(this.visibleApps().map(app => [app.softwareAppId, app]));
+    const softwareOffers: ReleaseSlide[] = this.softwareProducts()
+      .filter(product => this.hasVisibleOffer(product))
+      .map(product => ({ key: `offer-${product.productId}`, kind: 'offer',
+        app: appById.get(product.productId) ?? this.releaseAppFromProduct(product), product }));
+    const combos: ReleaseSlide[] = this.comboOffers().map(offer => ({
+      key: `combo-${offer.id}`, kind: 'combo', offer,
+      app: appById.get(offer.softwareProductId), product: productById.get(offer.softwareProductId)
+    }));
+    return [...softwareOffers, ...combos];
+  });
 
   normalPrice(product: Product): number {
     return Number(product.productPlans.find((plan) => plan.planType === 'Individual' && plan.durationInMonths > 0)?.price ?? product.price);
@@ -728,7 +776,10 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
     return productLogoImageSrc(product, this.placeholderImage);
   }
 
-  ngOnDestroy(): void { if (this.offerClock) clearInterval(this.offerClock); }
+  ngOnDestroy(): void {
+    if (this.offerClock) clearInterval(this.offerClock);
+    if (this.releaseClock) clearInterval(this.releaseClock);
+  }
 
   onSoftwareCardKeydown(event: KeyboardEvent, app: SoftwareApp): void {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) {
@@ -770,10 +821,58 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
     this.toast.show(`${app.name} saved to wishlist.`);
   }
 
-  scrollRelease(direction: -1 | 1): void {
-    const el = this.releaseTrack?.nativeElement;
-    if (!el) return;
-    el.scrollBy({ left: direction * Math.max(320, el.clientWidth * 0.85), behavior: 'smooth' });
+  moveRelease(direction: -1 | 1, restart = true): void {
+    const count = this.releaseSlides().length;
+    if (count < 2) return;
+    this.releaseIndex.set((this.releaseIndex() + direction + count) % count);
+    if (restart) this.restartReleaseClock();
+  }
+
+  goToRelease(index: number): void {
+    const count = this.releaseSlides().length;
+    if (index < 0 || index >= count) return;
+    this.releaseIndex.set(index);
+    this.restartReleaseClock();
+  }
+
+  comboRegularPrice(offer: ComboOffer): number {
+    return Number(offer.hardwarePrice) + Number(offer.softwarePrice);
+  }
+
+  comboPrice(offer: ComboOffer): number {
+    return this.comboRegularPrice(offer) * (1 - Number(offer.discountPercent || 0) / 100);
+  }
+
+  comboTimeRemaining(offer: ComboOffer): string {
+    return this.durationUntil(new Date(offer.offerEndUtc).getTime());
+  }
+
+  comboHardwareLogo(offer: ComboOffer): string {
+    return toImageDataUrl(offer.hardwareLogoFileNameBase64, this.placeholderImage);
+  }
+
+  openComboDetails(offer: ComboOffer): void {
+    void this.router.navigate(['/combo-offers', offer.id], { queryParams: { from: 'software' } });
+  }
+
+  isComboInWishlist(offerId: number): boolean {
+    return this.wishlist.items().some(item => item.comboOfferId === offerId);
+  }
+
+  toggleComboWishlist(event: Event, offer: ComboOffer): void {
+    event.stopPropagation();
+    if (!this.auth.isAuthenticated()) {
+      this.toast.show('Login to add items to wishlist.');
+      void this.router.navigateByUrl('/login');
+      return;
+    }
+    if (this.isComboInWishlist(offer.id)) {
+      this.wishlist.remove(offer.hardwareProductId, offer.id);
+      this.toast.show('Combo offer removed from wishlist.');
+      return;
+    }
+    this.wishlist.addComboOffer(offer);
+    this.toast.show('Combo offer saved to wishlist.');
   }
 
   canMoveProductRow(section: 'active' | 'upcoming', direction: -1 | 1): boolean {
@@ -807,5 +906,24 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
   private resetProductRows(): void {
     this.activeProductStart.set(0);
     this.upcomingProductStart.set(0);
+  }
+
+  private releaseAppFromProduct(product: Product): SoftwareApp {
+    return {
+      softwareAppId: product.productId,
+      code: `APP-${product.productId}`,
+      name: product.title,
+      subtitle: product.shortDescription || product.productCategoryName,
+      description: product.productDescription || product.whatisit || '',
+      category: product.productCategoryName,
+      price: Number(product.price),
+      isNewRelease: true,
+      isInstalled: false
+    };
+  }
+
+  private restartReleaseClock(): void {
+    if (this.releaseClock) clearInterval(this.releaseClock);
+    this.releaseClock = setInterval(() => this.moveRelease(1, false), 6000);
   }
 }

@@ -35,4 +35,11 @@ public sealed class ProductOfferPricingTests
         var product = new Product { IsAdvertisement = true, OfferStartUtc = Now.AddHours(-1), OfferEndUtc = Now };
         Assert.False(ProductOfferPricing.IsActive(product, Now));
     }
+
+    [Fact]
+    public void Combo_total_charges_hardware_and_full_term_software_price_once()
+    {
+        Assert.Equal(700m, ComboOfferPricing.Total(400m, 300m));
+        Assert.Equal(630m, ComboOfferPricing.Total(400m, 300m, 10m));
+    }
 }

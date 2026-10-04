@@ -213,45 +213,44 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                 .Where(x =>
                     x.IsActive != false &&
                     x.TenantUserId == tenantUser.UserId)
-                .Select(x => x.Subscription)
-                .Where(s =>
-                    s != null &&
-                    s.IsActive != false &&
-                    s.IsExpired == false &&
-                    s.ExpiredOn > now &&
-                    s.Product != null &&
-                    s.Product.IsActive != false &&
-                    (s.Product.IsApp == true || (s.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
-                .OrderByDescending(s => s!.ExpiredOn)
-                .Select(s => new SoftwareAppDto(
-                    s!.ProductId,
-                    s.Product.SoftwareDriveUrl ?? s.Product.SiteUrl ?? s.Product.ProductId.ToString(),
-                    s.Product.Title,
-                    s.Product.ShortDescription ?? string.Empty,
-                    s.Product.ProductDescription ?? s.Product.Whatisit,
-                    s.Product.ProductCategory.Title,
+                .Where(x =>
+                    x.Subscription != null &&
+                    x.Subscription.IsActive != false &&
+                    x.Subscription.IsExpired == false &&
+                    x.Subscription.ExpiredOn > now &&
+                    x.Subscription.Product != null &&
+                    x.Subscription.Product.IsActive != false &&
+                    (x.Subscription.Product.IsApp == true || (x.Subscription.Product.ProductCategory.Type ?? string.Empty).ToLower() == "software"))
+                .OrderByDescending(x => x.AssignedOn)
+                .Select(x => new SoftwareAppDto(
+                    x.Subscription.ProductId,
+                    x.Subscription.Product.SoftwareDriveUrl ?? x.Subscription.Product.SiteUrl ?? x.Subscription.Product.ProductId.ToString(),
+                    x.Subscription.Product.Title,
+                    x.Subscription.Product.ShortDescription ?? string.Empty,
+                    x.Subscription.Product.ProductDescription ?? x.Subscription.Product.Whatisit,
+                    x.Subscription.Product.ProductCategory.Title,
                     db.ProductPlans
-                        .Where(pl => pl.ProductId == s.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
+                        .Where(pl => pl.ProductId == x.Subscription.Product.ProductId && pl.IsActive != false && pl.DurationInMonths > 0)
                         .OrderBy(pl => pl.DurationInMonths)
                         .Select(pl => pl.Price)
                         .FirstOrDefault(),
-                    s.Product.IsUpcoming,
+                    x.Subscription.Product.IsUpcoming,
                     true,
                     null,
                     null,
                     null,
                     null,
-                    s.StartOn,
-                    s.ExpiredOn,
-                    s.IsExpired,
-                    s.Product.SiteUrl ?? s.Product.SoftwareDriveUrl,
-                    !string.IsNullOrWhiteSpace(s.PlanType)
-                        ? s.PlanType
-                        : (s.AssignLicenses.Count > 0 ||
-                           s.NoOfLicenses > s.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
-                    s.AssignLicenses.Count > 0
-                        ? s.AssignLicenses.Count
-                        : Math.Max(1, s.NoOfLicenses)
+                    x.AssignedOn,
+                    x.AssignedOn.AddMonths(x.Subscription.DurationInMonths),
+                    x.AssignedOn.AddMonths(x.Subscription.DurationInMonths) <= now,
+                    x.Subscription.Product.SiteUrl ?? x.Subscription.Product.SoftwareDriveUrl,
+                    !string.IsNullOrWhiteSpace(x.Subscription.PlanType)
+                        ? x.Subscription.PlanType
+                        : (x.Subscription.AssignLicenses.Count > 0 ||
+                           x.Subscription.NoOfLicenses > x.Subscription.ProductPlan.NoOfLicensesAssigned) ? "Group Plan" : "Individual Plan",
+                    x.Subscription.AssignLicenses.Count > 0
+                        ? x.Subscription.AssignLicenses.Count
+                        : Math.Max(1, x.Subscription.NoOfLicenses)
                 ))
                 .ToListAsync();
         }
@@ -599,9 +598,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
                     null,
                     null,
                     null,
-                    subscription.StartOn,
-                    subscription.ExpiredOn,
-                    subscription.IsExpired,
+                    latest.AssignedOn,
+                    latest.AssignedOn.AddMonths(subscription.DurationInMonths),
+                    latest.AssignedOn.AddMonths(subscription.DurationInMonths) <= now,
                     product.SiteUrl ?? product.SoftwareDriveUrl,
                     "Group Plan",
                     Math.Max(1, assignedCount)

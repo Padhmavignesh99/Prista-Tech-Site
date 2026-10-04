@@ -1,0 +1,57 @@
+import { signal } from '@angular/core';
+import { ComboOffer, Product, SoftwareApp } from '../core/models';
+import { SoftwarePageComponent } from './software.page';
+
+describe('SoftwarePageComponent release carousel', () => {
+  const app: SoftwareApp = {
+    softwareAppId: 22, code: 'NEXUS', name: 'IoT Nexus', subtitle: 'Cloud tools', description: '',
+    category: 'Software', price: 500, isNewRelease: true, isInstalled: false
+  };
+  const product: Product = {
+    productId: 22, title: 'IoT Nexus', productCategoryId: 2, productCategoryName: 'Software', isApp: true,
+    whatisit: '', keyFeatures: '', whereisused: '', shippingPrice: 0, discountPrice: 0, gstTax: 0,
+    price: 450, sensorTypes: [], interfaceTypes: [], isHomeBanner: false, isSmallBanner: false,
+    isAdvertisement: true, offerStartUtc: '2026-01-01T00:00:00Z', offerEndUtc: '2099-01-01T00:00:00Z',
+    isOfferActive: true, showUserReviews: false, showUserReviewForm: false, isUpcoming: false,
+    productPlans: [{ productPlanId: 3, productId: 22, planType: 'Individual', durationInMonths: 12,
+      noOfLicensesAssigned: 1, price: 600, offerPrice: 450, effectivePrice: 450, isOfferActive: true,
+      freePlan: false, planPoints: [], isActive: true }]
+  };
+  const combo: ComboOffer = {
+    id: 9, hardwareProductId: 11, hardwareTitle: 'Direct IoT', hardwareShippingPrice: 0,
+    hardwareGstTax: 18, softwarePlanId: 3, softwareProductId: 22, softwareTitle: 'IoT Nexus',
+    durationInMonths: 12, planPoints: [], hardwarePrice: 1000, softwarePrice: 500,
+    discountPercent: 10, offerStartUtc: '2026-01-01T00:00:00Z', offerEndUtc: '2099-01-01T00:00:00Z', isActive: true
+  };
+
+  function createComponent(): SoftwarePageComponent {
+    const apps = { apps: signal([app]), isIndividualPlanSubscribed: () => false,
+      isGroupPlanSubscribed: () => false, canViewFromSoftwarePage: () => true };
+    return new SoftwarePageComponent(
+      apps as never, {} as never, {} as never, { show: () => undefined } as never,
+      { items: () => [], remove: () => undefined, addItem: () => undefined, addItems: () => undefined, addComboOffer: () => undefined } as never,
+      { isAuthenticated: () => true } as never, { navigate: () => Promise.resolve(true), navigateByUrl: () => Promise.resolve(true) } as never
+    );
+  }
+
+  it('combines software discounts and combo offers into one carousel', () => {
+    const component = createComponent();
+    component.softwareProducts.set([product]);
+    component.comboOffers.set([combo]);
+
+    expect(component.releaseSlides().map(slide => slide.kind)).toEqual(['offer', 'combo']);
+    expect(component.advertisedPrice(product)).toBe(450);
+    expect(component.comboPrice(combo)).toBe(1350);
+  });
+
+  it('wraps previous and next carousel navigation', () => {
+    const component = createComponent();
+    component.softwareProducts.set([product]);
+    component.comboOffers.set([combo]);
+
+    component.moveRelease(-1, false);
+    expect(component.releaseIndex()).toBe(1);
+    component.moveRelease(1, false);
+    expect(component.releaseIndex()).toBe(0);
+  });
+});

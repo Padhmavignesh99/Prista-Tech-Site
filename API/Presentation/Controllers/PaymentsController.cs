@@ -438,20 +438,6 @@ public class PaymentsController(
             var startOn = now;
             var expiredOn = now.AddMonths(durationMonths);
 
-            var existingSubscription = await dbContext.Subscriptions
-                .Where(s => s.TenantId == context.TenantId &&
-                            s.ProductId == item.ProductId &&
-                            s.CreatedBy == context.TenantUserId &&
-                            s.IsActive != false)
-                .OrderByDescending(s => s.ExpiredOn)
-                .FirstOrDefaultAsync();
-
-            if (existingSubscription is not null && existingSubscription.ExpiredOn > now)
-            {
-                startOn = existingSubscription.ExpiredOn;
-                expiredOn = startOn.AddMonths(durationMonths);
-            }
-
             var subscription = new Subscription
             {
                 TenantId = context.TenantId,

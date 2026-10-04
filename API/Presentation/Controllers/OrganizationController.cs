@@ -632,6 +632,10 @@ public class OrganizationController(
 
         userApp.SubscriptionId = assignment.SubscriptionId;
         userApp.IsActive = isActive;
+        if (isActive)
+        {
+            userApp.InstalledAtUtc = DateTime.UtcNow;
+        }
     }
 
     [HttpGet("departments")]
@@ -2924,6 +2928,8 @@ public class OrganizationController(
         }
 
         var movingToDifferentSubscription = entity.SubscriptionId != request.SubscriptionId;
+        var movingToDifferentUser = entity.TenantUserId != tenantUser.UserId;
+        var reactivating = entity.IsActive == false && request.IsActive != false;
         Subscription? previousSubscription = null;
         var assignedBeforeMove = movingToDifferentSubscription
             ? await db.AssignLicenses.CountAsync(x => x.SubscriptionId == request.SubscriptionId && x.IsActive != false)
@@ -2940,6 +2946,10 @@ public class OrganizationController(
         entity.SubscriptionId = request.SubscriptionId;
         entity.GroupId = request.GroupId;
         entity.IsActive = request.IsActive ?? entity.IsActive;
+        if (movingToDifferentSubscription || movingToDifferentUser || reactivating)
+        {
+            entity.AssignedOn = now;
+        }
         if (movingToDifferentSubscription)
         {
             previousSubscription = await db.Subscriptions

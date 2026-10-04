@@ -95,17 +95,23 @@ export interface ComboOffer {
   id: number;
   hardwareProductId: number;
   hardwareTitle: string;
+  hardwareShippingPrice: number;
+  hardwareGstTax: number;
+  hardwareLogoFileNameBase64?: string;
   softwarePlanId: number;
   softwareProductId: number;
   softwareTitle: string;
   durationInMonths: number;
   planPoints: string[];
+  hardwarePrice: number;
   softwarePrice: number;
-  discountPercent: number;
+  discountPercent?: number;
+  offerStartUtc: string;
+  offerEndUtc: string;
   isActive: boolean;
 }
 
-export type ComboOfferUpsert = Pick<ComboOffer, 'hardwareProductId' | 'softwarePlanId' | 'discountPercent' | 'isActive'>;
+export type ComboOfferUpsert = Pick<ComboOffer, 'hardwareProductId' | 'softwarePlanId' | 'hardwarePrice' | 'softwarePrice' | 'discountPercent' | 'offerStartUtc' | 'offerEndUtc' | 'isActive'>;
 
 export interface Product {
   productId: number;
