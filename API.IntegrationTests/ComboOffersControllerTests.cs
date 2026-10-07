@@ -17,10 +17,10 @@ public sealed class ComboOffersControllerTests
     {
         var request = new ComboOfferUpsertRequest
         {
-            HardwareProductId = 1,
-            SoftwarePlanId = 2,
-            HardwarePrice = 400m,
-            SoftwarePrice = 300m,
+            Title = "Starter combo",
+            Code = "STARTER-01",
+            HardwareItems = [new() { ProductId = 1, Price = 400m }],
+            SoftwareItems = [new() { ProductPlanId = 2, Price = 300m }],
             DiscountPercent = null,
             OfferStartUtc = DateTime.UtcNow,
             OfferEndUtc = DateTime.UtcNow.AddDays(1),
@@ -68,6 +68,34 @@ public sealed class ComboOffersControllerTests
         Assert.DoesNotContain("Scheduled hardware", json);
     }
 
+    [Fact]
+    public async Task Create_persists_multiple_hardware_and_software_components()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"combo-create-{Guid.NewGuid():N}").Options);
+        db.Products.AddRange(Product(1, "Gateway", false), Product(2, "Sensor", false),
+            Product(10, "Monitor", true), Product(11, "Analytics", true));
+        db.ProductPlans.AddRange(
+            new ProductPlan { ProductPlanId = 20, ProductId = 10, PlanType = "Individual", DurationInMonths = 6, Price = 300m, IsActive = true },
+            new ProductPlan { ProductPlanId = 21, ProductId = 11, PlanType = "Individual", DurationInMonths = 12, Price = 500m, IsActive = true });
+        await db.SaveChangesAsync();
+        var controller = new ComboOffersController(db);
+        var request = new ComboOfferUpsertRequest
+        {
+            Title = "Factory launch kit", Code = "FACTORY-01",
+            HardwareItems = [new() { ProductId = 1, Price = 900m }, new() { ProductId = 2, Price = 200m }],
+            SoftwareItems = [new() { ProductPlanId = 20, Price = 250m }, new() { ProductPlanId = 21, Price = 400m }],
+            DiscountPercent = 10m, OfferStartUtc = DateTime.UtcNow.AddMinutes(-1),
+            OfferEndUtc = DateTime.UtcNow.AddDays(7), IsActive = true
+        };
+
+        Assert.IsType<OkObjectResult>(await controller.Create(request, CancellationToken.None));
+        var offer = await db.ComboOffers.Include(x => x.HardwareItems).Include(x => x.SoftwareItems).SingleAsync();
+        Assert.Equal("FACTORY-01", offer.Code);
+        Assert.Equal(2, offer.HardwareItems.Count);
+        Assert.Equal(2, offer.SoftwareItems.Count);
+    }
+
     private static Product Product(int id, string title, bool isApp) => new()
     {
         ProductId = id, Title = title, IsApp = isApp, IsActive = true,
@@ -76,7 +104,9 @@ public sealed class ComboOffersControllerTests
 
     private static ComboOffer Offer(int id, int hardwareId, DateTime start, DateTime end) => new()
     {
-        Id = id, HardwareProductId = hardwareId, SoftwarePlanId = 20,
+        Id = id, Title = $"Combo {id}", Code = $"COMBO-{id}", HardwareProductId = hardwareId, SoftwarePlanId = 20,
         HardwarePrice = 400m, SoftwarePrice = 300m, OfferStartUtc = start, OfferEndUtc = end, IsActive = true
+        , HardwareItems = [new() { ProductId = hardwareId, Price = 400m }],
+        SoftwareItems = [new() { ProductPlanId = 20, Price = 300m }]
     };
 }

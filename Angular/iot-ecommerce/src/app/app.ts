@@ -511,7 +511,7 @@ export class App implements OnDestroy {
   }
 
   get hideChromeLayout(): boolean {
-    return this.isAuthRoute || this.isChatRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
+    return this.isAuthRoute || this.isChatRoute || this.isChatBrainRoute || (this.isWorkspaceRoute && !this.isGroupOverviewRoute && !this.isGroupCreateRoute);
   }
 
   get isBlogRoute(): boolean {
@@ -527,6 +527,11 @@ export class App implements OnDestroy {
   get isChatRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/chat' || path.startsWith('/chat/');
+  }
+
+  get isChatBrainRoute(): boolean {
+    const path = this.router.url.split('?')[0].split('#')[0];
+    return path === '/chat-brain' || path.startsWith('/chat-brain/');
   }
 
   get isWorkspaceRoute(): boolean {

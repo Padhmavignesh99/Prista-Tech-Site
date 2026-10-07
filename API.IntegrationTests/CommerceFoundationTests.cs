@@ -46,12 +46,15 @@ public sealed class CommerceFoundationTests
     }
 
     [Fact]
-    public void Combo_offer_pair_is_unique()
+    public void Combo_offer_code_and_components_are_unique()
     {
         using var db = CreateContext();
         var entity = db.Model.FindEntityType(typeof(ComboOffer))!;
         Assert.Contains(entity.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name)
-            .SequenceEqual([nameof(ComboOffer.HardwareProductId), nameof(ComboOffer.SoftwarePlanId)]));
+            .SequenceEqual([nameof(ComboOffer.Code)]));
+        var hardware = db.Model.FindEntityType(typeof(ComboOfferHardwareItem))!;
+        Assert.Contains(hardware.GetIndexes(), x => x.IsUnique && x.Properties.Select(p => p.Name)
+            .SequenceEqual([nameof(ComboOfferHardwareItem.ComboOfferId), nameof(ComboOfferHardwareItem.ProductId)]));
     }
 
     [Fact]

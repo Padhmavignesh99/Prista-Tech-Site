@@ -93,6 +93,10 @@ export interface ProductSubcategory {
 
 export interface ComboOffer {
   id: number;
+  title?: string;
+  code?: string;
+  hardwareItems?: ComboHardwareItem[];
+  softwareItems?: ComboSoftwareItem[];
   hardwareProductId: number;
   hardwareTitle: string;
   hardwareShippingPrice: number;
@@ -111,7 +115,34 @@ export interface ComboOffer {
   isActive: boolean;
 }
 
-export type ComboOfferUpsert = Pick<ComboOffer, 'hardwareProductId' | 'softwarePlanId' | 'hardwarePrice' | 'softwarePrice' | 'discountPercent' | 'offerStartUtc' | 'offerEndUtc' | 'isActive'>;
+export interface ComboHardwareItem {
+  productId: number;
+  title: string;
+  price: number;
+  shippingPrice: number;
+  gstTax: number;
+  logoFileNameBase64?: string;
+}
+
+export interface ComboSoftwareItem {
+  productPlanId: number;
+  productId: number;
+  title: string;
+  durationInMonths: number;
+  planPoints: string[];
+  price: number;
+}
+
+export interface ComboOfferUpsert {
+  title: string;
+  code: string;
+  hardwareItems: Array<{ productId: number; price: number }>;
+  softwareItems: Array<{ productPlanId: number; price: number }>;
+  discountPercent?: number;
+  offerStartUtc: string;
+  offerEndUtc: string;
+  isActive: boolean;
+}
 
 export interface Product {
   productId: number;

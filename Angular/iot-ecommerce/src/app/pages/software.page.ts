@@ -419,7 +419,7 @@ type ReleaseSlide =
 
     .apps-grid {
       margin-top: 1.2rem;
-      display: none;
+      display: grid;
       grid-template-columns: repeat(5, minmax(190px, 1fr));
       gap: 1.4rem;
     }

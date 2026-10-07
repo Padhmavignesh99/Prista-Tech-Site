@@ -101,6 +101,9 @@ body:has(app-workspace-chat-page),
 .app-shell.chat-route { height: 100vh !important; min-height: 100vh !important; }
 .app-shell.chat-route .content-shell { height: 100vh !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 .app-shell.chat-route .page-container { height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.app-shell.chat-brain-route { height: 100dvh !important; min-height: 0 !important; padding: 0 !important; overflow: hidden !important; background: #f8f9fc !important; }
+.app-shell.chat-brain-route .content-shell { height: 100dvh !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+.app-shell.chat-brain-route .page-container { height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
 
 @media (max-width: 767px) {
   .app-shell.chat-route { height: 100dvh !important; min-height: 0 !important; overflow: hidden !important; }

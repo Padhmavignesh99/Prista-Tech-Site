@@ -48,4 +48,16 @@ describe('WorkspaceChatNavigationComponent', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('.rail-brand')?.getAttribute('href')).toBe('/account/groups');
     context.clearGroup();
   });
+
+  it('provides a dedicated Chat Brain destination and related icon', async () => {
+    await TestBed.configureTestingModule({ imports: [WorkspaceChatNavigationComponent], providers: [provideRouter([])] }).compileComponents();
+    const fixture = TestBed.createComponent(WorkspaceChatNavigationComponent);
+    fixture.componentRef.setInput('active', 'brain');
+    fixture.detectChanges();
+    const brainLink = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a')).find(link => link.textContent?.includes('Chat Brain'));
+
+    expect(brainLink?.getAttribute('href')).toBe('/chat-brain');
+    expect(brainLink?.classList.contains('active')).toBe(true);
+    expect(brainLink?.querySelector('.material-symbols-outlined')?.textContent).toContain('neurology');
+  });
 });

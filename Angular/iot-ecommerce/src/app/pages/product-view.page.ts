@@ -1724,14 +1724,18 @@ export class ProductViewPageComponent implements OnDestroy {
 
   addComboToCart(product: Product, offer: ComboOffer): void {
     const viewingSoftware = this.isSoftwareProduct(product);
-    this.cart.addCombo(
-      { productId: offer.hardwareProductId, name: offer.hardwareTitle, price: Number(offer.hardwarePrice),
-        shippingPrice: viewingSoftware ? offer.hardwareShippingPrice : product.shippingPrice,
-        gstTax: viewingSoftware ? offer.hardwareGstTax : product.gstTax,
-        imageUrl: viewingSoftware ? this.imageSrc(offer.hardwareLogoFileNameBase64) : this.logoSrc(product) },
-      { productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true,
-        name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths,
-        price: Number(offer.softwarePrice) }, offer.id, Number(offer.discountPercent || 0));
+    const hardwareItems = offer.hardwareItems?.length ? offer.hardwareItems.map(item => ({
+      productId: item.productId, name: item.title, price: Number(item.price), shippingPrice: item.shippingPrice,
+      gstTax: item.gstTax, imageUrl: item.productId === product.productId && !viewingSoftware ? this.logoSrc(product) : this.imageSrc(item.logoFileNameBase64)
+    })) : [{ productId: offer.hardwareProductId, name: offer.hardwareTitle, price: Number(offer.hardwarePrice),
+      shippingPrice: viewingSoftware ? offer.hardwareShippingPrice : product.shippingPrice, gstTax: viewingSoftware ? offer.hardwareGstTax : product.gstTax,
+      imageUrl: viewingSoftware ? this.imageSrc(offer.hardwareLogoFileNameBase64) : this.logoSrc(product) }];
+    const softwareItems = offer.softwareItems?.length ? offer.softwareItems.map(item => ({
+      productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, name: item.title,
+      planName: 'Individual plan', durationInMonths: item.durationInMonths, price: Number(item.price)
+    })) : [{ productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true,
+      name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
+    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0));
     this.toast.show('Combo added to cart.');
     void this.router.navigateByUrl('/cart');
   }

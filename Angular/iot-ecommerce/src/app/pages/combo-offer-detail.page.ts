@@ -30,8 +30,8 @@ import { WishlistService } from '../core/wishlist.service';
         <section class="combo-hero">
           <div class="hero-copy">
             <span class="limited-badge">LIMITED-TIME COMBO</span>
-            <h1><span class="hardware-name">{{ activeOffer.hardwareTitle }}</span> <span class="join-mark">+</span> <span class="software-name">{{ activeOffer.softwareTitle }}</span></h1>
-            <p>One complete hardware and software solution at a special combined price.</p>
+            <h1>{{ activeOffer.title || (activeOffer.hardwareTitle + ' + ' + activeOffer.softwareTitle) }}</h1>
+            <p><strong>{{ activeOffer.code }}</strong> · One complete hardware and software solution at a special combined price.</p>
             <div class="offer-countdown">Offer ends {{ activeOffer.offerEndUtc | date:'medium' }}</div>
           </div>
           <div class="price-card">
@@ -49,8 +49,19 @@ import { WishlistService } from '../core/wishlist.service';
 
         <section class="included-heading">
           <span>WHAT IS INCLUDED</span>
-          <h2>Two products. One complete offer.</h2>
+          <h2>{{ componentCount(activeOffer) === 2 ? 'Two' : componentCount(activeOffer) }} products. One complete offer.</h2>
         </section>
+
+        @if (activeOffer.hardwareItems?.length || activeOffer.softwareItems?.length) {
+          <div class="bundle-list">
+            @for (item of activeOffer.hardwareItems || []; track item.productId) {
+              <div><span>Hardware</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
+            }
+            @for (item of activeOffer.softwareItems || []; track item.productPlanId) {
+              <div><span>Software · {{ item.durationInMonths }} months</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
+            }
+          </div>
+        }
 
         <div class="product-pair">
           @if (hardware(); as item) {
@@ -127,6 +138,10 @@ import { WishlistService } from '../core/wishlist.service';
     .included-heading { margin:2.4rem 0 1.2rem; text-align:center; }
     .included-heading span { color:#ef3b22; font-weight:900; letter-spacing:.12em; }
     .included-heading h2 { margin:.35rem 0 0; font-size:clamp(1.55rem,3vw,2.35rem); }
+    .bundle-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:.75rem; margin-bottom:1.2rem; }
+    .bundle-list>div { display:grid; gap:.25rem; padding:1rem; border:1px solid #dce4ef; border-radius:14px; background:#fff; }
+    .bundle-list span { color:#718096; font-size:.75rem; font-weight:800; text-transform:uppercase; }
+    .bundle-list b { color:#e6351c; }
     .product-pair { display:grid; grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr); align-items:start; gap:1rem; }
     .included-card { padding:1.5rem; border:1px solid #dce4ef; border-radius:22px; background:white; box-shadow:0 16px 40px rgba(22,42,68,.14); }
     .hardware-card { border-top:6px solid #ff5b2e; }
@@ -204,6 +219,7 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
   goBack(): void { this.location.back(); }
   logo(product: Product): string { return productLogoImageSrc(product, '/nav-logo.svg'); }
   comboPrice(offer: ComboOffer): number { return (Number(offer.hardwarePrice) + Number(offer.softwarePrice)) * (1 - Number(offer.discountPercent || 0) / 100); }
+  componentCount(offer: ComboOffer): number { return (offer.hardwareItems?.length || 1) + (offer.softwareItems?.length || 1); }
   saving(offer: ComboOffer): number { return Number(offer.hardwarePrice) + Number(offer.softwarePrice) - this.comboPrice(offer); }
   isInWishlist(id: number): boolean { return this.wishlist.items().some(item => item.comboOfferId === id); }
 
@@ -219,11 +235,15 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
   addToCart(offer: ComboOffer): void {
     const hardware = this.hardware();
     if (!hardware || this.isExpired()) return;
-    this.cart.addCombo(
-      { productId: offer.hardwareProductId, name: offer.hardwareTitle, price: Number(offer.hardwarePrice), shippingPrice: offer.hardwareShippingPrice, gstTax: offer.hardwareGstTax, imageUrl: this.logo(hardware) },
-      { productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true, name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) },
-      offer.id, Number(offer.discountPercent || 0)
-    );
+    const hardwareItems = offer.hardwareItems?.length ? offer.hardwareItems.map(item => ({
+      productId: item.productId, name: item.title, price: Number(item.price), shippingPrice: item.shippingPrice,
+      gstTax: item.gstTax, imageUrl: item.productId === hardware.productId ? this.logo(hardware) : undefined
+    })) : [{ productId: offer.hardwareProductId, name: offer.hardwareTitle, price: Number(offer.hardwarePrice), shippingPrice: offer.hardwareShippingPrice, gstTax: offer.hardwareGstTax, imageUrl: this.logo(hardware) }];
+    const softwareItems = offer.softwareItems?.length ? offer.softwareItems.map(item => ({
+      productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, name: item.title,
+      planName: 'Individual plan', durationInMonths: item.durationInMonths, price: Number(item.price)
+    })) : [{ productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true, name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
+    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0));
     this.toast.show('Combo added to cart.');
     void this.router.navigateByUrl('/cart');
   }

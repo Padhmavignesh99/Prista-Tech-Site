@@ -54,4 +54,13 @@ describe('SoftwarePageComponent release carousel', () => {
     component.moveRelease(1, false);
     expect(component.releaseIndex()).toBe(0);
   });
+
+  it('keeps the product card grid visible', () => {
+    const componentStyles = (SoftwarePageComponent as unknown as {
+      ɵcmp: { styles: string[] };
+    }).ɵcmp.styles.join('\n');
+
+    expect(componentStyles).toMatch(/\.apps-grid[^\{]*\{[^}]*display:\s*grid/);
+    expect(componentStyles).not.toMatch(/\.apps-grid[^\{]*\{[^}]*display:\s*none/);
+  });
 });

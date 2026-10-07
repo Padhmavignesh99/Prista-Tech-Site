@@ -19,12 +19,13 @@ import { ComboOffer } from '../core/models';
         <div class="offer-list">
           @for (offer of visibleOffers(); track offer.id) {
             <article class="combo-offer-card">
+              <strong>{{ offer.title || 'Combo Offer' }}</strong>
               <div class="names">
-                <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.hardwareTitle }}</a>
+                <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.hardwareItems?.length || 1 }} hardware</a>
                 <span>+</span>
-                <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.softwareTitle }}</a>
+                <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.softwareItems?.length || 1 }} software</a>
               </div>
-              <span class="duration">{{ offer.durationInMonths }} month plan</span>
+              <span class="duration">ID: {{ offer.code || ('COMBO-' + offer.id) }}</span>
               <div class="parts"><span>Hardware {{ offer.hardwarePrice | currency:'INR' }} once</span><span>Software {{ offer.softwarePrice | currency:'INR' }} for the plan</span></div>
               <div class="price"><strong>{{ total(offer) | currency:'INR' }}</strong><span>total</span></div>
               <span class="ends">Ends {{ offer.offerEndUtc | date:'medium' }}</span>

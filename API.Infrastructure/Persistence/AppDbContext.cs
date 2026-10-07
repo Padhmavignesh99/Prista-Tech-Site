@@ -38,6 +38,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CheckoutQuote> CheckoutQuotes => Set<CheckoutQuote>();
     public DbSet<CheckoutQuoteItem> CheckoutQuoteItems => Set<CheckoutQuoteItem>();
     public DbSet<ComboOffer> ComboOffers => Set<ComboOffer>();
+    public DbSet<ComboOfferHardwareItem> ComboOfferHardwareItems => Set<ComboOfferHardwareItem>();
+    public DbSet<ComboOfferSoftwareItem> ComboOfferSoftwareItems => Set<ComboOfferSoftwareItem>();
     public DbSet<Promotion> Promotions => Set<Promotion>();
     public DbSet<PromotionRedemption> PromotionRedemptions => Set<PromotionRedemption>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
@@ -124,6 +126,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WorkspaceChatEncryptionEpoch> WorkspaceChatEncryptionEpochs => Set<WorkspaceChatEncryptionEpoch>();
     public DbSet<WorkspaceChatEncryptionEpochEnvelope> WorkspaceChatEncryptionEpochEnvelopes => Set<WorkspaceChatEncryptionEpochEnvelope>();
     public DbSet<WorkspaceChatConversationInvite> WorkspaceChatConversationInvites => Set<WorkspaceChatConversationInvite>();
+    public DbSet<ChatBrainThread> ChatBrainThreads => Set<ChatBrainThread>();
+    public DbSet<ChatBrainMessage> ChatBrainMessages => Set<ChatBrainMessage>();
+    public DbSet<ChatBrainAttachment> ChatBrainAttachments => Set<ChatBrainAttachment>();
+    public DbSet<ChatBrainFeedback> ChatBrainFeedback => Set<ChatBrainFeedback>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -244,6 +250,44 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         builder.Entity<OrganizationGroup>().HasOne(x => x.ParentOrganizationGroup).WithMany(x => x.ChildGroups)
             .HasForeignKey(x => x.ParentOrganizationGroupId).OnDelete(DeleteBehavior.NoAction);
+        builder.Entity<ChatBrainThread>(entity =>
+        {
+            entity.HasKey(x => x.ChatBrainThreadId);
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.ModelId).HasMaxLength(120).IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.UpdatedAtUtc });
+            entity.HasOne(x => x.Tenant).WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+        builder.Entity<ChatBrainMessage>(entity =>
+        {
+            entity.HasKey(x => x.ChatBrainMessageId);
+            entity.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.Content).HasMaxLength(100000).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.ModelId).HasMaxLength(120);
+            entity.Property(x => x.ProviderRequestId).HasMaxLength(160);
+            entity.HasIndex(x => new { x.ChatBrainThreadId, x.ChatBrainMessageId });
+            entity.HasOne(x => x.Thread).WithMany(x => x.Messages).HasForeignKey(x => x.ChatBrainThreadId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<ChatBrainAttachment>(entity =>
+        {
+            entity.HasKey(x => x.ChatBrainAttachmentId);
+            entity.Property(x => x.OriginalName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.StoredName).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ContentType).HasMaxLength(160).IsRequired();
+            entity.HasIndex(x => new { x.ChatBrainThreadId, x.CreatedAtUtc });
+            entity.HasOne(x => x.Thread).WithMany(x => x.Attachments).HasForeignKey(x => x.ChatBrainThreadId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Message).WithMany(x => x.Attachments).HasForeignKey(x => x.ChatBrainMessageId).OnDelete(DeleteBehavior.NoAction);
+        });
+        builder.Entity<ChatBrainFeedback>(entity =>
+        {
+            entity.HasKey(x => x.ChatBrainFeedbackId);
+            entity.Property(x => x.Comment).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.ChatBrainMessageId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Message).WithMany(x => x.Feedback).HasForeignKey(x => x.ChatBrainMessageId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
         builder.Entity<WorkspaceChatMessage>(entity =>
         {
             entity.HasKey(x => x.WorkspaceChatMessageId);
@@ -1447,12 +1491,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         builder.Entity<ComboOffer>(entity =>
         {
+            entity.Property(x => x.Title).HasMaxLength(160);
+            entity.Property(x => x.Code).HasMaxLength(50);
             entity.Property(x => x.HardwarePrice).HasPrecision(18, 2);
             entity.Property(x => x.SoftwarePrice).HasPrecision(18, 2);
             entity.Property(x => x.DiscountPercent).HasPrecision(5, 2);
             entity.HasIndex(x => new { x.IsActive, x.OfferStartUtc, x.OfferEndUtc });
-            entity.HasIndex(x => new { x.HardwareProductId, x.SoftwarePlanId }).IsUnique();
+            entity.HasIndex(x => x.Code).IsUnique();
             entity.HasOne<Product>().WithMany().HasForeignKey(x => x.HardwareProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ComboOfferHardwareItem>(entity =>
+        {
+            entity.Property(x => x.Price).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.ComboOfferId, x.ProductId }).IsUnique();
+            entity.HasOne(x => x.ComboOffer).WithMany(x => x.HardwareItems).HasForeignKey(x => x.ComboOfferId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ComboOfferSoftwareItem>(entity =>
+        {
+            entity.Property(x => x.Price).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.ComboOfferId, x.ProductPlanId }).IsUnique();
+            entity.HasOne(x => x.ComboOffer).WithMany(x => x.SoftwareItems).HasForeignKey(x => x.ComboOfferId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.ProductPlan).WithMany().HasForeignKey(x => x.ProductPlanId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<InventoryReservation>(entity =>

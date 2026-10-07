@@ -89,12 +89,16 @@ export class CartService {
 
   addCombo(hardware: Omit<CartItem, 'quantity' | 'lineKey'>, software: Omit<CartItem, 'quantity' | 'lineKey'>,
     offerId: number, discountPercent: number): void {
+    this.addComboItems([hardware, software], offerId, discountPercent);
+  }
+
+  addComboItems(comboItems: Array<Omit<CartItem, 'quantity' | 'lineKey'>>, offerId: number, discountPercent: number): void {
+    if (!comboItems.length) return;
     const link = crypto.randomUUID();
     const common = { comboOfferId: offerId, comboLinkId: link, comboDiscountPercent: discountPercent };
-    this.setItems([...this.itemsSignal(),
-      { ...hardware, ...common, quantity: 1, lineKey: `${link}:hardware` },
-      { ...software, ...common, quantity: 1, lineKey: `${link}:software` }
-    ]);
+    this.setItems([...this.itemsSignal(), ...comboItems.map((item, index) => ({
+      ...item, ...common, quantity: 1, lineKey: `${link}:combo:${index}`
+    }))]);
   }
 
   increment(target: string | number): void {

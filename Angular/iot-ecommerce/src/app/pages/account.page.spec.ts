@@ -180,7 +180,7 @@ describe('AccountPageComponent license menu visibility', () => {
     expect(root.querySelector('[aria-label="Theme"]')).toBeNull();
   });
 
-  it('shows only My Apps, Groups, and Chat when a group account is active', () => {
+  it('shows My Apps, Groups, Chat, and Chat Brain when a group account is active', () => {
     groupAccountActive.set(true);
     api.getMySubscriptions.mockReturnValue(of([subscription('Group Plan', 10)]));
     const fixture = TestBed.createComponent(AccountPageComponent);
@@ -191,13 +191,26 @@ describe('AccountPageComponent license menu visibility', () => {
     expect(tiles.map(tile => tile.textContent?.trim())).toEqual([
       expect.stringContaining('My Apps'),
       expect.stringContaining('Groups'),
-      expect.stringContaining('Chat')
+      expect.stringContaining('Chat'),
+      expect.stringContaining('Chat Brain')
     ]);
     expect(tiles.map(tile => tile.getAttribute('href'))).toEqual([
       '/my-apps?from=account',
       '/account/groups?from=account',
-      '/chat?from=account'
+      '/chat?from=account',
+      '/chat-brain'
     ]);
+  });
+
+  it('renders Chat Brain as a separate account menu with its related icon', () => {
+    const fixture = TestBed.createComponent(AccountPageComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const tile = root.querySelector<HTMLAnchorElement>('a[href="/chat-brain"]');
+
+    expect(tile).not.toBeNull();
+    expect(tile?.textContent).toContain('Chat Brain');
+    expect(tile?.querySelector('.material-symbols-outlined')?.textContent).toContain('neurology');
   });
 
   function subscription(planType: string, licenses: number): Subscription {

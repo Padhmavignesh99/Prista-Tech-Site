@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.Configure<WorkspaceTranslationGatewayOptions>(configuration.GetSection(WorkspaceTranslationGatewayOptions.SectionName));
         services.Configure<WorkspaceImageGenerationGatewayOptions>(configuration.GetSection(WorkspaceImageGenerationGatewayOptions.SectionName));
         services.Configure<WorkspacePushGatewayOptions>(configuration.GetSection(WorkspacePushGatewayOptions.SectionName));
+        services.Configure<ChatBrainGatewayOptions>(configuration.GetSection(ChatBrainGatewayOptions.SectionName));
 
         services.AddDbContext<AppDbContext>(options =>
             DatabaseProviderConfiguration.Configure(options, configuration));
@@ -153,6 +155,16 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceTranslationGateway, WorkspaceTranslationGateway>();
         services.AddScoped<IWorkspaceImageGenerationGateway, WorkspaceImageGenerationGateway>();
         services.AddScoped<IWorkspacePushGateway, WorkspacePushGateway>();
+        services.AddScoped<OpenAiChatBrainGateway>();
+        services.AddScoped<DevelopmentChatBrainGateway>();
+        services.AddScoped<IChatBrainGateway>(serviceProvider =>
+        {
+            var openAi = serviceProvider.GetRequiredService<OpenAiChatBrainGateway>();
+            var environment = serviceProvider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+            return openAi.IsEnabled || !environment.IsDevelopment()
+                ? openAi
+                : serviceProvider.GetRequiredService<DevelopmentChatBrainGateway>();
+        });
         services.AddScoped<ITenantDatabaseProvisioner, TenantDatabaseProvisioner>();
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();

@@ -80,6 +80,7 @@ export class AccountPageComponent implements OnInit {
     { title:'Addresses', icon:'location_on', tone:'#ec174c', route:'/account/address', action:'Manage hubs & sites' },
     { title:'Groups', icon:'groups', tone:'#1455e8', mobileTone:'#0096b8', route:'/account/groups', queryParams:{from:'account'}, action:'Manage teams' },
     { title:'Chat', icon:'chat_bubble', tone:'#7133ff', route:'/chat', queryParams:{from:'account'}, action:'Open concierge chat' },
+    { title:'Chat Brain', icon:'neurology', tone:'#7c3aed', mobileTone:'#7c3aed', route:'/chat-brain', action:'Open your private AI assistant' },
     { title:'Purchased Licenses', icon:'confirmation_number', tone:'#a64606', route:'/account/license', action:'License inventory pool', requiresPurchasedPlan:true },
     { title:'Assign Licenses', icon:'key', tone:'#d83c00', route:'/account/user', action:'Provision seats now', requiresGroupPlan:true }
   ];
@@ -106,7 +107,7 @@ export class AccountPageComponent implements OnInit {
 
   private visibleTiles(): AccountTile[] {
     if (this.accountContext.isGroupAccount()) {
-      return this.allTiles.filter(tile => tile.title === 'My Apps' || tile.title === 'Groups' || tile.title === 'Chat');
+      return this.allTiles.filter(tile => tile.title === 'My Apps' || tile.title === 'Groups' || tile.title === 'Chat' || tile.title === 'Chat Brain');
     }
 
     return this.allTiles.filter(tile =>

@@ -57,7 +57,8 @@ export class WishlistPageComponent {
   description(index:number){return ['Dual Core ESP32 • RS485 • Modbus RTU','Sony IMX Sensor • Ethernet PoE • IP67','Outdoor IP68 • 4G Backhaul • Surge Protected','CT Clamps • MQTT • Energy & Harmonics'][index%4]}
   specs(index:number){return [['Modbus / MQTT','DIN-Rail Mounted','12–24V DC'],['Dual-band Wi-Fi 6','IP67 Enclosure','On-Device Inference'],['PoE Powered 802.3af','15km LoS Range','4G LTE Failover'],['DIN Rail 35mm','RS485 RTU','0.5% Class Accuracy']][index%4]}
   addToCart(item:WishlistItem,navigate=true){
-    if(item.comboOfferId&&item.softwareProductId&&item.softwarePlanId){this.cart.addCombo(
+    if(item.comboOfferId&&item.comboItems?.length){this.cart.addComboItems(item.comboItems,item.comboOfferId,Number(item.discountPercent)||0)}
+    else if(item.comboOfferId&&item.softwareProductId&&item.softwarePlanId){this.cart.addCombo(
       {productId:item.productId,name:item.title.split(' + ')[0]||item.title,price:Number(item.hardwarePrice)||0,shippingPrice:item.shippingPrice,gstTax:item.gstTax,imageUrl:item.imageUrl},
       {productId:item.softwareProductId,productPlanId:item.softwarePlanId,isSoftware:true,name:item.softwareTitle||'Software',planName:'Individual plan',durationInMonths:item.durationInMonths,price:Number(item.softwarePrice)||0},
       item.comboOfferId,Number(item.discountPercent)||0

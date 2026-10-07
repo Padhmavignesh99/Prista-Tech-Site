@@ -56,21 +56,26 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         var comboGroups = request.Items.Where(x => x.ComboLinkId.HasValue).GroupBy(x => x.ComboLinkId!.Value).ToArray();
         var comboIds = comboGroups.Select(x => x.First().ComboOfferId!.Value).Distinct().ToArray();
-        var comboOffers = await db.ComboOffers.AsNoTracking().Where(x => comboIds.Contains(x.Id) && x.IsActive &&
+        var comboOffers = await db.ComboOffers.AsNoTracking().Include(x => x.HardwareItems).Include(x => x.SoftwareItems)
+            .Where(x => comboIds.Contains(x.Id) && x.IsActive &&
                 x.OfferStartUtc <= now && now < x.OfferEndUtc)
             .ToDictionaryAsync(x => x.Id, cancellationToken);
         foreach (var group in comboGroups)
         {
             var lines = group.ToArray();
-            if (lines.Length != 2 || lines[0].ComboOfferId != lines[1].ComboOfferId ||
-                !comboOffers.TryGetValue(lines[0].ComboOfferId!.Value, out var offer) ||
-                offer.HardwarePrice <= 0 || offer.SoftwarePrice <= 0 || offer.DiscountPercent is <= 0 or > 100)
+            if (!comboOffers.TryGetValue(lines[0].ComboOfferId!.Value, out var offer) ||
+                lines.Length != offer.HardwareItems.Count + offer.SoftwareItems.Count ||
+                lines.Any(x => x.ComboOfferId != lines[0].ComboOfferId) ||
+                offer.HardwareItems.Any(x => x.Price <= 0) || offer.SoftwareItems.Any(x => x.Price <= 0) ||
+                offer.DiscountPercent is <= 0 or > 100)
                 return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "The combo offer is unavailable.");
-            var hardware = lines.FirstOrDefault(x => x.ProductId == offer.HardwareProductId && products[x.ProductId].IsApp != true);
-            var software = lines.FirstOrDefault(x => x.ProductPlanId == offer.SoftwarePlanId && products[x.ProductId].IsApp == true);
-            if (hardware is null || software is null || hardware == software || hardware.Quantity != software.Quantity ||
-                software.ProductVariantId.HasValue || hardware.ProductPlanId.HasValue ||
-                !products[software.ProductId].ProductPlans.Any(x => x.ProductPlanId == offer.SoftwarePlanId && x.IsActive != false && x.PlanType == "Individual" && x.DurationInMonths > 0))
+            var quantity = lines[0].Quantity;
+            var hardwareValid = offer.HardwareItems.All(component => lines.Count(x => x.ProductId == component.ProductId &&
+                products[x.ProductId].IsApp != true && !x.ProductPlanId.HasValue && x.Quantity == quantity) == 1);
+            var softwareValid = offer.SoftwareItems.All(component => lines.Count(x => x.ProductPlanId == component.ProductPlanId &&
+                products[x.ProductId].IsApp == true && !x.ProductVariantId.HasValue && x.Quantity == quantity &&
+                products[x.ProductId].ProductPlans.Any(p => p.ProductPlanId == component.ProductPlanId && p.IsActive != false && p.PlanType == "Individual" && p.DurationInMonths > 0)) == 1);
+            if (!hardwareValid || !softwareValid)
                 return CommerceOperationResult<CheckoutQuoteDto>.Fail(400, "invalid_combo", "The selected hardware and software plan do not match this offer.");
         }
 
@@ -187,7 +192,8 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
         var offerIds = quote.Items.Where(x => x.ComboOfferId.HasValue).Select(x => x.ComboOfferId!.Value).Distinct().ToArray();
         var orderNow = DateTime.UtcNow;
-        var activeOffers = await db.ComboOffers.AsNoTracking().Where(x => offerIds.Contains(x.Id) && x.IsActive &&
+        var activeOffers = await db.ComboOffers.AsNoTracking().Include(x => x.HardwareItems).Include(x => x.SoftwareItems)
+            .Where(x => offerIds.Contains(x.Id) && x.IsActive &&
                 x.OfferStartUtc <= orderNow && orderNow < x.OfferEndUtc)
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
@@ -307,9 +313,11 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
 
     private static decimal? ResolveComboPrice(ComboOffer offer, Product product, int? planId, ProductKind kind)
     {
-        if (kind == ProductKind.Physical) return offer.HardwarePrice;
-        var hasValidPlan = product.ProductPlans.Any(x => x.ProductPlanId == planId && x.DurationInMonths > 0);
-        return hasValidPlan ? offer.SoftwarePrice : null;
+        if (kind == ProductKind.Physical)
+            return offer.HardwareItems.FirstOrDefault(x => x.ProductId == product.ProductId)?.Price;
+        var component = offer.SoftwareItems.FirstOrDefault(x => x.ProductPlanId == planId);
+        var hasValidPlan = component is not null && product.ProductPlans.Any(x => x.ProductPlanId == component.ProductPlanId && x.DurationInMonths > 0);
+        return hasValidPlan ? component!.Price : null;
     }
 
     private async Task<Promotion?> ResolvePromotion(long userId, string? code, CheckoutQuote quote, DateTime now, CancellationToken cancellationToken)
