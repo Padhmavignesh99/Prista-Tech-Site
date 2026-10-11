@@ -2,7 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs/operators';
 import { map } from 'rxjs/operators';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { appConfigValues } from './config';
 import { ApiMessage, AuthResponse, QrLoginStart, QrLoginStatus } from './models';
@@ -32,6 +32,14 @@ function isNativeClient(): boolean {
   return typeof window !== 'undefined' && Capacitor.isNativePlatform();
 }
 
+interface LoginContextPayload {
+  deviceName?: string;
+  latitude?: number;
+  longitude?: number;
+  locationAccuracyMeters?: number;
+  timeZone?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly tokenSignal = signal<string | null>(isNativeClient() ? storageGet(TOKEN_KEY) : null);
@@ -41,6 +49,8 @@ export class AuthService {
   private readonly userEmailSignal = signal<string>(storageGet(USER_EMAIL_KEY) ?? '');
   private readonly userImageSignal = signal<string>(storageGet(USER_IMAGE_KEY) ?? '');
   private readonly userIdSignal = signal<number>(Number(storageGet(USER_ID_KEY)) || 0);
+  private pendingLoginContext: LoginContextPayload = {};
+  private qrLoginContext: LoginContextPayload = {};
 
   readonly isAuthenticated = computed(() => this.authenticatedSignal());
   readonly isAdmin = computed(() => this.rolesSignal().some((r) => r.toLowerCase() === 'admin'));
@@ -60,15 +70,19 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<AuthResponse> {
-    return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/login`, toLoginPayload(email, password))
+    return from(this.captureLoginContext()).pipe(
+      tap((context) => { this.pendingLoginContext = context; }),
+      switchMap((context) => this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/login`, toLoginPayload(email, password, context)))
+    )
       .pipe(map((res) => mapAuthResponse(res)))
       .pipe(tap((res) => this.setSession(res)));
   }
 
   googleLogin(idToken: string): Observable<AuthResponse> {
-    return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/google`, toGoogleAuthPayload(idToken))
+    return from(this.captureLoginContext()).pipe(
+      tap((context) => { this.pendingLoginContext = context; }),
+      switchMap((context) => this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/google`, toGoogleAuthPayload(idToken, context)))
+    )
       .pipe(map((res) => mapAuthResponse(res)))
       .pipe(tap((res) => this.setSession(res)));
   }
@@ -77,16 +91,21 @@ export class AuthService {
     return this.http
       .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/twofactor/verify`, {
         twoFactorToken: twoFactorToken.trim(),
-        code: code.trim()
+        code: code.trim(),
+        ...this.pendingLoginContext
       })
       .pipe(map((res) => mapAuthResponse(res)))
       .pipe(tap((res) => this.setSession(res)));
   }
 
   startQrLogin(): Observable<QrLoginStart> {
-    return this.http.post<QrLoginStart>(`${appConfigValues.apiBaseUrl}/auth/qr/start`, {
-      approvalBaseUrl: window.location.origin
-    });
+    return from(this.captureLoginContext()).pipe(
+      tap((context) => { this.qrLoginContext = context; }),
+      switchMap((context) => this.http.post<QrLoginStart>(`${appConfigValues.apiBaseUrl}/auth/qr/start`, {
+        approvalBaseUrl: window.location.origin,
+        ...context
+      }))
+    );
   }
 
   approveQrLogin(challengeId: string, secret: string): Observable<ApiMessage> {
@@ -95,7 +114,7 @@ export class AuthService {
   }
 
   pollQrLogin(challengeId: string, secret: string): Observable<QrLoginStatus> {
-    return this.http.post<QrLoginStatus>(`${appConfigValues.apiBaseUrl}/auth/qr/status`, { challengeId, secret })
+    return this.http.post<QrLoginStatus>(`${appConfigValues.apiBaseUrl}/auth/qr/status`, { challengeId, secret, ...this.qrLoginContext })
       .pipe(map((res): QrLoginStatus => ({
         status: res?.status === 'approved' ? 'approved' : 'pending',
         expiresAtUtc: res?.expiresAtUtc,
@@ -232,6 +251,7 @@ export class AuthService {
     this.userEmailSignal.set(response.email ?? '');
     this.userImageSignal.set(response.profileImageDataUrl ?? '');
     this.userIdSignal.set(Number(response.userId) || 0);
+    this.pendingLoginContext = {};
   }
 
   private resolveUserIdFromToken(token: string | null): number {
@@ -263,5 +283,27 @@ export class AuthService {
     } catch {
       return 0;
     }
+  }
+
+  private captureLoginContext(): Promise<LoginContextPayload> {
+    if (typeof navigator === 'undefined') return Promise.resolve({});
+    const nav = navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } };
+    const platform = nav.userAgentData?.platform || nav.platform || 'Unknown platform';
+    const formFactor = nav.userAgentData?.mobile || /Android|iPhone|iPad|Mobile/i.test(nav.userAgent) ? 'Mobile' : 'Desktop';
+    const base: LoginContextPayload = {
+      deviceName: `${platform} ${formFactor}`.slice(0, 160),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+    };
+    if (!navigator.geolocation) return Promise.resolve(base);
+    return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+      (position) => resolve({
+        ...base,
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        locationAccuracyMeters: position.coords.accuracy
+      }),
+      () => resolve(base),
+      { enableHighAccuracy: false, maximumAge: 300000, timeout: 5000 }
+    ));
   }
 }

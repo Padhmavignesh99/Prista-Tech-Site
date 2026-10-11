@@ -10,7 +10,6 @@ import { ApiService } from '../core/api.service';
 import { productLogoImageSrc, toImageDataUrl } from '../core/image-data-url';
 import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
-import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
 type ReleaseSlide =
   | { key: string; kind: 'offer'; app: SoftwareApp; product: Product }
@@ -19,19 +18,17 @@ type ReleaseSlide =
 @Component({
   selector: 'app-software-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, ComboOfferBannerComponent],
+  imports: [CommonModule, FormsModule],
   template: `
     <section class="apps-shell">
       <header class="apps-header">
         <h1>Prista Apps</h1>
       </header>
 
-      <app-combo-offer-banner returnFrom="software" />
-
       @if (releaseSlides().length > 0) {
         <section class="release" aria-label="Software offers carousel">
           <div class="release-head">
-            <h2>New Release</h2>
+            <h2>Offers</h2>
             <span class="release-count">{{ releaseIndex() + 1 }} / {{ releaseSlides().length }}</span>
             <div class="release-controls" aria-label="Offer carousel controls">
               <button type="button" class="circle" (click)="moveRelease(-1)" aria-label="Previous offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
@@ -65,8 +62,8 @@ type ReleaseSlide =
                     </button>
                     <div class="release-left">
                       <div class="release-kicker">Hardware + software bundle</div>
-                      <div class="release-title combo-title"><span>{{ slide.offer.hardwareTitle }}</span><b>+</b><span>{{ slide.offer.softwareTitle }}</span></div>
-                      <div class="combo-parts"><span>Hardware {{ slide.offer.hardwarePrice | currency:'INR' }}</span><span>Software {{ slide.offer.softwarePrice | currency:'INR' }}</span><span>{{ slide.offer.durationInMonths }} month plan</span></div>
+                      <div class="release-title combo-title"><span>{{ slide.offer.title || 'Combo Offer' }}</span></div>
+                      <div class="combo-parts"><span>{{ slide.offer.hardwareItems?.length || 1 }} hardware</span><b>+</b><span>{{ slide.offer.softwareItems?.length || 1 }} software</span><span>{{ slide.offer.softwareItems?.[0]?.durationInMonths || slide.offer.durationInMonths }} month {{ (slide.offer.softwareItems?.[0]?.planType || slide.offer.planType || 'Individual').toLowerCase() }} plan</span></div>
                       <div class="offer-price"><del>{{ comboRegularPrice(slide.offer) | currency:'INR' }}</del><strong>{{ comboPrice(slide.offer) | currency:'INR' }}</strong></div>
                       @if (slide.offer.discountPercent) { <div class="combo-saving">Save {{ slide.offer.discountPercent }}%</div> }
                       <div class="offer-time">Ends in {{ comboTimeRemaining(slide.offer) }}</div>
@@ -674,10 +671,13 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
       .filter(product => this.hasVisibleOffer(product))
       .map(product => ({ key: `offer-${product.productId}`, kind: 'offer',
         app: appById.get(product.productId) ?? this.releaseAppFromProduct(product), product }));
-    const combos: ReleaseSlide[] = this.comboOffers().map(offer => ({
+    const combos: ReleaseSlide[] = this.comboOffers()
+      .filter(offer => offer.isActive && new Date(offer.offerStartUtc).getTime() <= this.now() &&
+        this.now() < new Date(offer.offerEndUtc).getTime())
+      .map(offer => ({
       key: `combo-${offer.id}`, kind: 'combo', offer,
       app: appById.get(offer.softwareProductId), product: productById.get(offer.softwareProductId)
-    }));
+      }));
     return [...softwareOffers, ...combos];
   });
 

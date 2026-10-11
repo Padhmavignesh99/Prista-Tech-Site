@@ -13,14 +13,37 @@ public record RegisterRequest(
 
 public record LoginRequest(
     [Required, EmailAddress, StringLength(256)] string Email,
-    [Required, StringLength(128, MinimumLength = 8)] string Password
+    [Required, StringLength(128, MinimumLength = 8)] string Password,
+    [StringLength(160)] string? DeviceName = null,
+    [Range(-90, 90)] double? Latitude = null,
+    [Range(-180, 180)] double? Longitude = null,
+    [Range(0, 100000)] double? LocationAccuracyMeters = null,
+    [StringLength(100)] string? TimeZone = null
 );
 
-public record StartQrLoginRequest([Required, StringLength(1000)] string ApprovalBaseUrl);
-public record QrLoginProofRequest(Guid ChallengeId, [Required, StringLength(100)] string Secret);
+public record StartQrLoginRequest(
+    [Required, StringLength(1000)] string ApprovalBaseUrl,
+    [StringLength(160)] string? DeviceName = null,
+    [Range(-90, 90)] double? Latitude = null,
+    [Range(-180, 180)] double? Longitude = null,
+    [Range(0, 100000)] double? LocationAccuracyMeters = null,
+    [StringLength(100)] string? TimeZone = null);
+public record QrLoginProofRequest(
+    Guid ChallengeId,
+    [Required, StringLength(100)] string Secret,
+    [StringLength(160)] string? DeviceName = null,
+    [Range(-90, 90)] double? Latitude = null,
+    [Range(-180, 180)] double? Longitude = null,
+    [Range(0, 100000)] double? LocationAccuracyMeters = null,
+    [StringLength(100)] string? TimeZone = null);
 
 public record GoogleAuthRequest(
-    [Required, StringLength(6000)] string IdToken
+    [Required, StringLength(6000)] string IdToken,
+    [StringLength(160)] string? DeviceName = null,
+    [Range(-90, 90)] double? Latitude = null,
+    [Range(-180, 180)] double? Longitude = null,
+    [Range(0, 100000)] double? LocationAccuracyMeters = null,
+    [StringLength(100)] string? TimeZone = null
 );
 
 public record AuthResponse(
@@ -37,7 +60,12 @@ public record AuthResponse(
 
 public record TwoFactorVerifyRequest(
     [Required, StringLength(120)] string TwoFactorToken,
-    [Required, StringLength(12)] string Code
+    [Required, StringLength(12)] string Code,
+    [StringLength(160)] string? DeviceName = null,
+    [Range(-90, 90)] double? Latitude = null,
+    [Range(-180, 180)] double? Longitude = null,
+    [Range(0, 100000)] double? LocationAccuracyMeters = null,
+    [StringLength(100)] string? TimeZone = null
 );
 
 public record ForgotPasswordRequest(

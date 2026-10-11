@@ -879,9 +879,14 @@ a:focus-visible {
 .content-shell app-product-view-page .combo-offers .combo-saving { color:#8ff0ae !important; }
 .content-shell app-product-view-page .combo-card button:not(.combo-product-link) {
   border-radius:.7rem !important;
-  background:linear-gradient(135deg,#ff4c2e,#e51c3f) !important;
-  color:#fff !important;
+  border:1px solid #ff5a2b !important;
+  background:#fff !important;
+  color:#e84b20 !important;
   box-shadow:0 8px 18px rgba(207,24,50,.25) !important;
+}
+.content-shell app-product-view-page .combo-card button:not(.combo-product-link):hover {
+  background:#ff5a2b !important;
+  color:#fff !important;
 }
 .content-shell app-product-view-page .combo-card .combo-product-link { background:transparent !important; box-shadow:none !important; }
 .content-shell app-product-view-page .combo-card .combo-wishlist,
@@ -907,8 +912,9 @@ a:focus-visible {
   border-radius:18px !important;
   box-shadow:0 18px 50px rgba(17,35,58,.2) !important;
 }
-.content-shell app-combo-offer-detail-page .limited-badge,
-.content-shell app-combo-offer-detail-page .cart-action { background:linear-gradient(135deg,#ff512d,#e51d36) !important; color:#fff !important; }
+.content-shell app-combo-offer-detail-page .limited-badge { background:linear-gradient(135deg,#ff512d,#e51d36) !important; color:#fff !important; }
+.content-shell app-combo-offer-detail-page .cart-action { background:#fff !important; color:#e84b20 !important; border:1px solid #ff5a2b !important; }
+.content-shell app-combo-offer-detail-page .cart-action:hover { background:#ff5a2b !important; color:#fff !important; }
 .content-shell app-combo-offer-detail-page .hero-copy .hardware-name { color:#ec3f1f !important; }
 .content-shell app-combo-offer-detail-page .hero-copy .join-mark { color:#14213b !important; }
 .content-shell app-combo-offer-detail-page .hero-copy .software-name { color:#5b4bd8 !important; }

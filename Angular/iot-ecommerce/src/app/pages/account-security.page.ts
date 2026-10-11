@@ -15,7 +15,8 @@ export class AccountSecurityPageComponent implements OnInit {
   verificationCode=''; @ViewChildren('digitInput') digitInputs!:QueryList<ElementRef<HTMLInputElement>>;
   ngOnInit():void{this.loadStatus();this.startSetup();this.loadSessions()}
   loadSessions():void{this.sessionsLoading.set(true);this.api.getAuthSessions().pipe(finalize(()=>this.sessionsLoading.set(false))).subscribe({next:x=>this.sessions.set(x),error:()=>this.sessions.set([])})}
-  deviceName(s:AuthSession):string{const a=s.userAgent||'';const b=/Edg\//.test(a)?'Edge':/Chrome\//.test(a)?'Chrome':/Firefox\//.test(a)?'Firefox':/Safari\//.test(a)?'Safari':'Browser';const p=/Android/i.test(a)?'Android':/iPhone|iPad/i.test(a)?'iOS':/Windows/i.test(a)?'Windows':/Macintosh/i.test(a)?'macOS':/Linux/i.test(a)?'Linux':'device';return `${b} on ${p}`}
+  deviceName(s:AuthSession):string{if(s.deviceName?.trim())return s.deviceName;const a=s.userAgent||'';const b=/Edg\//.test(a)?'Edge':/Chrome\//.test(a)?'Chrome':/Firefox\//.test(a)?'Firefox':/Safari\//.test(a)?'Safari':'Browser';const p=/Android/i.test(a)?'Android':/iPhone|iPad/i.test(a)?'iOS':/Windows/i.test(a)?'Windows':/Macintosh/i.test(a)?'macOS':/Linux/i.test(a)?'Linux':'device';return `${b} on ${p}`}
+  sessionLocation(s:AuthSession):string{if(s.latitude==null||s.longitude==null)return s.timeZone||'Location unavailable';return `${s.latitude.toFixed(5)}, ${s.longitude.toFixed(5)}${s.timeZone?' · '+s.timeZone:''}`}
   deviceIcon(s:AuthSession):string{return /Android|iPhone|iPad/i.test(s.userAgent||'')?'smartphone':'desktop_windows'}
   codeDigit(i:number):string{return this.verificationCode[i]??''}
   updateDigit(i:number,e:Event):void{const input=e.target as HTMLInputElement;const value=input.value.replace(/\D/g,'').slice(-1);const digits=this.verificationCode.padEnd(6,' ').split('');digits[i]=value||' ';this.verificationCode=digits.join('').trimEnd();input.value=value;if(value&&i<5)this.digitInputs.get(i+1)?.nativeElement.focus()}

@@ -1,12 +1,12 @@
 import { CurrencyPipe, DatePipe, Location } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CartService } from '../core/cart.service';
 import { productLogoImageSrc } from '../core/image-data-url';
-import { ComboOffer, Product } from '../core/models';
+import { ComboHardwareItem, ComboOffer, ComboSoftwareItem, Product } from '../core/models';
 import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
 
@@ -58,46 +58,46 @@ import { WishlistService } from '../core/wishlist.service';
               <div><span>Hardware</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
             }
             @for (item of activeOffer.softwareItems || []; track item.productPlanId) {
-              <div><span>Software · {{ item.durationInMonths }} months</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
+              <div><span>Software · {{ item.durationInMonths }} months · {{ item.planType || 'Individual' }} plan</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
             }
           </div>
         }
 
-        <div class="product-pair">
-          @if (hardware(); as item) {
+        <div class="product-components">
+          @for (entry of hardwareEntries(activeOffer); track entry.item.productId) {
             <article class="included-card hardware-card">
               <div class="card-label">Hardware product</div>
               <div class="product-title">
-                <img [src]="logo(item)" [alt]="item.title" />
-                <div><h2>{{ item.title }}</h2><span>{{ item.productCategoryName }}</span></div>
+                <img [src]="logo(entry.product)" [alt]="entry.product.title" />
+                <div><h2>{{ entry.product.title }}</h2><span>{{ entry.product.productCategoryName }}</span></div>
               </div>
-              <p class="lead">{{ item.shortDescription || item.productDescription || item.whatisit }}</p>
+              <p class="component-price">{{ entry.item.price | currency:'INR' }} once</p>
+              <p class="lead">{{ entry.product.shortDescription || entry.product.productDescription || entry.product.whatisit }}</p>
               <div class="detail-list">
-                @for (detail of details(item); track detail.label) {
+                @for (detail of details(entry.product); track detail.label) {
                   <div><strong>{{ detail.label }}</strong><p>{{ detail.value }}</p></div>
                 }
               </div>
             </article>
           }
 
-          <div class="plus-mark" aria-hidden="true">+</div>
-
-          @if (software(); as item) {
+          @for (entry of softwareEntries(activeOffer); track entry.item.productPlanId) {
             <article class="included-card software-card">
               <div class="card-label">Software product</div>
               <div class="product-title">
-                <img [src]="logo(item)" [alt]="item.title" />
-                <div><h2>{{ item.title }}</h2><span>{{ item.productCategoryName }}</span></div>
+                <img [src]="logo(entry.product)" [alt]="entry.product.title" />
+                <div><h2>{{ entry.product.title }}</h2><span>{{ entry.product.productCategoryName }}</span></div>
               </div>
-              <div class="plan-pill">{{ activeOffer.durationInMonths }} month individual plan</div>
-              <p class="lead">{{ item.shortDescription || item.productDescription || item.whatisit }}</p>
-              @if (activeOffer.planPoints.length) {
+              <div class="plan-pill">{{ entry.item.durationInMonths }} month {{ (entry.item.planType || 'Individual').toLowerCase() }} plan</div>
+              <p class="component-price">{{ entry.item.price | currency:'INR' }}@if (entry.item.noOfLicensesAssigned) { · {{ entry.item.noOfLicensesAssigned }} licenses }</p>
+              <p class="lead">{{ entry.product.shortDescription || entry.product.productDescription || entry.product.whatisit }}</p>
+              @if (entry.item.planPoints.length) {
                 <ul class="plan-points">
-                  @for (point of activeOffer.planPoints; track point) { <li>✓ {{ point }}</li> }
+                  @for (point of entry.item.planPoints; track point) { <li>✓ {{ point }}</li> }
                 </ul>
               }
               <div class="detail-list">
-                @for (detail of details(item); track detail.label) {
+                @for (detail of details(entry.product); track detail.label) {
                   <div><strong>{{ detail.label }}</strong><p>{{ detail.value }}</p></div>
                 }
               </div>
@@ -142,7 +142,7 @@ import { WishlistService } from '../core/wishlist.service';
     .bundle-list>div { display:grid; gap:.25rem; padding:1rem; border:1px solid #dce4ef; border-radius:14px; background:#fff; }
     .bundle-list span { color:#718096; font-size:.75rem; font-weight:800; text-transform:uppercase; }
     .bundle-list b { color:#e6351c; }
-    .product-pair { display:grid; grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr); align-items:start; gap:1rem; }
+    .product-components { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); align-items:start; gap:1rem; }
     .included-card { padding:1.5rem; border:1px solid #dce4ef; border-radius:22px; background:white; box-shadow:0 16px 40px rgba(22,42,68,.14); }
     .hardware-card { border-top:6px solid #ff5b2e; }
     .software-card { border-top:6px solid #6557e8; }
@@ -152,6 +152,7 @@ import { WishlistService } from '../core/wishlist.service';
     .product-title h2 { margin:0 0 .2rem; color:#182238; font-size:1.65rem; }
     .product-title span { color:#718096; }
     .lead { margin:.5rem 0 1rem; color:#4e6077; line-height:1.65; }
+    .component-price { margin:.4rem 0; color:#e84b20; font-weight:900; }
     .plan-pill { display:inline-flex; padding:.45rem .75rem; border-radius:999px; background:#efedff; color:#5144c7; font-weight:800; }
     .plan-points { display:grid; gap:.45rem; padding:0; list-style:none; color:#2f475f; }
     .plan-points li { padding:.55rem .7rem; border-radius:10px; background:#f5f7ff; }
@@ -165,18 +166,19 @@ import { WishlistService } from '../core/wishlist.service';
     .purchase-bar span { color:#69788d; font-size:.8rem; font-weight:800; text-transform:uppercase; }
     .purchase-bar strong { color:#e6351c; font-size:1.75rem; }
     .purchase-bar button { min-height:48px; padding:.75rem 1.15rem; border-radius:12px; font-weight:900; cursor:pointer; }
-    .cart-action { border:1px solid #ef3b22; background:linear-gradient(135deg,#ff512d,#e51d36); color:white; }
+    .cart-action { border:1px solid #ff5a2b; background:#fff; color:#e84b20; }
+    .cart-action:hover { background:#ff5a2b; color:#fff; }
     .wishlist-action { border:1px solid #d7deea; background:white; color:#d73525; }
     .wishlist-action.active { border-color:#e51d36; background:#fff1f2; }
     @media(max-width:800px){
-      .combo-hero,.product-pair{grid-template-columns:1fr}.plus-mark{justify-self:center}.purchase-bar{grid-template-columns:1fr 1fr}.purchase-bar>div{grid-column:1/-1}.combo-hero{padding:1.3rem}.included-card{padding:1.1rem}.product-title img{width:72px;height:72px}}
+      .combo-hero,.product-components{grid-template-columns:1fr}.purchase-bar{grid-template-columns:1fr 1fr}.purchase-bar>div{grid-column:1/-1}.combo-hero{padding:1.3rem}.included-card{padding:1.1rem}.product-title img{width:72px;height:72px}}
     @media(max-width:480px){.purchase-bar{position:static;grid-template-columns:1fr}.purchase-bar>div{grid-column:auto}.combo-detail-shell{padding-inline:.35rem}}
   `
 })
 export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
   readonly offer = signal<ComboOffer | null>(null);
-  readonly hardware = signal<Product | null>(null);
-  readonly software = signal<Product | null>(null);
+  readonly hardwareProducts = signal<Product[]>([]);
+  readonly softwareProducts = signal<Product[]>([]);
   readonly loading = signal(true);
   readonly message = signal('');
   readonly now = signal(Date.now());
@@ -203,11 +205,17 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
     if (!Number.isFinite(id) || id <= 0) { this.fail('Invalid combo offer.'); return; }
     this.api.getComboOffers().subscribe({
       next: offers => {
-        const offer = offers.find(item => item.id === id);
+        const now = Date.now();
+        const offer = offers.find(item => item.id === id && item.isActive &&
+          new Date(item.offerStartUtc).getTime() <= now && now < new Date(item.offerEndUtc).getTime());
         if (!offer) { this.fail('This combo offer is inactive, expired, or no longer available.'); return; }
         this.offer.set(offer);
-        forkJoin({ hardware: this.api.getProductById(offer.hardwareProductId), software: this.api.getProductById(offer.softwareProductId) }).subscribe({
-          next: result => { this.hardware.set(result.hardware); this.software.set(result.software); this.loading.set(false); },
+        const hardwareIds = [...new Set((offer.hardwareItems?.length ? offer.hardwareItems.map(item => item.productId) : [offer.hardwareProductId]))];
+        const softwareIds = [...new Set((offer.softwareItems?.length ? offer.softwareItems.map(item => item.productId) : [offer.softwareProductId]))];
+        const hardware = hardwareIds.length ? forkJoin(hardwareIds.map(productId => this.api.getProductById(productId))) : of([] as Product[]);
+        const software = softwareIds.length ? forkJoin(softwareIds.map(productId => this.api.getProductById(productId))) : of([] as Product[]);
+        forkJoin({ hardware, software }).subscribe({
+          next: result => { this.hardwareProducts.set(result.hardware); this.softwareProducts.set(result.software); this.loading.set(false); },
           error: () => this.fail('Unable to load the products included in this combo.')
         });
       },
@@ -232,8 +240,32 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
     ].filter((item): item is [string,string] => !!item[1]?.trim()).map(([label,value]) => ({label,value}));
   }
 
+  hardwareEntries(offer: ComboOffer): Array<{ item: ComboHardwareItem; product: Product }> {
+    const items: ComboHardwareItem[] = offer.hardwareItems?.length ? offer.hardwareItems : [{
+      productId: offer.hardwareProductId, title: offer.hardwareTitle, price: offer.hardwarePrice,
+      shippingPrice: offer.hardwareShippingPrice, gstTax: offer.hardwareGstTax,
+      logoFileNameBase64: offer.hardwareLogoFileNameBase64
+    }];
+    return items.flatMap(item => {
+      const product = this.hardwareProducts().find(candidate => candidate.productId === item.productId);
+      return product ? [{ item, product }] : [];
+    });
+  }
+
+  softwareEntries(offer: ComboOffer): Array<{ item: ComboSoftwareItem; product: Product }> {
+    const items: ComboSoftwareItem[] = offer.softwareItems?.length ? offer.softwareItems : [{
+      productPlanId: offer.softwarePlanId, productId: offer.softwareProductId, title: offer.softwareTitle,
+      durationInMonths: offer.durationInMonths, planType: offer.planType, noOfLicensesAssigned: offer.noOfLicensesAssigned,
+      planPoints: offer.planPoints, price: offer.softwarePrice
+    }];
+    return items.flatMap(item => {
+      const product = this.softwareProducts().find(candidate => candidate.productId === item.productId);
+      return product ? [{ item, product }] : [];
+    });
+  }
+
   addToCart(offer: ComboOffer): void {
-    const hardware = this.hardware();
+    const hardware = this.hardwareProducts()[0];
     if (!hardware || this.isExpired()) return;
     const hardwareItems = offer.hardwareItems?.length ? offer.hardwareItems.map(item => ({
       productId: item.productId, name: item.title, price: Number(item.price), shippingPrice: item.shippingPrice,
@@ -241,9 +273,9 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
     })) : [{ productId: offer.hardwareProductId, name: offer.hardwareTitle, price: Number(offer.hardwarePrice), shippingPrice: offer.hardwareShippingPrice, gstTax: offer.hardwareGstTax, imageUrl: this.logo(hardware) }];
     const softwareItems = offer.softwareItems?.length ? offer.softwareItems.map(item => ({
       productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, name: item.title,
-      planName: 'Individual plan', durationInMonths: item.durationInMonths, price: Number(item.price)
-    })) : [{ productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true, name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
-    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0));
+      isGroupPlan: item.planType === 'Group', planName: `${item.planType || 'Individual'} plan`, durationInMonths: item.durationInMonths, price: Number(item.price)
+    })) : [{ productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true, isGroupPlan: offer.planType === 'Group', name: offer.softwareTitle, planName: `${offer.planType || 'Individual'} plan`, durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
+    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0), offer.title || `Combo Offer ${offer.id}`);
     this.toast.show('Combo added to cart.');
     void this.router.navigateByUrl('/cart');
   }

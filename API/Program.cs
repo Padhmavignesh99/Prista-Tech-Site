@@ -4,6 +4,7 @@ using API.Infrastructure.Composition;
 using API.Infrastructure.Persistence;
 using API.Presentation.Composition;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,11 @@ builder.Services
     .AddPresentation(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 1
+});
 var seedSiteContentOnly = args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase);
 var seedAddressesOnly = args.Contains("--seed-addresses", StringComparer.OrdinalIgnoreCase);
 var seedAll = args.Contains("--seed", StringComparer.OrdinalIgnoreCase);
@@ -39,6 +45,11 @@ if (app.Environment.IsDevelopment() || migrateOnly)
                 ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "IsAdvertisement" boolean NOT NULL DEFAULT false;
                 ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "OfferStartUtc" timestamp with time zone NULL;
                 ALTER TABLE "Products" ADD COLUMN IF NOT EXISTS "OfferEndUtc" timestamp with time zone NULL;
+                ALTER TABLE "LoginActivities" ADD COLUMN IF NOT EXISTS "DeviceName" character varying(160) NULL;
+                ALTER TABLE "LoginActivities" ADD COLUMN IF NOT EXISTS "Latitude" numeric(9,6) NULL;
+                ALTER TABLE "LoginActivities" ADD COLUMN IF NOT EXISTS "Longitude" numeric(9,6) NULL;
+                ALTER TABLE "LoginActivities" ADD COLUMN IF NOT EXISTS "LocationAccuracyMeters" numeric(9,2) NULL;
+                ALTER TABLE "LoginActivities" ADD COLUMN IF NOT EXISTS "TimeZone" character varying(100) NULL;
                 DO $migration$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'ProductIndividualPlans' AND column_name = 'Discount')

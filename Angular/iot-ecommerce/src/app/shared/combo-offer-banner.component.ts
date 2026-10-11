@@ -1,5 +1,5 @@
 import { CurrencyPipe, DatePipe, isPlatformBrowser } from '@angular/common';
-import { Component, computed, Inject, Input, OnDestroy, OnInit, PLATFORM_ID, signal } from '@angular/core';
+import { Component, computed, ElementRef, EventEmitter, Inject, Input, OnDestroy, OnInit, Output, PLATFORM_ID, signal, ViewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ComboOffer } from '../core/models';
@@ -15,8 +15,14 @@ import { ComboOffer } from '../core/models';
           <span class="eyebrow">LIMITED TIME</span>
           <h2>Combo Offer</h2>
           <p>Pair the right device with the software plan built for it.</p>
+          @if (visibleOffers().length) {
+            <div class="carousel-controls" aria-label="Combo offer carousel controls">
+              <button type="button" (click)="scrollOffers(-1)" [disabled]="visibleOffers().length < 2" aria-label="Previous combo offer">‹</button>
+              <button type="button" (click)="scrollOffers(1)" [disabled]="visibleOffers().length < 2" aria-label="Next combo offer">›</button>
+            </div>
+          }
         </div>
-        <div class="offer-list">
+        <div class="offer-list" #offerList>
           @for (offer of visibleOffers(); track offer.id) {
             <article class="combo-offer-card">
               <strong>{{ offer.title || 'Combo Offer' }}</strong>
@@ -54,23 +60,51 @@ import { ComboOffer } from '../core/models';
     .price span { font-size: .75rem; }
     .saving { position: absolute; top: .75rem; right: .75rem; color: #b9f8c9; font-size: .75rem; font-weight: 800; }
     .view-combo { justify-self: start; padding: .55rem .8rem; border-radius: .45rem; color: white; background: #e31b23; font-weight: 700; text-decoration: none; }
+    .carousel-controls { display:flex; gap:.55rem; margin-top:1rem; }
+    .carousel-controls button { display:grid; place-items:center; width:38px; height:38px; padding:0; border:1px solid #ffffff70; border-radius:50%; background:#ffffff18; color:#fff; font-size:1.5rem; font-weight:800; cursor:pointer; }
+    .carousel-controls button:hover { background:#fff; color:#e84b20; }
+    .carousel-controls button:disabled { opacity:.45; cursor:not-allowed; }
     @media (max-width: 760px) { .combo-banner { grid-template-columns: 1fr; margin-inline: .75rem; } .offer-list { grid-auto-columns: minmax(240px, 88%); } }
   `]
 })
 export class ComboOfferBannerComponent implements OnInit, OnDestroy {
+  @ViewChild('offerList') private offerList?: ElementRef<HTMLElement>;
   @Input() returnFrom?: string;
+  @Input() set productIds(value: number[] | undefined) {
+    this.filterEnabled.set(true);
+    const next = [...new Set((value || []).map(Number).filter(id => id > 0))].sort((a, b) => a - b);
+    if (next.join(',') !== this.filterProductIds().join(',')) {
+      this.filterProductIds.set(next);
+      this.notifyVisibility();
+    }
+  }
+  @Output() readonly visibleChange = new EventEmitter<boolean>();
   readonly offers = signal<ComboOffer[]>([]);
   readonly now = signal(Date.now());
-  readonly visibleOffers = computed(() => this.offers().filter(offer => offer.isActive &&
-    new Date(offer.offerStartUtc).getTime() <= this.now() && this.now() < new Date(offer.offerEndUtc).getTime()));
+  private readonly filterEnabled = signal(false);
+  private readonly filterProductIds = signal<number[]>([]);
+  readonly visibleOffers = computed(() => {
+    const filter = new Set(this.filterProductIds());
+    return this.offers().filter(offer => offer.isActive &&
+      new Date(offer.offerStartUtc).getTime() <= this.now() && this.now() < new Date(offer.offerEndUtc).getTime() &&
+      (!this.filterEnabled() || ((offer.hardwareItems?.some(item => filter.has(item.productId)) ?? filter.has(offer.hardwareProductId)) ||
+        (offer.softwareItems?.some(item => filter.has(item.productId)) ?? filter.has(offer.softwareProductId)))));
+  });
   private clock?: ReturnType<typeof setInterval>;
+  private reportedVisibility?: boolean;
 
   constructor(private readonly api: ApiService, @Inject(PLATFORM_ID) platformId: object) {
-    if (isPlatformBrowser(platformId)) this.clock = setInterval(() => this.now.set(Date.now()), 1000);
+    if (isPlatformBrowser(platformId)) this.clock = setInterval(() => {
+      this.now.set(Date.now());
+      this.notifyVisibility();
+    }, 1000);
   }
 
   ngOnInit(): void {
-    this.api.getComboOffers().subscribe({ next: offers => this.offers.set(offers), error: () => this.offers.set([]) });
+    this.api.getComboOffers().subscribe({
+      next: offers => { this.offers.set(offers); this.notifyVisibility(); },
+      error: () => { this.offers.set([]); this.notifyVisibility(); }
+    });
   }
 
   ngOnDestroy(): void { if (this.clock) clearInterval(this.clock); }
@@ -80,7 +114,21 @@ export class ComboOfferBannerComponent implements OnInit, OnDestroy {
     return subtotal * (1 - Number(offer.discountPercent || 0) / 100);
   }
 
+  scrollOffers(direction: -1 | 1): void {
+    const track = this.offerList?.nativeElement;
+    track?.scrollBy({ left: direction * Math.max(280, track.clientWidth * .9), behavior: 'smooth' });
+  }
+
   detailParams(): Record<string, string> {
     return { from: this.returnFrom || 'products' };
+  }
+
+  private notifyVisibility(): void {
+    queueMicrotask(() => {
+      const visible = this.visibleOffers().length > 0;
+      if (visible === this.reportedVisibility) return;
+      this.reportedVisibility = visible;
+      this.visibleChange.emit(visible);
+    });
   }
 }

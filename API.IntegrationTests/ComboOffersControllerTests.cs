@@ -18,7 +18,6 @@ public sealed class ComboOffersControllerTests
         var request = new ComboOfferUpsertRequest
         {
             Title = "Starter combo",
-            Code = "STARTER-01",
             HardwareItems = [new() { ProductId = 1, Price = 400m }],
             SoftwareItems = [new() { ProductPlanId = 2, Price = 300m }],
             DiscountPercent = null,
@@ -35,7 +34,7 @@ public sealed class ComboOffersControllerTests
     }
 
     [Fact]
-    public async Task Public_list_returns_only_offers_inside_their_active_window()
+    public async Task Public_list_returns_live_and_scheduled_offers_but_not_expired_offers()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"combo-offers-{Guid.NewGuid():N}").Options);
@@ -60,12 +59,12 @@ public sealed class ComboOffersControllerTests
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
-        var response = Assert.IsType<OkObjectResult>(await controller.Get(null, null, CancellationToken.None));
+        var response = Assert.IsType<OkObjectResult>(await controller.Get(null, null, false, CancellationToken.None));
         var json = JsonSerializer.Serialize(response.Value);
 
         Assert.Contains("Live hardware", json);
         Assert.DoesNotContain("Expired hardware", json);
-        Assert.DoesNotContain("Scheduled hardware", json);
+        Assert.Contains("Scheduled hardware", json);
     }
 
     [Fact]
@@ -77,12 +76,12 @@ public sealed class ComboOffersControllerTests
             Product(10, "Monitor", true), Product(11, "Analytics", true));
         db.ProductPlans.AddRange(
             new ProductPlan { ProductPlanId = 20, ProductId = 10, PlanType = "Individual", DurationInMonths = 6, Price = 300m, IsActive = true },
-            new ProductPlan { ProductPlanId = 21, ProductId = 11, PlanType = "Individual", DurationInMonths = 12, Price = 500m, IsActive = true });
+            new ProductPlan { ProductPlanId = 21, ProductId = 11, PlanType = "Group", DurationInMonths = 12, NoOfLicensesAssigned = 10, Price = 500m, IsActive = true });
         await db.SaveChangesAsync();
         var controller = new ComboOffersController(db);
         var request = new ComboOfferUpsertRequest
         {
-            Title = "Factory launch kit", Code = "FACTORY-01",
+            Title = "Factory launch kit",
             HardwareItems = [new() { ProductId = 1, Price = 900m }, new() { ProductId = 2, Price = 200m }],
             SoftwareItems = [new() { ProductPlanId = 20, Price = 250m }, new() { ProductPlanId = 21, Price = 400m }],
             DiscountPercent = 10m, OfferStartUtc = DateTime.UtcNow.AddMinutes(-1),
@@ -91,9 +90,28 @@ public sealed class ComboOffersControllerTests
 
         Assert.IsType<OkObjectResult>(await controller.Create(request, CancellationToken.None));
         var offer = await db.ComboOffers.Include(x => x.HardwareItems).Include(x => x.SoftwareItems).SingleAsync();
-        Assert.Equal("FACTORY-01", offer.Code);
+        Assert.Equal($"COMBO-{offer.Id}", offer.Code);
         Assert.Equal(2, offer.HardwareItems.Count);
         Assert.Equal(2, offer.SoftwareItems.Count);
+        Assert.Contains(offer.SoftwareItems, item => item.ProductPlanId == 21);
+    }
+
+    [Fact]
+    public async Task Delete_permanently_removes_offer_and_its_components()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"combo-delete-{Guid.NewGuid():N}").Options);
+        db.Products.AddRange(Product(1, "Gateway", false), Product(10, "Monitor", true));
+        db.ProductPlans.Add(new ProductPlan { ProductPlanId = 20, ProductId = 10, PlanType = "Individual", DurationInMonths = 6, Price = 300m, IsActive = true });
+        db.ComboOffers.Add(Offer(1, 1, DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddHours(1)));
+        await db.SaveChangesAsync();
+
+        var controller = new ComboOffersController(db);
+        Assert.IsType<NoContentResult>(await controller.Delete(1, CancellationToken.None));
+
+        Assert.Empty(await db.ComboOffers.ToListAsync());
+        Assert.Empty(await db.ComboOfferHardwareItems.ToListAsync());
+        Assert.Empty(await db.ComboOfferSoftwareItems.ToListAsync());
     }
 
     private static Product Product(int id, string title, bool isApp) => new()

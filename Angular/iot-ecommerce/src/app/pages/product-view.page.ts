@@ -455,13 +455,21 @@ type SoftwarePlanCard = {
               <div class="combo-grid">
                 @for (offer of visibleComboOffers(); track offer.id) {
                   <article class="combo-card">
+                    <div class="combo-label">Combo Offer</div>
                     <div class="combo-products">
-                      <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.hardwareTitle }}</button>
+                      @if (offer.hardwareItems?.length) {
+                        @for (item of offer.hardwareItems || []; track item.productId) {
+                          <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ item.title }}</button>
+                        }
+                      } @else { <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.hardwareTitle }}</button> }
                       <span>+</span>
-                      <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.softwareTitle }}</button>
+                      @if (offer.softwareItems?.length) {
+                        @for (item of offer.softwareItems || []; track item.productPlanId) {
+                          <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ item.title }}</button>
+                        }
+                      } @else { <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.softwareTitle }}</button> }
                     </div>
-                    <span>{{ offer.durationInMonths }} month plan</span>
-                    @for (point of offer.planPoints; track point) { <span class="combo-point">✓ {{ point }}</span> }
+                    <span>{{ offer.softwareItems?.[0]?.durationInMonths || offer.durationInMonths }} month {{ (offer.softwareItems?.[0]?.planType || offer.planType || 'Individual').toLowerCase() }} plan</span>
                     <div class="combo-price-parts">
                       <span>Hardware <strong>{{ offer.hardwarePrice | currency:'INR' }} once</strong></span>
                       <span>Software <strong>{{ offer.softwarePrice | currency:'INR' }}</strong> for {{ offer.durationInMonths }} months</span>
@@ -531,7 +539,9 @@ type SoftwarePlanCard = {
     .combo-total small { margin-left: .18rem; font-size: .72rem; font-weight: 500; }
     .combo-saving { color: #b9f8c9; font-weight: 700; }
     .combo-ends { color: #dce6f2; font-size: .78rem; }
-    .combo-card button { padding: .72rem 1rem; background: #e31b23; color: white; border: 0; border-radius: .5rem; font-weight: 700; cursor: pointer; }
+    .combo-label { color:#fff; font-size:.76rem; font-weight:900; letter-spacing:.1em; }
+    .combo-card button { padding:.72rem 1rem; background:#fff; color:#e84b20; border:1px solid #ff5a2b; border-radius:.5rem; font-weight:800; cursor:pointer; }
+    .combo-card button:not(.combo-product-link):hover { background:#ff5a2b; color:#fff; }
     .combo-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: .65rem; }
     .combo-card .combo-details { border: 1px solid #ffffff70; background: #ffffff1c; }
     .combo-card .combo-wishlist { border: 1px solid #ffffff70; background: #ffffff12; }
@@ -1732,10 +1742,10 @@ export class ProductViewPageComponent implements OnDestroy {
       imageUrl: viewingSoftware ? this.imageSrc(offer.hardwareLogoFileNameBase64) : this.logoSrc(product) }];
     const softwareItems = offer.softwareItems?.length ? offer.softwareItems.map(item => ({
       productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, name: item.title,
-      planName: 'Individual plan', durationInMonths: item.durationInMonths, price: Number(item.price)
+      isGroupPlan: item.planType === 'Group', planName: `${item.planType || 'Individual'} plan`, durationInMonths: item.durationInMonths, price: Number(item.price)
     })) : [{ productId: offer.softwareProductId, productPlanId: offer.softwarePlanId, isSoftware: true,
-      name: offer.softwareTitle, planName: 'Individual plan', durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
-    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0));
+      isGroupPlan: offer.planType === 'Group', name: offer.softwareTitle, planName: `${offer.planType || 'Individual'} plan`, durationInMonths: offer.durationInMonths, price: Number(offer.softwarePrice) }];
+    this.cart.addComboItems([...hardwareItems, ...softwareItems], offer.id, Number(offer.discountPercent || 0), offer.title || `Combo Offer ${offer.id}`);
     this.toast.show('Combo added to cart.');
     void this.router.navigateByUrl('/cart');
   }

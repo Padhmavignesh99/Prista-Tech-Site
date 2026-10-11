@@ -18,7 +18,7 @@ export interface WishlistItem {
   durationInMonths?: number;
   shippingPrice?: number;
   gstTax?: number;
-  comboItems?: Array<{ productId: number; productPlanId?: number; isSoftware?: boolean; name: string; price: number; durationInMonths?: number; shippingPrice?: number; gstTax?: number; imageUrl?: string }>;
+  comboItems?: Array<{ productId: number; productPlanId?: number; isSoftware?: boolean; isGroupPlan?: boolean; name: string; price: number; durationInMonths?: number; shippingPrice?: number; gstTax?: number; imageUrl?: string }>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -65,7 +65,7 @@ export class WishlistService {
       gstTax: Number(offer.hardwareGstTax || 0)
       , comboItems: [
         ...(offer.hardwareItems || []).map(item => ({ productId: item.productId, name: item.title, price: Number(item.price), shippingPrice: item.shippingPrice, gstTax: item.gstTax, imageUrl: toImageDataUrl(item.logoFileNameBase64) || undefined })),
-        ...(offer.softwareItems || []).map(item => ({ productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, name: item.title, price: Number(item.price), durationInMonths: item.durationInMonths }))
+        ...(offer.softwareItems || []).map(item => ({ productId: item.productId, productPlanId: item.productPlanId, isSoftware: true, isGroupPlan: item.planType === 'Group', name: item.title, price: Number(item.price), durationInMonths: item.durationInMonths }))
       ]
     });
     this.setItems(items);

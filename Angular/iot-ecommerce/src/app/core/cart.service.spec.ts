@@ -11,17 +11,17 @@ describe('CartService combo offers', () => {
     );
   }
 
-  it('links both items and changes their quantities together', () => {
+  it('keeps a combo as one fixed bundle and removes it as a whole', () => {
     const cart = new CartService();
     addCombo(cart);
     expect(cart.items().length).toBe(2);
+    expect(cart.totalItems()).toBe(1);
     expect(cart.discountTotal()).toBe(150);
     cart.increment(cart.items()[0].lineKey);
-    expect(cart.items().map(x => x.quantity)).toEqual([2, 2]);
-    expect(cart.discountTotal()).toBe(300);
+    expect(cart.items().map(x => x.quantity)).toEqual([1, 1]);
+    expect(cart.discountTotal()).toBe(150);
     cart.remove(cart.items()[1].lineKey);
-    expect(cart.items().length).toBe(1);
-    expect(cart.items()[0].comboLinkId).toBeUndefined();
+    expect(cart.items().length).toBe(0);
     expect(cart.discountTotal()).toBe(0);
   });
 
@@ -40,11 +40,17 @@ describe('CartService combo offers', () => {
       { productId: 1, name: 'Gateway', price: 1000 },
       { productId: 2, name: 'Sensor', price: 250 },
       { productId: 3, productPlanId: 30, name: 'Monitor', price: 500, isSoftware: true }
-    ], 9, 10);
+    ], 9, 10, 'Factory Combo');
 
     expect(cart.items().length).toBe(3);
+    expect(cart.totalItems()).toBe(1);
+    expect(cart.items().every(item => item.comboTitle === 'Factory Combo')).toBe(true);
     expect(new Set(cart.items().map(item => item.comboLinkId)).size).toBe(1);
     cart.increment(cart.items()[0].lineKey);
-    expect(cart.items().map(item => item.quantity)).toEqual([2, 2, 2]);
+    expect(cart.items().map(item => item.quantity)).toEqual([1, 1, 1]);
+
+    const restored = new CartService();
+    expect(restored.items().length).toBe(3);
+    expect(restored.items().every(item => item.comboTitle === 'Factory Combo')).toBe(true);
   });
 });

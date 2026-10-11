@@ -14,7 +14,7 @@ using System.Text.Json;
 
 namespace API.Controllers;
 
-public sealed record AuthSessionDto(long Id, DateTime LoginAtUtc, DateTime? LastSeenAtUtc, string LoginMethod, string? IpAddress, string? UserAgent, bool IsCurrent);
+public sealed record AuthSessionDto(long Id, DateTime LoginAtUtc, DateTime? LastSeenAtUtc, string LoginMethod, string? IpAddress, string? UserAgent, string? DeviceName, decimal? Latitude, decimal? Longitude, decimal? LocationAccuracyMeters, string? TimeZone, bool IsCurrent);
 
 [ApiController]
 [Route("api/[controller]")]
@@ -220,7 +220,7 @@ public class AuthController(
             return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
         }
 
-        var sessionId = await StampSuccessfulLoginAsync(user, "Password");
+        var sessionId = await StampSuccessfulLoginAsync(user, "Password", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var token = tokenService.CreateToken(user, roles, sessionId);
         return AuthSuccess(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
@@ -315,7 +315,7 @@ public class AuthController(
         }
 
         var roles = ResolveRoles(user, normalizedEmail);
-        var sessionId = await StampSuccessfulLoginAsync(user, "QrCode");
+        var sessionId = await StampSuccessfulLoginAsync(user, "QrCode", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var token = tokenService.CreateToken(user, roles, sessionId);
         var qrAuth = PrepareBrowserSession(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
         return Ok(new
@@ -455,7 +455,7 @@ public class AuthController(
         _ = long.TryParse(User.FindFirstValue("sessionId"), out var currentSessionId);
         var sessions = await dbContext.LoginActivities.AsNoTracking().Where(x => x.UserId == userId && !x.IsRevoked)
             .OrderByDescending(x => x.LoginAtUtc).Take(50).ToListAsync();
-        return Ok(sessions.Select(x => new AuthSessionDto(x.LoginActivityId, x.LoginAtUtc, x.LastSeenAtUtc, x.LoginMethod, x.IpAddress, x.UserAgent, x.LoginActivityId == currentSessionId)));
+        return Ok(sessions.Select(x => new AuthSessionDto(x.LoginActivityId, x.LoginAtUtc, x.LastSeenAtUtc, x.LoginMethod, x.IpAddress, x.UserAgent, x.DeviceName, x.Latitude, x.Longitude, x.LocationAccuracyMeters, x.TimeZone, x.LoginActivityId == currentSessionId)));
     }
 
     [Authorize]
@@ -562,7 +562,7 @@ public class AuthController(
             return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
         }
 
-        var sessionId = await StampSuccessfulLoginAsync(user, "Google");
+        var sessionId = await StampSuccessfulLoginAsync(user, "Google", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var token = tokenService.CreateToken(user, roles, sessionId);
         return AuthSuccess(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, false, null, null));
     }
@@ -625,7 +625,7 @@ public class AuthController(
 
         var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
         var roles = ResolveRoles(user, normalizedEmail);
-        var sessionId = await StampSuccessfulLoginAsync(user, "TwoFactor");
+        var sessionId = await StampSuccessfulLoginAsync(user, "TwoFactor", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var accessToken = tokenService.CreateToken(user, roles, sessionId);
         return AuthSuccess(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
@@ -1064,7 +1064,14 @@ public class AuthController(
         return true;
     }
 
-    private async Task<long> StampSuccessfulLoginAsync(TenantUser user, string loginMethod)
+    private async Task<long> StampSuccessfulLoginAsync(
+        TenantUser user,
+        string loginMethod,
+        string? deviceName = null,
+        double? latitude = null,
+        double? longitude = null,
+        double? locationAccuracyMeters = null,
+        string? timeZone = null)
     {
         var now = DateTime.UtcNow;
         user.LastLoginAtUtc = now;
@@ -1075,6 +1082,11 @@ public class AuthController(
             LoginMethod = loginMethod,
             IpAddress = ResolveClientIpAddress(),
             UserAgent = Request.Headers.UserAgent.ToString(),
+            DeviceName = NormalizeOptional(deviceName, 160),
+            Latitude = latitude.HasValue ? Convert.ToDecimal(latitude.Value) : null,
+            Longitude = longitude.HasValue ? Convert.ToDecimal(longitude.Value) : null,
+            LocationAccuracyMeters = locationAccuracyMeters.HasValue ? Convert.ToDecimal(locationAccuracyMeters.Value) : null,
+            TimeZone = NormalizeOptional(timeZone, 100),
             LastSeenAtUtc = now
         };
         dbContext.LoginActivities.Add(session);
@@ -1136,13 +1148,16 @@ public class AuthController(
 
     private string? ResolveClientIpAddress()
     {
-        var forwardedFor = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(forwardedFor))
-        {
-            return forwardedFor.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-        }
+        var address = HttpContext.Connection.RemoteIpAddress;
+        if (address?.IsIPv4MappedToIPv6 == true) address = address.MapToIPv4();
+        return address?.ToString();
+    }
 
-        return HttpContext.Connection.RemoteIpAddress?.ToString();
+    private static string? NormalizeOptional(string? value, int maxLength)
+    {
+        var normalized = value?.Trim();
+        if (string.IsNullOrEmpty(normalized)) return null;
+        return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
     private static bool ShouldForceStandardUser(string email) =>

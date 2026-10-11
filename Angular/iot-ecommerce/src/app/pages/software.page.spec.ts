@@ -55,6 +55,21 @@ describe('SoftwarePageComponent release carousel', () => {
     expect(component.releaseIndex()).toBe(0);
   });
 
+  it('shows a combo only from its start time until its end time', () => {
+    const component = createComponent();
+    component.softwareProducts.set([product]);
+    component.comboOffers.set([combo]);
+
+    component.now.set(Date.parse('2025-12-31T23:59:59Z'));
+    expect(component.releaseSlides().some(slide => slide.kind === 'combo')).toBe(false);
+
+    component.now.set(Date.parse(combo.offerStartUtc));
+    expect(component.releaseSlides().some(slide => slide.kind === 'combo')).toBe(true);
+
+    component.now.set(Date.parse(combo.offerEndUtc));
+    expect(component.releaseSlides().some(slide => slide.kind === 'combo')).toBe(false);
+  });
+
   it('keeps the product card grid visible', () => {
     const componentStyles = (SoftwarePageComponent as unknown as {
       ɵcmp: { styles: string[] };

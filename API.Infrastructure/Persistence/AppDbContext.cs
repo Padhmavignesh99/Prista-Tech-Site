@@ -1176,6 +1176,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.LoginMethod).HasMaxLength(40).HasDefaultValue("Password").IsRequired();
             entity.Property(x => x.IpAddress).HasMaxLength(64);
             entity.Property(x => x.UserAgent).HasMaxLength(500);
+            entity.Property(x => x.DeviceName).HasMaxLength(160);
+            entity.Property(x => x.Latitude).HasPrecision(9, 6);
+            entity.Property(x => x.Longitude).HasPrecision(9, 6);
+            entity.Property(x => x.LocationAccuracyMeters).HasPrecision(9, 2);
+            entity.Property(x => x.TimeZone).HasMaxLength(100);
             entity.Property(x => x.IsRevoked).HasDefaultValue(false);
             entity.HasIndex(x => new { x.UserId, x.IsRevoked, x.LoginAtUtc });
             entity.HasIndex(x => x.UserId);

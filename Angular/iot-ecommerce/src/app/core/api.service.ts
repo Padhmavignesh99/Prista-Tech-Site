@@ -255,10 +255,11 @@ export class ApiService {
     );
   }
 
-  getComboOffers(hardwareProductId?: number, softwareProductId?: number): Observable<ComboOffer[]> {
+  getComboOffers(hardwareProductId?: number, softwareProductId?: number, includeInactive = false): Observable<ComboOffer[]> {
     const params = new URLSearchParams();
     if (hardwareProductId) params.set('hardwareProductId', String(hardwareProductId));
     if (softwareProductId) params.set('softwareProductId', String(softwareProductId));
+    if (includeInactive) params.set('includeInactive', 'true');
     const query = params.size ? `?${params.toString()}` : '';
     return this.http.get<ComboOffer[]>(`${appConfigValues.apiBaseUrl}/combo-offers${query}`);
   }
@@ -267,6 +268,10 @@ export class ApiService {
     return id
       ? this.http.put<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`, offer)
       : this.http.post<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers`, offer);
+  }
+
+  deleteComboOffer(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`);
   }
 
   getMyOrders(): Observable<Order[]> {

@@ -1077,15 +1077,23 @@ export function toRegisterPayload(fullName: string, email: string, alternateEmai
   };
 }
 
-export function toLoginPayload(email: string, password: string): { email: string; password: string } {
+export function toLoginPayload(
+  email: string,
+  password: string,
+  context: { deviceName?: string; latitude?: number; longitude?: number; locationAccuracyMeters?: number; timeZone?: string } = {}
+): { email: string; password: string; deviceName?: string; latitude?: number; longitude?: number; locationAccuracyMeters?: number; timeZone?: string } {
   return {
     email: email.trim().toLowerCase(),
-    password
+    password,
+    ...context
   };
 }
 
-export function toGoogleAuthPayload(idToken: string): { idToken: string } {
-  return { idToken: idToken.trim() };
+export function toGoogleAuthPayload(
+  idToken: string,
+  context: { deviceName?: string; latitude?: number; longitude?: number; locationAccuracyMeters?: number; timeZone?: string } = {}
+): { idToken: string; deviceName?: string; latitude?: number; longitude?: number; locationAccuracyMeters?: number; timeZone?: string } {
+  return { idToken: idToken.trim(), ...context };
 }
 
 export function toCheckoutPayload(

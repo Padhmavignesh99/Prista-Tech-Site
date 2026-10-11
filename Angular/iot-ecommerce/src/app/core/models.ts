@@ -106,6 +106,8 @@ export interface ComboOffer {
   softwareProductId: number;
   softwareTitle: string;
   durationInMonths: number;
+  planType?: 'Individual' | 'Group';
+  noOfLicensesAssigned?: number;
   planPoints: string[];
   hardwarePrice: number;
   softwarePrice: number;
@@ -129,13 +131,15 @@ export interface ComboSoftwareItem {
   productId: number;
   title: string;
   durationInMonths: number;
+  planType?: 'Individual' | 'Group';
+  noOfLicensesAssigned?: number;
   planPoints: string[];
   price: number;
 }
 
 export interface ComboOfferUpsert {
   title: string;
-  code: string;
+  code?: string;
   hardwareItems: Array<{ productId: number; price: number }>;
   softwareItems: Array<{ productPlanId: number; price: number }>;
   discountPercent?: number;
@@ -867,6 +871,11 @@ export interface AuthSession {
   loginMethod: string;
   ipAddress?: string;
   userAgent?: string;
+  deviceName?: string;
+  latitude?: number;
+  longitude?: number;
+  locationAccuracyMeters?: number;
+  timeZone?: string;
   isCurrent: boolean;
 }
 

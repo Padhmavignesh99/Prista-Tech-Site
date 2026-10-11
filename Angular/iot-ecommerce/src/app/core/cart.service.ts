@@ -3,6 +3,7 @@ import { Injectable, computed, signal } from '@angular/core';
 export interface CartItem {
   comboOfferId?: number;
   comboLinkId?: string;
+  comboTitle?: string;
   comboDiscountPercent?: number;
   lineKey: string;
   productId: number;
@@ -26,7 +27,15 @@ export class CartService {
   private readonly itemsSignal = signal<CartItem[]>([]);
 
   readonly items = computed(() => this.itemsSignal());
-  readonly totalItems = computed(() => this.itemsSignal().reduce((sum, i) => sum + i.quantity, 0));
+  readonly totalItems = computed(() => {
+    const comboLinks = new Set<string>();
+    return this.itemsSignal().reduce((sum, item) => {
+      if (!item.comboLinkId) return sum + item.quantity;
+      if (comboLinks.has(item.comboLinkId)) return sum;
+      comboLinks.add(item.comboLinkId);
+      return sum + 1;
+    }, 0);
+  });
   readonly subtotalAmount = computed(() =>
     this.itemsSignal().reduce((sum, i) => sum + i.price * i.quantity, 0)
   );
@@ -88,14 +97,15 @@ export class CartService {
   }
 
   addCombo(hardware: Omit<CartItem, 'quantity' | 'lineKey'>, software: Omit<CartItem, 'quantity' | 'lineKey'>,
-    offerId: number, discountPercent: number): void {
-    this.addComboItems([hardware, software], offerId, discountPercent);
+    offerId: number, discountPercent: number, comboTitle?: string): void {
+    this.addComboItems([hardware, software], offerId, discountPercent, comboTitle);
   }
 
-  addComboItems(comboItems: Array<Omit<CartItem, 'quantity' | 'lineKey'>>, offerId: number, discountPercent: number): void {
+  addComboItems(comboItems: Array<Omit<CartItem, 'quantity' | 'lineKey'>>, offerId: number, discountPercent: number, comboTitle?: string): void {
     if (!comboItems.length) return;
     const link = crypto.randomUUID();
-    const common = { comboOfferId: offerId, comboLinkId: link, comboDiscountPercent: discountPercent };
+    const normalizedTitle = comboTitle?.trim() || comboItems.map(item => item.name).join(' + ');
+    const common = { comboOfferId: offerId, comboLinkId: link, comboTitle: normalizedTitle, comboDiscountPercent: discountPercent };
     this.setItems([...this.itemsSignal(), ...comboItems.map((item, index) => ({
       ...item, ...common, quantity: 1, lineKey: `${link}:combo:${index}`
     }))]);
@@ -108,10 +118,7 @@ export class CartService {
       return;
     }
 
-    if (existing.comboLinkId) {
-      this.setItems(items.map(i => i.comboLinkId === existing.comboLinkId ? { ...i, quantity: i.quantity + 1 } : i));
-      return;
-    }
+    if (existing.comboLinkId) return;
 
     existing.quantity += 1;
     this.setItems(items);
@@ -124,11 +131,7 @@ export class CartService {
       return;
     }
 
-    if (existing.comboLinkId) {
-      if (existing.quantity <= 1) { this.remove(target); return; }
-      this.setItems(items.map(i => i.comboLinkId === existing.comboLinkId ? { ...i, quantity: i.quantity - 1 } : i));
-      return;
-    }
+    if (existing.comboLinkId) return;
 
     if (existing.quantity <= 1) {
       this.remove(target);
@@ -141,10 +144,9 @@ export class CartService {
 
   remove(target: string | number): void {
     const link = this.itemsSignal().find(i => this.matchesTarget(i, target))?.comboLinkId;
-    this.setItems(this.itemsSignal().filter(i => !this.matchesTarget(i, target)).map(i =>
-      link && i.comboLinkId === link
-        ? { ...i, comboLinkId: undefined, comboOfferId: undefined, comboDiscountPercent: undefined }
-        : i));
+    this.setItems(link
+      ? this.itemsSignal().filter(item => item.comboLinkId !== link)
+      : this.itemsSignal().filter(item => !this.matchesTarget(item, target)));
   }
 
   clear(): void {
@@ -200,13 +202,14 @@ export class CartService {
           if (Array.isArray(parsed)) {
             const validLinks = new Set<string>(parsed.filter((x: CartItem) => x.comboLinkId)
               .map((x: CartItem) => x.comboLinkId!)
-              .filter((link: string) => parsed.filter((x: CartItem) => x.comboLinkId === link).length === 2));
+              .filter((link: string) => parsed.filter((x: CartItem) => x.comboLinkId === link).length >= 2));
             const restored = parsed
               .filter((item: CartItem) => !item.comboLinkId || validLinks.has(item.comboLinkId))
               .map((item) => ({
                 lineKey: typeof item.lineKey === 'string' && item.lineKey ? item.lineKey : this.resolveLineKey(Number(item.productId), Number(item.productPlanId), item.isGroupPlan === true),
                 comboOfferId: item.comboOfferId,
                 comboLinkId: item.comboLinkId,
+                comboTitle: typeof item.comboTitle === 'string' && item.comboTitle.trim() ? item.comboTitle.trim() : undefined,
                 comboDiscountPercent: item.comboDiscountPercent,
                 productId: Number(item.productId),
                 isSoftware: item.isSoftware === true,

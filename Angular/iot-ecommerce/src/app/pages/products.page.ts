@@ -15,6 +15,7 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
 
 type ProductSectionId =
   | 'category-overview'
+  | 'combo-offers'
   | 'what-we-offer'
   | 'product-list'
   | 'tools'
@@ -67,10 +68,14 @@ type ProductSectionId =
           </div>
            <nav class="products-subnav" aria-label="Product sections">
              @if (categoryOnly()) {
-               @if (hasWhatWeOffer()) { <a href="#category-overview" class="subnav-link" data-section="category-overview" [class.active]="activeSectionId() === 'category-overview'" (click)="scrollToSection('category-overview');$event.preventDefault()">Overview</a> }
+               @if (hasCategoryComboOffers()) {
+                 <a href="#combo-offers" class="subnav-link" data-section="combo-offers" [class.active]="activeSectionId() === 'combo-offers'" (click)="scrollToSection('combo-offers');$event.preventDefault()">Combo Offer</a>
+               }
                @if (hasCategoryProducts()) {
                  <a href="#product-list" class="subnav-link" data-section="product-list" [class.active]="activeSectionId() === 'product-list'" (click)="scrollToSection('product-list');$event.preventDefault()">Product List <b>{{ filteredProducts().length }}</b></a>
                }
+               <a href="#contact-sales" class="subnav-link" data-section="contact-sales" [class.active]="activeSectionId() === 'contact-sales'" (click)="scrollToSection('contact-sales');$event.preventDefault()">Contact Sales</a>
+               @if (hasWhatWeOffer()) { <a href="#category-overview" class="subnav-link" data-section="category-overview" [class.active]="activeSectionId() === 'category-overview'" (click)="scrollToSection('category-overview');$event.preventDefault()">Overview</a> }
                @if (hasWhatWeOffer()) {
                  <a href="#what-we-offer" class="subnav-link" data-section="what-we-offer" [class.active]="activeSectionId() === 'what-we-offer'" (click)="scrollToSection('what-we-offer');$event.preventDefault()">What We Offer</a>
                }
@@ -86,7 +91,6 @@ type ProductSectionId =
                @if (hasSoftware()) {
                  <a href="#software" class="subnav-link" data-section="software" [class.active]="activeSectionId() === 'software'" (click)="scrollToSection('software');$event.preventDefault()">Software</a>
                }
-               <a href="#contact-sales" class="subnav-link" data-section="contact-sales" [class.active]="activeSectionId() === 'contact-sales'" (click)="scrollToSection('contact-sales');$event.preventDefault()">Contact Sales</a>
                @if (hasRelatedLinks()) {
                  <a href="#related-links" class="subnav-link" data-section="related-links" [class.active]="activeSectionId() === 'related-links'" (click)="scrollToSection('related-links');$event.preventDefault()">Related Links</a>
                }
@@ -96,7 +100,17 @@ type ProductSectionId =
         </div>
       </div>
 
-      <app-combo-offer-banner />
+      @if (categoryOnly()) {
+        <section id="combo-offers" class="combo-tab-section" [class.visible]="hasCategoryComboOffers()" aria-labelledby="combo-offers-title">
+          <h3 id="combo-offers-title" class="section-title">Combo Offer</h3>
+          <app-combo-offer-banner returnFrom="products" [productIds]="categoryProductIds()" (visibleChange)="onCategoryComboVisibility($event)" />
+        </section>
+      } @else {
+        <section class="offers-overview" aria-labelledby="offers-title">
+          <h2 id="offers-title">Offers</h2>
+          <app-combo-offer-banner returnFrom="products" />
+        </section>
+      }
 
       @if (isAllProductsMode() && advertisedProducts().length > 0) {
         <section class="product-advertisements" aria-label="Product advertisements">
@@ -740,6 +754,10 @@ type ProductSectionId =
     .products-shell button { color: #000; }
     .products-shell.all-products-mode .products-hero { display: none; }
     .product-advertisements { margin: 0 0 1.25rem; }
+    .offers-overview { margin:0 0 1.25rem; }
+    .offers-overview>h2 { max-width:1380px; margin:0 auto .5rem; font-size:1.7rem; }
+    .combo-tab-section { display:none; margin:0 auto 1.25rem; max-width:1380px; }
+    .combo-tab-section.visible { display:block; }
     .advertisement-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
     .advertisement-head h2 { margin:0; }
     .advertisement-head button { width:38px; height:38px; margin-left:.45rem; border:1px solid #d7e1e8; border-radius:50%; background:#fff; cursor:pointer; }
@@ -1934,6 +1952,7 @@ type ProductSectionId =
         letter-spacing: .08em;
       }
       .products-shell.category-mode .products-subnav .subnav-link[data-section="category-overview"],
+      .products-shell.category-mode .products-subnav .subnav-link[data-section="combo-offers"],
       .products-shell.category-mode .products-subnav .subnav-link[data-section="product-list"],
       .products-shell.category-mode .products-subnav .subnav-link[data-section="contact-sales"] { display: block; }
       .products-shell.category-mode .products-subnav .subnav-link.active {
@@ -2325,6 +2344,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly now = signal(Date.now());
   readonly activeSectionId = signal<ProductSectionId>('category-overview');
   private readonly sectionIds: ProductSectionId[] = [
+    'combo-offers',
     'category-overview',
     'product-list',
     'what-we-offer',
@@ -2485,7 +2505,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
     let current = this.sectionIds[0];
     for (const id of this.sectionIds) {
       const section = document.getElementById(id);
-      if (!section) {
+      if (!section || section.offsetParent === null) {
         continue;
       }
       const top = section.getBoundingClientRect().top - offset;
@@ -2506,7 +2526,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
 
     const sections = this.sectionIds
       .map((id) => document.getElementById(id))
-      .filter((section): section is HTMLElement => !!section);
+      .filter((section): section is HTMLElement => !!section && section.offsetParent !== null);
 
     if (sections.length === 0) {
       return;
@@ -2878,6 +2898,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly compareEnabled = signal(false);
   readonly compareSelectedIds = signal<number[]>([]);
   readonly categoryOnly = signal(false);
+  readonly hasCategoryComboOffers = signal(false);
   readonly mobileMenuOpen = signal(false);
   readonly message = signal('');
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
@@ -3078,6 +3099,12 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
       return categoryType ? categoryType === typeFilter : (product.isApp === true) === (typeFilter === 'software');
     });
   });
+  readonly categoryProductIds = computed(() => this.productsInFilterContext().map(product => product.productId));
+
+  onCategoryComboVisibility(visible: boolean): void {
+    this.hasCategoryComboOffers.set(visible);
+    setTimeout(() => this.setupSectionObserver());
+  }
   readonly priceBounds = computed(() => {
     const prices = this.productsInFilterContext()
       .map((product) => product.price)

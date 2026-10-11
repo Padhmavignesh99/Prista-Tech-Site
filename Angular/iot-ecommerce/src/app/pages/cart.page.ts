@@ -1,10 +1,18 @@
 ﻿import { Component } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
+import { computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { CartService } from '../core/cart.service';
+import { CartItem, CartService } from '../core/cart.service';
 import { AuthService } from '../core/auth.service';
 import { ToastService } from '../core/toast.service';
+
+interface CartRow {
+  key: string;
+  isCombo: boolean;
+  title: string;
+  items: CartItem[];
+}
 
 @Component({
   selector: 'app-cart-page',
@@ -35,62 +43,62 @@ import { ToastService } from '../core/toast.service';
           <div class="cart-left">
             <div class="cart-header">
               <h2>Shopping Cart</h2>
-              <span class="item-count">Items: {{ cart.items().length }}</span>
+              <span class="item-count">{{ cartHeaderLabel() }}</span>
             </div>
 
-            <div class="head-row">
-              <span class="head product">Product Details</span>
-              <span class="head qty">Qty / Plan</span>
-              <span class="head price">Price</span>
-              <span class="head total">Total</span>
-              <span class="head remove"></span>
-            </div>
-
-            @for (item of cart.items(); track item.lineKey) {
-              <div class="item-row">
-                <div class="col product">
-                  <button type="button" class="product-link" (click)="openItemDetails(item)">
-                    <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
-                    <span class="info">
-                      <span class="name">{{ item.name }}</span>
-                      @if (item.comboLinkId) { <span class="plan-meta">Combo offer · {{ item.comboDiscountPercent }}% off with paired item</span> }
-                      @if (item.planName || item.durationInMonths) {
-                        <span class="plan-meta">
-                          <span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>
-                          {{ item.planName || 'Plan' }}
-                          @if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }
-                        </span>
-                      }
-                    </span>
-                  </button>
-                </div>
-                <div class="col qty">
-                  @if (isSoftwareItem(item) && !item.comboLinkId) {
-                    <span class="plan-duration">Plan Duration: {{ planDurationLabel(item) }}</span>
-                  } @else {
-                    <button type="button" class="qty-btn" (click)="cart.decrement(item.lineKey)">-</button>
-                    <span class="qty-val">{{ item.quantity }}</span>
-                    <button type="button" class="qty-btn" (click)="cart.increment(item.lineKey)">+</button>
-                  }
-                </div>
-                <div class="col price money-col">
-                  <div class="money">{{ item.price | currency: 'INR' }}</div>
-                </div>
-                <div class="col total money-col">
-                  <div class="money">{{ item.price * item.quantity | currency: 'INR' }}</div>
-                </div>
-                <div class="col remove-col">
-                  <button type="button" class="trash-btn" (click)="cart.remove(item.lineKey)" aria-label="Remove item">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6l-1 14H6L5 6" />
-                      <path d="M10 11v6" />
-                      <path d="M14 11v6" />
-                      <path d="M9 6V4h6v2" />
-                    </svg>
-                  </button>
-                </div>
+            @if (hasNormalRows()) {
+              <div class="head-row">
+                <span class="head product">Product Details</span>
+                <span class="head qty">Qty / Plan</span>
+                <span class="head price">Price</span>
+                <span class="head total">Total</span>
+                <span class="head remove"></span>
               </div>
+            }
+
+            @for (row of cartRows(); track row.key) {
+              @if (row.isCombo) {
+                <article class="item-row combo-row">
+                  <div class="col product combo-product">
+                    <button type="button" class="product-link combo-link" (click)="openComboDetails(row)">
+                      <span class="combo-thumbs" aria-hidden="true">
+                        @for (item of row.items.slice(0, 4); track item.lineKey) {
+                          <img class="thumb" [src]="item.imageUrl || placeholderImage" alt="" />
+                        }
+                      </span>
+                      <span class="info">
+                        <span class="combo-kicker">Combo Offer</span>
+                        <span class="name combo-title">{{ row.title }}</span>
+                        <span class="combo-product-names">{{ comboProductNames(row) }}</span>
+                        @if (comboPlanNames(row); as plans) { <span class="plan-meta">{{ plans }}</span> }
+                      </span>
+                    </button>
+                  </div>
+                  <div class="combo-total-block"><small>Combo Total Price</small><strong>{{ comboTotal(row) | currency:'INR' }}</strong></div>
+                </article>
+              } @else {
+                @let item = row.items[0];
+                <div class="item-row">
+                  <div class="col product">
+                    <button type="button" class="product-link" (click)="openItemDetails(item)">
+                      <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
+                      <span class="info">
+                        <span class="name">{{ item.name }}</span>
+                        @if (item.planName || item.durationInMonths) {
+                          <span class="plan-meta"><span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>{{ item.planName || 'Plan' }}@if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }</span>
+                        }
+                      </span>
+                    </button>
+                  </div>
+                  <div class="col qty">
+                    @if (isSoftwareItem(item)) { <span class="plan-duration">Plan Duration: {{ planDurationLabel(item) }}</span> }
+                    @else { <button type="button" class="qty-btn" (click)="cart.decrement(item.lineKey)">-</button><span class="qty-val">{{ item.quantity }}</span><button type="button" class="qty-btn" (click)="cart.increment(item.lineKey)">+</button> }
+                  </div>
+                  <div class="col price money-col"><div class="money">{{ item.price | currency:'INR' }}</div></div>
+                  <div class="col total money-col"><div class="money">{{ item.price * item.quantity | currency:'INR' }}</div></div>
+                  <div class="col remove-col"><button type="button" class="trash-btn" (click)="cart.remove(item.lineKey)" aria-label="Remove item"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4h6v2" /></svg></button></div>
+                </div>
+              }
             }
 
             <button type="button" class="continue" (click)="continueShopping()">Continue Shopping</button>
@@ -98,7 +106,7 @@ import { ToastService } from '../core/toast.service';
 
           <div class="summary">
             <h3>Order Summary</h3>
-            <div class="summary-line"><span>Items</span><strong>{{ cart.items().length }}</strong></div>
+            <div class="summary-line"><span>{{ hasOnlyComboRows() ? 'Combo Offers' : 'Items' }}</span><strong>{{ cart.totalItems() }}</strong></div>
             <div class="summary-line"><span>Shipping</span><strong>{{ cart.shippingPrice() | currency: 'INR' }}</strong></div>
             <div class="summary-line"><span>GST</span><strong>{{ cart.gstTotal() | currency: 'INR' }}</strong></div>
             <div class="summary-line"><span>Discount</span><strong>- {{ cart.discountTotal() | currency: 'INR' }}</strong></div>
@@ -237,6 +245,17 @@ import { ToastService } from '../core/toast.service';
       color: #e03131;
       box-shadow: 0 4px 10px rgba(224,49,49,.18);
     }
+    .combo-row { display:grid; grid-template-columns:minmax(0,1fr) auto; border-color:#f6b39f; background:linear-gradient(135deg,#fff 0%,#fff8f4 100%); }
+    .combo-link { align-items:flex-start; }
+    .combo-thumbs { display:grid; grid-template-columns:repeat(2,34px); flex:0 0 74px; gap:3px; }
+    .combo-thumbs .thumb { width:34px; height:34px; border-radius:.35rem; }
+    .combo-kicker { color:#e84b20; font-size:.7rem; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
+    .combo-title { font-size:1.05rem; }
+    .combo-product-names { color:#34445a; font-size:.83rem; font-weight:800; line-height:1.4; }
+    .money-col small { color:#6b7280; font-size:.68rem; font-weight:800; text-transform:uppercase; }
+    .combo-total-block { display:grid; align-content:center; justify-items:end; gap:.3rem; min-width:155px; padding-left:1rem; }
+    .combo-total-block small { color:#6b7280; font-size:.7rem; font-weight:900; letter-spacing:.04em; text-transform:uppercase; }
+    .combo-total-block strong { color:#e13e19; font-size:1.35rem; }
     .continue { border: none; background: transparent; color: #5d64d8; font-weight: 700; margin-top: 1rem; cursor: pointer; }
     .summary-line { display: flex; justify-content: space-between; font-weight: 700; color: #39414f; }
     .summary-line.total { border-top: 1px solid #e1e1e1; padding-top: .65rem; margin-top: .3rem; }
@@ -363,6 +382,10 @@ import { ToastService } from '../core/toast.service';
       .qty-val { font-size: 1rem; }
       .item-row .price { grid-column: 1; justify-content: flex-start; font-size: 1.15rem; color: #c90000; }
       .item-row .total { display: none; }
+      .combo-row { grid-template-columns:1fr; }
+      .combo-total-block { justify-items:start; min-width:0; padding:0; }
+      .combo-thumbs { grid-template-columns:repeat(2,32px); flex-basis:68px; }
+      .combo-thumbs .thumb { width:32px; height:32px; }
       .remove-col { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
       .trash-btn { width: 2.25rem; height: 2.25rem; border: 0; background: #fff0f0 !important; color: #9f2929 !important; box-shadow: none; }
       .trash-btn svg { width: 1.25rem; height: 1.25rem; }
@@ -406,12 +429,68 @@ export class CartPageComponent {
   appliedCouponDiscount = 0;
   couponMessage = '';
 
+  readonly cartRows = computed<CartRow[]>(() => {
+    const rows: CartRow[] = [];
+    const combos = new Map<string, CartRow>();
+    for (const item of this.cart.items()) {
+      if (!item.comboLinkId) {
+        rows.push({ key: item.lineKey, isCombo: false, title: item.name, items: [item] });
+        continue;
+      }
+      let row = combos.get(item.comboLinkId);
+      if (!row) {
+        row = { key: item.comboLinkId, isCombo: true, title: item.comboTitle?.trim() || '', items: [] };
+        combos.set(item.comboLinkId, row);
+        rows.push(row);
+      }
+      row.items.push(item);
+    }
+    for (const row of rows) {
+      if (row.isCombo && !row.title) row.title = row.items.map(item => item.name).join(' + ');
+    }
+    return rows;
+  });
+  readonly hasNormalRows = computed(() => this.cartRows().some(row => !row.isCombo));
+  readonly hasOnlyComboRows = computed(() => this.cartRows().length > 0 && this.cartRows().every(row => row.isCombo));
+
   constructor(
     readonly cart: CartService,
     private readonly auth: AuthService,
     private readonly toast: ToastService,
     private readonly router: Router
   ) {}
+
+  comboProductNames(row: CartRow): string {
+    return row.items.map(item => item.name).filter((name, index, names) => names.indexOf(name) === index).join(' + ');
+  }
+
+  comboPlanNames(row: CartRow): string {
+    return row.items.filter(item => this.isSoftwareItem(item)).map(item => {
+      const type = item.isGroupPlan ? 'Group plan' : 'Individual plan';
+      return item.durationInMonths ? `${item.name}: ${type} (${item.durationInMonths} months)` : `${item.name}: ${type}`;
+    }).join(' · ');
+  }
+
+  comboSubtotal(row: CartRow): number {
+    return row.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  }
+
+  comboTotal(row: CartRow): number {
+    const subtotal = this.comboSubtotal(row);
+    const discount = Number(row.items[0]?.comboDiscountPercent || 0);
+    return subtotal * (1 - Math.max(0, discount) / 100);
+  }
+
+  cartHeaderLabel(): string {
+    const rows = this.cartRows();
+    if (rows.length === 1 && rows[0].isCombo) return rows[0].title;
+    return `Items: ${this.cart.totalItems()}`;
+  }
+
+  openComboDetails(row: CartRow): void {
+    const offerId = Number(row.items[0]?.comboOfferId);
+    if (Number.isFinite(offerId) && offerId > 0) void this.router.navigate(['/combo-offers', offerId], { queryParams: { from: 'cart' } });
+  }
 
   isSoftwareItem(item: { isSoftware?: boolean; productPlanId?: number; durationInMonths?: number; planName?: string }): boolean {
     return item.isSoftware === true

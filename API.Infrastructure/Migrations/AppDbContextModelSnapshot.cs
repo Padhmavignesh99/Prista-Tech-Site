@@ -1138,6 +1138,10 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("LoginActivityId"));
 
+                    b.Property<string>("DeviceName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1149,6 +1153,10 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<DateTime?>("LastSeenAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<DateTime>("LoginAtUtc")
                         .ValueGeneratedOnAdd()
@@ -1162,8 +1170,20 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("nvarchar(40)")
                         .HasDefaultValue("Password");
 
+                    b.Property<decimal?>("LocationAccuracyMeters")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
                     b.Property<DateTime?>("RevokedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("TimeZone")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("UserAgent")
                         .HasMaxLength(500)

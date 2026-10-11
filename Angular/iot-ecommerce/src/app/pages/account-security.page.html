@@ -158,6 +158,7 @@
               }
             </strong>
             <p>{{ s.loginMethod }} • {{ s.loginAtUtc | date: 'MMM d, y, h:mm a' }}</p>
+            <p>{{ sessionLocation(s) }}</p>
             <code
               >{{ s.isCurrent ? 'IP:' : 'Origin:' }} {{ s.ipAddress || '::1 (Localhost)' }}</code
             >

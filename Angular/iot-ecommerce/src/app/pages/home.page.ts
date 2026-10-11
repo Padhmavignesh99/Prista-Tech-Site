@@ -93,11 +93,11 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
         </div>
       </section>
     }
-    <app-combo-offer-banner returnFrom="home" />
     <div class="home-content">
-      @if (smallBannerProduct(); as smallBanner) {
-        <section class="tech-render">
-          <p class="banner-label">special offer</p>
+      <section class="tech-render special-offers-section">
+        <p class="banner-label">special offer</p>
+        <app-combo-offer-banner returnFrom="home" />
+        @if (smallBannerProduct(); as smallBanner) {
           <figure
             class="small-banner-card"
             role="link"
@@ -122,8 +122,8 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
               <span class="sub-label">Product</span>
             </figcaption>
           </figure>
-        </section>
-      }
+        }
+      </section>
 
       @if (adProducts().length > 0) {
         <section class="ad-banner">
@@ -656,7 +656,9 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
       .product-category-carousel .category-tile:nth-child(n+5),
       .software-category-carousel .category-tile:nth-child(n+4) { display: none; }
       .home-content { padding: 0; }
-      .tech-render, .ad-banner { display: none; }
+      .ad-banner { display: none; }
+      .tech-render { display:block; margin:1rem .5rem; }
+      .special-offers-section .small-banner-card { display:none; }
       .news-slider {
         margin: 1rem 0 0;
         padding: 2rem .75rem 2.25rem;
