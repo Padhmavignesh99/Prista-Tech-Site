@@ -110,6 +110,8 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             user.DeleteScheduledAtUtc = null;
             user.DeletedAtUtc = null;
 
+            await RevokeUserSessionsAsync(user.UserId, "AccountDeactivated");
+            AddSecurityAudit("AccountDeactivated", user, "Success");
             await dbContext.SaveChangesAsync();
             userEmailService.QueueAccountDeactivatedEmail(user.UserName, user.DisplayName, reason);
             return Ok(new { message = "Account deactivated. Log in again to reactivate your account." });
@@ -125,6 +127,8 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         user.DeactivatedAtUtc = null;
         user.DeactivationReason = null;
 
+        await RevokeUserSessionsAsync(user.UserId, "AccountDeleted");
+        AddSecurityAudit("AccountDeleted", user, "Success");
         await dbContext.SaveChangesAsync();
         userEmailService.QueueAccountDeletionScheduledEmail(user.UserName, user.DisplayName, deleteReason, null);
         return Ok(new
@@ -440,6 +444,9 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         await dbContext.SaveChangesAsync();
         if (request.IsBlocked && !wasBlocked)
         {
+            await RevokeUserSessionsAsync(user.UserId, "AccountBlocked");
+            AddSecurityAudit("AccountBlocked", user, "Success");
+            await dbContext.SaveChangesAsync();
             userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, user.BlockReason);
         }
         else if (!request.IsBlocked && wasBlocked)
@@ -481,6 +488,8 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         user.IsBlocked = true;
         user.BlockedAtUtc = DateTime.UtcNow;
         user.BlockReason = reason;
+        await RevokeUserSessionsAsync(user.UserId, "AccountBlocked");
+        AddSecurityAudit("AccountBlocked", user, "Success");
         await dbContext.SaveChangesAsync();
 
         userEmailService.QueueAccountBlockedEmail(user.UserName, user.DisplayName, reason);
@@ -516,8 +525,38 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         if (user is null) return NotFound("User not found.");
         user.Password = PasswordSecurity.Hash(request.NewPassword);
         user.IsActive = true;
+        await RevokeUserSessionsAsync(user.UserId, "PasswordChanged");
+        AddSecurityAudit("PasswordResetByAdmin", user, "Success");
         await dbContext.SaveChangesAsync();
         return Ok(new { message = "Password reset successful." });
+    }
+
+    private async Task RevokeUserSessionsAsync(long userId, string reason)
+    {
+        var now = DateTime.UtcNow;
+        await dbContext.LoginActivities.Where(x => x.UserId == userId && !x.IsRevoked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsRevoked, true).SetProperty(x => x.RevokedAtUtc, now));
+        await dbContext.UserRefreshTokens.Where(x => x.UserId == userId && x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, now).SetProperty(x => x.RevokedReason, reason));
+    }
+
+    private void AddSecurityAudit(string eventType, TenantUser user, string result)
+    {
+        dbContext.SecurityAuditLogs.Add(new SecurityAuditLog
+        {
+            UserId = user.UserId,
+            TenantId = user.TenantId,
+            EventType = eventType,
+            Severity = "Warning",
+            ActionResult = result,
+            ResourceType = "User",
+            ResourceId = user.UserId.ToString(),
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            UserAgent = Request.Headers.UserAgent.ToString()[..Math.Min(Request.Headers.UserAgent.ToString().Length, 1000)],
+            RequestId = HttpContext.TraceIdentifier,
+            OccurredAtUtc = DateTime.UtcNow,
+            RetentionUntilUtc = DateTime.UtcNow.AddDays(180)
+        });
     }
 
     [Authorize]

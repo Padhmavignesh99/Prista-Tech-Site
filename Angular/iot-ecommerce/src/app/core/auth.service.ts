@@ -9,6 +9,7 @@ import { ApiMessage, AuthResponse, QrLoginStart, QrLoginStatus } from './models'
 import { mapAuthResponse, mapMessage, toGoogleAuthPayload, toLoginPayload, toRegisterPayload } from './api.mappers';
 
 const TOKEN_KEY = 'prista_token';
+const REFRESH_TOKEN_KEY = 'prista_refresh_token';
 const ROLES_KEY = 'prista_roles';
 const USER_KEY = 'prista_user';
 const USER_IMAGE_KEY = 'prista_user_image';
@@ -170,6 +171,7 @@ export class AuthService {
 
   private clearSession(): void {
     storageRemove(TOKEN_KEY);
+    storageRemove(REFRESH_TOKEN_KEY);
     storageRemove(ROLES_KEY);
     storageRemove(USER_KEY);
     storageRemove(USER_EMAIL_KEY);
@@ -186,6 +188,13 @@ export class AuthService {
 
   getToken(): string | null {
     return this.tokenSignal();
+  }
+
+  refreshSession(): Observable<AuthResponse> {
+    const refreshToken = isNativeClient() ? storageGet(REFRESH_TOKEN_KEY) : null;
+    return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/refresh`, { refreshToken })
+      .pipe(map((res) => mapAuthResponse(res)))
+      .pipe(tap((res) => this.setSession(res)));
   }
 
   getRoles(): string[] {
@@ -239,6 +248,7 @@ export class AuthService {
 
     if (nativeClient) storageSet(TOKEN_KEY, response.token);
     else storageRemove(TOKEN_KEY);
+    if (nativeClient && response.refreshToken) storageSet(REFRESH_TOKEN_KEY, response.refreshToken);
     storageSet(ROLES_KEY, JSON.stringify(resolvedRoles));
     storageSet(USER_KEY, response.fullName ?? response.email);
     storageSet(USER_EMAIL_KEY, response.email ?? '');
@@ -294,16 +304,6 @@ export class AuthService {
       deviceName: `${platform} ${formFactor}`.slice(0, 160),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
     };
-    if (!navigator.geolocation) return Promise.resolve(base);
-    return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
-      (position) => resolve({
-        ...base,
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        locationAccuracyMeters: position.coords.accuracy
-      }),
-      () => resolve(base),
-      { enableHighAccuracy: false, maximumAge: 300000, timeout: 5000 }
-    ));
+    return Promise.resolve(base);
   }
 }

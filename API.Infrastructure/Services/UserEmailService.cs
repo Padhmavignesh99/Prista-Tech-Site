@@ -120,15 +120,14 @@ public class UserEmailService(
         });
     }
 
-    public void QueueEmployeeCreatedEmail(string toEmail, string password, string? fullName = null)
+    public void QueueEmployeeCreatedEmail(string toEmail, string? fullName = null)
     {
-        if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(toEmail))
         {
             return;
         }
 
         var safeEmail = toEmail.Trim();
-        var safePassword = password.Trim();
         var safeName = fullName?.Trim();
 
         taskQueue.Queue(async (sp, ct) =>
@@ -139,8 +138,8 @@ public class UserEmailService(
             try
             {
                 var subject = "Your employee account was created";
-                var html = BuildEmployeeCreatedHtml(safeName, safeEmail, safePassword);
-                var text = BuildEmployeeCreatedText(safeName, safeEmail, safePassword);
+                var html = BuildEmployeeCreatedHtml(safeName, safeEmail);
+                var text = BuildEmployeeCreatedText(safeName, safeEmail);
 
                 await emailSender.SendAsync(
                     new EmailMessage(
@@ -628,17 +627,16 @@ public class UserEmailService(
         return sb.ToString();
     }
 
-    private static string BuildEmployeeCreatedText(string? fullName, string email, string password)
+    private static string BuildEmployeeCreatedText(string? fullName, string email)
     {
         var name = string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim();
-        return $"Hi {name},\n\nYour employee user account was created successfully.\nEmail: {email}\nPassword: {password}\n\nPlease login and change your password after first sign in.\n\nThanks,\nPristaTech";
+        return $"Hi {name},\n\nYour employee profile was created successfully.\nEmail: {email}\n\nUse the Forgot Password flow to securely set your account password before first sign in.\n\nThanks,\nPristaTech";
     }
 
-    private static string BuildEmployeeCreatedHtml(string? fullName, string email, string password)
+    private static string BuildEmployeeCreatedHtml(string? fullName, string email)
     {
         var name = string.IsNullOrWhiteSpace(fullName) ? "there" : WebUtility.HtmlEncode(fullName.Trim());
         var safeEmail = WebUtility.HtmlEncode(email);
-        var safePassword = WebUtility.HtmlEncode(password);
 
         var sb = new StringBuilder();
         sb.Append("""
@@ -648,8 +646,7 @@ public class UserEmailService(
         sb.Append($"<p style=\"margin:0 0 16px 0\">Hi {name},</p>");
         sb.Append("<p style=\"margin:0 0 16px 0\">Your employee user account was created successfully.</p>");
         sb.Append($"<p style=\"margin:0 0 8px 0\"><b>Email:</b> {safeEmail}</p>");
-        sb.Append($"<p style=\"margin:0 0 16px 0\"><b>Password:</b> {safePassword}</p>");
-        sb.Append("<p style=\"margin:0 0 16px 0\">Please login and change your password after first sign in.</p>");
+        sb.Append("<p style=\"margin:0 0 16px 0\">Use the Forgot Password flow to securely set your account password before first sign in.</p>");
         sb.Append("<hr style=\"border:none;border-top:1px solid #eee;margin:16px 0\"/>");
         sb.Append("<p style=\"margin:0;color:#666;font-size:12px\">If this account was not expected, contact your administrator.</p>");
         sb.Append("</div>");

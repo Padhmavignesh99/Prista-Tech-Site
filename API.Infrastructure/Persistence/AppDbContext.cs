@@ -88,6 +88,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<User> Users => Set<User>();
     public DbSet<Variable> Variables => Set<Variable>();
     public DbSet<LoginActivity> LoginActivities => Set<LoginActivity>();
+    public DbSet<UserLoginHistory> UserLoginHistory => Set<UserLoginHistory>();
+    public DbSet<SecurityAuditLog> SecurityAuditLogs => Set<SecurityAuditLog>();
+    public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
     public DbSet<AuthQrLoginChallenge> AuthQrLoginChallenges => Set<AuthQrLoginChallenge>();
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
     public DbSet<UserInvite> UserInvites => Set<UserInvite>();
@@ -1188,6 +1191,55 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(u => u.LoginActivities)
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<UserLoginHistory>(entity =>
+        {
+            entity.HasKey(x => x.UserLoginHistoryId);
+            entity.Property(x => x.LoginIdentifier).HasMaxLength(256);
+            entity.Property(x => x.LoginStatus).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.FailureReasonCode).HasMaxLength(50);
+            entity.Property(x => x.LoginMethod).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.IpAddress).HasMaxLength(45);
+            entity.Property(x => x.UserAgent).HasMaxLength(1000);
+            entity.Property(x => x.DeviceType).HasMaxLength(30);
+            entity.Property(x => x.BrowserName).HasMaxLength(100);
+            entity.Property(x => x.OperatingSystem).HasMaxLength(100);
+            entity.Property(x => x.RequestId).HasMaxLength(100);
+            entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAtUtc });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<SecurityAuditLog>(entity =>
+        {
+            entity.HasKey(x => x.SecurityAuditLogId);
+            entity.Property(x => x.EventType).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Severity).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.ActionResult).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.FailureReasonCode).HasMaxLength(50);
+            entity.Property(x => x.ResourceType).HasMaxLength(80);
+            entity.Property(x => x.ResourceId).HasMaxLength(160);
+            entity.Property(x => x.IpAddress).HasMaxLength(45);
+            entity.Property(x => x.UserAgent).HasMaxLength(1000);
+            entity.Property(x => x.RequestId).HasMaxLength(100);
+            entity.Property(x => x.OccurredAtUtc).HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.HasIndex(x => new { x.UserId, x.OccurredAtUtc });
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAtUtc });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        builder.Entity<UserRefreshToken>(entity =>
+        {
+            entity.HasKey(x => x.UserRefreshTokenId);
+            entity.Property(x => x.TokenHash).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.RevokedReason).HasMaxLength(80);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
+            entity.HasIndex(x => new { x.FamilyId, x.RevokedAtUtc });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Session).WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<WorkspacePushDevice>(entity =>

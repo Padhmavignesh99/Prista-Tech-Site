@@ -1,6 +1,6 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, from, of, switchMap } from 'rxjs';
+import { catchError, from, of, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { Capacitor } from '@capacitor/core';
 import { appConfigValues } from './config';
@@ -48,5 +48,23 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     );
   }
 
-  return send();
+  return send().pipe(catchError((error) => {
+    const isUnauthorized = Number(error?.status) === 401;
+    const isRefreshRequest = req.url.includes('/auth/refresh');
+    const isCredentialRequest = /\/auth\/(login|register|google|twofactor\/verify|forgot-password|reset-password)/.test(req.url);
+    if (!isUnauthorized || isRefreshRequest || isCredentialRequest) return throwError(() => error);
+
+    return auth.refreshSession().pipe(
+      switchMap(() => {
+        const retryHeaders: Record<string, string> = {};
+        const refreshedToken = auth.getToken();
+        const refreshedXsrf = readXsrfToken();
+        if (refreshedToken) retryHeaders['Authorization'] = `Bearer ${refreshedToken}`;
+        if (nativeClient) retryHeaders['X-Prista-Client'] = 'capacitor';
+        if (refreshedXsrf && unsafeRequest) retryHeaders['X-XSRF-TOKEN'] = refreshedXsrf;
+        return next(req.clone({ withCredentials: true, setHeaders: retryHeaders }));
+      }),
+      catchError((refreshError) => throwError(() => refreshError))
+    );
+  }));
 };

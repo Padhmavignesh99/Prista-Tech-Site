@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace API.Controllers;
@@ -29,6 +31,7 @@ public class AuthController(
     IWebHostEnvironment environment) : ControllerBase
 {
     private readonly GoogleAuthOptions _googleAuth = googleAuthOptions.Value;
+    private string? _pendingRefreshToken;
     private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
     private const string RegisterTenantTypeUserCode = "USER";
     private const string AccountBlockedFallbackReason = "Account blocked by PristaTech admin.";
@@ -38,6 +41,7 @@ public class AuthController(
     private static readonly TimeSpan QrLoginLifetime = TimeSpan.FromMinutes(2);
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
@@ -134,6 +138,7 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request)
     {
@@ -144,7 +149,8 @@ public class AuthController(
             .ToListAsync();
         if (matchingUsers.Count == 0)
         {
-            return Unauthorized("Incorrect email.");
+            await RecordLoginAttemptAsync(normalizedEmail, null, "Failed", "InvalidCredentials", "Password");
+            return Unauthorized("Incorrect email or password.");
         }
 
         foreach (var matchingUser in matchingUsers)
@@ -158,12 +164,14 @@ public class AuthController(
         var blockedLoginIdentity = await FindBlockedLoginIdentityAsync(normalizedEmail);
         if (blockedLoginIdentity is not null)
         {
+            await RecordLoginAttemptAsync(normalizedEmail, blockedLoginIdentity, "Failed", "AccountBlocked", "Password");
             return Unauthorized(BuildAccountBlockedMessage(blockedLoginIdentity));
         }
 
         var loginCandidates = matchingUsers.Where(u => u.IsActive == true || u.IsBlocked || IsPendingAccountDeletion(u) || IsSelfDeactivated(u)).ToList();
         if (loginCandidates.Count == 0)
         {
+            await RecordLoginAttemptAsync(normalizedEmail, matchingUsers[0], "Failed", "AccountInactive", "Password");
             return Unauthorized("Your account is inactive. Contact admin.");
         }
 
@@ -173,6 +181,7 @@ public class AuthController(
         var blockedPasswordMatch = passwordMatchedUsers.FirstOrDefault(u => u.IsBlocked);
         if (blockedPasswordMatch is not null)
         {
+            await RecordLoginAttemptAsync(normalizedEmail, blockedPasswordMatch, "Failed", "AccountBlocked", "Password");
             return Unauthorized(BuildAccountBlockedMessage(blockedPasswordMatch));
         }
         if (passwordMatchedUsers.Count > 1)
@@ -182,7 +191,8 @@ public class AuthController(
         var user = passwordMatchedUsers.SingleOrDefault();
         if (user is null)
         {
-            return Unauthorized("Incorrect password.");
+            await RecordLoginAttemptAsync(normalizedEmail, loginCandidates[0], "Failed", "InvalidCredentials", "Password");
+            return Unauthorized("Incorrect email or password.");
         }
 
         if (IsPendingAccountDeletion(user))
@@ -201,7 +211,7 @@ public class AuthController(
             return Unauthorized(BuildAccountBlockedMessage(user));
         }
 
-        if (!string.IsNullOrWhiteSpace(user.Password) && !user.Password.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        if (PasswordSecurity.NeedsRehash(user.Password))
         {
             user.Password = PasswordSecurity.Hash(request.Password);
             await dbContext.SaveChangesAsync();
@@ -326,6 +336,7 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
     {
@@ -342,7 +353,7 @@ public class AuthController(
         dbContext.PasswordResets.Add(new PasswordReset
         {
             UserId = user.UserId,
-            Token = rawToken,
+            Token = HashOpaqueToken(rawToken),
             ExpiresAtUtc = DateTime.UtcNow.AddMinutes(30),
             IsUsed = false
         });
@@ -357,6 +368,7 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
     {
@@ -366,9 +378,10 @@ public class AuthController(
             .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
         if (user is null) return BadRequest("Invalid token or email.");
 
+        var tokenHash = HashOpaqueToken(request.Token);
         var reset = await dbContext.PasswordResets
             .OrderByDescending(x => x.PasswordResetId)
-            .FirstOrDefaultAsync(x => x.UserId == user.UserId && x.Token == request.Token && !x.IsUsed);
+            .FirstOrDefaultAsync(x => x.UserId == user.UserId && x.Token == tokenHash && !x.IsUsed);
 
         if (reset is null || reset.ExpiresAtUtc < DateTime.UtcNow)
         {
@@ -377,6 +390,15 @@ public class AuthController(
 
         user.Password = PasswordSecurity.Hash(request.NewPassword);
         reset.IsUsed = true;
+        var sessions = await dbContext.LoginActivities.Where(x => x.UserId == user.UserId && !x.IsRevoked).ToListAsync();
+        foreach (var session in sessions)
+        {
+            session.IsRevoked = true;
+            session.RevokedAtUtc = DateTime.UtcNow;
+        }
+        await dbContext.UserRefreshTokens.Where(x => x.UserId == user.UserId && x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, DateTime.UtcNow).SetProperty(x => x.RevokedReason, "PasswordChanged"));
+        AddSecurityAudit("PasswordReset", user.UserId, user.TenantId, "Success", resourceType: "User", resourceId: user.UserId.ToString());
         await dbContext.SaveChangesAsync();
 
         userEmailService.QueuePasswordResetSuccessEmail(normalizedEmail, user.DisplayName);
@@ -435,6 +457,9 @@ public class AuthController(
             {
                 session.IsRevoked = true;
                 session.RevokedAtUtc = DateTime.UtcNow;
+                AddSecurityAudit("Logout", session.UserId, null, "Success", resourceType: "UserSession", resourceId: sessionId.ToString());
+                await dbContext.UserRefreshTokens.Where(x => x.SessionId == sessionId && x.RevokedAtUtc == null)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, DateTime.UtcNow).SetProperty(x => x.RevokedReason, "Logout"));
                 await dbContext.SaveChangesAsync();
             }
         }
@@ -443,6 +468,7 @@ public class AuthController(
         Response.Cookies.Delete("XSRF-TOKEN");
         DeleteBrowserCookie("prista_antiforgery", "/api");
         DeleteBrowserCookie("prista_antiforgery", "/");
+        DeleteBrowserCookie("prista_refresh", "/api/auth");
         return NoContent();
     }
 
@@ -467,9 +493,62 @@ public class AuthController(
         var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId && x.UserId == userId);
         if (session is null) return NotFound();
         session.IsRevoked = true; session.RevokedAtUtc = DateTime.UtcNow; await dbContext.SaveChangesAsync();
+        await dbContext.UserRefreshTokens.Where(x => x.SessionId == sessionId && x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, DateTime.UtcNow).SetProperty(x => x.RevokedReason, "SessionRevoked"));
+        AddSecurityAudit("SessionRevoked", userId, null, "Success", resourceType: "UserSession", resourceId: sessionId.ToString());
+        await dbContext.SaveChangesAsync();
         await dbContext.WorkspacePushDevices.Where(x => x.UserId == userId && x.SessionId == sessionId && x.IsActive)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsActive, false));
         return NoContent();
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest? request)
+    {
+        var rawToken = request?.RefreshToken;
+        if (string.IsNullOrWhiteSpace(rawToken)) Request.Cookies.TryGetValue("prista_refresh", out rawToken);
+        if (string.IsNullOrWhiteSpace(rawToken)) return Unauthorized("Refresh token is required.");
+
+        var tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        var stored = await dbContext.UserRefreshTokens
+            .Include(x => x.User)
+            .Include(x => x.Session)
+            .FirstOrDefaultAsync(x => x.TokenHash == tokenHash);
+        if (stored is null) return Unauthorized("Invalid refresh token.");
+
+        var now = DateTime.UtcNow;
+        if (stored.UsedAtUtc != null || stored.RevokedAtUtc != null)
+        {
+            await RevokeRefreshTokenFamilyAsync(stored.FamilyId, "RefreshTokenReuse");
+            stored.Session.IsRevoked = true;
+            stored.Session.RevokedAtUtc = now;
+            AddSecurityAudit("RefreshTokenReuse", stored.UserId, stored.User.TenantId, "Failed", "TokenReuse", "UserSession", stored.SessionId.ToString(), "Critical");
+            await dbContext.SaveChangesAsync();
+            DeleteBrowserCookie("prista_refresh", "/api/auth");
+            return Unauthorized("This session has been revoked.");
+        }
+
+        if (stored.ExpiresAtUtc <= now || stored.Session.IsRevoked || stored.User.IsActive != true || stored.User.IsBlocked || stored.User.DeletedAtUtc != null)
+        {
+            stored.RevokedAtUtc = now;
+            stored.RevokedReason = "ExpiredOrInactive";
+            await dbContext.SaveChangesAsync();
+            return Unauthorized("This session is no longer active.");
+        }
+
+        stored.UsedAtUtc = now;
+        var (replacement, rawReplacement) = CreateRefreshToken(stored.UserId, stored.SessionId, stored.FamilyId);
+        dbContext.UserRefreshTokens.Add(replacement);
+        await dbContext.SaveChangesAsync();
+        stored.ReplacedByTokenId = replacement.UserRefreshTokenId;
+        stored.Session.LastSeenAtUtc = now;
+        await dbContext.SaveChangesAsync();
+
+        var roles = ResolveRoles(stored.User, stored.User.UserName.Trim().ToLowerInvariant());
+        var accessToken = tokenService.CreateToken(stored.User, roles, stored.SessionId);
+        return AuthSuccess(new AuthResponse(accessToken, stored.User.UserName, stored.User.DisplayName, roles, ToImageDataUrl(stored.User.Photo), false, null, null, stored.UserId, rawReplacement));
     }
 
     [AllowAnonymous]
@@ -1083,13 +1162,19 @@ public class AuthController(
             IpAddress = ResolveClientIpAddress(),
             UserAgent = Request.Headers.UserAgent.ToString(),
             DeviceName = NormalizeOptional(deviceName, 160),
-            Latitude = latitude.HasValue ? Convert.ToDecimal(latitude.Value) : null,
-            Longitude = longitude.HasValue ? Convert.ToDecimal(longitude.Value) : null,
-            LocationAccuracyMeters = locationAccuracyMeters.HasValue ? Convert.ToDecimal(locationAccuracyMeters.Value) : null,
+            // Precise client geolocation is intentionally not retained for ordinary sign-in.
+            Latitude = null,
+            Longitude = null,
+            LocationAccuracyMeters = null,
             TimeZone = NormalizeOptional(timeZone, 100),
             LastSeenAtUtc = now
         };
         dbContext.LoginActivities.Add(session);
+        dbContext.UserLoginHistory.Add(CreateLoginHistory(user.UserName, user, "Success", null, loginMethod));
+        var (refreshToken, rawRefreshToken) = CreateRefreshToken(user.UserId, 0, Guid.NewGuid());
+        refreshToken.Session = session;
+        dbContext.UserRefreshTokens.Add(refreshToken);
+        _pendingRefreshToken = rawRefreshToken;
         await dbContext.SaveChangesAsync();
         return session.LoginActivityId;
     }
@@ -1099,6 +1184,10 @@ public class AuthController(
     private AuthResponse PrepareBrowserSession(AuthResponse response)
     {
         if (response.RequiresTwoFactor || string.IsNullOrWhiteSpace(response.Token)) return response;
+        if (string.IsNullOrWhiteSpace(response.RefreshToken) && !string.IsNullOrWhiteSpace(_pendingRefreshToken))
+        {
+            response = response with { RefreshToken = _pendingRefreshToken };
+        }
         if (response.UserId == 0)
         {
             var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(response.Token);
@@ -1121,6 +1210,17 @@ public class AuthController(
             Path = "/api",
             Expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(5, jwtOptions.Value.AccessTokenMinutes))
         });
+        if (!string.IsNullOrWhiteSpace(response.RefreshToken))
+        {
+            Response.Cookies.Append("prista_refresh", response.RefreshToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = !environment.IsDevelopment(),
+                SameSite = SameSiteMode.Strict,
+                Path = "/api/auth",
+                Expires = DateTimeOffset.UtcNow.AddDays(Math.Clamp(jwtOptions.Value.RefreshTokenDays, 1, 90))
+            });
+        }
         var tokens = antiforgery.GetAndStoreTokens(HttpContext);
         if (!string.IsNullOrWhiteSpace(tokens.RequestToken))
         {
@@ -1133,7 +1233,7 @@ public class AuthController(
                 Expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(5, jwtOptions.Value.AccessTokenMinutes))
             });
         }
-        return response with { Token = string.Empty };
+        return response with { Token = string.Empty, RefreshToken = null };
     }
 
     private void DeleteBrowserCookie(string name, string path)
@@ -1151,6 +1251,93 @@ public class AuthController(
         var address = HttpContext.Connection.RemoteIpAddress;
         if (address?.IsIPv4MappedToIPv6 == true) address = address.MapToIPv4();
         return address?.ToString();
+    }
+
+    private async Task RecordLoginAttemptAsync(string identifier, TenantUser? user, string status, string? failureReason, string method)
+    {
+        dbContext.UserLoginHistory.Add(CreateLoginHistory(identifier, user, status, failureReason, method));
+        await dbContext.SaveChangesAsync();
+    }
+
+    private UserLoginHistory CreateLoginHistory(string? identifier, TenantUser? user, string status, string? failureReason, string method)
+    {
+        var userAgent = NormalizeOptional(Request.Headers.UserAgent.ToString(), 1000);
+        var (browser, operatingSystem, deviceType) = ParseUserAgent(userAgent);
+        return new UserLoginHistory
+        {
+            UserId = user?.UserId,
+            TenantId = user?.TenantId,
+            LoginIdentifier = NormalizeOptional(identifier?.Trim().ToLowerInvariant(), 256),
+            LoginStatus = status,
+            FailureReasonCode = NormalizeOptional(failureReason, 50),
+            LoginMethod = NormalizeOptional(method, 40) ?? "Unknown",
+            IpAddress = ResolveClientIpAddress(),
+            UserAgent = userAgent,
+            BrowserName = browser,
+            OperatingSystem = operatingSystem,
+            DeviceType = deviceType,
+            RequestId = NormalizeOptional(HttpContext.TraceIdentifier, 100),
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+
+    private void AddSecurityAudit(string eventType, long? userId, int? tenantId, string result, string? reason = null, string? resourceType = null, string? resourceId = null, string severity = "Information")
+    {
+        dbContext.SecurityAuditLogs.Add(new SecurityAuditLog
+        {
+            UserId = userId,
+            TenantId = tenantId,
+            EventType = eventType,
+            Severity = severity,
+            ActionResult = result,
+            FailureReasonCode = reason,
+            ResourceType = resourceType,
+            ResourceId = resourceId,
+            IpAddress = ResolveClientIpAddress(),
+            UserAgent = NormalizeOptional(Request.Headers.UserAgent.ToString(), 1000),
+            RequestId = NormalizeOptional(HttpContext.TraceIdentifier, 100),
+            OccurredAtUtc = DateTime.UtcNow,
+            RetentionUntilUtc = DateTime.UtcNow.AddDays(180)
+        });
+    }
+
+    private (UserRefreshToken Entity, string RawToken) CreateRefreshToken(long userId, long sessionId, Guid familyId)
+    {
+        var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+        return (new UserRefreshToken
+        {
+            UserId = userId,
+            SessionId = sessionId,
+            TokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)),
+            FamilyId = familyId,
+            CreatedAtUtc = DateTime.UtcNow,
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(Math.Clamp(jwtOptions.Value.RefreshTokenDays, 1, 90))
+        }, rawToken);
+    }
+
+    private async Task RevokeRefreshTokenFamilyAsync(Guid familyId, string reason)
+    {
+        await dbContext.UserRefreshTokens.Where(x => x.FamilyId == familyId && x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, DateTime.UtcNow).SetProperty(x => x.RevokedReason, reason));
+    }
+
+    private static string HashOpaqueToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+
+    private static (string Browser, string OperatingSystem, string DeviceType) ParseUserAgent(string? value)
+    {
+        var userAgent = value ?? string.Empty;
+        var browser = userAgent.Contains("Edg/", StringComparison.OrdinalIgnoreCase) ? "Edge"
+            : userAgent.Contains("Chrome/", StringComparison.OrdinalIgnoreCase) ? "Chrome"
+            : userAgent.Contains("Firefox/", StringComparison.OrdinalIgnoreCase) ? "Firefox"
+            : userAgent.Contains("Safari/", StringComparison.OrdinalIgnoreCase) ? "Safari" : "Unknown";
+        var os = userAgent.Contains("Android", StringComparison.OrdinalIgnoreCase) ? "Android"
+            : userAgent.Contains("iPhone", StringComparison.OrdinalIgnoreCase) || userAgent.Contains("iPad", StringComparison.OrdinalIgnoreCase) ? "iOS"
+            : userAgent.Contains("Windows", StringComparison.OrdinalIgnoreCase) ? "Windows"
+            : userAgent.Contains("Mac OS", StringComparison.OrdinalIgnoreCase) ? "macOS"
+            : userAgent.Contains("Linux", StringComparison.OrdinalIgnoreCase) ? "Linux" : "Unknown";
+        var device = userAgent.Contains("Mobile", StringComparison.OrdinalIgnoreCase) || os is "Android" or "iOS" ? "Mobile" : "Desktop";
+        return (browser, os, device);
     }
 
     private static string? NormalizeOptional(string? value, int maxLength)

@@ -123,8 +123,8 @@ public class OrganizationController(
             employee.DepartmentId,
             employee.DesignationId,
             employee.LocationId,
-            employee.Password,
-            employee.ConfirmPassword,
+            string.Empty,
+            string.Empty,
             ToProfileImageDataUrl(employee.Photo ?? linkedUserPhoto),
             employee.IsActive);
     }
@@ -563,8 +563,8 @@ public class OrganizationController(
             DesignationId = designationId,
             DepartmentId = departmentId,
             LocationId = locationId,
-            Password = "AdminUser-ManagedExternally",
-            ConfirmPassword = "AdminUser-ManagedExternally",
+            Password = PasswordSecurity.Hash(Guid.NewGuid().ToString("N")),
+            ConfirmPassword = PasswordSecurity.Hash(Guid.NewGuid().ToString("N")),
             AddressLine1 = "Main Office",
             IsActive = currentTenantUser.IsActive ?? true,
             IsAppUser = false,
@@ -1723,8 +1723,8 @@ public class OrganizationController(
                 DesignationId = designationId,
                 DepartmentId = departmentId,
                 LocationId = locationId,
-                Password = "SelfRegistered",
-                ConfirmPassword = "SelfRegistered",
+                Password = PasswordSecurity.Hash(Guid.NewGuid().ToString("N")),
+                ConfirmPassword = PasswordSecurity.Hash(Guid.NewGuid().ToString("N")),
                 AddressLine1 = "NA",
                 IsActive = true,
                 IsAppUser = false,
@@ -2210,8 +2210,8 @@ public class OrganizationController(
             DesignationId = request.DesignationId,
             DepartmentId = request.DepartmentId,
             LocationId = request.SiteId,
-            Password = password,
-            ConfirmPassword = confirmPassword,
+            Password = PasswordSecurity.Hash(password),
+            ConfirmPassword = PasswordSecurity.Hash(password),
             AddressLine1 = string.IsNullOrWhiteSpace(request.AddressLine1) ? "NA" : request.AddressLine1.Trim(),
             IsActive = request.IsActive ?? true,
             IsAppUser = false,
@@ -2226,7 +2226,7 @@ public class OrganizationController(
         db.Employees.Add(entity);
         await db.SaveChangesAsync();
         var employeeName = string.Join(" ", new[] { entity.FirstName?.Trim(), entity.LastName?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        userEmailService.QueueEmployeeCreatedEmail(entity.PrimaryEmail, entity.Password, employeeName);
+        userEmailService.QueueEmployeeCreatedEmail(entity.PrimaryEmail, employeeName);
         return Ok(ToEmployeeDto(entity));
     }
 
@@ -2267,8 +2267,8 @@ public class OrganizationController(
         entity.DesignationId = request.DesignationId;
         entity.DepartmentId = request.DepartmentId;
         entity.LocationId = request.SiteId;
-        entity.Password = password;
-        entity.ConfirmPassword = confirmPassword;
+        entity.Password = PasswordSecurity.Hash(password);
+        entity.ConfirmPassword = PasswordSecurity.Hash(password);
         entity.AddressLine1 = string.IsNullOrWhiteSpace(request.AddressLine1) ? entity.AddressLine1 : request.AddressLine1.Trim();
         entity.IsActive = request.IsActive ?? entity.IsActive;
         entity.ModifiedOn = DateTime.UtcNow;

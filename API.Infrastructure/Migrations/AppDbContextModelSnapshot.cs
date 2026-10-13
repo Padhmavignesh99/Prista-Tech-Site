@@ -1201,6 +1201,74 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("LoginActivities");
                 });
 
+            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
+                {
+                    b.Property<long>("SecurityAuditLogId").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SecurityAuditLogId"));
+                    b.Property<string>("ActionResult").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("EventType").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<string>("FailureReasonCode").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("IpAddress").HasMaxLength(45).HasColumnType("nvarchar(45)");
+                    b.Property<DateTime>("OccurredAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                    b.Property<string>("RequestId").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("ResourceId").HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<string>("ResourceType").HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<DateTime?>("RetentionUntilUtc").HasColumnType("datetime2");
+                    b.Property<string>("Severity").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<int?>("TenantId").HasColumnType("int");
+                    b.Property<string>("UserAgent").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<long?>("UserId").HasColumnType("bigint");
+                    b.HasKey("SecurityAuditLogId");
+                    b.HasIndex("TenantId", "OccurredAtUtc");
+                    b.HasIndex("UserId", "OccurredAtUtc");
+                    b.ToTable("SecurityAuditLogs");
+                });
+
+            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
+                {
+                    b.Property<long>("UserLoginHistoryId").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserLoginHistoryId"));
+                    b.Property<string>("BrowserName").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime>("CreatedAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                    b.Property<string>("DeviceType").HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("FailureReasonCode").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("IpAddress").HasMaxLength(45).HasColumnType("nvarchar(45)");
+                    b.Property<string>("LoginIdentifier").HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("LoginMethod").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<string>("LoginStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("OperatingSystem").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("RequestId").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<int?>("TenantId").HasColumnType("int");
+                    b.Property<string>("UserAgent").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<long?>("UserId").HasColumnType("bigint");
+                    b.HasKey("UserLoginHistoryId");
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+                    b.HasIndex("UserId", "CreatedAtUtc");
+                    b.ToTable("UserLoginHistory");
+                });
+
+            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
+                {
+                    b.Property<long>("UserRefreshTokenId").ValueGeneratedOnAdd().HasColumnType("bigint");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserRefreshTokenId"));
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("ExpiresAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("FamilyId").HasColumnType("uniqueidentifier");
+                    b.Property<long?>("ReplacedByTokenId").HasColumnType("bigint");
+                    b.Property<DateTime?>("RevokedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("RevokedReason").HasMaxLength(80).HasColumnType("nvarchar(80)");
+                    b.Property<long>("SessionId").HasColumnType("bigint");
+                    b.Property<byte[]>("TokenHash").IsRequired().HasMaxLength(32).HasColumnType("varbinary(32)");
+                    b.Property<DateTime?>("UsedAtUtc").HasColumnType("datetime2");
+                    b.Property<long>("UserId").HasColumnType("bigint");
+                    b.HasKey("UserRefreshTokenId");
+                    b.HasIndex("FamilyId", "RevokedAtUtc");
+                    b.HasIndex("SessionId");
+                    b.HasIndex("TokenHash").IsUnique();
+                    b.HasIndex("UserId", "ExpiresAtUtc");
+                    b.ToTable("UserRefreshTokens");
+                });
+
             modelBuilder.Entity("API.Models.Order", b =>
                 {
                     b.Property<int>("Id")
@@ -5764,6 +5832,44 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
+                {
+                    b.HasOne("API.Models.LoginActivity", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
                     b.Navigation("User");
                 });
 

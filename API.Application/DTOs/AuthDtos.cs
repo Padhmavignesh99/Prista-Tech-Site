@@ -55,8 +55,11 @@ public record AuthResponse(
     bool RequiresTwoFactor,
     string? TwoFactorToken,
     string? TwoFactorMethod,
-    long UserId = 0
+    long UserId = 0,
+    string? RefreshToken = null
 );
+
+public record RefreshTokenRequest([StringLength(200)] string? RefreshToken = null);
 
 public record TwoFactorVerifyRequest(
     [Required, StringLength(120)] string TwoFactorToken,

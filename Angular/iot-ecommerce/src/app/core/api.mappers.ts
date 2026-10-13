@@ -575,6 +575,7 @@ export function mapAuthResponse(raw: unknown): AuthResponse {
   const obj = asObject(raw);
   return {
     token: toStringValue(pick(obj, 'token', 'Token')),
+    refreshToken: toStringValue(pick(obj, 'refreshToken', 'RefreshToken')) || undefined,
     userId: toNumberValue(pick(obj, 'userId', 'UserId')),
     email: toStringValue(pick(obj, 'email', 'Email')),
     fullName: toStringValue(pick(obj, 'fullName', 'FullName')),
