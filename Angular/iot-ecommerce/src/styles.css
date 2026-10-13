@@ -2403,3 +2403,40 @@ html body .app-shell.blog-route app-blog-page .subscribe button {
 html body .app-shell.blog-route app-blog-page .mobile-report header strong {
   color: #ffffff !important;
 }
+
+/* Assign Licenses: keep every application allocation visibly separated as a card. */
+html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-list {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 24px !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-card {
+  position: relative !important;
+  display: block !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border: 1px solid #d5dfeb !important;
+  border-radius: 18px !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12) !important;
+}
+
+html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-card > .app-header,
+html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-card > .members-head,
+html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-card > .member-grid {
+  background-color: #ffffff !important;
+}
+
+@media (max-width: 850px) {
+  html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-list {
+    gap: 14px !important;
+  }
+
+  html body .app-shell .content-shell .page-container app-account-assign-licenses-page .allocation-card {
+    border-radius: 14px !important;
+    box-shadow: 0 7px 18px rgba(15, 23, 42, 0.11) !important;
+  }
+}

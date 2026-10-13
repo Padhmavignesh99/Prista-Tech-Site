@@ -13,22 +13,22 @@
   </header>
 
   <section class="summary-grid" aria-label="License summary">
-    <article class="summary-card">
+    <article class="summary-card license-summary-card">
       <div class="summary-heading"><span>ACTIVE <span class="desktop-word">LICENSES</span></span><i class="summary-icon green material-symbols-outlined">check_circle</i></div>
       <p class="metric"><strong>{{ allocatedSeats() }}</strong><span>/ {{ seatCapacity() }} allocated <span class="desktop-word">seats</span></span></p>
       <div class="progress"><i [style.width.%]="allocatedSeats() / seatCapacity() * 100"></i></div>
     </article>
-    <article class="summary-card">
+    <article class="summary-card license-summary-card">
       <div class="summary-heading"><span>GROUP PLANS</span><i class="summary-icon purple material-symbols-outlined">groups</i></div>
       <p class="metric"><strong>{{ groupPlanCount() }}</strong><span class="metric-pill purple">{{ groupPlanCount() || 0 }} Teams</span></p>
       <small>Shared across development &amp; IoT teams</small>
     </article>
-    <article class="summary-card">
+    <article class="summary-card license-summary-card">
       <div class="summary-heading"><span><span class="desktop-word">INDIVIDUAL </span>PLANS</span><i class="summary-icon blue material-symbols-outlined">person</i></div>
       <p class="metric"><strong>{{ individualPlanCount() }}</strong><span class="metric-pill blue">Single User</span></p>
       <small>Direct workstation node subscriptions</small>
     </article>
-    <article class="summary-card expiring">
+    <article class="summary-card license-summary-card expiring">
       <div class="summary-heading"><span>EXPIRING <span class="desktop-word">IN </span>&lt;90<span class="desktop-word"> DAYS</span><span class="mobile-word">D</span></span><i class="summary-icon orange material-symbols-outlined">schedule</i></div>
       <p class="metric"><strong>{{ expiringCount() }}</strong><span class="metric-pill orange">Action <span class="desktop-word">Recommended</span><span class="mobile-word">req.</span></span></p>
       <small>Next renewal within 90 days</small>
