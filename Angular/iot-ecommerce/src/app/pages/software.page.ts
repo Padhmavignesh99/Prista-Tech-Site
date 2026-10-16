@@ -31,8 +31,8 @@ type ReleaseSlide =
             <h2>Offers</h2>
             <span class="release-count">{{ releaseIndex() + 1 }} / {{ releaseSlides().length }}</span>
             <div class="release-controls" aria-label="Offer carousel controls">
-              <button type="button" class="circle" (click)="moveRelease(-1)" aria-label="Previous offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
-              <button type="button" class="circle" (click)="moveRelease(1)" aria-label="Next offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+              <button type="button" class="circle" (click)="moveRelease(-1)" [disabled]="releaseSlides().length < 2" aria-label="Previous offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span></button>
+              <button type="button" class="circle" (click)="moveRelease(1)" [disabled]="releaseSlides().length < 2" aria-label="Next offer"><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
             </div>
           </div>
 
@@ -246,6 +246,7 @@ type ReleaseSlide =
       cursor: pointer;
     }
     .circle:hover { transform: translateY(-1px); box-shadow: 0 12px 20px rgba(15, 23, 42, 0.12); }
+    .circle:disabled { opacity:.45; cursor:not-allowed; }
 
     .release-viewport { overflow:hidden; border-radius:1.05rem; }
     .release-track {
@@ -266,6 +267,7 @@ type ReleaseSlide =
       position: relative;
       background: var(--release-background) !important;
     }
+    .release-card:not(.active-slide) { display:none; }
     .release-card.active-slide { display:grid; animation:release-enter .38s ease both; }
     @keyframes release-enter { from { opacity:0; transform:translateX(22px); } to { opacity:1; transform:translateX(0); } }
     .combo-slide { --release-background: linear-gradient(125deg,#32144f 0%,#54207a 48%,#bd2148 135%); }

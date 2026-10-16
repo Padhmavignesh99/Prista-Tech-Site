@@ -201,15 +201,18 @@ public sealed class CommerceQuoteService(AppDbContext db) : ICommerceQuoteServic
         {
             var currentProduct = await db.Products.AsNoTracking().Include(x => x.ProductPlans).Include(x => x.Variants)
                 .FirstOrDefaultAsync(x => x.ProductId == quotedItem.ProductId && x.IsActive == true, cancellationToken);
-            var currentVariant = currentProduct?.Variants.FirstOrDefault(x => x.Id == quotedItem.ProductVariantId && x.IsActive);
+            var currentVariant = currentProduct is null
+                ? null
+                : ResolveVariant(currentProduct, quotedItem.ProductVariantId, quotedItem.ProductKind);
             decimal? currentPrice;
             if (currentProduct is null)
+                currentPrice = null;
+            else if (quotedItem.ProductVariantId.HasValue && currentVariant is null)
                 currentPrice = null;
             else if (quotedItem.ComboOfferId.HasValue && activeOffers.TryGetValue(quotedItem.ComboOfferId.Value, out var currentOffer))
                 currentPrice = ResolveComboPrice(currentOffer, currentProduct, quotedItem.ProductPlanId, quotedItem.ProductKind);
             else
-                currentPrice = currentProduct is null || (quotedItem.ProductKind == ProductKind.Physical && currentVariant is null)
-                    ? null : ResolveIndividualPrice(currentProduct, currentVariant, quotedItem.ProductPlanId, quotedItem.ProductKind);
+                currentPrice = ResolveIndividualPrice(currentProduct, currentVariant, quotedItem.ProductPlanId, quotedItem.ProductKind);
             if (!currentPrice.HasValue || Money(currentPrice.Value) != Money(quotedItem.UnitPrice))
             {
                 quote.Status = CheckoutQuoteStatus.Cancelled;

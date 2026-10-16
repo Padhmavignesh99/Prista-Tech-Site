@@ -55,6 +55,17 @@ describe('SoftwarePageComponent release carousel', () => {
     expect(component.releaseIndex()).toBe(0);
   });
 
+  it('keeps multiple combo offers as separate carousel slides', () => {
+    const component = createComponent();
+    component.comboOffers.set([combo, { ...combo, id: 10, title: 'Second combo' }]);
+
+    expect(component.releaseSlides().map(slide => slide.key)).toEqual(['combo-9', 'combo-10']);
+    component.moveRelease(1, false);
+    expect(component.releaseSlides()[component.releaseIndex()].key).toBe('combo-10');
+    component.moveRelease(1, false);
+    expect(component.releaseSlides()[component.releaseIndex()].key).toBe('combo-9');
+  });
+
   it('shows a combo only from its start time until its end time', () => {
     const component = createComponent();
     component.softwareProducts.set([product]);
@@ -77,5 +88,6 @@ describe('SoftwarePageComponent release carousel', () => {
 
     expect(componentStyles).toMatch(/\.apps-grid[^\{]*\{[^}]*display:\s*grid/);
     expect(componentStyles).not.toMatch(/\.apps-grid[^\{]*\{[^}]*display:\s*none/);
+    expect(componentStyles).toMatch(/\.release-card[^\{]*:not\(\.active-slide\)\s*\{\s*display:\s*none/);
   });
 });

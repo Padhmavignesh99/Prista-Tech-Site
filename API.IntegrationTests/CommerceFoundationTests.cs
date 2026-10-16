@@ -3,6 +3,7 @@ using API.DTOs;
 using API.Models;
 using API.Presentation.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace API.IntegrationTests;
@@ -43,6 +44,73 @@ public sealed class CommerceFoundationTests
 
         Assert.Equal(400, result.StatusCode);
         Assert.Equal("invalid_combo", result.Code);
+    }
+
+    [Fact]
+    public async Task Legacy_physical_product_without_variant_can_create_order_from_fresh_quote()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"legacy-physical-checkout-{Guid.NewGuid():N}")
+            .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        await using var db = new AppDbContext(options);
+        var product = new Product
+        {
+            ProductId = 71,
+            Title = "Legacy IoT device",
+            Whatisit = "IoT device",
+            KeyFeatures = "Connectivity",
+            Whereisused = "Industry",
+            IsActive = true,
+            IsApp = false,
+            GstTax = 18m
+        };
+        product.ProductPlans.Add(new ProductPlan
+        {
+            ProductPlanId = 701,
+            ProductId = product.ProductId,
+            PlanType = "Individual",
+            DurationInMonths = 0,
+            Price = 3000m,
+            IsActive = true
+        });
+        db.Products.Add(product);
+
+        var quote = new CheckoutQuote
+        {
+            Id = Guid.NewGuid(),
+            UserId = 42,
+            ShippingAddressSnapshot = "Chennai - 600030",
+            ExpiresAtUtc = DateTime.UtcNow.AddMinutes(15),
+            SubtotalAmount = 3000m,
+            ShippingAmount = 10m,
+            TaxAmount = 540m,
+            TotalAmount = 3550m
+        };
+        quote.Items.Add(new CheckoutQuoteItem
+        {
+            ProductId = product.ProductId,
+            ProductTitle = product.Title,
+            Sku = $"PRISTA-{product.ProductId}",
+            ProductKind = ProductKind.Physical,
+            Quantity = 1,
+            UnitPrice = 3000m,
+            GstRate = 18m,
+            TaxAmount = 540m,
+            ShippingAmount = 10m,
+            LineTotal = 3550m
+        });
+        db.CheckoutQuotes.Add(quote);
+        await db.SaveChangesAsync();
+
+        var service = new CommerceQuoteService(db);
+        var result = await service.CreateOrder(42, quote.Id, "legacy-physical-order", CancellationToken.None);
+
+        Assert.Equal(201, result.StatusCode);
+        Assert.True(result.Succeeded);
+        Assert.NotNull(result.Value);
+        Assert.Equal(3550m, result.Value!.TotalAmount);
+        Assert.Equal(PaymentStatus.Unpaid, (await db.Orders.SingleAsync()).PaymentStatus);
     }
 
     [Fact]

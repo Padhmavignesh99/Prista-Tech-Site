@@ -451,9 +451,17 @@ type SoftwarePlanCard = {
               <div class="combo-heading">
                 <span class="combo-badge">COMBO OFFER</span>
                 <div><h3>Combo Offer</h3><p>Hardware + software in one limited-time bundle.</p></div>
+                @if (visibleComboOffers().length > 1) {
+                  <div class="combo-carousel-controls" aria-label="Combo offer carousel controls">
+                    <button type="button" (click)="moveComboOffer(-1)" aria-label="Previous combo offer">‹</button>
+                    <span aria-live="polite">{{ activeComboIndex() + 1 }} / {{ visibleComboOffers().length }}</span>
+                    <button type="button" (click)="moveComboOffer(1)" aria-label="Next combo offer">›</button>
+                  </div>
+                }
               </div>
-              <div class="combo-grid">
-                @for (offer of visibleComboOffers(); track offer.id) {
+              <div class="combo-grid" aria-live="polite">
+                @for (offer of visibleComboOffers(); track offer.id; let index = $index) {
+                  @if (index === activeComboIndex()) {
                   <article class="combo-card">
                     <div class="combo-label">Combo Offer</div>
                     <div class="combo-products">
@@ -483,8 +491,16 @@ type SoftwarePlanCard = {
                       <button type="button" class="combo-wishlist" [class.active]="isComboInWishlist(offer.id)" (click)="toggleComboWishlist(offer)">{{ isComboInWishlist(offer.id) ? 'Remove from Wishlist' : 'Add to Wishlist' }}</button>
                     </div>
                   </article>
+                  }
                 }
               </div>
+              @if (visibleComboOffers().length > 1) {
+                <div class="combo-carousel-dots" aria-label="Choose a combo offer">
+                  @for (offer of visibleComboOffers(); track offer.id; let index = $index) {
+                    <button type="button" [class.active]="index === activeComboIndex()" (click)="goToComboOffer(index)" [attr.aria-label]="'Show combo offer ' + (index + 1)" [attr.aria-current]="index === activeComboIndex() ? 'true' : null"></button>
+                  }
+                </div>
+              }
             </section>
           }
 
@@ -522,11 +538,18 @@ type SoftwarePlanCard = {
   `,
   styles: `
     .combo-offers { width: min(100%, 1080px); margin: 1.5rem auto; padding: 1.4rem; border-radius: 1rem; color: white; background: linear-gradient(120deg, #141b2d 0%, #253a5c 62%, #b71921 160%); box-shadow: 0 14px 35px #14213d24; }
-    .combo-heading { display: flex; align-items: center; justify-content: center; gap: 1rem; text-align: center; }
+    .combo-heading { display: flex; align-items: center; justify-content: center; gap: 1rem; text-align: center; flex-wrap: wrap; }
     .combo-heading h3, .combo-heading p { margin: 0; }
     .combo-heading p { margin-top: .25rem; color: #dce6f2; }
     .combo-badge { padding: .42rem .65rem; border-radius: .35rem; background: #e31b23; font-size: .72rem; font-weight: 800; letter-spacing: .08em; white-space: nowrap; }
-    .combo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .combo-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+    .combo-carousel-controls { display:flex; align-items:center; gap:.5rem; margin-left:auto; white-space:nowrap; }
+    .combo-carousel-controls span { min-width:3rem; font-size:.8rem; font-weight:800; }
+    .combo-carousel-controls button { display:grid; place-items:center; width:38px; height:38px; padding:0; border:1px solid #ffffff80; border-radius:50%; background:#ffffff20; color:#fff; font-size:1.5rem; cursor:pointer; }
+    .combo-carousel-controls button:hover { background:#fff; color:#e84b20; }
+    .combo-carousel-dots { display:flex; justify-content:center; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
+    .combo-carousel-dots button { width:9px; height:9px; padding:0; border:0; border-radius:999px; background:#ffffff80; cursor:pointer; }
+    .combo-carousel-dots button.active { width:24px; background:#fff; }
     .combo-card { display: grid; gap: .65rem; padding: 1rem; border: 1px solid #ffffff2e; border-radius: .8rem; background: #ffffff12; backdrop-filter: blur(4px); }
     .combo-products { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
     .combo-products strong { font-size: 1.05rem; }
@@ -546,7 +569,7 @@ type SoftwarePlanCard = {
     .combo-card .combo-details { border: 1px solid #ffffff70; background: #ffffff1c; }
     .combo-card .combo-wishlist { border: 1px solid #ffffff70; background: #ffffff12; }
     .combo-card .combo-wishlist.active { background: white; color: #9d1c23; }
-    @media (max-width: 640px) { .combo-actions { grid-template-columns: 1fr; } .combo-heading { align-items: flex-start; text-align: left; } }
+    @media (max-width: 640px) { .combo-actions { grid-template-columns: 1fr; } .combo-heading { align-items: flex-start; text-align: left; } .combo-carousel-controls { width:100%; justify-content:flex-end; } }
     .view-shell { background: transparent; border: none; border-radius: 0; padding: 1rem 0; }
     .detail-back-row {
       display: flex;
@@ -1283,9 +1306,11 @@ export class ProductViewPageComponent implements OnDestroy {
   readonly softwarePlans = signal<ProductPlan[]>([]);
   readonly now = signal(Date.now());
   readonly comboOffers = signal<ComboOffer[]>([]);
+  readonly selectedComboIndex = signal(0);
   readonly activeComboOfferId = signal<number | null>(null);
   readonly visibleComboOffers = computed(() => this.comboOffers().filter(offer => offer.isActive &&
     new Date(offer.offerStartUtc).getTime() <= this.now() && this.now() < new Date(offer.offerEndUtc).getTime()));
+  readonly activeComboIndex = computed(() => Math.min(this.selectedComboIndex(), Math.max(0, this.visibleComboOffers().length - 1)));
   readonly userGroupCount = signal(0);
   similarVisibleCount = 4;
   readonly reviews = signal<ProductReview[]>([]);
@@ -1405,6 +1430,7 @@ export class ProductViewPageComponent implements OnDestroy {
   }
 
   private loadProductDetails(id: number): void {
+    this.selectedComboIndex.set(0);
     if (!Number.isFinite(id) || id <= 0) {
       this.product.set(null);
       this.comboOffers.set([]);
@@ -1425,7 +1451,14 @@ export class ProductViewPageComponent implements OnDestroy {
         if (!fromAdmin) {
           const hardwareId = this.isSoftwareProduct(product) ? undefined : product.productId;
           const softwareId = this.isSoftwareProduct(product) ? product.productId : undefined;
-          this.api.getComboOffers(hardwareId, softwareId).subscribe({ next: offers => this.comboOffers.set(offers), error: () => this.comboOffers.set([]) });
+          this.api.getComboOffers(hardwareId, softwareId).subscribe({
+            next: offers => {
+              this.comboOffers.set(offers);
+              const linkedIndex = this.visibleComboOffers().findIndex(offer => offer.id === this.activeComboOfferId());
+              this.selectedComboIndex.set(Math.max(0, linkedIndex));
+            },
+            error: () => this.comboOffers.set([])
+          });
         }
         this.updateProductMetadata(product);
         this.loadSoftwarePlans(product);
@@ -1718,6 +1751,16 @@ export class ProductViewPageComponent implements OnDestroy {
     void this.router.navigate(['/combo-offers', offer.id], {
       queryParams: { from: this.isSoftwareProduct(this.product()!) ? 'software' : 'products' }
     });
+  }
+
+  moveComboOffer(direction: -1 | 1): void {
+    const count = this.visibleComboOffers().length;
+    if (count < 2) return;
+    this.selectedComboIndex.set((this.activeComboIndex() + direction + count) % count);
+  }
+
+  goToComboOffer(index: number): void {
+    if (index >= 0 && index < this.visibleComboOffers().length) this.selectedComboIndex.set(index);
   }
 
   comboRegularPrice(product: Product, offer: ComboOffer): number {

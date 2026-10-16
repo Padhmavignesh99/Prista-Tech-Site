@@ -1,0 +1,104 @@
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using API.Controllers;
+using API.Data;
+using API.DTOs;
+using API.Models;
+using API.Security;
+using API.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+using Moq.Protected;
+using Xunit;
+
+namespace API.IntegrationTests;
+
+public sealed class RazorpayCheckoutFlowTests
+{
+    [Fact]
+    public async Task Razorpay_order_and_valid_signature_confirm_the_paid_order()
+    {
+        const string keySecret = "test-secret-used-only-by-this-test";
+        const string providerOrderId = "order_checkout_test_123";
+        const string providerPaymentId = "pay_checkout_test_123";
+
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"razorpay-checkout-{Guid.NewGuid():N}")
+            .ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        await using var db = new AppDbContext(options);
+        var order = new Order
+        {
+            UserId = 42,
+            ShippingAddress = "Chennai - 600030",
+            SubtotalAmount = 3000m,
+            ShippingPrice = 10m,
+            TotalAmount = 3550m,
+            Status = OrderStatus.Pending,
+            PaymentStatus = PaymentStatus.Unpaid
+        };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"{{\"id\":\"{providerOrderId}\"}}", Encoding.UTF8, "application/json")
+            });
+        var clientFactory = new Mock<IHttpClientFactory>();
+        clientFactory.Setup(factory => factory.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler.Object));
+
+        var controller = new PaymentsController(
+            db,
+            clientFactory.Object,
+            Options.Create(new RazorpayOptions { KeyId = "rzp_test_checkout", KeySecret = keySecret }),
+            new BackgroundTaskQueue(),
+            NullLogger<PaymentsController>.Instance)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(
+                        [new Claim(ClaimTypes.NameIdentifier, order.UserId.ToString())], "Test"))
+                }
+            }
+        };
+
+        var createResult = await controller.CreateRazorpayOrder(
+            new CreateRazorpayOrderRequest { OrderId = order.Id }, CancellationToken.None);
+        Assert.IsType<OkObjectResult>(createResult);
+        Assert.Equal(providerOrderId, order.RazorpayOrderId);
+
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(keySecret),
+            Encoding.UTF8.GetBytes($"{providerOrderId}|{providerPaymentId}")));
+        var verifyResult = await controller.VerifyPayment(new VerifyPaymentRequest
+        {
+            OrderId = order.Id,
+            RazorpayOrderId = providerOrderId,
+            RazorpayPaymentId = providerPaymentId,
+            RazorpaySignature = signature
+        });
+
+        Assert.IsType<OkObjectResult>(verifyResult);
+        Assert.Equal(PaymentStatus.Paid, order.PaymentStatus);
+        Assert.Equal(OrderStatus.Confirmed, order.Status);
+        Assert.Equal(providerPaymentId, order.RazorpayPaymentId);
+        var transaction = await db.PaymentTransactions.SingleAsync(item => item.OrderId == order.Id);
+        Assert.Equal(PaymentStatus.Paid, transaction.Status);
+        Assert.Equal(providerPaymentId, transaction.ProviderPaymentId);
+        var attempt = await db.PaymentAttempts.SingleAsync(item => item.OrderId == order.Id);
+        Assert.Equal("captured", attempt.Status);
+        Assert.Equal(providerPaymentId, attempt.ProviderPaymentId);
+    }
+}
