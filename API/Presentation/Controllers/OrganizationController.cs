@@ -1079,6 +1079,7 @@ public class OrganizationController(
         {
             return Forbid();
         }
+        if (group.Privacy == "self") return BadRequest("The Message yourself conversation cannot be deleted.");
 
         group.IsActive = false;
         group.ModifiedByUserId = currentTenantUser.UserId;
@@ -1119,6 +1120,7 @@ public class OrganizationController(
         {
             return Forbid();
         }
+        if (group.Privacy == "self") return BadRequest("The Message yourself conversation cannot be modified.");
 
         var name = request.Name?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name))
@@ -1239,6 +1241,7 @@ public class OrganizationController(
         {
             return Forbid();
         }
+        if (group.Privacy == "self") return BadRequest("Members cannot be added to the Message yourself conversation.");
 
         var requestedEmployeeIds = (request.EmployeeIds ?? new List<long>())
             .Where(x => x > 0)
@@ -1394,6 +1397,7 @@ public class OrganizationController(
         {
             return Forbid();
         }
+        if (group.Privacy == "self") return BadRequest("Members cannot be removed from the Message yourself conversation.");
 
         var memberTenantUserId = await db.TenantUsers.AsNoTracking()
             .Where(x => x.TenantId == currentTenantUser.TenantId && x.EmployeeId == empId)
@@ -1565,6 +1569,7 @@ public class OrganizationController(
         {
             return Forbid();
         }
+        if (group.Privacy == "self") return BadRequest("Invites cannot be created for the Message yourself conversation.");
 
         var activeMemberCount = await db.OrganizationGroupMembers.AsNoTracking()
             .Where(x => x.OrganizationGroupId == groupId && x.IsActive != false)
@@ -1698,6 +1703,7 @@ public class OrganizationController(
         {
             return BadRequest("Group not found.");
         }
+        if (group.Privacy == "self") return BadRequest("The Message yourself conversation cannot accept invitations.");
 
         var employee = await db.Employees.FirstOrDefaultAsync(x => x.PrimaryEmail.ToLower() == email);
         if (employee is null)

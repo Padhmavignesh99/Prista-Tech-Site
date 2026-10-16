@@ -626,11 +626,13 @@ export interface GroupLicenseAssignResult {
   remainingLicenses: number;
 }
 
+export type GroupPrivacy = 'open' | 'closed' | 'channel' | 'broadcast' | 'community' | 'direct' | 'self';
+
 export interface GroupItem {
   groupId: number;
   name: string;
   about: string;
-  privacy: string;
+  privacy: GroupPrivacy;
   color?: string;
   groupPhotoDataUrl?: string;
   requireAdminApproval: boolean;

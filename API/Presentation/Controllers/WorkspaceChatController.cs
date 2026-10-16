@@ -185,6 +185,47 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         return Ok(await EnsureDirectChat(user, target, cancellationToken));
     }
 
+    [HttpPost("self")]
+    public async Task<ActionResult<object>> CreateSelfChat(CancellationToken cancellationToken)
+    {
+        var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
+        var existing = await db.OrganizationGroups.AsNoTracking()
+            .Where(x => x.Privacy == "self" && x.IsActive != false && x.CreatedByUserId == user.UserId &&
+                db.OrganizationGroupMembers.Any(member => member.OrganizationGroupId == x.OrganizationGroupId && member.TenantUserId == user.UserId && member.IsActive != false))
+            .OrderBy(x => x.OrganizationGroupId)
+            .Select(x => new { groupId = x.OrganizationGroupId, name = x.Name })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (existing is not null) return Ok(existing);
+
+        var now = DateTime.UtcNow;
+        var group = new OrganizationGroup
+        {
+            TenantId = user.TenantId,
+            Name = "Message yourself",
+            About = "Your private space for messages, notes and files",
+            Privacy = "self",
+            RequireAdminApproval = true,
+            IsActive = true,
+            CreatedByUserId = user.UserId,
+            OwnerUserId = user.UserId,
+            CreatedOn = now
+        };
+        group.Members.Add(new OrganizationGroupMember
+        {
+            TenantUserId = user.UserId,
+            IsAdmin = true,
+            Role = "owner",
+            IsActive = true,
+            IsExternal = false,
+            AddedByUserId = user.UserId,
+            AddedOn = now,
+            ChatHistoryVisibleFromUtc = now
+        });
+        db.OrganizationGroups.Add(group);
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(new { groupId = group.OrganizationGroupId, name = group.Name });
+    }
+
     [HttpGet("directory")]
     public async Task<ActionResult<IEnumerable<WorkspaceChatDirectoryUserDto>>> SearchDirectory([FromQuery] string? query, CancellationToken cancellationToken)
     {
@@ -1344,6 +1385,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized(); if (!await CanManageGroup(user, groupId, cancellationToken)) return Forbid();
         var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId, cancellationToken); if (group is null) return NotFound();
+        if (group.Privacy == "self") return BadRequest("Permissions cannot be changed for the Message yourself conversation.");
         var values = new[] { request.SendMessages, request.SendMedia, request.EditInfo, request.AddMembers, request.PinMessages, request.CreatePolls, request.MentionEveryone, request.RemoveMessages };
         if (values.Any(x => x is not ("all-members" or "admins-only"))) return BadRequest("Permissions must be all-members or admins-only.");
         group.SendMessagesPermission = request.SendMessages; group.MessagePermission = request.SendMessages; group.SendMediaPermission = request.SendMedia; group.EditInfoPermission = request.EditInfo; group.AddMembersPermission = request.AddMembers; group.PinMessagesPermission = request.PinMessages; group.CreatePollsPermission = request.CreatePolls; group.MentionEveryonePermission = request.MentionEveryone; group.RemoveMessagesPermission = request.RemoveMessages;
@@ -1355,6 +1397,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     public async Task<ActionResult<WorkspaceChatInviteDto>> CreateInvite(int groupId, CreateWorkspaceChatInviteRequest request, CancellationToken cancellationToken)
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized(); if (!await HasGroupPermission(user, groupId, "members", cancellationToken)) return Forbid();
+        if (await db.OrganizationGroups.AsNoTracking().AnyAsync(x => x.OrganizationGroupId == groupId && x.Privacy == "self", cancellationToken)) return BadRequest("Invites cannot be created for the Message yourself conversation.");
         if (request.ExpiresInHours is < 1 or > 8760) return BadRequest("Invite expiry must be between 1 hour and 1 year.");
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(); var now = DateTime.UtcNow;
         var invite = new WorkspaceChatConversationInvite { OrganizationGroupId = groupId, CreatedByUserId = user.UserId, TokenHash = HashSecret(token), CreatedAtUtc = now, ExpiresAtUtc = now.AddHours(request.ExpiresInHours) };
@@ -1376,6 +1419,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized(); if (!await CanManageGroup(user, groupId, cancellationToken)) return Forbid();
         var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId, cancellationToken); if (group is null) return NotFound();
+        if (group.Privacy == "self") return BadRequest("Roles cannot be changed in the Message yourself conversation.");
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound();
         var role = request.Role?.Trim().ToLowerInvariant(); if (role is not ("admin" or "member")) return BadRequest("Role must be admin or member.");
         if ((group.OwnerUserId ?? group.CreatedByUserId) == memberUserId) return Conflict("Transfer ownership before changing the owner's role.");
@@ -1388,6 +1432,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var group = await db.OrganizationGroups.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false, cancellationToken); if (group is null) return NotFound();
+        if (group.Privacy == "self") return BadRequest("Ownership cannot be transferred from the Message yourself conversation.");
         if ((group.OwnerUserId ?? group.CreatedByUserId) != user.UserId) return Forbid();
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound();
         var previous = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == user.UserId, cancellationToken); if (previous is not null) { previous.Role = "admin"; previous.IsAdmin = true; }
@@ -1399,7 +1444,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     public async Task<IActionResult> RemoveConversationMember(int groupId, long memberUserId, CancellationToken cancellationToken)
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized(); if (!await HasGroupPermission(user, groupId, "members", cancellationToken)) return Forbid();
-        var group = await db.OrganizationGroups.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId, cancellationToken); if (group is null) return NotFound(); if ((group.OwnerUserId ?? group.CreatedByUserId) == memberUserId) return Conflict("Transfer ownership before removing the owner.");
+        var group = await db.OrganizationGroups.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId, cancellationToken); if (group is null) return NotFound(); if (group.Privacy == "self") return BadRequest("Members cannot be removed from the Message yourself conversation."); if ((group.OwnerUserId ?? group.CreatedByUserId) == memberUserId) return Conflict("Transfer ownership before removing the owner.");
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound(); member.IsActive = false;
         var epoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null, cancellationToken); if (epoch is not null) epoch.RetiredAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "member.removed", null, memberUserId.ToString(), cancellationToken);
@@ -1428,6 +1473,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var hash = HashSecret(token); var now = DateTime.UtcNow;
         var invite = await db.WorkspaceChatConversationInvites.Include(x => x.Group).FirstOrDefaultAsync(x => x.TokenHash == hash && x.RevokedAtUtc == null && x.ExpiresAtUtc > now && x.Group.IsActive != false, cancellationToken); if (invite is null) return NotFound("Invite is invalid or expired.");
+        if (invite.Group.Privacy == "self") return BadRequest("The Message yourself conversation cannot accept invitations.");
         var existing = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == invite.OrganizationGroupId && x.TenantUserId == user.UserId, cancellationToken);
         if (existing is null) db.OrganizationGroupMembers.Add(new OrganizationGroupMember { OrganizationGroupId = invite.OrganizationGroupId, TenantUserId = user.UserId, AddedByUserId = invite.CreatedByUserId, AddedOn = now, ChatHistoryVisibleFromUtc = now, IsActive = true, IsAdmin = false, Role = "member", IsExternal = user.TenantId != invite.Group.TenantId });
         else { existing.IsActive = true; existing.ChatHistoryVisibleFromUtc = now; existing.IsExternal = user.TenantId != invite.Group.TenantId; }

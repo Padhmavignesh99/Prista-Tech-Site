@@ -945,6 +945,11 @@ export class ApiService {
       .pipe(tap(() => this.clearOrgCaches()));
   }
 
+  createWorkspaceSelfChat(): Observable<{ groupId: number; name: string }> {
+    return this.http.post<{ groupId: number; name: string }>(`${appConfigValues.apiBaseUrl}/workspace-chat/self`, {})
+      .pipe(tap(() => this.clearOrgCaches()));
+  }
+
   getWorkspaceChatContactRequests(): Observable<import('./models').WorkspaceChatContactRequest[]> {
     return this.http.get<import('./models').WorkspaceChatContactRequest[]>(`${appConfigValues.apiBaseUrl}/workspace-chat/contacts/requests`);
   }

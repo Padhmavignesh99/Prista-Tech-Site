@@ -993,11 +993,15 @@ export function mapGroups(raw: unknown): GroupItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
     const obj = asObject(item);
+    const privacyValue = toStringValue(pick(obj, 'privacy', 'Privacy'), 'closed');
+    const privacy: GroupItem['privacy'] = ['open', 'closed', 'channel', 'broadcast', 'community', 'direct', 'self'].includes(privacyValue)
+      ? privacyValue as GroupItem['privacy']
+      : 'closed';
     return {
       groupId: toNumberValue(pick(obj, 'groupId', 'GroupId')),
       name: toStringValue(pick(obj, 'name', 'Name')),
       about: toStringValue(pick(obj, 'about', 'About')),
-      privacy: toStringValue(pick(obj, 'privacy', 'Privacy'), 'closed'),
+      privacy,
       color: toStringValue(pick(obj, 'color', 'Color')) || undefined,
       groupPhotoDataUrl: toStringValue(pick(obj, 'groupPhotoDataUrl', 'GroupPhotoDataUrl')) || undefined,
       requireAdminApproval: toBooleanValue(pick(obj, 'requireAdminApproval', 'RequireAdminApproval'), true),
