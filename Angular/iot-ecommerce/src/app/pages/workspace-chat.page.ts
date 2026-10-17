@@ -25,6 +25,7 @@ import { Contacts } from '@capacitor-community/contacts';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from '../core/native-push.service';
 import { HttpEventType } from '@angular/common/http';
+import { ToastService } from '../core/toast.service';
 
 interface SpeechResultEventLike { resultIndex: number; results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>; }
 interface SpeechRecognitionLike { continuous: boolean; interimResults: boolean; lang: string; onresult?: (event: SpeechResultEventLike) => void; onend?: () => void; onerror?: () => void; start(): void; stop(): void; }
@@ -3184,6 +3185,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly accountContext = inject(AccountContextService);
+  private readonly toast = inject(ToastService);
   private readonly realtimeSubscriptions = new Subscription();
   readonly groups = signal<GroupItem[]>([]);
   readonly selectedGroup = signal<GroupItem | null>(null);
@@ -3487,7 +3489,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (inviteToken) {
       this.api.joinWorkspaceChatInvite(inviteToken).subscribe({
         next: () => { void this.router.navigate(['/chat'], { replaceUrl: true }); this.loadConversationGroups(true); },
-        error: () => { window.alert('This group invite is invalid, expired, or has been revoked.'); void this.router.navigate(['/chat'], { replaceUrl: true }); this.loadConversationGroups(); }
+        error: () => { this.toast.show('This group invite is invalid, expired, or has been revoked.'); void this.router.navigate(['/chat'], { replaceUrl: true }); this.loadConversationGroups(); }
       });
     } else this.loadConversationGroups();
     if (!this.isGroupAccount()) void this.loadRequestCenter(false);
@@ -4026,19 +4028,19 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   startDirectChat(): void {
     this.api.getGroupInviteCandidates().subscribe({ next: users => {
       const activeUsers = users.filter(user => user.isActive).slice(0, 30);
-      if (!activeUsers.length) { window.alert('No available users were found.'); return; }
+      if (!activeUsers.length) { this.toast.show('No available users were found.'); return; }
       const choice = window.prompt(`Start a private chat with:\n${activeUsers.map(user => `${user.fullName} — ${user.email}`).join('\n')}`)?.trim().toLowerCase();
       if (!choice) return;
       const target = activeUsers.find(user => user.email.toLowerCase() === choice) || activeUsers.find(user => user.fullName.toLowerCase() === choice) || activeUsers.find(user => user.email.toLowerCase().includes(choice) || user.fullName.toLowerCase().includes(choice));
       const userId = Number(target?.id);
-      if (!target || !Number.isFinite(userId) || userId <= 0) { window.alert('User not found. Enter a displayed name or email address.'); return; }
+      if (!target || !Number.isFinite(userId) || userId <= 0) { this.toast.show('User not found. Enter a displayed name or email address.'); return; }
       this.api.createWorkspaceDirectChat(userId).subscribe({
         next: created => this.api.getGroups(true).subscribe({ next: groups => { this.groups.set(groups); const group = groups.find(item => item.groupId === created.groupId); if (group) this.openGroup(group); } }),
         error: err => {
-          if (err?.status !== 403) { window.alert('Unable to start the private conversation.'); return; }
+          if (err?.status !== 403) { this.toast.show('Unable to start the private conversation.'); return; }
           this.api.sendWorkspaceChatContactRequest(userId).subscribe({
-            next: () => window.alert(`Connection request sent to ${target.fullName}. They must approve it before private messaging is available.`),
-            error: requestError => window.alert(typeof requestError?.error === 'string' ? requestError.error : 'Unable to send the connection request.')
+            next: () => this.toast.show(`Connection request sent to ${target.fullName}. They must approve it before private messaging is available.`),
+            error: requestError => this.toast.show(typeof requestError?.error === 'string' ? requestError.error : 'Unable to send the connection request.')
           });
         }
       });
@@ -4198,7 +4200,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
          element?.scrollIntoView({ block: 'center', behavior: 'smooth' }); element?.classList.add('jump-highlight');
          setTimeout(() => element?.classList.remove('jump-highlight'), 2200);
        });
-     } catch { window.alert('That message is no longer available or is outside your visible history.'); }
+     } catch { this.toast.show('That message is no longer available or is outside your visible history.'); }
    }
 
    closeMobileChat(): void { this.mobileChatOpen.set(false); }
@@ -4436,31 +4438,31 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      this.memberActionBusy.set(employee.empId);
      this.api.addGroupMembers(group.groupId, { employeeIds: [employee.empId] }).subscribe({
        next: updated => { this.applyGroupUpdate(updated); this.groupMemberSearch = ''; this.memberActionBusy.set(null); },
-       error: () => { this.memberActionBusy.set(null); window.alert(`Unable to add ${this.employeeName(employee)}.`); }
+       error: () => { this.memberActionBusy.set(null); this.toast.show(`Unable to add ${this.employeeName(employee)}.`); }
      });
    }
    removeGroupMember(employee: EmployeeItem): void {
      const group = this.selectedGroup();
      if (!group || !group.canManageMembers || this.memberActionBusy()) return;
-     if (this.isGroupOwner(group, employee)) { window.alert('The group owner cannot be removed. Transfer ownership first.'); return; }
+     if (this.isGroupOwner(group, employee)) { this.toast.show('The group owner cannot be removed. Transfer ownership first.'); return; }
      if (!window.confirm(`Remove ${this.employeeName(employee)} from ${group.name}?`)) return;
      this.memberActionBusy.set(employee.empId);
      this.api.deleteGroupMember(group.groupId, employee.empId).subscribe({
        next: updated => { this.applyGroupUpdate(updated); this.memberActionBusy.set(null); },
-       error: () => { this.memberActionBusy.set(null); window.alert(`Unable to remove ${this.employeeName(employee)}.`); }
+       error: () => { this.memberActionBusy.set(null); this.toast.show(`Unable to remove ${this.employeeName(employee)}.`); }
      });
    }
    toggleGroupAdmin(employee: EmployeeItem): void {
      const group = this.selectedGroup();
      if (!group || !group.canManageMembers || this.memberActionBusy()) return;
-     if (this.isGroupOwner(group, employee)) { window.alert('The group owner must remain an admin.'); return; }
+     if (this.isGroupOwner(group, employee)) { this.toast.show('The group owner must remain an admin.'); return; }
      const adminIds = new Set((group.adminEmployeeIds || []).map(Number));
      const wasAdmin = adminIds.has(employee.empId);
      if (wasAdmin) adminIds.delete(employee.empId); else adminIds.add(employee.empId);
      this.memberActionBusy.set(employee.empId);
      this.api.updateGroup(group.groupId, { name: group.name, about: group.about, isActive: group.isActive, adminEmployeeIds: [...adminIds], requireAdminApproval: group.requireAdminApproval, muteByDefault: group.muteByDefault, messagePermission: group.messagePermission, privacy: group.privacy, color: group.color, groupPhotoDataUrl: group.groupPhotoDataUrl, parentOrganizationGroupId: group.parentOrganizationGroupId }).subscribe({
        next: updated => { this.applyGroupUpdate(updated); this.memberActionBusy.set(null); },
-       error: () => { this.memberActionBusy.set(null); window.alert(`Unable to ${wasAdmin ? 'remove admin access from' : 'make'} ${this.employeeName(employee)} an admin.`); }
+       error: () => { this.memberActionBusy.set(null); this.toast.show(`Unable to ${wasAdmin ? 'remove admin access from' : 'make'} ${this.employeeName(employee)} an admin.`); }
      });
    }
    blockGroupMember(employee: EmployeeItem): void {
@@ -4471,7 +4473,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
      this.memberActionBusy.set(employee.empId);
      this.api.toggleWorkspaceChatBlock(userId).subscribe({
        next: result => { if (result.blocked) this.messages.update(items => items.filter(item => item.senderUserId !== userId)); this.blockedMemberUserIds.update(ids => result.blocked ? [...new Set([...ids, userId])] : ids.filter(id => id !== userId)); this.memberActionBusy.set(null); },
-       error: () => { this.memberActionBusy.set(null); window.alert(`Unable to ${blocked ? 'unblock' : 'block'} ${this.employeeName(employee)}.`); }
+       error: () => { this.memberActionBusy.set(null); this.toast.show(`Unable to ${blocked ? 'unblock' : 'block'} ${this.employeeName(employee)}.`); }
      });
    }
    isDirectChat(): boolean { return this.selectedGroup()?.privacy === 'direct'; }
@@ -4567,7 +4569,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
    private enableMessageSelection(): void {
      this.chatView.set('all');
-     window.alert('Choose a message with its arrow menu, then use the available message actions.');
+     this.toast.show('Choose a message with its arrow menu, then use the available message actions.');
    }
 
   private changeConversationList(): void {
@@ -4608,11 +4610,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   createAutomation(): void {
     const group = this.selectedGroup();
     if (!group) return;
-    if (!group.canManageMembers) { window.alert('Only group administrators can manage integrations.'); return; }
+    if (!group.canManageMembers) { this.toast.show('Only group administrators can manage integrations.'); return; }
     const name = window.prompt('Automation or bot name')?.trim(); if (!name) return;
     this.api.createWorkspaceChatAutomation(group.groupId, name).subscribe({
-      next: automation => { void navigator.clipboard?.writeText(automation.webhookUrl); window.alert(`Webhook created and copied to the clipboard.\n\nPOST JSON such as {"text":"Build completed"} to:\n${automation.webhookUrl}\n\nThis secret URL is shown only once.`); },
-      error: () => window.alert('Unable to create the integration. The name may already be in use.')
+      next: automation => { void navigator.clipboard?.writeText(automation.webhookUrl); this.toast.show(`Webhook created and copied to the clipboard.\n\nPOST JSON such as {"text":"Build completed"} to:\n${automation.webhookUrl}\n\nThis secret URL is shown only once.`); },
+      error: () => this.toast.show('Unable to create the integration. The name may already be in use.')
     });
   }
 
@@ -4622,11 +4624,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (action === 'label') { const label = window.prompt('Conversation label (leave blank to remove)', this.preference().businessLabel || '')?.trim(); if (label !== undefined) this.updatePreference({ businessLabel: label }); return; }
     if (action === 'catalog') { this.shareCatalogProduct(); return; }
     if (action === 'order' || action === 'payment') { this.shareBusinessTransaction(action); return; }
-    if (!['profile', 'greeting', 'away'].includes(action)) { window.alert('Choose profile, catalog, label, greeting, away, order, or payment.'); return; }
+    if (!['profile', 'greeting', 'away'].includes(action)) { this.toast.show('Choose profile, catalog, label, greeting, away, order, or payment.'); return; }
     let profile = await this.loadBusinessProfile(group.groupId);
     if (!group.canManageMembers) {
-      if (!profile) { window.alert('This conversation does not have a business profile.'); return; }
-      window.alert(`${profile.businessName}${profile.category ? ` · ${profile.category}` : ''}\n${profile.description || ''}\n${profile.email || ''}\n${profile.website || ''}\n${profile.address || ''}`); return;
+      if (!profile) { this.toast.show('This conversation does not have a business profile.'); return; }
+      this.toast.show(`${profile.businessName}${profile.category ? ` · ${profile.category}` : ''}\n${profile.description || ''}\n${profile.email || ''}\n${profile.website || ''}\n${profile.address || ''}`); return;
     }
     profile ||= { groupId: group.groupId, businessName: group.name, greetingEnabled: false, awayEnabled: false, updatedAtUtc: '' };
     if (action === 'greeting' || action === 'away') {
@@ -4641,8 +4643,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     try {
       const saved = await firstValueFrom(this.api.saveWorkspaceChatBusinessProfile({ groupId: profile.groupId, businessName: profile.businessName, category: profile.category, description: profile.description, email: profile.email, website: profile.website, address: profile.address, greetingEnabled: profile.greetingEnabled, greetingMessage: profile.greetingMessage, awayEnabled: profile.awayEnabled, awayMessage: profile.awayMessage }));
       if (action === 'profile' && window.confirm('Business profile saved. Share it in this chat?')) await this.sendStructuredMessage(group.groupId, 'business', `${saved.businessName}${saved.category ? `\n${saved.category}` : ''}${saved.description ? `\n${saved.description}` : ''}${saved.website ? `\n${saved.website}` : ''}`);
-      else window.alert(`${action === 'profile' ? 'Business profile' : `${action} automation`} saved.`);
-    } catch { window.alert('Unable to save the business settings. Check the email, HTTPS website, and message lengths.'); }
+      else this.toast.show(`${action === 'profile' ? 'Business profile' : `${action} automation`} saved.`);
+    } catch { this.toast.show('Unable to save the business settings. Check the email, HTTPS website, and message lengths.'); }
   }
 
   private async loadBusinessProfile(groupId: number): Promise<WorkspaceChatBusinessProfile | null> { try { return await firstValueFrom(this.api.getWorkspaceChatBusinessProfile(groupId)); } catch { return null; } }
@@ -4650,11 +4652,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private shareCatalogProduct(): void {
     const group = this.selectedGroup(); if (!group) return;
     this.api.getProducts().subscribe({ next: products => {
-      const available = products.filter(product => product.isActive !== false).slice(0, 30); if (!available.length) { window.alert('No active catalog products are available.'); return; }
+      const available = products.filter(product => product.isActive !== false).slice(0, 30); if (!available.length) { this.toast.show('No active catalog products are available.'); return; }
       const choice = Number(window.prompt(`Choose a product:\n${available.map((product, index) => `${index + 1}. ${product.title} · ₹${product.price}`).join('\n')}`, '1')); const product = available[choice - 1]; if (!product) return;
       const price = product.discountPrice > 0 ? product.discountPrice : product.price;
       void this.sendStructuredMessage(group.groupId, 'product', `${product.title} · ₹${price}`, `/products/${product.productId}`, product.title);
-    }, error: () => window.alert('Unable to load the product catalog.') });
+    }, error: () => this.toast.show('Unable to load the product catalog.') });
   }
 
   private shareBusinessTransaction(type: 'order' | 'payment'): void {
@@ -4670,34 +4672,34 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const choice = window.prompt(`Shared wiki\n${menu}\n\nEnter a page number, "new", or "delete 1".`)?.trim().toLowerCase(); if (!choice) return;
       if (choice === 'new') {
         const title = window.prompt('Page title')?.trim(); if (!title) return; const body = window.prompt('Page content')?.trim(); if (!body) return;
-        this.api.saveWorkspaceChatWiki({ groupId: group.groupId, title, body }).subscribe({ next: page => window.alert(`Saved ${page.title} version ${page.version}.`), error: () => window.alert('Unable to save the shared page. Its title may already exist.') }); return;
+        this.api.saveWorkspaceChatWiki({ groupId: group.groupId, title, body }).subscribe({ next: page => this.toast.show(`Saved ${page.title} version ${page.version}.`), error: () => this.toast.show('Unable to save the shared page. Its title may already exist.') }); return;
       }
       if (choice.startsWith('delete ')) {
         const page = pages[Number(choice.slice(7)) - 1]; if (!page || !window.confirm(`Delete shared page "${page.title}"?`)) return;
-        this.api.deleteWorkspaceChatWiki(page.id).subscribe({ next: () => window.alert('Shared page deleted.'), error: () => window.alert('Only group administrators can delete shared pages.') }); return;
+        this.api.deleteWorkspaceChatWiki(page.id).subscribe({ next: () => this.toast.show('Shared page deleted.'), error: () => this.toast.show('Only group administrators can delete shared pages.') }); return;
       }
-      const page = pages[Number(choice) - 1]; if (!page) { window.alert('Page not found.'); return; }
+      const page = pages[Number(choice) - 1]; if (!page) { this.toast.show('Page not found.'); return; }
       const title = window.prompt('Page title', page.title)?.trim(); if (!title) return; const body = window.prompt(`Edit ${page.title} (version ${page.version})`, page.body)?.trim(); if (!body || (title === page.title && body === page.body)) return;
-      this.api.saveWorkspaceChatWiki({ groupId: group.groupId, id: page.id, title, body, expectedVersion: page.version }).subscribe({ next: saved => window.alert(`Saved ${saved.title} version ${saved.version}.`), error: error => window.alert(error.status === 409 ? 'Someone updated this page. Open it again before saving.' : 'Unable to save the shared page.') });
-    }, error: () => window.alert('Unable to load the shared wiki.') });
+      this.api.saveWorkspaceChatWiki({ groupId: group.groupId, id: page.id, title, body, expectedVersion: page.version }).subscribe({ next: saved => this.toast.show(`Saved ${saved.title} version ${saved.version}.`), error: error => this.toast.show(error.status === 409 ? 'Someone updated this page. Open it again before saving.' : 'Unable to save the shared page.') });
+    }, error: () => this.toast.show('Unable to load the shared wiki.') });
   }
 
   showContactCard(): void {
-    this.api.getWorkspaceChatContactCard().subscribe({ next: card => this.contactCard.set(card), error: () => window.alert('Unable to create your contact QR code.') });
+    this.api.getWorkspaceChatContactCard().subscribe({ next: card => this.contactCard.set(card), error: () => this.toast.show('Unable to create your contact QR code.') });
   }
 
   async shareContactCard(card: WorkspaceChatContactCard): Promise<void> {
     const text = `Start a private PristaTech chat with ${card.displayName}`;
     try {
       if (navigator.share) await navigator.share({ title: `${card.displayName} on PristaTech`, text, url: card.deepLink });
-      else { await navigator.clipboard.writeText(`${text}\n${card.deepLink}`); window.alert('Contact link copied to the clipboard.'); }
-    } catch (error) { if ((error as DOMException)?.name !== 'AbortError') window.alert('Unable to share this contact link.'); }
+      else { await navigator.clipboard.writeText(`${text}\n${card.deepLink}`); this.toast.show('Contact link copied to the clipboard.'); }
+    } catch (error) { if ((error as DOMException)?.name !== 'AbortError') this.toast.show('Unable to share this contact link.'); }
   }
 
   showAuditLog(): void {
     const group = this.selectedGroup();
     if (!group) return;
-    if (!group.canManageMembers) { window.alert('Only group administrators can view the audit log.'); return; }
+    if (!group.canManageMembers) { this.toast.show('Only group administrators can view the audit log.'); return; }
     this.api.getWorkspaceChatAudit(group.groupId).subscribe({
       next: events => {
         const report = events.length
@@ -4708,19 +4710,19 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         anchor.href = url; anchor.download = `${group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-audit-log.txt`; anchor.click();
         URL.revokeObjectURL(url);
       },
-      error: () => window.alert('Unable to load the audit log. Administrator access is required.')
+      error: () => this.toast.show('Unable to load the audit log. Administrator access is required.')
     });
   }
 
   showAiRecap(): void {
     const group = this.selectedGroup(); if (!group) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'recap').subscribe({ next: result => window.alert([result.summary, ...result.decisions.map(item => `Decision: ${item}`), ...result.actionItems.map(item => `Action: ${item}`)].filter(Boolean).join('\n\n') || 'No recap is available yet.'), error: () => window.alert('The chat recap could not be generated.') });
+    this.api.getWorkspaceChatAssistant(group.groupId, 'recap').subscribe({ next: result => this.toast.show([result.summary, ...result.decisions.map(item => `Decision: ${item}`), ...result.actionItems.map(item => `Action: ${item}`)].filter(Boolean).join('\n\n') || 'No recap is available yet.'), error: () => this.toast.show('The chat recap could not be generated.') });
   }
 
   suggestSmartReply(): void {
     this.composerToolsOpen.set(false);
     const group = this.selectedGroup(); if (!group) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'reply').subscribe({ next: result => { if (result.smartReplies[0]) this.restoreComposer(result.smartReplies[0]); else window.alert('No smart reply is available yet.'); }, error: () => window.alert('A smart reply could not be generated.') });
+    this.api.getWorkspaceChatAssistant(group.groupId, 'reply').subscribe({ next: result => { if (result.smartReplies[0]) this.restoreComposer(result.smartReplies[0]); else this.toast.show('No smart reply is available yet.'); }, error: () => this.toast.show('A smart reply could not be generated.') });
   }
 
   mediaMessages(): WorkspaceChatMessage[] {
@@ -4782,8 +4784,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const fields: Array<[keyof WorkspaceChatPermissionSet, string]> = [['sendMessages','send messages'],['sendMedia','send media and files'],['editInfo','edit group info'],['addMembers','add members'],['pinMessages','pin messages'],['createPolls','create polls'],['mentionEveryone','use @all'],['removeMessages','remove others’ messages']];
       const next = { ...current };
       for (const [key, label] of fields) next[key] = window.confirm(`Allow all members to ${label}?\n\nOK = all members · Cancel = admins only`) ? 'all-members' : 'admins-only';
-      await firstValueFrom(this.api.updateWorkspaceChatPermissions(group.groupId, next)); window.alert('Group permissions updated.');
-    } catch { window.alert('Group permissions could not be loaded or saved.'); }
+      await firstValueFrom(this.api.updateWorkspaceChatPermissions(group.groupId, next)); this.toast.show('Group permissions updated.');
+    } catch { this.toast.show('Group permissions could not be loaded or saved.'); }
   }
 
   async createReusableInvite(): Promise<void> {
@@ -4793,8 +4795,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const invite = await firstValueFrom(this.api.createWorkspaceChatInvite(group.groupId, Math.round(days * 24)));
       if (invite.inviteUrl) await navigator.clipboard?.writeText(invite.inviteUrl);
       if (invite.qrCodeDataUrl) { const popup = window.open('', '_blank', 'width=460,height=560'); if (popup) { popup.document.title = `${group.name} invite`; popup.document.body.innerHTML = `<main style="font-family:Arial;text-align:center;padding:32px"><h1>${this.escapeHtml(group.name)}</h1><img alt="Group invite QR code" style="max-width:340px" src="${invite.qrCodeDataUrl}"><p>Expires ${new Date(invite.expiresAtUtc).toLocaleString()}</p><p style="word-break:break-all">${this.escapeHtml(invite.inviteUrl)}</p></main>`; } }
-      window.alert('The invite link was copied. Opening it requires an active registered account.');
-    } catch { window.alert('Unable to create the invite link.'); }
+      this.toast.show('The invite link was copied. Opening it requires an active registered account.');
+    } catch { this.toast.show('Unable to create the invite link.'); }
   }
 
   configureAdvancedChatPrivacy(): void {
@@ -4846,7 +4848,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   configureAccessibility(): void {
     const percentage = window.prompt('Mobile app text size from 100% to 150%', String(Math.round(Number(this.fontScale()) * 100)));
     if (percentage === null) return;
-    const size = Number(percentage); if (!Number.isInteger(size) || size < 100 || size > 150) { window.alert('Choose a whole-number text size from 100 to 150.'); return; }
+    const size = Number(percentage); if (!Number.isInteger(size) || size < 100 || size > 150) { this.toast.show('Choose a whole-number text size from 100 to 150.'); return; }
     const highContrast = window.confirm('Enable high-contrast colors?');
     const reducedMotion = window.confirm('Reduce animation and motion?');
     this.fontScale.set(String(size / 100)); this.highContrast.set(highContrast); this.reducedMotion.set(reducedMotion);
@@ -4860,7 +4862,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   showKeyboardShortcuts(): void {
-    window.alert('Keyboard shortcuts\n\nCtrl/⌘ + K — Search this conversation\nCtrl/⌘ + Shift + M — Mute or unmute in a call\nCtrl/⌘ + / — Show this help\nEnter — Send message\nShift + Enter — New line\nEscape — Close menus or search');
+    this.toast.show('Keyboard shortcuts\n\nCtrl/⌘ + K — Search this conversation\nCtrl/⌘ + Shift + M — Mute or unmute in a call\nCtrl/⌘ + / — Show this help\nEnter — Send message\nShift + Enter — New line\nEscape — Close menus or search');
   }
 
   private ensureEncryptionDevice(): Promise<void> {
@@ -4938,21 +4940,21 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   async configureChatLock(): Promise<void> {
-    let currentHash = ''; try { currentHash = localStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { window.alert('Local chat lock storage is unavailable in this browser.'); return; }
+    let currentHash = ''; try { currentHash = localStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { this.toast.show('Local chat lock storage is unavailable in this browser.'); return; }
     if (!currentHash) {
-      const passcode = window.prompt('Create a chat passcode (4–32 characters)') || ''; if (passcode.length < 4 || passcode.length > 32) { if (passcode) window.alert('Use a passcode between 4 and 32 characters.'); return; }
-      const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== passcode) { window.alert('The passcodes do not match.'); return; }
+      const passcode = window.prompt('Create a chat passcode (4–32 characters)') || ''; if (passcode.length < 4 || passcode.length > 32) { if (passcode) this.toast.show('Use a passcode between 4 and 32 characters.'); return; }
+      const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== passcode) { this.toast.show('The passcodes do not match.'); return; }
       localStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(passcode)); this.unlockPasscode = ''; this.chatLocked.set(true); return;
     }
     const action = window.prompt(`Chat lock: enter lock, change, biometric, or disable${this.biometricAvailable() ? '\nBiometric unlock is enrolled on this device.' : ''}`, 'lock')?.trim().toLowerCase(); if (!action) return;
     if (action === 'lock') { this.unlockPasscode = ''; this.unlockError.set(''); this.chatLocked.set(true); return; }
     if (action === 'biometric') { await this.enrollBiometricUnlock(); return; }
-    if (action !== 'change' && action !== 'disable') { window.alert('Enter lock, change, biometric, or disable.'); return; }
-    const existing = window.prompt('Enter the current chat passcode') || ''; if (await this.hashPasscode(existing) !== currentHash) { window.alert('Incorrect chat passcode.'); return; }
+    if (action !== 'change' && action !== 'disable') { this.toast.show('Enter lock, change, biometric, or disable.'); return; }
+    const existing = window.prompt('Enter the current chat passcode') || ''; if (await this.hashPasscode(existing) !== currentHash) { this.toast.show('Incorrect chat passcode.'); return; }
     if (action === 'disable') { localStorage.removeItem('workspace-chat-passcode-hash'); localStorage.removeItem('workspace-chat-biometric-id'); this.biometricAvailable.set(false); this.chatLocked.set(false); return; }
-    const replacement = window.prompt('Enter a new passcode (4–32 characters)') || ''; if (replacement.length < 4 || replacement.length > 32) { window.alert('Use a passcode between 4 and 32 characters.'); return; }
-    const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== replacement) { window.alert('The passcodes do not match.'); return; }
-    localStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(replacement)); window.alert('Chat passcode updated.');
+    const replacement = window.prompt('Enter a new passcode (4–32 characters)') || ''; if (replacement.length < 4 || replacement.length > 32) { this.toast.show('Use a passcode between 4 and 32 characters.'); return; }
+    const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== replacement) { this.toast.show('The passcodes do not match.'); return; }
+    localStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(replacement)); this.toast.show('Chat passcode updated.');
   }
 
   async unlockChat(): Promise<void> {
@@ -4973,7 +4975,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   private async enrollBiometricUnlock(): Promise<void> {
-    if (!window.isSecureContext || !window.PublicKeyCredential || !await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) { window.alert('Fingerprint, face, or device unlock requires a supported browser on HTTPS or localhost.'); return; }
+    if (!window.isSecureContext || !window.PublicKeyCredential || !await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()) { this.toast.show('Fingerprint, face, or device unlock requires a supported browser on HTTPS or localhost.'); return; }
     try {
       const credential = await navigator.credentials.create({ publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'PristaTech' },
@@ -4982,8 +4984,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         timeout: 60000, attestation: 'none'
       } }) as PublicKeyCredential | null;
       if (!credential) return;
-      localStorage.setItem('workspace-chat-biometric-id', this.toBase64Url(credential.rawId)); this.biometricAvailable.set(true); window.alert('Biometric/device unlock is enabled for chat on this browser.');
-    } catch (error) { window.alert(error instanceof Error && error.name === 'NotAllowedError' ? 'Biometric enrollment was cancelled.' : 'Unable to enroll biometric/device unlock.'); }
+      localStorage.setItem('workspace-chat-biometric-id', this.toBase64Url(credential.rawId)); this.biometricAvailable.set(true); this.toast.show('Biometric/device unlock is enabled for chat on this browser.');
+    } catch (error) { this.toast.show(error instanceof Error && error.name === 'NotAllowedError' ? 'Biometric enrollment was cancelled.' : 'Unable to enroll biometric/device unlock.'); }
   }
 
   private async refreshBiometricAvailability(): Promise<void> {
@@ -5002,7 +5004,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   configureLanguage(): void {
     const languages: Record<string, string> = { 'en-US': 'English', 'hi-IN': 'Hindi', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'ml-IN': 'Malayalam', 'kn-IN': 'Kannada', 'es-ES': 'Spanish', 'fr-FR': 'French', 'de-DE': 'German', 'ar-SA': 'Arabic', 'ja-JP': 'Japanese' };
     const choice = window.prompt(`Language and live-caption locale:\n${Object.entries(languages).map(([code, name]) => `${code} — ${name}`).join('\n')}`, this.interfaceLanguage())?.trim();
-    if (!choice || !languages[choice]) { if (choice) window.alert('Choose one of the displayed language codes.'); return; }
+    if (!choice || !languages[choice]) { if (choice) this.toast.show('Choose one of the displayed language codes.'); return; }
     this.interfaceLanguage.set(choice); document.documentElement.lang = choice; document.documentElement.dir = choice === 'ar-SA' ? 'rtl' : 'ltr';
     try { localStorage.setItem('workspace-chat-language', choice); } catch { /* Optional persistence. */ }
   }
@@ -5089,7 +5091,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private async exportChat(): Promise<void> {
     const group = this.selectedGroup(); if (!group) return;
     const passphrase = window.prompt('Create an export passphrase (minimum 8 characters). It never leaves this device.') || '';
-    if (passphrase.length < 8) { window.alert('The export passphrase must contain at least 8 characters.'); return; }
+    if (passphrase.length < 8) { this.toast.show('The export passphrase must contain at least 8 characters.'); return; }
     const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await this.deriveBackupKey(passphrase, salt); const plaintext = new TextEncoder().encode(this.buildLocalExportText(group));
     const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
@@ -5113,11 +5115,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const action = window.prompt('Encrypted cloud backup: enter backup, restore, or delete', 'backup')?.trim().toLowerCase(); if (!action) return;
     if (action === 'delete') {
       if (!window.confirm(`Delete your encrypted cloud backup of ${group.name}?`)) return;
-      this.api.deleteWorkspaceChatCloudBackup(group.groupId).subscribe({ next: () => window.alert('Cloud backup deleted.'), error: () => window.alert('Unable to delete the cloud backup.') }); return;
+      this.api.deleteWorkspaceChatCloudBackup(group.groupId).subscribe({ next: () => this.toast.show('Cloud backup deleted.'), error: () => this.toast.show('Unable to delete the cloud backup.') }); return;
     }
-    if (action !== 'backup' && action !== 'restore') { window.alert('Enter backup, restore, or delete.'); return; }
+    if (action !== 'backup' && action !== 'restore') { this.toast.show('Enter backup, restore, or delete.'); return; }
     const passphrase = window.prompt(`${action === 'backup' ? 'Create' : 'Enter'} the backup passphrase (minimum 8 characters). This passphrase is never sent to the server.`) || '';
-    if (passphrase.length < 8) { window.alert('The backup passphrase must contain at least 8 characters.'); return; }
+    if (passphrase.length < 8) { this.toast.show('The backup passphrase must contain at least 8 characters.'); return; }
     try {
       if (action === 'backup') {
         const plain = new TextEncoder().encode(this.buildLocalExportText(group));
@@ -5125,7 +5127,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         const key = await this.deriveBackupKey(passphrase, salt);
         const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
         const saved = await firstValueFrom(this.api.saveWorkspaceChatCloudBackup(group.groupId, this.bytesToBase64(new Uint8Array(encrypted)), this.bytesToBase64(salt), this.bytesToBase64(iv)));
-        window.alert(`Encrypted cloud backup saved ${new Date(saved.updatedAtUtc).toLocaleString()}. Keep your passphrase safe; it cannot be recovered.`);
+        this.toast.show(`Encrypted cloud backup saved ${new Date(saved.updatedAtUtc).toLocaleString()}. Keep your passphrase safe; it cannot be recovered.`);
       } else {
         const backup = await firstValueFrom(this.api.getWorkspaceChatCloudBackup(group.groupId));
         const salt = this.base64ToBytes(backup.salt); const iv = this.base64ToBytes(backup.iv);
@@ -5133,7 +5135,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, this.base64ToBytes(backup.encryptedPayload));
         const url = URL.createObjectURL(new Blob([plain], { type: 'text/plain;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${group.name}-restored-${new Date(backup.updatedAtUtc).toISOString().slice(0, 10)}.txt`; anchor.click(); URL.revokeObjectURL(url);
       }
-    } catch (error) { window.alert(action === 'restore' ? 'Restore failed. Check the passphrase and try again.' : 'Unable to create the encrypted cloud backup.'); }
+    } catch (error) { this.toast.show(action === 'restore' ? 'Restore failed. Check the passphrase and try again.' : 'Unable to create the encrypted cloud backup.'); }
   }
 
   private async deriveBackupKey(passphrase: string, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
@@ -5181,7 +5183,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const readable = page.items.filter(item => !item.message.isEndToEndEncrypted);
       this.globalSearchResults.update(items => append ? [...items, ...readable] : readable);
       this.globalSearchCursor = page.nextCursor; this.globalSearchHasMore.set(page.hasMore);
-    } catch { if (!append) this.globalSearchResults.set([]); window.alert('Message search could not be completed.'); }
+    } catch { if (!append) this.globalSearchResults.set([]); this.toast.show('Message search could not be completed.'); }
     finally { this.globalSearchLoading.set(false); }
   }
 
@@ -5272,7 +5274,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       if (this.selectedThreadRoot()?.id !== root.id) return;
       thread.forEach(item => { this.upsertMessage(item); if (item.isEndToEndEncrypted) void this.decryptMessage(item); });
       this.selectedThreadRoot.set(thread.find(item => item.id === root.id) || root);
-    }, error: () => window.alert('The complete thread could not be loaded. Showing messages already on this device.') });
+    }, error: () => this.toast.show('The complete thread could not be loaded. Showing messages already on this device.') });
   }
 
   threadMessages(): WorkspaceChatMessage[] {
@@ -5337,7 +5339,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   reportMessage(message: WorkspaceChatMessage): void {
     const reason = window.prompt('Why are you reporting this message?')?.trim();
     if (!reason) return;
-    this.api.reportWorkspaceChatMessage(message.id, message.senderUserId, reason).subscribe({ next: () => window.alert('Report submitted for review.') });
+    this.api.reportWorkspaceChatMessage(message.id, message.senderUserId, reason).subscribe({ next: () => this.toast.show('Report submitted for review.') });
     this.selectedMessageId.set(null);
   }
 
@@ -5356,7 +5358,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   askAboutMessage(message: WorkspaceChatMessage): void {
     const group = this.selectedGroup(); const question = window.prompt('What would you like to ask about this message?')?.trim(); if (!group || !question) return;
-    this.api.getWorkspaceChatAssistant(group.groupId, 'reply', `Message: ${message.decryptedBody || message.body}\nQuestion: ${question}`).subscribe({ next: result => window.alert(result.summary || result.smartReplies[0] || 'No answer is available.'), error: () => window.alert('The assistant could not review this message.') });
+    this.api.getWorkspaceChatAssistant(group.groupId, 'reply', `Message: ${message.decryptedBody || message.body}\nQuestion: ${question}`).subscribe({ next: result => this.toast.show(result.summary || result.smartReplies[0] || 'No answer is available.'), error: () => this.toast.show('The assistant could not review this message.') });
     this.selectedMessageId.set(null);
   }
 
@@ -5405,17 +5407,17 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   async forwardMessage(message: WorkspaceChatMessage): Promise<void> {
     const destinations = this.groups().filter(group => group.groupId !== message.groupId);
-    if (!destinations.length) { window.alert('There is no other group to forward this message to.'); return; }
+    if (!destinations.length) { this.toast.show('There is no other group to forward this message to.'); return; }
     const name = window.prompt(`Forward to group:\n${destinations.map(group => group.name).join('\n')}`)?.trim().toLowerCase();
     if (!name) return;
     const destination = destinations.find(group => group.name.toLowerCase() === name) || destinations.find(group => group.name.toLowerCase().includes(name));
-    if (!destination) { window.alert('Group not found.'); return; }
+    if (!destination) { this.toast.show('Group not found.'); return; }
     try {
       const forwardedBody = message.decryptedBody || message.body;
       const protectedFields = await this.protectedTextFields(destination.groupId, forwardedBody);
       await firstValueFrom(this.api.sendWorkspaceChatMessage({ groupId: destination.groupId, ...protectedFields, messageType: 'text', plaintextLength: this.messageCharacterCount(forwardedBody), emojiOnly: this.isEmojiOnlyMessage(forwardedBody), mentionsEveryone: this.mentionsEveryone(forwardedBody) }));
-      window.alert(`Forwarded to ${destination.name}.`);
-    } catch { window.alert('The message could not be forwarded.'); }
+      this.toast.show(`Forwarded to ${destination.name}.`);
+    } catch { this.toast.show('The message could not be forwarded.'); }
     this.selectedMessageId.set(null);
   }
 
@@ -5432,7 +5434,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       } else {
         const updated = await firstValueFrom(this.api.updateWorkspaceChatMessage(message.id, body)); this.upsertMessage(updated);
       }
-    } catch (error: any) { window.alert(this.chatSendErrorMessage(error) || 'The edited message could not be saved.'); }
+    } catch (error: any) { this.toast.show(this.chatSendErrorMessage(error) || 'The edited message could not be saved.'); }
     this.selectedMessageId.set(null);
   }
 
@@ -5614,7 +5616,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const existing = groups.find(group => group.groupId === created.groupId);
       if (existing) this.openGroup(existing);
       else this.api.getGroups(true).subscribe({ next: refreshed => { this.groups.set(refreshed); const direct = refreshed.find(group => group.groupId === created.groupId); if (direct) this.openGroup(direct); } });
-    }, error: () => window.alert('This contact link is unavailable or belongs to your own account.') });
+    }, error: () => this.toast.show('This contact link is unavailable or belongs to your own account.') });
   }
 
   private async acquireUserMedia(constraints: MediaStreamConstraints, capabilities: Array<'microphone' | 'camera'>): Promise<MediaStream> {
@@ -5642,7 +5644,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private async openCall(type: 'audio' | 'video', isHost = false, accessCode?: string, meetingMode: 'meeting' | 'webinar' = 'meeting', scheduledCallMessageId?: number): Promise<boolean> {
     const group = this.selectedGroup(); const groupId = group?.groupId;
     if (!groupId) return false;
-    if (this.callOpen()) { window.alert('You already have an active call. End or leave it before joining another call.'); return false; }
+    if (this.callOpen()) { this.toast.show('You already have an active call. End or leave it before joining another call.'); return false; }
     try {
       this.localMedia = await this.acquireUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: this.facingMode } : false }, type === 'video' ? ['microphone', 'camera'] : ['microphone']);
       this.rawCameraTrack = this.localMedia.getVideoTracks()[0];
@@ -5666,7 +5668,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     } catch (error) {
       this.localMedia?.getTracks().forEach(track => track.stop());
       this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(false); this.callMoreMenuOpen.set(false); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set('');
-      window.alert(error instanceof Error && error.message ? error.message : 'Camera or microphone access is required to join the call.');
+      this.toast.show(error instanceof Error && error.message ? error.message : 'Camera or microphone access is required to join the call.');
       return false;
     }
   }
@@ -5678,12 +5680,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private async handleCallAdmission(event: { groupId: number; admitted: boolean; rejected?: boolean; isModerator?: boolean; error?: string; existingParticipants?: WorkspaceCallParticipantInfo[] }): Promise<void> {
     const pending = this.pendingCallRequests.get(event.groupId);
     if (pending) {
-      if (!event.admitted) { this.pendingCallRequests.delete(event.groupId); this.pendingSecondCall.set(null); this.joinedCallGroupIds.delete(event.groupId); window.alert(event.error || 'The second call was declined.'); return; }
+      if (!event.admitted) { this.pendingCallRequests.delete(event.groupId); this.pendingSecondCall.set(null); this.joinedCallGroupIds.delete(event.groupId); this.toast.show(event.error || 'The second call was declined.'); return; }
       await this.activateSecondCall(pending.group, pending.callType, { isModerator: Boolean(event.isModerator), existingParticipants: event.existingParticipants || [], meetingMode: 'meeting' });
       return;
     }
     if (!this.callOpen() || event.groupId !== this.activeCallGroupId()) return;
-    if (!event.admitted) { window.alert(event.error || 'Your meeting request was declined.'); await this.endCall(); return; }
+    if (!event.admitted) { this.toast.show(event.error || 'Your meeting request was declined.'); await this.endCall(); return; }
     this.waitingForAdmission.set(false); this.isCallModerator.set(Boolean(event.isModerator));
     const participants = event.existingParticipants || [];
     this.callParticipants.set(Object.fromEntries(participants.map(participant => [this.callPeerKey(event.groupId, participant.connectionId), { ...participant, groupId: event.groupId }])));
@@ -5696,13 +5698,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   async admitParticipant(connectionId: string): Promise<void> {
     const groupId = this.activeCallGroupId(); if (!groupId) return;
     try { await this.realtime.admitWaitingParticipant(groupId, connectionId); this.waitingParticipants.update(items => items.filter(item => item.connectionId !== connectionId)); }
-    catch { window.alert('This participant is no longer waiting.'); }
+    catch { this.toast.show('This participant is no longer waiting.'); }
   }
 
   async rejectParticipant(connectionId: string): Promise<void> {
     const groupId = this.activeCallGroupId(); if (!groupId) return;
     try { await this.realtime.rejectWaitingParticipant(groupId, connectionId); this.waitingParticipants.update(items => items.filter(item => item.connectionId !== connectionId)); }
-    catch { window.alert('This participant is no longer waiting.'); }
+    catch { this.toast.show('This participant is no longer waiting.'); }
   }
 
   participantName(peerKey: string): string { return this.callParticipants()[peerKey]?.name || 'Participant'; }
@@ -5711,7 +5713,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const participant = this.callParticipants()[peerKey]; const groupId = participant?.groupId; const connectionId = participant?.connectionId;
     if (!groupId || !participant || !connectionId) return;
     try { await this.realtime.setCoHost(groupId, connectionId, !participant.isCoHost); }
-    catch { window.alert('Unable to update the co-host role.'); }
+    catch { this.toast.show('Unable to update the co-host role.'); }
   }
 
   private async applyWebinarModeratorRole(isModerator: boolean): Promise<void> {
@@ -5890,7 +5892,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   toggleMicrophone(): void {
-    if (this.webinarMode() && !this.isCallModerator()) { window.alert('Webinar attendees are listen-only. Raise your hand to request speaking access.'); return; }
+    if (this.webinarMode() && !this.isCallModerator()) { this.toast.show('Webinar attendees are listen-only. Raise your hand to request speaking access.'); return; }
     const muted = !this.microphoneMuted();
     this.localMedia?.getAudioTracks().forEach(track => track.enabled = !muted);
     this.microphoneMuted.set(muted);
@@ -5964,8 +5966,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   selectVirtualBackground(): void {
     const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
-    input.onchange = () => { const file = input.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { window.alert('Choose a background image smaller than 10 MB.'); return; }
-      const url = URL.createObjectURL(file); const image = new Image(); image.onload = () => { if (this.virtualBackgroundUrl) URL.revokeObjectURL(this.virtualBackgroundUrl); this.virtualBackgroundUrl = url; this.virtualBackgroundImage = image; void this.setVideoEffect('virtual-background'); }; image.onerror = () => { URL.revokeObjectURL(url); window.alert('Unable to load that background image.'); }; image.src = url;
+    input.onchange = () => { const file = input.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { this.toast.show('Choose a background image smaller than 10 MB.'); return; }
+      const url = URL.createObjectURL(file); const image = new Image(); image.onload = () => { if (this.virtualBackgroundUrl) URL.revokeObjectURL(this.virtualBackgroundUrl); this.virtualBackgroundUrl = url; this.virtualBackgroundImage = image; void this.setVideoEffect('virtual-background'); }; image.onerror = () => { URL.revokeObjectURL(url); this.toast.show('Unable to load that background image.'); }; image.src = url;
     }; input.click();
   }
 
@@ -6049,7 +6051,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   toggleCamera(): void {
-    if (this.webinarMode() && !this.isCallModerator()) { window.alert('Only webinar hosts and co-hosts can publish video.'); return; }
+    if (this.webinarMode() && !this.isCallModerator()) { this.toast.show('Only webinar hosts and co-hosts can publish video.'); return; }
     const off = !this.cameraOff();
     this.localMedia?.getVideoTracks().forEach(track => track.enabled = !off);
     if (this.rawCameraTrack) this.rawCameraTrack.enabled = !off;
@@ -6265,7 +6267,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   async createScheduledCall(): Promise<void> {
     const group = this.selectedGroup();
     if (!group || group.privacy === 'self') return;
-    const start = new Date(this.scheduledCallDateTime); if (Number.isNaN(start.getTime()) || start <= new Date()) { window.alert('Choose a future date and time.'); return; }
+    const start = new Date(this.scheduledCallDateTime); if (Number.isNaN(start.getTime()) || start <= new Date()) { this.toast.show('Choose a future date and time.'); return; }
     const title = this.scheduledCallTitle.trim() || `${group.name} ${this.scheduledCallType} call`;
     const end = new Date(start.getTime() + this.scheduledCallDuration * 60 * 1000); const stamp = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
     const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PristaTech//Workspace Chat//EN','BEGIN:VEVENT',`UID:${crypto.randomUUID()}@pristatech`,`DTSTAMP:${stamp(new Date())}`,`DTSTART:${stamp(start)}`,`DTEND:${stamp(end)}`,`SUMMARY:${group.name.replace(/[\n,;]/g, ' ')} meeting`,`DESCRIPTION:Open PristaTech Chat to join ${group.name.replace(/[\n,;]/g, ' ')}`,'END:VEVENT','END:VCALENDAR'].join('\r\n');
@@ -6303,12 +6305,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const images = files.filter(file => file.type.startsWith('image/')).length;
     const videos = files.filter(file => file.type.startsWith('video/')).length;
     const otherFiles = files.length - images - videos;
-    if (images > CHAT_LIMITS.imagesPerAlbum) { window.alert(`You can send up to ${CHAT_LIMITS.imagesPerAlbum} images at once.`); return; }
-    if (videos > CHAT_LIMITS.videosPerAlbum) { window.alert(`You can send up to ${CHAT_LIMITS.videosPerAlbum} videos at once.`); return; }
-    if (otherFiles > CHAT_LIMITS.filesPerAlbum) { window.alert(`You can send up to ${CHAT_LIMITS.filesPerAlbum} files at once.`); return; }
+    if (images > CHAT_LIMITS.imagesPerAlbum) { this.toast.show(`You can send up to ${CHAT_LIMITS.imagesPerAlbum} images at once.`); return; }
+    if (videos > CHAT_LIMITS.videosPerAlbum) { this.toast.show(`You can send up to ${CHAT_LIMITS.videosPerAlbum} videos at once.`); return; }
+    if (otherFiles > CHAT_LIMITS.filesPerAlbum) { this.toast.show(`You can send up to ${CHAT_LIMITS.filesPerAlbum} files at once.`); return; }
     for (const file of files) {
       const validationError = await this.attachmentValidationError(file);
-      if (validationError) { window.alert(`${file.name}: ${validationError}`); return; }
+      if (validationError) { this.toast.show(`${file.name}: ${validationError}`); return; }
     }
     const caption = window.prompt(files.length > 1 ? 'Album caption (optional)' : 'Caption (optional)')?.trim() || undefined;
     const albumId = files.length > 1 ? crypto.randomUUID() : undefined;
@@ -6391,18 +6393,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         encryptedAttachmentMetadata: encryptEndToEnd ? 'v1' : undefined
       }));
       this.upsertMessage(encryptEndToEnd ? { ...message, decryptedBody: caption || file.name, attachmentName: file.name } : message);
-    } catch (error: any) { window.alert(`${navigator.onLine ? 'Unable to upload' : 'Unable to queue'} ${file.name}. ${error?.message || 'Try again.'}`); }
+    } catch (error: any) { this.toast.show(`${navigator.onLine ? 'Unable to upload' : 'Unable to queue'} ${file.name}. ${error?.message || 'Try again.'}`); }
     this.composerToolsOpen.set(false);
   }
 
   shareRichMedia(event: Event, messageType: 'gif' | 'sticker' | 'emoji'): void {
     const input = event.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
     if (!file) return;
-    if (messageType === 'gif' && file.type !== 'image/gif') { window.alert('Choose an animated GIF file.'); return; }
-    if (messageType === 'sticker' && !['image/png', 'image/webp', 'image/gif'].includes(file.type)) { window.alert('Custom stickers must be PNG, WebP, or GIF images.'); return; }
-    if (messageType === 'sticker' && file.size > 5 * 1024 * 1024) { window.alert('Custom stickers cannot exceed 5 MB.'); return; }
-    if (messageType === 'emoji' && !['image/png', 'image/webp', 'image/gif'].includes(file.type)) { window.alert('Custom emoji must be PNG, WebP, or GIF images.'); return; }
-    if (messageType === 'emoji' && file.size > 1024 * 1024) { window.alert('Custom emoji cannot exceed 1 MB.'); return; }
+    if (messageType === 'gif' && file.type !== 'image/gif') { this.toast.show('Choose an animated GIF file.'); return; }
+    if (messageType === 'sticker' && !['image/png', 'image/webp', 'image/gif'].includes(file.type)) { this.toast.show('Custom stickers must be PNG, WebP, or GIF images.'); return; }
+    if (messageType === 'sticker' && file.size > 5 * 1024 * 1024) { this.toast.show('Custom stickers cannot exceed 5 MB.'); return; }
+    if (messageType === 'emoji' && !['image/png', 'image/webp', 'image/gif'].includes(file.type)) { this.toast.show('Custom emoji must be PNG, WebP, or GIF images.'); return; }
+    if (messageType === 'emoji' && file.size > 1024 * 1024) { this.toast.show('Custom emoji cannot exceed 1 MB.'); return; }
     const label = messageType === 'gif' ? 'GIF' : messageType === 'emoji' ? 'Custom emoji' : 'Sticker';
     const caption = window.prompt(`${label} name (optional)`)?.trim() || label;
     this.uploadSharedFile(file, undefined, caption, undefined, messageType);
@@ -6412,16 +6414,16 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const group = this.selectedGroup(); if (!group) return;
     const search = window.prompt(`Search this chat's ${messageType === 'gif' ? 'GIF' : messageType === 'emoji' ? 'custom emoji' : 'sticker'} library (leave blank for recent)`)?.trim(); if (search === undefined) return;
     this.api.getWorkspaceChatMediaLibrary(group.groupId, messageType, search).subscribe({ next: async items => {
-      if (!items.length) { window.alert(`No matching ${messageType}s yet. Upload one to add it to this chat's library.`); return; }
+      if (!items.length) { this.toast.show(`No matching ${messageType}s yet. Upload one to add it to this chat's library.`); return; }
       const choice = Number(window.prompt(`Choose a ${messageType}:\n${items.slice(0, 20).map((item, index) => `${index + 1}. ${item.body || item.attachmentName}`).join('\n')}`, '1'));
       const selected = items[choice - 1]; if (!selected?.attachmentUrl) return;
       try {
         const encryptedBlob = await firstValueFrom(this.api.downloadWorkspaceChatFile(selected.attachmentUrl));
         const decrypted = selected.isEndToEndEncrypted ? await this.chatCrypto.decryptFile(encryptedBlob, selected.encryptedEnvelopes || []) : { blob: encryptedBlob, name: selected.attachmentName || 'attachment', caption: selected.decryptedBody || selected.body };
         await this.uploadSharedFile(new File([decrypted.blob], decrypted.name, { type: decrypted.blob.type }), undefined, decrypted.caption || selected.decryptedBody, undefined, messageType);
-      } catch { window.alert('This media cannot be decrypted on this device. Ask the sender to share it again.'); }
+      } catch { this.toast.show('This media cannot be decrypted on this device. Ask the sender to share it again.'); }
       this.composerToolsOpen.set(false);
-    }, error: () => window.alert(`Unable to search the ${messageType} library.`) });
+    }, error: () => this.toast.show(`Unable to search the ${messageType} library.`) });
   }
 
   async generateAiImage(): Promise<void> {
@@ -6432,11 +6434,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.composerToolsOpen.set(false);
     try {
       const status = await firstValueFrom(this.api.getWorkspaceImageGenerationStatus());
-      if (!status.enabled) { window.alert('AI image generation is not configured by an administrator.'); return; }
+      if (!status.enabled) { this.toast.show('AI image generation is not configured by an administrator.'); return; }
       const blob = await firstValueFrom(this.api.generateWorkspaceImage(group.groupId, prompt, size));
       const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
       this.uploadSharedFile(new File([blob], `ai-image-${Date.now()}.${extension}`, { type: blob.type || 'image/png' }), undefined, prompt.slice(0, 240));
-    } catch { window.alert('The AI image could not be generated. Try a different prompt or contact your administrator.'); }
+    } catch { this.toast.show('The AI image could not be generated. Try a different prompt or contact your administrator.'); }
   }
 
   async editPhoto(event: Event): Promise<void> {
@@ -6445,7 +6447,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const effect = window.prompt('Photo edit: normal, grayscale, sepia, brighter, rotate-left, rotate-right, crop-square, draw, or compress', 'normal')?.trim().toLowerCase();
     if (!effect) return;
     try {
-      const supported = ['normal','grayscale','sepia','brighter','rotate-left','rotate-right','crop-square','draw','compress']; if (!supported.includes(effect)) { window.alert('Choose one of the displayed photo-editing options.'); return; }
+      const supported = ['normal','grayscale','sepia','brighter','rotate-left','rotate-right','crop-square','draw','compress']; if (!supported.includes(effect)) { this.toast.show('Choose one of the displayed photo-editing options.'); return; }
       const bitmap = await createImageBitmap(file); const rotate = effect === 'rotate-left' || effect === 'rotate-right'; const crop = effect === 'crop-square'; const cropSize = Math.min(bitmap.width, bitmap.height);
       const canvas = document.createElement('canvas'); canvas.width = crop ? cropSize : rotate ? bitmap.height : bitmap.width; canvas.height = crop ? cropSize : rotate ? bitmap.width : bitmap.height;
       const context = canvas.getContext('2d'); if (!context) throw new Error('Canvas is unavailable.');
@@ -6461,7 +6463,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Image encoding failed.')), outputType, effect === 'compress' ? .68 : .94));
       const caption = window.prompt('Caption (optional)')?.trim() || undefined;
       this.uploadSharedFile(new File([blob], `edited-${file.name.replace(/\.[^.]+$/, outputType === 'image/png' ? '.png' : '.jpg')}`, { type: outputType }), undefined, caption);
-    } catch { window.alert('This image could not be edited in the browser.'); }
+    } catch { this.toast.show('This image could not be edited in the browser.'); }
   }
 
   async trimVideo(event: Event): Promise<void> {
@@ -6470,9 +6472,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     try {
       await new Promise<void>((resolve, reject) => { video.onloadedmetadata = () => resolve(); video.onerror = () => reject(new Error('Video metadata is unavailable.')); });
       const start = Number(window.prompt(`Trim start in seconds (duration ${video.duration.toFixed(1)}s)`, '0')); const end = Number(window.prompt('Trim end in seconds', String(Math.min(video.duration, Math.max(1, video.duration)) .toFixed(1))));
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > video.duration + .1) { window.alert('Choose a valid start and end within the video duration.'); return; }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > video.duration + .1) { this.toast.show('Choose a valid start and end within the video duration.'); return; }
       const capture = (video as HTMLVideoElement & { captureStream?: () => MediaStream }).captureStream;
-      if (!capture || typeof MediaRecorder === 'undefined') { window.alert('Video trimming is unavailable in this browser.'); return; }
+      if (!capture || typeof MediaRecorder === 'undefined') { this.toast.show('Video trimming is unavailable in this browser.'); return; }
       video.currentTime = start; await new Promise<void>(resolve => { video.onseeked = () => resolve(); });
       const stream = capture.call(video); const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
       const chunks: Blob[] = []; const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
@@ -6481,7 +6483,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       await new Promise<void>(resolve => { const timer = window.setInterval(() => { if (video.currentTime >= end || video.ended) { window.clearInterval(timer); video.pause(); resolve(); } }, 50); });
       recorder.stop(); const blob = await output; stream.getTracks().forEach(track => track.stop()); if (!blob.size) throw new Error('The trimmed video is empty.');
       const caption = window.prompt('Video caption (optional)')?.trim() || undefined; this.uploadSharedFile(new File([blob], `trimmed-${file.name.replace(/\.[^.]+$/, '')}.webm`, { type: blob.type }), undefined, caption);
-    } catch { window.alert('This video could not be trimmed in the browser.'); }
+    } catch { this.toast.show('This video could not be trimmed in the browser.'); }
     finally { video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(sourceUrl); }
   }
 
@@ -6501,29 +6503,29 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       };
       this.voiceRecorder.start(); this.recordingVoice.set(true); this.composerToolsOpen.set(false);
       this.voiceRecordingLimitTimer = setTimeout(() => {
-        if (this.voiceRecorder?.state === 'recording') { this.voiceRecorder.stop(); window.alert('Voice notes are limited to 15 minutes.'); }
+        if (this.voiceRecorder?.state === 'recording') { this.voiceRecorder.stop(); this.toast.show('Voice notes are limited to 15 minutes.'); }
       }, CHAT_LIMITS.voiceSeconds * 1000);
-    } catch { window.alert('Microphone access is required to record a voice note.'); }
+    } catch { this.toast.show('Microphone access is required to record a voice note.'); }
   }
 
   shareLocation(): void {
-    const group = this.selectedGroup(); if (!group || !navigator.geolocation) { window.alert('Location sharing is unavailable on this device.'); return; }
+    const group = this.selectedGroup(); if (!group || !navigator.geolocation) { this.toast.show('Location sharing is unavailable on this device.'); return; }
     navigator.geolocation.getCurrentPosition(position => {
       this.devicePermissions.grant('location');
       const latitude = position.coords.latitude.toFixed(6); const longitude = position.coords.longitude.toFixed(6);
       const url = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
       void this.sendStructuredMessage(group.groupId, 'location', `${latitude}, ${longitude}`, url);
       this.composerToolsOpen.set(false);
-    }, () => window.alert('Allow location access to share your position.'), { enableHighAccuracy: true, timeout: 10000 });
+    }, () => this.toast.show('Allow location access to share your position.'), { enableHighAccuracy: true, timeout: 10000 });
   }
 
   toggleLiveLocation(): void {
     if (this.liveLocationSharing()) { this.stopLiveLocation(); return; }
     const group = this.selectedGroup();
-    if (!group || !navigator.geolocation) { window.alert('Live location is unavailable on this device.'); return; }
+    if (!group || !navigator.geolocation) { this.toast.show('Live location is unavailable on this device.'); return; }
     this.liveLocationGroupId = group.groupId; this.liveLocationMessageId = undefined; this.liveLocationLastUpdate = 0; this.liveLocationCreating = false;
     this.liveLocationWatchId = navigator.geolocation.watchPosition(position => { this.devicePermissions.grant('location'); void this.publishLiveLocation(position); }, () => {
-      this.stopLiveLocation(); window.alert('Allow location access to share your live position.');
+      this.stopLiveLocation(); this.toast.show('Allow location access to share your live position.');
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     this.liveLocationSharing.set(true); this.composerToolsOpen.set(false);
   }
@@ -6552,13 +6554,13 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
           const message = await firstValueFrom(this.api.updateWorkspaceChatMessage(this.liveLocationMessageId, body, attachmentUrl));
           this.upsertMessage(message);
         }
-      } catch { this.stopLiveLocation(); window.alert('The live location could not be updated. Start sharing again.'); }
+      } catch { this.stopLiveLocation(); this.toast.show('The live location could not be updated. Start sharing again.'); }
     } else if (!this.liveLocationCreating) {
       this.liveLocationCreating = true;
       try {
         const message = await this.sendStructuredMessage(groupId, 'location', body, attachmentUrl, undefined, { expiresAtUtc: new Date(now + 60 * 60 * 1000).toISOString() });
         this.liveLocationMessageId = message?.id; this.liveLocationCreating = false;
-      } catch { this.liveLocationCreating = false; this.stopLiveLocation(); window.alert('Unable to start live-location sharing.'); }
+      } catch { this.liveLocationCreating = false; this.stopLiveLocation(); this.toast.show('Unable to start live-location sharing.'); }
     }
   }
 
@@ -6571,7 +6573,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         let permission = await Contacts.checkPermissions();
         if (permission.contacts === 'prompt' || permission.contacts === 'prompt-with-rationale') permission = await Contacts.requestPermissions();
         if (permission.contacts !== 'granted' && permission.contacts !== 'limited') {
-          window.alert('Contacts permission is required to choose an address-book contact.');
+          this.toast.show('Contacts permission is required to choose an address-book contact.');
           return;
         }
         this.devicePermissions.grant('contacts');
@@ -6586,10 +6588,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
           || contact.emails?.find(item => item.isPrimary)?.address?.trim()
           || contact.emails?.find(item => item.address?.trim())?.address?.trim()
           || '';
-        if (!detail) { window.alert('The selected contact has no phone number or email address.'); return; }
+        if (!detail) { this.toast.show('The selected contact has no phone number or email address.'); return; }
       } catch (error) {
         if ((error as { message?: string })?.message?.toLowerCase().includes('cancel')) return;
-        window.alert('Unable to open contacts. You can enter the contact manually in the web app.');
+        this.toast.show('Unable to open contacts. You can enter the contact manually in the web app.');
         return;
       }
     } else {
@@ -6603,9 +6605,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   shareCloudDocument(): void {
     const group = this.selectedGroup(); if (!group) return;
     const url = window.prompt('Paste a OneDrive, SharePoint, or Google Drive sharing link')?.trim(); if (!url) return;
-    let parsed: URL; try { parsed = new URL(url); } catch { window.alert('Enter a valid sharing link.'); return; }
+    let parsed: URL; try { parsed = new URL(url); } catch { this.toast.show('Enter a valid sharing link.'); return; }
     const host = parsed.hostname.toLowerCase(); const allowed = ['drive.google.com','docs.google.com','1drv.ms','onedrive.live.com','www.onedrive.com'].includes(host) || host.endsWith('.sharepoint.com');
-    if (parsed.protocol !== 'https:' || !allowed) { window.alert('Use an HTTPS sharing link from OneDrive, SharePoint, or Google Drive.'); return; }
+    if (parsed.protocol !== 'https:' || !allowed) { this.toast.show('Use an HTTPS sharing link from OneDrive, SharePoint, or Google Drive.'); return; }
     const title = window.prompt('Document title', decodeURIComponent(parsed.pathname.split('/').filter(Boolean).at(-1) || 'Cloud document'))?.trim(); if (!title) return;
     void this.sendStructuredMessage(group.groupId, 'cloud', title, parsed.toString(), host); this.composerToolsOpen.set(false);
   }
@@ -6613,8 +6615,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   shareExternalApp(): void {
     const group = this.selectedGroup(); if (!group) return;
     const url = window.prompt('Paste a public HTTPS link from Power BI, CRM, ERP, Jira, or another connected app')?.trim(); if (!url) return;
-    let parsed: URL; try { parsed = new URL(url); } catch { window.alert('Enter a valid application link.'); return; }
-    if (parsed.protocol !== 'https:' || ['localhost','127.0.0.1','::1'].includes(parsed.hostname) || parsed.hostname.endsWith('.local')) { window.alert('Use a public HTTPS application link.'); return; }
+    let parsed: URL; try { parsed = new URL(url); } catch { this.toast.show('Enter a valid application link.'); return; }
+    if (parsed.protocol !== 'https:' || ['localhost','127.0.0.1','::1'].includes(parsed.hostname) || parsed.hostname.endsWith('.local')) { this.toast.show('Use a public HTTPS application link.'); return; }
     const title = window.prompt('Integration card title', parsed.hostname)?.trim(); if (!title) return;
     void this.sendStructuredMessage(group.groupId, 'app', title, parsed.toString(), parsed.hostname); this.composerToolsOpen.set(false);
   }
@@ -6629,14 +6631,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.upsertMessage(readable);
       return readable;
     } catch (error: any) {
-      window.alert(this.chatSendErrorMessage(error) || 'This content could not be saved.');
+      this.toast.show(this.chatSendErrorMessage(error) || 'This content could not be saved.');
       return undefined;
     }
   }
 
   createPoll(): void {
     const groupId = this.selectedGroup()?.groupId; if (!groupId) return;
-    if (!this.canCreatePolls()) { window.alert('Only group administrators can create polls in this conversation.'); return; }
+    if (!this.canCreatePolls()) { this.toast.show('Only group administrators can create polls in this conversation.'); return; }
     this.createPollForGroup(groupId, false);
   }
 
@@ -6670,7 +6672,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const requestOptions = encryptedEnvelopes?.length ? options.map((_, index) => `Option ${index + 1}`) : options;
       const message = await firstValueFrom(this.api.createWorkspaceChatPoll(group.groupId, requestQuestion, requestOptions, false, encryptedEnvelopes));
       this.upsertMessage(encryptedEnvelopes?.length && message.poll ? { ...message, decryptedBody: question, poll: { ...message.poll, question, options: message.poll.options.map((option, index) => ({ ...option, text: options[index] || option.text })) } } : message);
-    } catch (error: any) { window.alert(this.chatSendErrorMessage(error) || 'The approval could not be saved.'); }
+    } catch (error: any) { this.toast.show(this.chatSendErrorMessage(error) || 'The approval could not be saved.'); }
     this.composerToolsOpen.set(false);
   }
 
@@ -6694,12 +6696,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const description = window.prompt('Task description (optional)')?.trim() || undefined;
     const due = window.prompt('Due date and time (optional, for example 2026-08-03 15:00)')?.trim();
     const parsedDue = due ? new Date(due) : undefined;
-    if (parsedDue && Number.isNaN(parsedDue.getTime())) { window.alert('Enter a valid due date and time.'); return; }
+    if (parsedDue && Number.isNaN(parsedDue.getTime())) { this.toast.show('Enter a valid due date and time.'); return; }
     try {
       const encryptedEnvelopes = await this.protectedEnvelopePayload(group.groupId, { kind: 'task', title, description });
       const message = await firstValueFrom(this.api.createWorkspaceChatTask(group.groupId, encryptedEnvelopes?.length ? 'Encrypted task' : title, encryptedEnvelopes?.length ? undefined : description, parsedDue?.toISOString(), encryptedEnvelopes));
       this.upsertMessage(encryptedEnvelopes?.length && message.task ? { ...message, decryptedBody: title, task: { ...message.task, title, description } } : message);
-    } catch (error: any) { window.alert(this.chatSendErrorMessage(error) || 'The task could not be saved.'); }
+    } catch (error: any) { this.toast.show(this.chatSendErrorMessage(error) || 'The task could not be saved.'); }
     this.composerToolsOpen.set(false);
   }
 
@@ -6775,7 +6777,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       const preview: AttachmentPreview = { message, url, kind, safeUrl: kind === 'pdf' ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : undefined };
       this.attachmentPreview.set(preview);
       if (kind === 'text') void blob.text().then(text => { if (this.attachmentPreview()?.url === url) this.attachmentPreview.set({ ...preview, text: text.slice(0, 500000) }); });
-    }, error: () => window.alert('Unable to load this attachment securely.') });
+    }, error: () => this.toast.show('Unable to load this attachment securely.') });
     this.selectedMessageId.set(null);
   }
 
@@ -6800,8 +6802,8 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   showVersionHistory(message: WorkspaceChatMessage): void {
     this.api.getWorkspaceChatFileVersions(message.id).subscribe({ next: versions => {
-      window.alert(`Version history — ${message.attachmentName || message.body}\n\n${versions.map(version => `v${version.fileVersion || 1} · ${version.senderName} · ${new Date(version.sentAtUtc).toLocaleString()}`).join('\n')}`);
-    }, error: () => window.alert('Unable to load version history.') });
+      this.toast.show(`Version history — ${message.attachmentName || message.body}\n\n${versions.map(version => `v${version.fileVersion || 1} · ${version.senderName} · ${new Date(version.sentAtUtc).toLocaleString()}`).join('\n')}`);
+    }, error: () => this.toast.show('Unable to load version history.') });
     this.selectedMessageId.set(null);
   }
 
@@ -7157,11 +7159,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   scheduleDraftMessage(): void {
     const group = this.selectedGroup(); const body = this.draft.trim();
-    if (!group || !body) { window.alert('Type the message before scheduling it.'); return; }
+    if (!group || !body) { this.toast.show('Type the message before scheduling it.'); return; }
     if (!this.validateTextMessage(body)) return;
     const value = window.prompt('Send date and time (for example 2026-08-03 15:00)')?.trim(); if (!value) return;
     const scheduled = new Date(value);
-    if (Number.isNaN(scheduled.getTime()) || scheduled <= new Date()) { window.alert('Choose a valid future date and time.'); return; }
+    if (Number.isNaN(scheduled.getTime()) || scheduled <= new Date()) { this.toast.show('Choose a valid future date and time.'); return; }
     this.clearComposer(); this.composerToolsOpen.set(false);
     const reply = this.replyingTo(); this.replyingTo.set(null); this.saveCurrentDraft();
     void this.dispatchTextMessage(group, body, reply?.id, () => { this.restoreComposer(body); this.replyingTo.set(reply || null); this.saveCurrentDraft(); }, { scheduledForUtc: scheduled.toISOString() });
@@ -7169,7 +7171,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   sendSilentMessage(): void {
     const group = this.selectedGroup(); const body = this.draft.trim();
-    if (!group || !body) { window.alert('Type the message before sending it silently.'); return; }
+    if (!group || !body) { this.toast.show('Type the message before sending it silently.'); return; }
     if (!this.validateTextMessage(body)) return;
     this.clearComposer(); this.composerToolsOpen.set(false);
     const reply = this.replyingTo(); this.replyingTo.set(null); this.saveCurrentDraft();
@@ -7246,7 +7248,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     } catch (error: any) {
       restore();
       const message = this.chatSendErrorMessage(error);
-      if (inlineError) this.composerSendError.set(message); else window.alert(message);
+      if (inlineError) this.composerSendError.set(message); else this.toast.show(message);
       return false;
     }
   }
@@ -7254,12 +7256,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private validateTextMessage(body: string): boolean {
     const maximum = this.messageLimit(body);
     if (this.messageCharacterCount(body) > maximum) {
-      window.alert(`${maximum === CHAT_LIMITS.emojiCharacters ? 'Emoji-only messages' : 'Messages'} can contain up to ${maximum.toLocaleString()} characters.`);
+      this.toast.show(`${maximum === CHAT_LIMITS.emojiCharacters ? 'Emoji-only messages' : 'Messages'} can contain up to ${maximum.toLocaleString()} characters.`);
       return false;
     }
     const group = this.selectedGroup();
     if (group?.privacy !== 'direct' && !group?.canManageMembers && this.mentionsEveryone(body) && this.chatPermissions().mentionEveryone !== 'all-members') {
-      window.alert('Only group administrators can mention everyone in this chat.');
+      this.toast.show('Only group administrators can mention everyone in this chat.');
       return false;
     }
     return true;
@@ -7327,7 +7329,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private writeOfflineOutbox(messages: OfflineChatMessage[]): void {
     const retained = messages.slice(-100);
-    try { localStorage.setItem('workspace-chat-offline-outbox', JSON.stringify(retained)); } catch { window.alert('This browser could not save the offline message. Copy it before leaving this page.'); }
+    try { localStorage.setItem('workspace-chat-offline-outbox', JSON.stringify(retained)); } catch { this.toast.show('This browser could not save the offline message. Copy it before leaving this page.'); }
     this.refreshOfflineCount();
   }
 
