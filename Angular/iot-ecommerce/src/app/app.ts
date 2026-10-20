@@ -18,10 +18,11 @@ import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from './core/native-push.service';
 import { CmsRegionHostComponent } from './shared/cms-region-host.component';
+import { ComboOfferBannerComponent } from './shared/combo-offer-banner.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, ConfirmDialogComponent, CmsRegionHostComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastComponent, ConfirmDialogComponent, CmsRegionHostComponent, ComboOfferBannerComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -552,6 +553,22 @@ export class App implements OnDestroy {
   get isHomeRoute(): boolean {
     const path = this.router.url.split('?')[0].split('#')[0];
     return path === '/' || path === '';
+  }
+
+  /**
+   * Pages with a contextual offer surface keep their local placement. Every
+   * other page that uses the standard site chrome gets the shared offer
+   * section near the end of its content.
+   */
+  get showShellOfferBanner(): boolean {
+    if (this.hideChromeLayout) return false;
+
+    const path = this.router.url.split('?')[0].split('#')[0];
+    if (path === '/' || path === '' || path === '/categories' || path === '/products') return false;
+    if (path.startsWith('/combo-offers/')) return false;
+
+    // Product detail pages already render product-specific combo offers.
+    return path === '/products/compare' || !/^\/products\/[^/]+$/.test(path);
   }
 
   get isMyAppsRoute(): boolean {

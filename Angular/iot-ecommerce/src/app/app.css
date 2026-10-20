@@ -3161,3 +3161,14 @@
   color: #000 !important;
   text-shadow: none !important;
 }
+.global-offer-section {
+  width: 100%;
+  padding: 0 clamp(.75rem, 2.5vw, 2rem);
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .global-offer-section {
+    padding: 0;
+  }
+}

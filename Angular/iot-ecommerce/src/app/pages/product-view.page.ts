@@ -12,6 +12,7 @@ import { ToastService } from '../core/toast.service';
 import { WishlistService } from '../core/wishlist.service';
 import { AuthService } from '../core/auth.service';
 import { productLogoImageSrc, productPreviewImageSources, toImageDataUrl } from '../core/image-data-url';
+import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
 type SoftwarePlanCard = {
   productPlanId?: number;
@@ -33,7 +34,7 @@ type SoftwarePlanCard = {
 @Component({
   selector: 'app-product-view-page',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, FormsModule],
+  imports: [CurrencyPipe, DatePipe, FormsModule, ComboOfferBannerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="view-shell">
@@ -446,7 +447,7 @@ type SoftwarePlanCard = {
             </div>
           }
 
-          @if (!isFromAdmin() && visibleComboOffers().length) {
+          @if (!isFromAdmin() && comboOffersLoaded() && visibleComboOffers().length) {
             <section class="combo-offers" aria-label="Hardware and software combo offers">
               <div class="combo-heading">
                 <span class="combo-badge">COMBO OFFER</span>
@@ -502,6 +503,8 @@ type SoftwarePlanCard = {
                 </div>
               }
             </section>
+          } @else if (!isFromAdmin() && comboOffersLoaded() && product(); as currentProduct) {
+            <app-combo-offer-banner returnFrom="products" [productIds]="[currentProduct.productId]" />
           }
 
           <div class="section similar-section">
@@ -1306,6 +1309,7 @@ export class ProductViewPageComponent implements OnDestroy {
   readonly softwarePlans = signal<ProductPlan[]>([]);
   readonly now = signal(Date.now());
   readonly comboOffers = signal<ComboOffer[]>([]);
+  readonly comboOffersLoaded = signal(false);
   readonly selectedComboIndex = signal(0);
   readonly activeComboOfferId = signal<number | null>(null);
   readonly visibleComboOffers = computed(() => this.comboOffers().filter(offer => offer.isActive &&
@@ -1431,6 +1435,7 @@ export class ProductViewPageComponent implements OnDestroy {
 
   private loadProductDetails(id: number): void {
     this.selectedComboIndex.set(0);
+    this.comboOffersLoaded.set(false);
     if (!Number.isFinite(id) || id <= 0) {
       this.product.set(null);
       this.comboOffers.set([]);
@@ -1454,11 +1459,14 @@ export class ProductViewPageComponent implements OnDestroy {
           this.api.getComboOffers(hardwareId, softwareId).subscribe({
             next: offers => {
               this.comboOffers.set(offers);
+              this.comboOffersLoaded.set(true);
               const linkedIndex = this.visibleComboOffers().findIndex(offer => offer.id === this.activeComboOfferId());
               this.selectedComboIndex.set(Math.max(0, linkedIndex));
             },
-            error: () => this.comboOffers.set([])
+            error: () => { this.comboOffers.set([]); this.comboOffersLoaded.set(true); }
           });
+        } else {
+          this.comboOffersLoaded.set(true);
         }
         this.updateProductMetadata(product);
         this.loadSoftwarePlans(product);
@@ -1471,6 +1479,7 @@ export class ProductViewPageComponent implements OnDestroy {
       },
       error: () => {
         this.product.set(null);
+        this.comboOffersLoaded.set(true);
         this.softwarePlans.set([]);
         this.stopAutoSlide();
         this.loading.set(false);

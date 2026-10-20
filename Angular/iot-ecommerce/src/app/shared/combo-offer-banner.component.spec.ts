@@ -37,4 +37,22 @@ describe('ComboOfferBannerComponent carousel', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.combo-offer-card').textContent).toContain('First bundle');
   });
+
+  it('keeps the offer section visible when there are no active offers', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ComboOfferBannerComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ApiService, useValue: { getComboOffers: () => of([]) } }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ComboOfferBannerComponent);
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.combo-banner')).toBeTruthy();
+    expect(root.querySelector('.empty-offer-card')?.textContent).toContain('Fresh offers are on the way');
+    expect(root.querySelector<HTMLAnchorElement>('.empty-offer-card a')?.getAttribute('href')).toBe('/categories');
+  });
 });

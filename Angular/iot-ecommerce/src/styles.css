@@ -841,7 +841,8 @@ a:focus-visible {
   border-radius: 1.25rem !important;
   box-shadow: 0 22px 48px rgba(18,35,64,.28), 0 5px 14px rgba(18,35,64,.16) !important;
 }
-.content-shell app-combo-offer-banner article.combo-offer-card {
+.content-shell app-combo-offer-banner article.combo-offer-card,
+.content-shell app-combo-offer-banner article.empty-offer-card {
   background: linear-gradient(145deg, rgba(255,255,255,.17), rgba(255,255,255,.08)) !important;
   border: 1px solid rgba(255,255,255,.28) !important;
   border-radius: 1rem !important;

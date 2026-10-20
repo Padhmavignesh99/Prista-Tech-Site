@@ -68,9 +68,7 @@ type ProductSectionId =
           </div>
            <nav class="products-subnav" aria-label="Product sections">
              @if (categoryOnly()) {
-               @if (hasCategoryComboOffers()) {
-                 <a href="#combo-offers" class="subnav-link" data-section="combo-offers" [class.active]="activeSectionId() === 'combo-offers'" (click)="scrollToSection('combo-offers');$event.preventDefault()">Combo Offer</a>
-               }
+               <a href="#combo-offers" class="subnav-link" data-section="combo-offers" [class.active]="activeSectionId() === 'combo-offers'" (click)="scrollToSection('combo-offers');$event.preventDefault()">Combo Offer</a>
                @if (hasCategoryProducts()) {
                  <a href="#product-list" class="subnav-link" data-section="product-list" [class.active]="activeSectionId() === 'product-list'" (click)="scrollToSection('product-list');$event.preventDefault()">Product List <b>{{ filteredProducts().length }}</b></a>
                }
@@ -101,7 +99,7 @@ type ProductSectionId =
       </div>
 
       @if (categoryOnly()) {
-        <section id="combo-offers" class="combo-tab-section" [class.visible]="hasCategoryComboOffers()" aria-labelledby="combo-offers-title">
+        <section id="combo-offers" class="combo-tab-section visible" aria-labelledby="combo-offers-title">
           <h3 id="combo-offers-title" class="section-title">Combo Offer</h3>
           <app-combo-offer-banner returnFrom="products" [productIds]="categoryProductIds()" (visibleChange)="onCategoryComboVisibility($event)" />
         </section>

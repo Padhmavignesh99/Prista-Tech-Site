@@ -37,6 +37,22 @@ describe('App', () => {
     expect(compiled.querySelector('.brand span')?.textContent).toContain('PristaTech');
   });
 
+  it('adds the shared offer section to standard pages without duplicating page-specific offers', () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const url = vi.spyOn(router, 'url', 'get');
+
+    url.mockReturnValue('/contact');
+    fixture.detectChanges();
+    expect(fixture.componentInstance.showShellOfferBanner).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.global-offer-section app-combo-offer-banner')).toBeTruthy();
+
+    for (const route of ['/', '/categories?type=software', '/products', '/products/42']) {
+      url.mockReturnValue(route);
+      expect(fixture.componentInstance.showShellOfferBanner).toBe(false);
+    }
+  });
+
   it('routes the company brand to My Group while a group account is active', () => {
     const fixture = TestBed.createComponent(App);
     fixture.componentInstance.accountContext.selectGroup({ groupId: 7, isActive: true } as GroupItem);
