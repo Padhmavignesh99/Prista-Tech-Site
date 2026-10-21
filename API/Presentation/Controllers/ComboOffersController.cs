@@ -38,6 +38,7 @@ public sealed class ComboOffersController(AppDbContext db) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Get([FromQuery] int? hardwareProductId, [FromQuery] int? softwareProductId,
         [FromQuery] bool includeInactive, CancellationToken cancellationToken)
     {
@@ -106,8 +107,8 @@ public sealed class ComboOffersController(AppDbContext db) : ControllerBase
             x.Product.IsActive == true && x.Product.IsApp == true).ToListAsync(cancellationToken);
         if (hardware.Count != hardwareIds.Length || plans.Count != planIds.Length)
             return BadRequest("Every selected item must be an active hardware product or active individual or group software plan.");
-        if (plans.Select(x => x.ProductId).Distinct().Count() != plans.Count)
-            return BadRequest("Choose only one plan for each software product in a combo.");
+        if (plans.GroupBy(x => new { x.ProductId, x.PlanType }).Any(group => group.Count() > 1))
+            return BadRequest("Choose no more than one Individual plan and one Group plan for each software product.");
         var offer = id.HasValue
             ? await db.ComboOffers.Include(x => x.HardwareItems).Include(x => x.SoftwareItems).FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             : new ComboOffer();
@@ -139,7 +140,11 @@ public sealed class ComboOffersController(AppDbContext db) : ControllerBase
             offer.Code = $"COMBO-{offer.Id}";
             await db.SaveChangesAsync(cancellationToken);
         }
-        return Ok(new { offer.Id, offer.Title, offer.Code });
+        var saved = await db.ComboOffers.AsNoTracking()
+            .Include(x => x.HardwareItems).ThenInclude(x => x.Product)
+            .Include(x => x.SoftwareItems).ThenInclude(x => x.ProductPlan).ThenInclude(x => x.Product)
+            .SingleAsync(x => x.Id == offer.Id, cancellationToken);
+        return Ok(ToResponse(saved));
     }
 
     private static object ToResponse(ComboOffer offer)

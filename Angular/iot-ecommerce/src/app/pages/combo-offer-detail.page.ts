@@ -58,7 +58,7 @@ import { WishlistService } from '../core/wishlist.service';
               <div><span>Hardware</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
             }
             @for (item of activeOffer.softwareItems || []; track item.productPlanId) {
-              <div><span>Software · {{ item.durationInMonths }} months · {{ item.planType || 'Individual' }} plan</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
+              <div><span>Software plan · {{ item.durationInMonths }} months</span><strong>{{ item.title }}</strong><b>{{ item.price | currency:'INR' }}</b></div>
             }
           </div>
         }
@@ -88,7 +88,7 @@ import { WishlistService } from '../core/wishlist.service';
                 <img [src]="logo(entry.product)" [alt]="entry.product.title" />
                 <div><h2>{{ entry.product.title }}</h2><span>{{ entry.product.productCategoryName }}</span></div>
               </div>
-              <div class="plan-pill">{{ entry.item.durationInMonths }} month {{ (entry.item.planType || 'Individual').toLowerCase() }} plan</div>
+              <div class="plan-pill">{{ entry.item.durationInMonths }} month software plan</div>
               <p class="component-price">{{ entry.item.price | currency:'INR' }}@if (entry.item.noOfLicensesAssigned) { · {{ entry.item.noOfLicensesAssigned }} licenses }</p>
               <p class="lead">{{ entry.product.shortDescription || entry.product.productDescription || entry.product.whatisit }}</p>
               @if (entry.item.planPoints.length) {
@@ -227,7 +227,11 @@ export class ComboOfferDetailPageComponent implements OnInit, OnDestroy {
   goBack(): void { this.location.back(); }
   logo(product: Product): string { return productLogoImageSrc(product, '/nav-logo.svg'); }
   comboPrice(offer: ComboOffer): number { return (Number(offer.hardwarePrice) + Number(offer.softwarePrice)) * (1 - Number(offer.discountPercent || 0) / 100); }
-  componentCount(offer: ComboOffer): number { return (offer.hardwareItems?.length || 1) + (offer.softwareItems?.length || 1); }
+  componentCount(offer: ComboOffer): number {
+    const hardwareCount = new Set(offer.hardwareItems?.length ? offer.hardwareItems.map(item => item.productId) : [offer.hardwareProductId]).size;
+    const softwareCount = new Set(offer.softwareItems?.length ? offer.softwareItems.map(item => item.productId) : [offer.softwareProductId]).size;
+    return hardwareCount + softwareCount;
+  }
   saving(offer: ComboOffer): number { return Number(offer.hardwarePrice) + Number(offer.softwarePrice) - this.comboPrice(offer); }
   isInWishlist(id: number): boolean { return this.wishlist.items().some(item => item.comboOfferId === id); }
 

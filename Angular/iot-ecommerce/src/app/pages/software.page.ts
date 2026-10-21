@@ -63,7 +63,7 @@ type ReleaseSlide =
                     <div class="release-left">
                       <div class="release-kicker">Hardware + software bundle</div>
                       <div class="release-title combo-title"><span>{{ slide.offer.title || 'Combo Offer' }}</span></div>
-                      <div class="combo-parts"><span>{{ slide.offer.hardwareItems?.length || 1 }} hardware</span><b>+</b><span>{{ slide.offer.softwareItems?.length || 1 }} software</span><span>{{ slide.offer.softwareItems?.[0]?.durationInMonths || slide.offer.durationInMonths }} month {{ (slide.offer.softwareItems?.[0]?.planType || slide.offer.planType || 'Individual').toLowerCase() }} plan</span></div>
+                      <div class="combo-parts"><span>{{ slide.offer.hardwareItems?.length || 1 }} hardware</span><b>+</b><span>{{ comboSoftwareProductCount(slide.offer) }} software</span><span>{{ comboPlanCount(slide.offer) }} {{ comboPlanCount(slide.offer) === 1 ? 'plan' : 'plans' }} included</span></div>
                       <div class="offer-price"><del>{{ comboRegularPrice(slide.offer) | currency:'INR' }}</del><strong>{{ comboPrice(slide.offer) | currency:'INR' }}</strong></div>
                       @if (slide.offer.discountPercent) { <div class="combo-saving">Save {{ slide.offer.discountPercent }}%</div> }
                       <div class="offer-time">Ends in {{ comboTimeRemaining(slide.offer) }}</div>
@@ -840,6 +840,12 @@ export class SoftwarePageComponent implements OnInit, OnDestroy {
   comboRegularPrice(offer: ComboOffer): number {
     return Number(offer.hardwarePrice) + Number(offer.softwarePrice);
   }
+
+  comboSoftwareProductCount(offer: ComboOffer): number {
+    return new Set((offer.softwareItems?.length ? offer.softwareItems.map(item => item.productId) : [offer.softwareProductId])).size;
+  }
+
+  comboPlanCount(offer: ComboOffer): number { return offer.softwareItems?.length || 1; }
 
   comboPrice(offer: ComboOffer): number {
     return this.comboRegularPrice(offer) * (1 - Number(offer.discountPercent || 0) / 100);

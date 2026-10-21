@@ -1,5 +1,5 @@
-<section class="my-apps-page">
-  @if (showAccountBreadcrumb()) {
+<section class="my-apps-page" [class.empty-state]="isLoggedIn() && showEmptyState()">
+  @if (showAccountBreadcrumb() && !showEmptyState()) {
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/account">Account</a><span>/</span><strong>My Apps</strong>
     </nav>
@@ -10,6 +10,19 @@
       <h2>Login to view your apps</h2>
       <p>Sign in to see your assigned apps, group apps, and license details here.</p>
       <a class="primary-button" routerLink="/login" [queryParams]="{ returnUrl: '/my-apps' }">Go to Login</a>
+    </div>
+  } @else if (showEmptyState()) {
+    <div class="apps-empty-view">
+      @if (accountContext.isGroupAccount()) {
+        <p class="visually-hidden" role="status">{{ emptyTitle() }}. {{ emptyMessage() }}</p>
+      } @else {
+        <div class="apps-empty-card">
+          <div class="apps-empty-icon" aria-hidden="true"><i>apps</i></div>
+          <h1>{{ emptyTitle() }}</h1>
+          <p>{{ emptyMessage() }}</p>
+          <a class="browse-apps-button" routerLink="/software">Browse Apps</a>
+        </div>
+      }
     </div>
   } @else {
     <header class="page-heading">
@@ -43,8 +56,6 @@
       <div class="empty" aria-live="polite"><h2>Loading group apps...</h2><p>Checking the licenses assigned to your account.</p></div>
     } @else if (accountContext.isGroupAccount() && apps.groupAppsError()) {
       <div class="empty" role="alert"><h2>Unable to load group apps</h2><p>{{ apps.groupAppsError() }}</p><button type="button" class="primary-button" (click)="reloadGroupApps()">Try again</button></div>
-    } @else if (installedApps().length === 0) {
-      <div class="empty"><h2>{{ emptyTitle() }}</h2><p>{{ emptyMessage() }}</p><a class="primary-button" routerLink="/software">Go to Prista Apps</a></div>
     } @else if (filteredApps().length === 0) {
       <div class="empty"><h2>No matching apps</h2><p>Try another search or plan filter.</p><button type="button" class="primary-button" (click)="resetFilters()">Clear filters</button></div>
     } @else {

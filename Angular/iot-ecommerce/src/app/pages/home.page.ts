@@ -95,8 +95,8 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
     }
     <div class="home-content">
       <section class="tech-render special-offers-section">
-        <p class="banner-label">special offer</p>
-        <app-combo-offer-banner returnFrom="home" />
+        @if (hasComboOffers()) { <p class="banner-label">special offer</p> }
+        <app-combo-offer-banner returnFrom="home" (visibleChange)="hasComboOffers.set($event)" />
         @if (smallBannerProduct(); as smallBanner) {
           <figure
             class="small-banner-card"
@@ -762,6 +762,7 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
     return this.newsImagePool[index % this.newsImagePool.length];
   });
   readonly smallBannerProduct = computed(() => this.smallBannerProducts()[0] ?? null);
+  readonly hasComboOffers = signal(false);
 
   private autoSlideTimer: ReturnType<typeof setInterval> | null = null;
   private newsRefreshTimer: ReturnType<typeof setInterval> | null = null;

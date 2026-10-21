@@ -61,6 +61,9 @@ export class MyAppsPageComponent implements OnInit {
   readonly emptyMessage = computed(() => this.accountContext.isGroupAccount()
     ? 'Apps assigned to this group will appear here.'
     : 'Add apps from the Prista Apps page and they will appear here.');
+  readonly showEmptyState = computed(() => this.installedApps().length === 0
+    && (!this.accountContext.isGroupAccount()
+      || (!this.apps.groupAppsLoading() && !this.apps.groupAppsError())));
 
   ngOnInit(): void {
     this.route.queryParamMap.subscribe(params => this.showAccountBreadcrumb.set(params.get('from') === 'account'));

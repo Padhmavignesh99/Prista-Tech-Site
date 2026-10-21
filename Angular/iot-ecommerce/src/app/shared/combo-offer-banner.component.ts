@@ -9,12 +9,12 @@ import { ComboOffer } from '../core/models';
   standalone: true,
   imports: [CurrencyPipe, DatePipe, RouterLink],
   template: `
-    @if (!loading()) {
-      <section class="combo-banner" [class.no-active-offers]="!visibleOffers().length" aria-label="Hardware and software combo offers">
+    @if (!loading() && visibleOffers().length) {
+      <section class="combo-banner" aria-label="Hardware and software combo offers">
         <div class="banner-copy">
-          <span class="eyebrow">{{ visibleOffers().length ? 'LIMITED TIME' : 'PRISTATECH OFFERS' }}</span>
+          <span class="eyebrow">LIMITED TIME</span>
           <h2>Combo Offers</h2>
-          <p>{{ visibleOffers().length ? 'Pair the right device with the software plan built for it.' : 'Hardware and software bundles designed to work better together.' }}</p>
+          <p>Pair the right device with the software plan built for it.</p>
           @if (visibleOffers().length > 1) {
             <div class="carousel-controls" aria-label="Combo offer carousel controls">
               <button type="button" (click)="scrollOffers(-1)" aria-label="Previous combo offer">‹</button>
@@ -23,44 +23,33 @@ import { ComboOffer } from '../core/models';
             </div>
           }
         </div>
-        @if (visibleOffers().length) {
-          <div class="offer-list" aria-live="polite">
-            @for (offer of visibleOffers(); track offer.id; let index = $index) {
-              @if (index === activeIndex()) {
-                <article class="combo-offer-card">
-                  <strong>{{ offer.title || 'Combo Offer' }}</strong>
-                  <div class="names">
-                    <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.hardwareItems?.length || 1 }} hardware</a>
-                    <span>+</span>
-                    <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.softwareItems?.length || 1 }} software</a>
-                  </div>
-                  <span class="duration">ID: {{ offer.code || ('COMBO-' + offer.id) }}</span>
-                  <div class="parts"><span>Hardware {{ offer.hardwarePrice | currency:'INR' }} once</span><span>Software {{ offer.softwarePrice | currency:'INR' }} for the plan</span></div>
-                  <div class="price"><strong>{{ total(offer) | currency:'INR' }}</strong><span>total</span></div>
-                  <span class="ends">Ends {{ offer.offerEndUtc | date:'medium' }}</span>
-                  @if (offer.discountPercent) { <span class="saving">Save {{ offer.discountPercent }}%</span> }
-                  <a class="view-combo" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">View full combo details</a>
-                </article>
+        <div class="offer-list" aria-live="polite">
+          @for (offer of visibleOffers(); track offer.id; let index = $index) {
+            @if (index === activeIndex()) {
+              <article class="combo-offer-card">
+                <strong>{{ offer.title || 'Combo Offer' }}</strong>
+                <div class="names">
+                  <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ offer.hardwareItems?.length || 1 }} hardware</a>
+                  <span>+</span>
+                  <a class="product-link" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">{{ softwareProductCount(offer) }} software · {{ softwarePlanCount(offer) }} {{ softwarePlanCount(offer) === 1 ? 'plan' : 'plans' }}</a>
+                </div>
+                <span class="duration">ID: {{ offer.code || ('COMBO-' + offer.id) }}</span>
+                <div class="parts"><span>Hardware {{ offer.hardwarePrice | currency:'INR' }} once</span><span>Software {{ offer.softwarePrice | currency:'INR' }} for the plan</span></div>
+                <div class="price"><strong>{{ total(offer) | currency:'INR' }}</strong><span>total</span></div>
+                <span class="ends">Ends {{ offer.offerEndUtc | date:'medium' }}</span>
+                @if (offer.discountPercent) { <span class="saving">Save {{ offer.discountPercent }}%</span> }
+                <a class="view-combo" [routerLink]="['/combo-offers', offer.id]" [queryParams]="detailParams()">View full combo details</a>
+              </article>
+            }
+          }
+          @if (visibleOffers().length > 1) {
+            <div class="carousel-dots" aria-label="Choose a combo offer">
+              @for (offer of visibleOffers(); track offer.id; let index = $index) {
+                <button type="button" [class.active]="index === activeIndex()" (click)="goToOffer(index)" [attr.aria-label]="'Show combo offer ' + (index + 1)" [attr.aria-current]="index === activeIndex() ? 'true' : null"></button>
               }
-            }
-            @if (visibleOffers().length > 1) {
-              <div class="carousel-dots" aria-label="Choose a combo offer">
-                @for (offer of visibleOffers(); track offer.id; let index = $index) {
-                  <button type="button" [class.active]="index === activeIndex()" (click)="goToOffer(index)" [attr.aria-label]="'Show combo offer ' + (index + 1)" [attr.aria-current]="index === activeIndex() ? 'true' : null"></button>
-                }
-              </div>
-            }
-          </div>
-        } @else {
-          <article class="empty-offer-card" aria-live="polite">
-            <span class="empty-icon material-symbols-outlined" aria-hidden="true">sell</span>
-            <div>
-              <strong>Fresh offers are on the way</strong>
-              <p>Explore our current hardware and software catalogue while we prepare the next bundle.</p>
             </div>
-            <a class="view-combo" routerLink="/categories">Browse products</a>
-          </article>
-        }
+          }
+        </div>
       </section>
     }
   `,
@@ -91,10 +80,6 @@ import { ComboOffer } from '../core/models';
     .carousel-dots { display:flex; justify-content:center; flex-wrap:wrap; gap:.5rem; }
     .carousel-dots button { width:9px; height:9px; padding:0; border:0; border-radius:999px; background:#ffffff80; cursor:pointer; }
     .carousel-dots button.active { width:24px; background:#fff; }
-    .empty-offer-card { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: 150px; }
-    .empty-offer-card .empty-icon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffffff1f; color: #ffbd75; font-size: 1.7rem; }
-    .empty-offer-card strong { display: block; margin-bottom: .35rem; font-size: 1.15rem; }
-    .empty-offer-card p { font-size: .85rem; }
     @media (max-width: 760px) {
       .combo-banner { grid-template-columns: minmax(0, 1fr); width: auto; gap: 1rem; margin: .75rem .75rem 1rem; padding: 1rem; border-radius: .9rem; }
       .banner-copy { min-width: 0; }
@@ -106,8 +91,6 @@ import { ComboOffer } from '../core/models';
       .carousel-controls { justify-content: center; }
       .carousel-controls button { width: 44px; height: 44px; }
       .parts { display: grid; gap: .3rem; }
-      .empty-offer-card { grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
-      .empty-offer-card .view-combo { grid-column: 1 / -1; }
     }
     @media (max-width: 380px) {
       .combo-banner { margin-inline: .5rem; padding: .85rem; }
@@ -167,6 +150,12 @@ export class ComboOfferBannerComponent implements OnInit, OnDestroy {
     const subtotal = Number(offer.hardwarePrice) + Number(offer.softwarePrice);
     return subtotal * (1 - Number(offer.discountPercent || 0) / 100);
   }
+
+  softwareProductCount(offer: ComboOffer): number {
+    return new Set((offer.softwareItems?.length ? offer.softwareItems.map(item => item.productId) : [offer.softwareProductId])).size;
+  }
+
+  softwarePlanCount(offer: ComboOffer): number { return offer.softwareItems?.length || 1; }
 
   scrollOffers(direction: -1 | 1): void {
     const count = this.visibleOffers().length;

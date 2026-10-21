@@ -46,49 +46,51 @@ interface CartRow {
               <span class="item-count">{{ cartHeaderLabel() }}</span>
             </div>
 
-            @if (hasNormalRows()) {
-              <div class="head-row">
-                <span class="head product">Product Details</span>
-                <span class="head qty">Qty / Plan</span>
-                <span class="head price">Price</span>
-                <span class="head total">Total</span>
-                <span class="head remove"></span>
-              </div>
-            }
+            <div class="head-row">
+              <span class="head product">Product Details</span>
+              <span class="head qty">Qty / Plan</span>
+              <span class="head price">Price</span>
+              <span class="head total">Total</span>
+              <span class="head remove"></span>
+            </div>
 
             @for (row of cartRows(); track row.key) {
               @if (row.isCombo) {
-                <article class="item-row combo-row">
+                <div class="item-row combo-row">
                   <div class="col product combo-product">
-                    <button type="button" class="product-link combo-link" (click)="openComboDetails(row)">
-                      <span class="combo-thumbs" aria-hidden="true">
-                        @for (item of row.items.slice(0, 4); track item.lineKey) {
-                          <img class="thumb" [src]="item.imageUrl || placeholderImage" alt="" />
+                    <span class="combo-thumbs" aria-hidden="true">
+                      @for (item of row.items.slice(0, 4); track item.lineKey) {
+                        <img class="thumb" [src]="item.imageUrl || placeholderImage" alt="" />
+                      }
+                    </span>
+                    <span class="info">
+                      <span class="combo-kicker">Combo Offer</span>
+                      <a class="product-name-link combo-title" [attr.href]="comboDetailsUrl(row)" (click)="$event.preventDefault(); openComboDetails(row)">{{ row.title }}</a>
+                      <span class="combo-product-links">
+                        @for (item of comboProductItems(row); track item.lineKey; let last = $last) {
+                          <a class="product-name-link combo-product-name" [attr.href]="productDetailsUrl(item)" (click)="$event.preventDefault(); openItemDetails(item)">{{ item.name }}</a>
+                          @if (!last) { <span class="combo-separator" aria-hidden="true"> + </span> }
                         }
                       </span>
-                      <span class="info">
-                        <span class="combo-kicker">Combo Offer</span>
-                        <span class="name combo-title">{{ row.title }}</span>
-                        <span class="combo-product-names">{{ comboProductNames(row) }}</span>
-                        @if (comboPlanNames(row); as plans) { <span class="plan-meta">{{ plans }}</span> }
-                      </span>
-                    </button>
+                      @if (comboPlanNames(row); as plans) { <span class="plan-meta">{{ plans }}</span> }
+                    </span>
                   </div>
-                  <div class="combo-total-block"><small>Combo Total Price</small><strong>{{ comboTotal(row) | currency:'INR' }}</strong></div>
-                </article>
+                  <div class="col qty"><span class="plan-duration">1 Combo</span></div>
+                  <div class="col price money-col"><div class="money">{{ comboTotal(row) | currency:'INR' }}</div></div>
+                  <div class="col total money-col"><div class="money">{{ comboTotal(row) | currency:'INR' }}</div></div>
+                  <div class="col remove-col"><button type="button" class="trash-btn" (click)="cart.remove(row.items[0].lineKey)" aria-label="Remove combo offer"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4h6v2" /></svg></button></div>
+                </div>
               } @else {
                 @let item = row.items[0];
                 <div class="item-row">
                   <div class="col product">
-                    <button type="button" class="product-link" (click)="openItemDetails(item)">
-                      <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
-                      <span class="info">
-                        <span class="name">{{ item.name }}</span>
-                        @if (item.planName || item.durationInMonths) {
-                          <span class="plan-meta"><span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>{{ item.planName || 'Plan' }}@if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }</span>
-                        }
-                      </span>
-                    </button>
+                    <img class="thumb" [src]="item.imageUrl || placeholderImage" [alt]="item.name" />
+                    <span class="info">
+                      <a class="product-name-link" [attr.href]="productDetailsUrl(item)" (click)="$event.preventDefault(); openItemDetails(item)">{{ item.name }}</a>
+                      @if (item.planName || item.durationInMonths) {
+                        <span class="plan-meta"><span class="plan-kind" [class.group]="item.isGroupPlan">{{ item.isGroupPlan ? 'Group plan' : 'Individual plan' }}</span>{{ item.planName || 'Plan' }}@if (item.durationInMonths) { ({{ item.durationInMonths }} month{{ item.durationInMonths! > 1 ? 's' : '' }}) }</span>
+                      }
+                    </span>
                   </div>
                   <div class="col qty">
                     @if (isSoftwareItem(item)) { <span class="plan-duration">Plan Duration: {{ planDurationLabel(item) }}</span> }
@@ -207,20 +209,34 @@ interface CartRow {
       background: #fff;
       box-shadow: 0 14px 38px rgba(15, 23, 42, .16);
       gap: .3rem;
-      transition: transform 180ms ease, box-shadow 180ms ease;
-    }
-    .item-row:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 20px 45px rgba(15, 23, 42, .2);
     }
     .col { display: flex; align-items: center; gap: .6rem; }
     .product { gap: .8rem; }
-    .product-link { border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: .8rem; text-align: left; cursor: pointer; min-width: 0; color: inherit; }
-    .product-link:hover .name, .product-link:focus-visible .name { color: #e30000; text-decoration: underline; }
-    .product-link:focus-visible { outline: 2px solid #e30000; outline-offset: 4px; border-radius: .35rem; }
     .thumb { width: 60px; height: 60px; object-fit: cover; border-radius: .45rem; border: 1px solid #e2e5ea; }
     .info { display: grid; gap: .25rem; }
-    .name { font-weight: 700; color: #1e1f26; }
+    .product-name-link {
+      width: fit-content;
+      max-width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      color: #1e1f26;
+      font: inherit;
+      font-weight: 700;
+      line-height: 1.35;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: none;
+      text-shadow: none;
+    }
+    .product-name-link:hover,
+    .product-name-link:focus-visible {
+      color: #e84b20;
+      text-decoration: underline;
+      text-underline-offset: .18em;
+    }
+    .product-name-link:focus-visible { outline: 2px solid #e84b20; outline-offset: 3px; border-radius: .2rem; }
     .plan-meta { color: #5f6775; font-size: .83rem; font-weight: 600; display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
     .plan-kind { border-radius:999px; background:#fff1f2; color:#dc2626; padding:.12rem .45rem; font-size:.72rem; font-weight:800; }
     .plan-kind.group { background:#ecfdf5; color:#047857; }
@@ -245,17 +261,15 @@ interface CartRow {
       color: #e03131;
       box-shadow: 0 4px 10px rgba(224,49,49,.18);
     }
-    .combo-row { display:grid; grid-template-columns:minmax(0,1fr) auto; border-color:#f6b39f; background:linear-gradient(135deg,#fff 0%,#fff8f4 100%); }
-    .combo-link { align-items:flex-start; }
+    .combo-product { min-width: 0; }
     .combo-thumbs { display:grid; grid-template-columns:repeat(2,34px); flex:0 0 74px; gap:3px; }
     .combo-thumbs .thumb { width:34px; height:34px; border-radius:.35rem; }
     .combo-kicker { color:#e84b20; font-size:.7rem; font-weight:900; letter-spacing:.09em; text-transform:uppercase; }
     .combo-title { font-size:1.05rem; }
-    .combo-product-names { color:#34445a; font-size:.83rem; font-weight:800; line-height:1.4; }
+    .combo-product-links { display:flex; align-items:baseline; flex-wrap:wrap; color:#34445a; font-size:.83rem; font-weight:800; line-height:1.4; }
+    .combo-product-name { color:#34445a; font-size:inherit; font-weight:800; }
+    .combo-separator { padding:0 .22rem; }
     .money-col small { color:#6b7280; font-size:.68rem; font-weight:800; text-transform:uppercase; }
-    .combo-total-block { display:grid; align-content:center; justify-items:end; gap:.3rem; min-width:155px; padding-left:1rem; }
-    .combo-total-block small { color:#6b7280; font-size:.7rem; font-weight:900; letter-spacing:.04em; text-transform:uppercase; }
-    .combo-total-block strong { color:#e13e19; font-size:1.35rem; }
     .continue { border: none; background: transparent; color: #5d64d8; font-weight: 700; margin-top: 1rem; cursor: pointer; }
     .summary-line { display: flex; justify-content: space-between; font-weight: 700; color: #39414f; }
     .summary-line.total { border-top: 1px solid #e1e1e1; padding-top: .65rem; margin-top: .3rem; }
@@ -370,20 +384,16 @@ interface CartRow {
         border-radius: 1.15rem;
         box-shadow: 0 12px 28px rgba(15, 23, 42, .16);
       }
-      .item-row:hover { transform: none; }
       .item-row .product { grid-column: 1 / -1; min-width: 0; }
-      .product-link { width: 100%; gap: .75rem; }
       .thumb { width: 4.7rem; height: 4.7rem; flex: 0 0 4.7rem; border-radius: .75rem; }
       .info { min-width: 0; gap: .35rem; }
-      .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; line-height: 1.35; }
+      .product-name-link { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; line-height: 1.35; }
       .plan-meta { font-size: .76rem; line-height: 1.35; }
       .item-row .qty { grid-column: 1; justify-content: flex-start; }
       .qty-btn { width: 2.15rem; height: 2.15rem; border-radius: 50%; background: #f4f6f9 !important; color: #18222c !important; box-shadow: none; }
       .qty-val { font-size: 1rem; }
       .item-row .price { grid-column: 1; justify-content: flex-start; font-size: 1.15rem; color: #c90000; }
       .item-row .total { display: none; }
-      .combo-row { grid-template-columns:1fr; }
-      .combo-total-block { justify-items:start; min-width:0; padding:0; }
       .combo-thumbs { grid-template-columns:repeat(2,32px); flex-basis:68px; }
       .combo-thumbs .thumb { width:32px; height:32px; }
       .remove-col { grid-column: 2; grid-row: 2 / span 2; align-self: center; }
@@ -450,7 +460,6 @@ export class CartPageComponent {
     }
     return rows;
   });
-  readonly hasNormalRows = computed(() => this.cartRows().some(row => !row.isCombo));
   readonly hasOnlyComboRows = computed(() => this.cartRows().length > 0 && this.cartRows().every(row => row.isCombo));
 
   constructor(
@@ -460,8 +469,14 @@ export class CartPageComponent {
     private readonly router: Router
   ) {}
 
-  comboProductNames(row: CartRow): string {
-    return row.items.map(item => item.name).filter((name, index, names) => names.indexOf(name) === index).join(' + ');
+  comboProductItems(row: CartRow): CartItem[] {
+    const seen = new Set<string>();
+    return row.items.filter(item => {
+      const key = `${item.productId}:${item.name}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   comboPlanNames(row: CartRow): string {
@@ -490,6 +505,11 @@ export class CartPageComponent {
   openComboDetails(row: CartRow): void {
     const offerId = Number(row.items[0]?.comboOfferId);
     if (Number.isFinite(offerId) && offerId > 0) void this.router.navigate(['/combo-offers', offerId], { queryParams: { from: 'cart' } });
+  }
+
+  comboDetailsUrl(row: CartRow): string {
+    const offerId = Number(row.items[0]?.comboOfferId);
+    return Number.isFinite(offerId) && offerId > 0 ? `/combo-offers/${offerId}?from=cart` : '/cart';
   }
 
   isSoftwareItem(item: { isSoftware?: boolean; productPlanId?: number; durationInMonths?: number; planName?: string }): boolean {
@@ -610,6 +630,12 @@ export class CartPageComponent {
       return;
     }
     void this.router.navigate(['/products', productId]);
+  }
+
+  productDetailsUrl(item: { productId: number; isSoftware?: boolean; productPlanId?: number; durationInMonths?: number; planName?: string }): string {
+    const productId = Number(item.productId);
+    if (!Number.isFinite(productId) || productId <= 0) return '/products';
+    return this.isSoftwareItem(item) ? `/products/${productId}?from=software` : `/products/${productId}`;
   }
 }
 

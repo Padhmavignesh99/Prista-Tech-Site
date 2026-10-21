@@ -1,70 +1,38 @@
 import { Routes } from '@angular/router';
 import { HomePageComponent } from './pages/home.page';
-import { LoginPageComponent } from './pages/login.page';
-import { RegisterPageComponent } from './pages/register.page';
-import { CartPageComponent } from './pages/cart.page';
-import { ProfilePageComponent } from './pages/profile.page';
-import { UserOrdersPageComponent } from './pages/user-orders.page';
-import { AdminDashboardPageComponent } from './pages/admin-dashboard.page';
+import type { AdminDashboardPageComponent } from './pages/admin-dashboard.page';
 import { adminGuard } from './core/admin.guard';
-import { CheckoutPageComponent } from './pages/checkout.page';
-import { OrderDetailsPageComponent } from './pages/order-details.page';
-import { TermsPageComponent } from './pages/terms.page';
-import { ContactPageComponent } from './pages/contact.page';
-import { CareerPageComponent } from './pages/career.page';
-import { OrderSuccessPageComponent } from './pages/order-success-page.component';
-import { AdminUserFormPageComponent } from './pages/admin-user-form.page';
-import { AdminUserAddressesPageComponent } from './pages/admin-user-addresses.page';
-import { AdminUserAddressFormPageComponent } from './pages/admin-user-address-form.page';
-import { AdminProductFormPageComponent } from './pages/admin-product-form.page';
-import { AdminComboOffersPageComponent } from './pages/admin-combo-offers.page';
-import { AdminProductCategoryFormPageComponent } from './pages/admin-product-category-form.page';
-import { AdminProductSubcategoryFormPageComponent } from './pages/admin-product-subcategory-form.page';
-import { AdminUserViewPageComponent } from './pages/admin-user-view.page';
-import { AdminSmallBannerPageComponent } from './pages/admin-small-banner.page';
-import { ShippingAddressPageComponent } from './pages/shipping-address.page';
-import { ProductsPageComponent } from './pages/products.page';
-import { ProductViewPageComponent } from './pages/product-view.page';
-import { ProductComparePageComponent } from './pages/product-compare.page';
-import { ResetPasswordPageComponent } from './pages/reset-password.page';
-import { WishlistPageComponent } from './pages/wishlist.page';
-import { CategoriesPageComponent } from './pages/categories.page';
-import { SiteContentPageComponent } from './pages/site-content.page';
-import { SoftwarePageComponent } from './pages/software.page';
-import { AccountPageComponent } from './pages/account.page';
-import { AccountSecurityPageComponent } from './pages/account-security.page';
-import { NotificationsPageComponent } from './pages/notifications.page';
 
 export const routes: Routes = [
   { path: '', component: HomePageComponent },
-  { path: 'categories', component: CategoriesPageComponent },
-  { path: 'products', component: ProductsPageComponent },
-  { path: 'products/compare', component: ProductComparePageComponent },
+  { path: 'categories', loadComponent: () => import('./pages/categories.page').then((m) => m.CategoriesPageComponent) },
+  { path: 'products', loadComponent: () => import('./pages/products.page').then((m) => m.ProductsPageComponent) },
+  { path: 'products/compare', loadComponent: () => import('./pages/product-compare.page').then((m) => m.ProductComparePageComponent) },
   { path: 'combo-offers/:id', loadComponent: () => import('./pages/combo-offer-detail.page').then((m) => m.ComboOfferDetailPageComponent) },
-  { path: 'products/:id', component: ProductViewPageComponent },
-  { path: 'solutions', component: SiteContentPageComponent, data: { section: 'solutions' } },
+  { path: 'products/:id', loadComponent: () => import('./pages/product-view.page').then((m) => m.ProductViewPageComponent) },
+  { path: 'solutions', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'solutions' } },
   { path: 'solutions/:slug/:track', loadComponent: () => import('./pages/site-content-detail.page').then((m) => m.SiteContentDetailPageComponent), data: { section: 'solutions' } },
-  { path: 'solutions/:slug', component: SiteContentPageComponent, data: { section: 'solutions' } },
-  { path: 'support', component: SiteContentPageComponent, data: { section: 'support' } },
+  { path: 'solutions/:slug', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'solutions' } },
+  { path: 'support', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'support' } },
   { path: 'support/:slug/:track', loadComponent: () => import('./pages/site-content-detail.page').then((m) => m.SiteContentDetailPageComponent), data: { section: 'support' } },
-  { path: 'support/:slug', component: SiteContentPageComponent, data: { section: 'support' } },
-  { path: 'technologies', component: SiteContentPageComponent, data: { section: 'technologies' } },
+  { path: 'support/:slug', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'support' } },
+  { path: 'technologies', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'technologies' } },
   { path: 'technologies/:slug/:track', loadComponent: () => import('./pages/site-content-detail.page').then((m) => m.SiteContentDetailPageComponent), data: { section: 'technologies' } },
-  { path: 'technologies/:slug', component: SiteContentPageComponent, data: { section: 'technologies' } },
+  { path: 'technologies/:slug', loadComponent: () => import('./pages/site-content.page').then((m) => m.SiteContentPageComponent), data: { section: 'technologies' } },
   { path: 'pages/:slug', loadComponent: () => import('./pages/cms-custom.page').then((m) => m.CmsCustomPageComponent) },
-  { path: 'software', component: SoftwarePageComponent },
+  { path: 'software', loadComponent: () => import('./pages/software.page').then((m) => m.SoftwarePageComponent) },
   { path: 'my-apps', loadComponent: () => import('./pages/my-apps.page').then((m) => m.MyAppsPageComponent) },
-  { path: 'cart', component: CartPageComponent },
-  { path: 'wishlist', component: WishlistPageComponent },
-  { path: 'checkout', component: CheckoutPageComponent },
-  { path: 'shipping-address', component: ShippingAddressPageComponent },
-  { path: 'shipping-address/:id', component: ShippingAddressPageComponent },
-  { path: 'login', component: LoginPageComponent },
+  { path: 'cart', loadComponent: () => import('./pages/cart.page').then((m) => m.CartPageComponent) },
+  { path: 'wishlist', loadComponent: () => import('./pages/wishlist.page').then((m) => m.WishlistPageComponent) },
+  { path: 'checkout', loadComponent: () => import('./pages/checkout.page').then((m) => m.CheckoutPageComponent) },
+  { path: 'shipping-address', loadComponent: () => import('./pages/shipping-address.page').then((m) => m.ShippingAddressPageComponent) },
+  { path: 'shipping-address/:id', loadComponent: () => import('./pages/shipping-address.page').then((m) => m.ShippingAddressPageComponent) },
+  { path: 'login', loadComponent: () => import('./pages/login.page').then((m) => m.LoginPageComponent) },
   { path: 'qr-login', loadComponent: () => import('./pages/qr-login-approval.page').then((m) => m.QrLoginApprovalPageComponent) },
-  { path: 'reset-password', component: ResetPasswordPageComponent },
-  { path: 'register', component: RegisterPageComponent },
-  { path: 'profile', component: ProfilePageComponent },
-  { path: 'notifications', component: NotificationsPageComponent },
+  { path: 'reset-password', loadComponent: () => import('./pages/reset-password.page').then((m) => m.ResetPasswordPageComponent) },
+  { path: 'register', loadComponent: () => import('./pages/register.page').then((m) => m.RegisterPageComponent) },
+  { path: 'profile', loadComponent: () => import('./pages/profile.page').then((m) => m.ProfilePageComponent) },
+  { path: 'notifications', loadComponent: () => import('./pages/notifications.page').then((m) => m.NotificationsPageComponent) },
   { path: 'chat-brain', loadComponent: () => import('./pages/chat-brain.page').then((m) => m.ChatBrainPageComponent) },
   { path: 'chat-brain/:threadId', loadComponent: () => import('./pages/chat-brain.page').then((m) => m.ChatBrainPageComponent) },
   { path: 'chat', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
@@ -74,8 +42,8 @@ export const routes: Routes = [
   { path: 'chat/conversation/:groupId', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
   { path: 'chat/settings', loadComponent: () => import('./pages/workspace-chat-settings.page').then((m) => m.WorkspaceChatSettingsPageComponent) },
   { path: 'chat/settings/:section', loadComponent: () => import('./pages/workspace-chat-settings.page').then((m) => m.WorkspaceChatSettingsPageComponent) },
-  { path: 'account', component: AccountPageComponent },
-  { path: 'account/security', component: AccountSecurityPageComponent },
+  { path: 'account', loadComponent: () => import('./pages/account.page').then((m) => m.AccountPageComponent) },
+  { path: 'account/security', loadComponent: () => import('./pages/account-security.page').then((m) => m.AccountSecurityPageComponent) },
   {
     path: 'account/license',
     loadComponent: () => import('./pages/account-licenses-redesign.page').then((m) => m.AccountLicensesRedesignPageComponent)
@@ -164,32 +132,32 @@ export const routes: Routes = [
     path: 'account/address',
     loadComponent: () => import('./pages/account-addresses.page').then((m) => m.AccountAddressesPageComponent)
   },
-  { path: 'my-orders', component: UserOrdersPageComponent },
-  { path: 'terms', component: TermsPageComponent },
-  { path: 'contact', component: ContactPageComponent },
-  { path: 'career', component: CareerPageComponent },
+  { path: 'my-orders', loadComponent: () => import('./pages/user-orders.page').then((m) => m.UserOrdersPageComponent) },
+  { path: 'terms', loadComponent: () => import('./pages/terms.page').then((m) => m.TermsPageComponent) },
+  { path: 'contact', loadComponent: () => import('./pages/contact.page').then((m) => m.ContactPageComponent) },
+  { path: 'career', loadComponent: () => import('./pages/career.page').then((m) => m.CareerPageComponent) },
   { path: 'blog', loadComponent: () => import('./pages/blog.page').then((m) => m.BlogPageComponent) },
   { path: 'blog/:slug', loadComponent: () => import('./pages/blog-detail.page').then((m) => m.BlogDetailPageComponent) },
   { path: 'resource-detail', loadComponent: () => import('./pages/page-content-detail.page').then((m) => m.PageContentDetailPageComponent) },
   { path: 'latest-news', loadComponent: () => import('./pages/latest-news.page').then((m) => m.LatestNewsPageComponent) },
-  { path: 'orders/:id', component: OrderDetailsPageComponent },
-  { path: 'order-success', component: OrderSuccessPageComponent },
+  { path: 'orders/:id', loadComponent: () => import('./pages/order-details.page').then((m) => m.OrderDetailsPageComponent) },
+  { path: 'order-success', loadComponent: () => import('./pages/order-success-page.component').then((m) => m.OrderSuccessPageComponent) },
   { path: 'admin/login', redirectTo: 'login' },
-  { path: 'admin/users/new', component: AdminUserFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/new/addresses', component: AdminUserAddressesPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/:id/view', component: AdminUserViewPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/:id/addresses/add', component: AdminUserAddressFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/:id/addresses/:addressId/edit', component: AdminUserAddressFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/:id/addresses', component: AdminUserAddressesPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/users/:id', component: AdminUserFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/products/new', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/combo-offers', component: AdminComboOffersPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/products/:id', component: AdminProductFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/product-categories/new', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/product-categories/:id', component: AdminProductCategoryFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/product-subcategories/new', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/product-subcategories/:id', component: AdminProductSubcategoryFormPageComponent, canActivate: [adminGuard] },
-  { path: 'admin/home-ads/small-banner/:id', component: AdminSmallBannerPageComponent, canActivate: [adminGuard] },
-  { path: 'admin', component: AdminDashboardPageComponent, canActivate: [adminGuard], canDeactivate: [(component: AdminDashboardPageComponent) => component.canDeactivate()] },
+  { path: 'admin/users/new', loadComponent: () => import('./pages/admin-user-form.page').then((m) => m.AdminUserFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/new/addresses', loadComponent: () => import('./pages/admin-user-addresses.page').then((m) => m.AdminUserAddressesPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/:id/view', loadComponent: () => import('./pages/admin-user-view.page').then((m) => m.AdminUserViewPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses/add', loadComponent: () => import('./pages/admin-user-address-form.page').then((m) => m.AdminUserAddressFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses/:addressId/edit', loadComponent: () => import('./pages/admin-user-address-form.page').then((m) => m.AdminUserAddressFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/:id/addresses', loadComponent: () => import('./pages/admin-user-addresses.page').then((m) => m.AdminUserAddressesPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/users/:id', loadComponent: () => import('./pages/admin-user-form.page').then((m) => m.AdminUserFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/products/new', loadComponent: () => import('./pages/admin-product-form.page').then((m) => m.AdminProductFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/combo-offers', loadComponent: () => import('./pages/admin-combo-offers.page').then((m) => m.AdminComboOffersPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/products/:id', loadComponent: () => import('./pages/admin-product-form.page').then((m) => m.AdminProductFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/product-categories/new', loadComponent: () => import('./pages/admin-product-category-form.page').then((m) => m.AdminProductCategoryFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/product-categories/:id', loadComponent: () => import('./pages/admin-product-category-form.page').then((m) => m.AdminProductCategoryFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/product-subcategories/new', loadComponent: () => import('./pages/admin-product-subcategory-form.page').then((m) => m.AdminProductSubcategoryFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/product-subcategories/:id', loadComponent: () => import('./pages/admin-product-subcategory-form.page').then((m) => m.AdminProductSubcategoryFormPageComponent), canActivate: [adminGuard] },
+  { path: 'admin/home-ads/small-banner/:id', loadComponent: () => import('./pages/admin-small-banner.page').then((m) => m.AdminSmallBannerPageComponent), canActivate: [adminGuard] },
+  { path: 'admin', loadComponent: () => import('./pages/admin-dashboard.page').then((m) => m.AdminDashboardPageComponent), canActivate: [adminGuard], canDeactivate: [(component: AdminDashboardPageComponent) => component.canDeactivate()] },
   { path: '**', redirectTo: '' }
 ];

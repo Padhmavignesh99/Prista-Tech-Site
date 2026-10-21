@@ -595,11 +595,6 @@
       (animationend)="onProductsTransitionDone()">
       <app-cms-region-host region="before-main" />
       <router-outlet />
-      @if (showShellOfferBanner) {
-        <div class="global-offer-section">
-          <app-combo-offer-banner returnFrom="site" />
-        </div>
-      }
       <app-cms-region-host region="after-main" />
     </section>
   </main>

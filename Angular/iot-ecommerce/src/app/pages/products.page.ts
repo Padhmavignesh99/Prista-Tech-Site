@@ -68,7 +68,9 @@ type ProductSectionId =
           </div>
            <nav class="products-subnav" aria-label="Product sections">
              @if (categoryOnly()) {
-               <a href="#combo-offers" class="subnav-link" data-section="combo-offers" [class.active]="activeSectionId() === 'combo-offers'" (click)="scrollToSection('combo-offers');$event.preventDefault()">Combo Offer</a>
+               @if (hasComboOffers()) {
+                 <a href="#combo-offers" class="subnav-link" data-section="combo-offers" [class.active]="activeSectionId() === 'combo-offers'" (click)="scrollToSection('combo-offers');$event.preventDefault()">Combo Offer</a>
+               }
                @if (hasCategoryProducts()) {
                  <a href="#product-list" class="subnav-link" data-section="product-list" [class.active]="activeSectionId() === 'product-list'" (click)="scrollToSection('product-list');$event.preventDefault()">Product List <b>{{ filteredProducts().length }}</b></a>
                }
@@ -99,14 +101,14 @@ type ProductSectionId =
       </div>
 
       @if (categoryOnly()) {
-        <section id="combo-offers" class="combo-tab-section visible" aria-labelledby="combo-offers-title">
+        <section id="combo-offers" class="combo-tab-section" [class.visible]="hasComboOffers()" aria-labelledby="combo-offers-title">
           <h3 id="combo-offers-title" class="section-title">Combo Offer</h3>
-          <app-combo-offer-banner returnFrom="products" [productIds]="categoryProductIds()" (visibleChange)="onCategoryComboVisibility($event)" />
+          <app-combo-offer-banner returnFrom="products" [productIds]="categoryProductIds()" (visibleChange)="onComboVisibility($event)" />
         </section>
       } @else {
-        <section class="offers-overview" aria-labelledby="offers-title">
+        <section class="offers-overview" [class.visible]="hasComboOffers()" aria-labelledby="offers-title">
           <h2 id="offers-title">Offers</h2>
-          <app-combo-offer-banner returnFrom="products" />
+          <app-combo-offer-banner returnFrom="products" (visibleChange)="onComboVisibility($event)" />
         </section>
       }
 
@@ -752,7 +754,8 @@ type ProductSectionId =
     .products-shell button { color: #000; }
     .products-shell.all-products-mode .products-hero { display: none; }
     .product-advertisements { margin: 0 0 1.25rem; }
-    .offers-overview { margin:0 0 1.25rem; }
+    .offers-overview { display:none; margin:0 0 1.25rem; }
+    .offers-overview.visible { display:block; }
     .offers-overview>h2 { max-width:1380px; margin:0 auto .5rem; font-size:1.7rem; }
     .combo-tab-section { display:none; margin:0 auto 1.25rem; max-width:1380px; }
     .combo-tab-section.visible { display:block; }
@@ -2896,7 +2899,7 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   readonly compareEnabled = signal(false);
   readonly compareSelectedIds = signal<number[]>([]);
   readonly categoryOnly = signal(false);
-  readonly hasCategoryComboOffers = signal(false);
+  readonly hasComboOffers = signal(false);
   readonly mobileMenuOpen = signal(false);
   readonly message = signal('');
   readonly placeholderImage = 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=60';
@@ -3099,8 +3102,8 @@ export class ProductsPageComponent implements OnInit, OnDestroy {
   });
   readonly categoryProductIds = computed(() => this.productsInFilterContext().map(product => product.productId));
 
-  onCategoryComboVisibility(visible: boolean): void {
-    this.hasCategoryComboOffers.set(visible);
+  onComboVisibility(visible: boolean): void {
+    this.hasComboOffers.set(visible);
     setTimeout(() => this.setupSectionObserver());
   }
   readonly priceBounds = computed(() => {

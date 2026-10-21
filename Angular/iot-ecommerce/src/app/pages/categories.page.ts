@@ -4,12 +4,11 @@ import { forkJoin, Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { Product, ProductCategory } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
-import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
 type Filter = 'all'|'security'|'video'|'iot'|'infrastructure';
 
 @Component({
-  selector: 'app-categories-page', standalone: true, imports: [ComboOfferBannerComponent],
+  selector: 'app-categories-page', standalone: true,
   template: `
   <main class="catalog">
     <header class="hero">
@@ -18,7 +17,6 @@ type Filter = 'all'|'security'|'video'|'iot'|'infrastructure';
       <h1>{{ label()==='Product'?'Hardware':label() }} <em>Categories</em></h1>
       <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m15.5 15.5 4.5 4.5"></path></svg><input #q type="search" [value]="query()" (input)="query.set(q.value)" [placeholder]="label()==='Software'?'Search software categories...':'Search product categories...'"></label>
     </header>
-    <app-combo-offer-banner [returnFrom]="label()==='Software'?'software':'products'" />
     @if (shown().length) {
       <section class="grid">
         @for(c of shown();track c.productCategoryId){

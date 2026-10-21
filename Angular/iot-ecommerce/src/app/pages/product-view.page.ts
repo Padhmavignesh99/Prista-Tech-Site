@@ -473,15 +473,15 @@ type SoftwarePlanCard = {
                       } @else { <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.hardwareTitle }}</button> }
                       <span>+</span>
                       @if (offer.softwareItems?.length) {
-                        @for (item of offer.softwareItems || []; track item.productPlanId) {
-                          <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ item.title }}</button>
+                        @for (title of comboSoftwareTitles(offer); track title) {
+                          <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ title }}</button>
                         }
                       } @else { <button type="button" class="combo-product-link" (click)="openComboOffer(offer)">{{ offer.softwareTitle }}</button> }
                     </div>
-                    <span>{{ offer.softwareItems?.[0]?.durationInMonths || offer.durationInMonths }} month {{ (offer.softwareItems?.[0]?.planType || offer.planType || 'Individual').toLowerCase() }} plan</span>
+                    <span>{{ comboPlanCount(offer) }} {{ comboPlanCount(offer) === 1 ? 'software plan' : 'software plans' }} included</span>
                     <div class="combo-price-parts">
                       <span>Hardware <strong>{{ offer.hardwarePrice | currency:'INR' }} once</strong></span>
-                      <span>Software <strong>{{ offer.softwarePrice | currency:'INR' }}</strong> for {{ offer.durationInMonths }} months</span>
+                      <span>Software <strong>{{ offer.softwarePrice | currency:'INR' }}</strong> across included plans</span>
                     </div>
                     <div class="combo-total"><span>Combo offer price</span><strong>{{ comboPrice(product()!, offer) | currency:'INR' }}</strong></div>
                     @if (offer.discountPercent) { <span class="combo-saving">Save {{ comboSaving(product()!, offer) | currency:'INR' }} ({{ offer.discountPercent }}%)</span> }
@@ -1761,6 +1761,12 @@ export class ProductViewPageComponent implements OnDestroy {
       queryParams: { from: this.isSoftwareProduct(this.product()!) ? 'software' : 'products' }
     });
   }
+
+  comboSoftwareTitles(offer: ComboOffer): string[] {
+    return [...new Set((offer.softwareItems || []).map(item => item.title))];
+  }
+
+  comboPlanCount(offer: ComboOffer): number { return offer.softwareItems?.length || 1; }
 
   moveComboOffer(direction: -1 | 1): void {
     const count = this.visibleComboOffers().length;

@@ -68,15 +68,15 @@ public sealed class ComboOffersControllerTests
     }
 
     [Fact]
-    public async Task Create_persists_multiple_hardware_and_software_components()
+    public async Task Create_persists_individual_and_group_plans_for_the_same_software_product()
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"combo-create-{Guid.NewGuid():N}").Options);
         db.Products.AddRange(Product(1, "Gateway", false), Product(2, "Sensor", false),
-            Product(10, "Monitor", true), Product(11, "Analytics", true));
+            Product(10, "Monitor", true));
         db.ProductPlans.AddRange(
             new ProductPlan { ProductPlanId = 20, ProductId = 10, PlanType = "Individual", DurationInMonths = 6, Price = 300m, IsActive = true },
-            new ProductPlan { ProductPlanId = 21, ProductId = 11, PlanType = "Group", DurationInMonths = 12, NoOfLicensesAssigned = 10, Price = 500m, IsActive = true });
+            new ProductPlan { ProductPlanId = 21, ProductId = 10, PlanType = "Group", DurationInMonths = 12, NoOfLicensesAssigned = 10, Price = 500m, IsActive = true });
         await db.SaveChangesAsync();
         var controller = new ComboOffersController(db);
         var request = new ComboOfferUpsertRequest
@@ -88,12 +88,31 @@ public sealed class ComboOffersControllerTests
             OfferEndUtc = DateTime.UtcNow.AddDays(7), IsActive = true
         };
 
-        Assert.IsType<OkObjectResult>(await controller.Create(request, CancellationToken.None));
+        var created = Assert.IsType<OkObjectResult>(await controller.Create(request, CancellationToken.None));
+        var createdJson = JsonSerializer.Serialize(created.Value);
         var offer = await db.ComboOffers.Include(x => x.HardwareItems).Include(x => x.SoftwareItems).SingleAsync();
         Assert.Equal($"COMBO-{offer.Id}", offer.Code);
         Assert.Equal(2, offer.HardwareItems.Count);
         Assert.Equal(2, offer.SoftwareItems.Count);
+        Assert.Contains(offer.SoftwareItems, item => item.ProductPlanId == 20);
         Assert.Contains(offer.SoftwareItems, item => item.ProductPlanId == 21);
+        Assert.Contains("Factory launch kit", createdJson);
+        Assert.Contains("hardwareItems", createdJson);
+        Assert.Contains("softwareItems", createdJson);
+        using (var document = JsonDocument.Parse(createdJson))
+        {
+            var returnedPlans = document.RootElement.GetProperty("softwareItems").EnumerateArray().ToArray();
+            Assert.Equal(2, returnedPlans.Length);
+            Assert.All(returnedPlans, item => Assert.Equal(10, item.GetProperty("productId").GetInt32()));
+            Assert.Contains(returnedPlans, item => item.GetProperty("planType").GetString() == "Individual");
+            Assert.Contains(returnedPlans, item => item.GetProperty("planType").GetString() == "Group");
+        }
+
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        var publicResult = Assert.IsType<OkObjectResult>(await controller.Get(null, null, false, CancellationToken.None));
+        var publicJson = JsonSerializer.Serialize(publicResult.Value);
+        Assert.Contains("Factory launch kit", publicJson);
+        Assert.Contains($"COMBO-{offer.Id}", publicJson);
     }
 
     [Fact]

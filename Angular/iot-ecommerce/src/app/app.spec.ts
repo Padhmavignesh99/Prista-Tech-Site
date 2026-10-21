@@ -37,19 +37,16 @@ describe('App', () => {
     expect(compiled.querySelector('.brand span')?.textContent).toContain('PristaTech');
   });
 
-  it('adds the shared offer section to standard pages without duplicating page-specific offers', () => {
+  it('does not inject combo offers into pages that do not own an offer section', () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     const url = vi.spyOn(router, 'url', 'get');
 
-    url.mockReturnValue('/contact');
-    fixture.detectChanges();
-    expect(fixture.componentInstance.showShellOfferBanner).toBe(true);
-    expect((fixture.nativeElement as HTMLElement).querySelector('.global-offer-section app-combo-offer-banner')).toBeTruthy();
-
-    for (const route of ['/', '/categories?type=software', '/products', '/products/42']) {
+    for (const route of ['/contact', '/cart', '/account', '/categories?type=software']) {
       url.mockReturnValue(route);
-      expect(fixture.componentInstance.showShellOfferBanner).toBe(false);
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.global-offer-section')).toBeNull();
+      expect((fixture.nativeElement as HTMLElement).querySelector('app-combo-offer-banner')).toBeNull();
     }
   });
 

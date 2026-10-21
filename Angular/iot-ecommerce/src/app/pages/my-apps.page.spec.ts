@@ -11,6 +11,66 @@ import { ToastService } from '../core/toast.service';
 import { MyAppsPageComponent } from './my-apps.page';
 
 describe('MyAppsPageComponent account access', () => {
+  it('uses the cart office background for empty personal and group accounts, with a personal-only Browse Apps link', async () => {
+    const queryParamMap = new BehaviorSubject(convertToParamMap({}));
+    const apps = {
+      groupSubscribedApps: signal([]),
+      subscribedApps: signal([]),
+      mySubscriptions: signal([]),
+      groupAppsLoading: signal(false),
+      groupAppsError: signal<string | null>(null),
+      refreshApps: vi.fn().mockResolvedValue(undefined),
+      refreshMyApps: vi.fn().mockResolvedValue(undefined),
+      refreshGroupApps: vi.fn().mockResolvedValue(undefined),
+      getActiveSubscriptionForProduct: vi.fn().mockReturnValue(null)
+    };
+    const accountContext = {
+      isGroupAccount: signal(false),
+      selectedGroupId: signal(0),
+      selectedGroup: signal<{ groupId: number; name: string } | null>(null)
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [MyAppsPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: SoftwareAppsService, useValue: apps },
+        { provide: AccountContextService, useValue: accountContext },
+        { provide: AuthService, useValue: { isAuthenticated: signal(true) } },
+        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn() } },
+        { provide: ToastService, useValue: { show: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { queryParamMap } }
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(MyAppsPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const emptyView = element.querySelector<HTMLElement>('.apps-empty-view');
+    const browseApps = element.querySelector<HTMLAnchorElement>('.browse-apps-button');
+    expect(element.querySelector('.my-apps-page')?.classList).toContain('empty-state');
+    expect(getComputedStyle(emptyView!).backgroundImage).toContain('my-apps-office-background.jpeg');
+    expect(element.querySelector('.apps-empty-card')?.textContent).toContain('No apps yet');
+    expect(browseApps?.textContent?.trim()).toBe('Browse Apps');
+    expect(browseApps?.getAttribute('href')).toBe('/software');
+    expect(element.querySelector('.metrics')).toBeNull();
+    expect(element.querySelector('.app-controls')).toBeNull();
+
+    accountContext.isGroupAccount.set(true);
+    accountContext.selectedGroupId.set(100);
+    accountContext.selectedGroup.set({ groupId: 100, name: 'Developer Team' });
+    fixture.detectChanges();
+
+    expect(element.querySelector('.apps-empty-card')).toBeNull();
+    expect(element.querySelector('.browse-apps-button')).toBeNull();
+    expect(element.querySelector('.visually-hidden')?.textContent).toContain('No group apps yet');
+    expect(getComputedStyle(element.querySelector<HTMLElement>('.apps-empty-view')!).backgroundImage)
+      .toContain('my-apps-office-background.jpeg');
+  });
+
   it('only renders the Open App button for a group plan in the group account', async () => {
     const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const app = {

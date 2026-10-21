@@ -143,6 +143,7 @@ import {
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  private comboOfferRevision = 0;
   private static readonly commonDepartmentNames = new Set(['operations', 'engineering', 'hr']);
   private static readonly commonDesignationNames = new Set(['manager', 'executive', 'engineer']);
   private static readonly commonSiteNames = new Set(['head office']);
@@ -257,6 +258,9 @@ export class ApiService {
 
   getComboOffers(hardwareProductId?: number, softwareProductId?: number, includeInactive = false): Observable<ComboOffer[]> {
     const params = new URLSearchParams();
+    // A mutation increments this value so browsers and intermediary caches do
+    // not serve the storefront list captured before an admin publication.
+    params.set('_revision', String(this.comboOfferRevision));
     if (hardwareProductId) params.set('hardwareProductId', String(hardwareProductId));
     if (softwareProductId) params.set('softwareProductId', String(softwareProductId));
     if (includeInactive) params.set('includeInactive', 'true');
@@ -265,13 +269,15 @@ export class ApiService {
   }
 
   saveComboOffer(offer: ComboOfferUpsert, id?: number): Observable<ComboOffer> {
-    return id
+    const request = id
       ? this.http.put<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`, offer)
       : this.http.post<ComboOffer>(`${appConfigValues.apiBaseUrl}/combo-offers`, offer);
+    return request.pipe(tap(() => this.comboOfferRevision++));
   }
 
   deleteComboOffer(id: number): Observable<void> {
-    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`);
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/combo-offers/${id}`)
+      .pipe(tap(() => this.comboOfferRevision++));
   }
 
   getMyOrders(): Observable<Order[]> {
