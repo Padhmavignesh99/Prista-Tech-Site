@@ -2570,3 +2570,36 @@ html body .app-shell .content-shell .page-container app-user-orders-page .order-
     box-shadow: 0 7px 20px rgba(15, 23, 42, 0.11) !important;
   }
 }
+
+/*
+ * Project-wide popup surface contract.
+ *
+ * Dialog cards, menus, listboxes, and floating pickers share one dependable
+ * white surface. Full-screen experiences and structural drawers are excluded
+ * because their dark or edge-to-edge backgrounds communicate a different UI
+ * mode rather than a floating popup.
+ */
+:root {
+  --app-popup-surface: #ffffff;
+  --app-popup-radius: 16px;
+  --app-popup-shadow: 0 18px 46px rgba(15, 23, 42, 0.22);
+}
+
+html body .app-shell :is(
+  [role="dialog"]:not(.chat-lock-screen):not(.call-overlay):not(.video-lightbox):not(.thread-panel):not(.mobile-drawer),
+  [role="menu"],
+  [role="listbox"],
+  dialog:not([chatDetailsDialog]),
+  .dialog,
+  .invite-dialog,
+  .call-dialog,
+  .video-modal-card,
+  .media-picker,
+  .year-calendar-pop,
+  .member-dropdown.open
+):not(#_app_popup_surface_specificity) {
+  background: var(--app-popup-surface) !important;
+  background-color: var(--app-popup-surface) !important;
+  border-radius: var(--app-popup-radius) !important;
+  box-shadow: var(--app-popup-shadow) !important;
+}
