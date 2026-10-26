@@ -17,7 +17,8 @@
 .scope-select{position:relative;display:grid;grid-template-columns:auto minmax(0,auto) 20px;align-items:center;gap:5px;min-width:160px;height:40px;margin:0;padding:0 10px 0 13px;border:1px solid #d9e3ef!important;border-radius:10px;background:#f8fafc!important;color:#526781!important;box-shadow:none!important;cursor:pointer}
 .scope-select:first-child{min-width:210px}.scope-select:last-child{min-width:190px}
 .scope-select>span:first-child{color:#526781!important;font-size:13px;white-space:nowrap}
-.scope-select select{position:relative;z-index:1;width:100%;height:38px;margin:0;padding:0 2px;border:0!important;outline:0!important;appearance:none;-webkit-appearance:none;background:transparent!important;color:#17233a!important;font-size:13px;font-weight:700;cursor:pointer;box-shadow:none!important}
+.scope-select select{position:relative;z-index:1;width:100%;height:38px;margin:0;padding:0 10px;border:0!important;outline:0!important;appearance:none;-webkit-appearance:none;background:transparent!important;color:#17233a!important;font-size:13px;font-weight:700;cursor:pointer;box-shadow:none!important;box-sizing:border-box}
+.scope-select select option{padding:8px 12px;text-indent:7px}
 .scope-select .chevron{z-index:0;display:grid;place-items:center;width:20px;height:20px;color:#7890aa!important;font-size:19px;pointer-events:none;transition:transform .18s ease}
 .scope-select:focus-within{border-color:#8fa3ba!important;background:#fff!important;box-shadow:0 0 0 3px rgba(84,110,140,.12)!important}
 .scope-select:hover{border-color:#b8c7d8!important;background:#fff!important}

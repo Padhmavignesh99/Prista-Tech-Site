@@ -237,7 +237,7 @@ export class AccountGroupAddMemberPageComponent implements OnInit, OnDestroy {
     }
     const routeGroupId = Number(this.route.snapshot.paramMap.get('groupId') ?? 0);
     forkJoin({
-      groups: this.api.getGroups().pipe(catchError(() => of([] as GroupItem[]))),
+      groups: this.api.getOrganizationGroups().pipe(catchError(() => of([] as GroupItem[]))),
       employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
       users: this.api.getGroupInviteCandidates().pipe(catchError(() => of([] as ApiUser[])))
     }).subscribe({
@@ -509,7 +509,7 @@ export class AccountGroupAddMemberPageComponent implements OnInit, OnDestroy {
   }
 
   private refreshGroups(): void {
-    this.api.getGroups(true).subscribe({
+    this.api.getOrganizationGroups(true).subscribe({
       next: (groups) => {
         this.groups = groups.filter((group) => group.canManageMembers);
         if (!this.groups.some((group) => group.groupId === Number(this.selectedGroupId))) {

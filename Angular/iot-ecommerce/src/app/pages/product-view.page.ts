@@ -1934,7 +1934,7 @@ export class ProductViewPageComponent implements OnDestroy {
       return;
     }
 
-    this.api.getGroups(true).subscribe({
+    this.api.getOrganizationGroups(true).subscribe({
       next: (groups) => this.userGroupCount.set((groups ?? []).length),
       error: () => this.userGroupCount.set(0)
     });

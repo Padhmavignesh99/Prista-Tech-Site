@@ -1663,8 +1663,12 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             if (existing is not null) return Ok(ToDto(existing, user.UserId));
             throw;
         }
-        await db.WorkspaceChatPreferences.Where(x => x.OrganizationGroupId == request.GroupId && x.UserId != user.UserId && (x.IsHidden || x.IsDeletedLocally))
-            .ExecuteUpdateAsync(updates => updates.SetProperty(x => x.IsHidden, false).SetProperty(x => x.IsDeletedLocally, false), cancellationToken);
+        // A self-chat has no other participant whose locally hidden conversation needs restoring.
+        if (groupPolicy.Privacy != "self")
+        {
+            await db.WorkspaceChatPreferences.Where(x => x.OrganizationGroupId == request.GroupId && x.UserId != user.UserId && (x.IsHidden || x.IsDeletedLocally))
+                .ExecuteUpdateAsync(updates => updates.SetProperty(x => x.IsHidden, false).SetProperty(x => x.IsDeletedLocally, false), cancellationToken);
+        }
         // The message is durable at this point. Delivery extras must not turn a successfully
         // saved message into an HTTP failure (which makes the client incorrectly show Send failed).
         try

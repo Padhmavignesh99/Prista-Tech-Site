@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
@@ -18,7 +18,7 @@ type ProfileSection = 'personal' | 'addresses' | 'danger';
   templateUrl: './profile.page.html',
   styleUrl: './profile.page.css'
 })
-export class ProfilePageComponent implements OnInit, OnDestroy {
+export class ProfilePageComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly loading = signal(false);
   readonly email = signal('');
   readonly addresses = signal<UserAddress[]>([]);
@@ -39,6 +39,14 @@ export class ProfilePageComponent implements OnInit, OnDestroy {
   showPassword = false;
   private profilePhotoSequence = 0;
   private profilePhotoReader?: FileReader;
+  private scrollSpyFrame?: number;
+  private readonly scheduleScrollSpyUpdate = () => {
+    if (this.scrollSpyFrame !== undefined) return;
+    this.scrollSpyFrame = window.requestAnimationFrame(() => {
+      this.scrollSpyFrame = undefined;
+      this.updateActiveSectionFromScroll();
+    });
+  };
 
   constructor(
     private readonly api: ApiService,
@@ -66,7 +74,20 @@ export class ProfilePageComponent implements OnInit, OnDestroy {
     this.loadAccountImpact();
   }
 
-  ngOnDestroy(): void { this.discardProfilePhotoAdjustment(); }
+  ngAfterViewInit(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('scroll', this.scheduleScrollSpyUpdate, { passive: true });
+    window.addEventListener('resize', this.scheduleScrollSpyUpdate, { passive: true });
+    this.scheduleScrollSpyUpdate();
+  }
+
+  ngOnDestroy(): void {
+    this.discardProfilePhotoAdjustment();
+    if (typeof window === 'undefined') return;
+    window.removeEventListener('scroll', this.scheduleScrollSpyUpdate);
+    window.removeEventListener('resize', this.scheduleScrollSpyUpdate);
+    if (this.scrollSpyFrame !== undefined) window.cancelAnimationFrame(this.scrollSpyFrame);
+  }
 
   onImageSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -135,6 +156,26 @@ export class ProfilePageComponent implements OnInit, OnDestroy {
     if (!section) return;
     section.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  private updateActiveSectionFromScroll(): void {
+    const sections: ProfileSection[] = ['personal', 'addresses', 'danger'];
+    const elements = sections.map(section => document.getElementById(section));
+    if (elements.some(element => !element)) return;
+
+    const pageBottom = Math.ceil(window.scrollY + window.innerHeight);
+    const documentBottom = document.documentElement.scrollHeight;
+    if (window.scrollY > 0 && pageBottom >= documentBottom - 2) {
+      this.activeSection.set('danger');
+      return;
+    }
+
+    const activationLine = Math.min(240, Math.max(96, window.innerHeight * 0.24));
+    let active: ProfileSection = 'personal';
+    elements.forEach((element, index) => {
+      if (element!.getBoundingClientRect().top <= activationLine) active = sections[index];
+    });
+    this.activeSection.set(active);
+  }
   selectShippingAddress(addressId: number): void {
     this.selectedShippingAddressId.update(currentId => currentId === addressId ? null : addressId);
   }
@@ -187,7 +228,7 @@ export class ProfilePageComponent implements OnInit, OnDestroy {
     this.deleteImpactLoading.set(true);
     forkJoin({
       subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([] as Subscription[]))),
-      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[])))
+      groups: this.api.getOrganizationGroups(true).pipe(catchError(() => of([] as GroupItem[])))
     }).subscribe({
       next: ({ subscriptions, groups }) => {
         const now = Date.now();

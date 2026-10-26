@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { GroupItem } from './models';
+import { GroupItem, isOrganizationGroup } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AccountContextService {
@@ -11,6 +11,10 @@ export class AccountContextService {
   readonly isGroupAccount = computed(() => this.selectedGroupId() > 0);
 
   selectGroup(group: GroupItem): void {
+    if (!isOrganizationGroup(group)) {
+      this.clearGroup();
+      return;
+    }
     this.selectedGroupSignal.set(group);
     this.writeStoredGroup(group);
   }
@@ -26,7 +30,9 @@ export class AccountContextService {
       return;
     }
 
-    const latest = groups.find((group) => group.groupId === selectedId && group.isActive !== false);
+    const latest = groups.find((group) =>
+      group.groupId === selectedId && group.isActive !== false && isOrganizationGroup(group)
+    );
     if (!latest) {
       this.clearGroup();
       return;
@@ -46,7 +52,11 @@ export class AccountContextService {
         return null;
       }
       const parsed = JSON.parse(raw) as GroupItem;
-      return Number(parsed?.groupId || 0) > 0 ? parsed : null;
+      if (Number(parsed?.groupId || 0) <= 0 || !isOrganizationGroup(parsed)) {
+        localStorage.removeItem(this.storageKey);
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }

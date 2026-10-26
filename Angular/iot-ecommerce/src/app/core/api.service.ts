@@ -24,6 +24,7 @@ import {
   GroupCallHistoryItem,
   GroupInviteItem,
   GroupItem,
+  isOrganizationGroup,
   GroupLicenseAssignResult,
   LocationItem,
   NewsItem,
@@ -726,6 +727,12 @@ export class ApiService {
       'groups',
       `${appConfigValues.apiBaseUrl}/organization/groups`,
       (res) => mapGroups(res)
+    );
+  }
+
+  getOrganizationGroups(forceRefresh = false): Observable<GroupItem[]> {
+    return this.getGroups(forceRefresh).pipe(
+      map((groups) => groups.filter(isOrganizationGroup))
     );
   }
 

@@ -27,7 +27,9 @@
   } @else {
     <header class="page-heading">
       <div>
+        <span class="dashboard-eyebrow">IoT Multi-Tenant Fleet</span>
         <h1>{{ pageTitle() }}</h1>
+        <p>Monitor your applications, license allocations, and IoT runtime environments in real time.</p>
       </div>
       @if (!accountContext.isGroupAccount()) {
         <a class="store-link" routerLink="/software">Browse Apps <span class="desktop-store-word">Store</span><i>arrow_forward</i></a>
@@ -41,15 +43,15 @@
     </section>
 
     <div class="app-controls">
+      <div class="filter-tabs" role="tablist" aria-label="Filter applications by plan">
+        <button type="button" [class.active]="activeFilter() === 'all'" (click)="setPlanFilter('all')">All <b>{{ installedApps().length }}</b></button>
+        <button type="button" [class.active]="activeFilter() === 'individual'" (click)="setPlanFilter('individual')"><i></i>Individual <b>{{ individualApps().length }}</b></button>
+        <button type="button" [class.active]="activeFilter() === 'group'" (click)="setPlanFilter('group')"><i></i>Group <b>{{ groupApps().length }}</b></button>
+      </div>
       <label class="search-box">
         <i>search</i>
         <input type="search" aria-label="Search your apps" placeholder="Search your apps..." [value]="searchTerm()" (input)="setSearch($event)" />
       </label>
-      <div class="filter-tabs" role="group" aria-label="Filter applications">
-        <button type="button" [class.active]="activeFilter() === 'all'" (click)="activeFilter.set('all')">All <b>{{ installedApps().length }}</b></button>
-        <button type="button" [class.active]="activeFilter() === 'individual'" (click)="activeFilter.set('individual')">Individual Plan <b>{{ individualApps().length }}</b></button>
-        <button type="button" [class.active]="activeFilter() === 'group'" (click)="activeFilter.set('group')">Group Plan <b>{{ groupApps().length }}</b></button>
-      </div>
     </div>
 
     @if (accountContext.isGroupAccount() && apps.groupAppsLoading()) {
@@ -86,6 +88,10 @@
                         @if (isGroupPlan(app) && app.licenseCount) { <span class="seat-count"><i>group</i>{{ app.licenseCount }} seats</span> }
                       </div>
                     </div>
+                  </div>
+                  <div class="app-insight" [class.group]="isGroupPlan(app)">
+                    <span><i>{{ isGroupPlan(app) ? 'corporate_fare' : 'speed' }}</i>{{ isGroupPlan(app) ? 'Managed Seats' : 'Runtime Access' }}</span>
+                    <strong>{{ isGroupPlan(app) ? (app.licenseCount || 1) + ' seats' : 'Licensed' }}</strong>
                   </div>
                   <div class="license-details">
                     @if (app.licenseStartOn) { <span>Activated <b>{{ formatDate(app.licenseStartOn) }}</b></span> }

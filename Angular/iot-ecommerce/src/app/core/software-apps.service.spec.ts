@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { PLATFORM_ID, signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from './api.service';
@@ -76,5 +76,30 @@ describe('SoftwareAppsService group apps', () => {
     expect(service.groupApps()).toEqual([]);
     expect(service.groupAppsError()).toContain('Unable to load assigned apps');
     expect(service.groupAppsLoading()).toBe(false);
+  });
+
+  it('does not create pending dashboard HTTP tasks during server rendering', async () => {
+    const api = {
+      getSoftwareApps: vi.fn().mockReturnValue(of([])),
+      getMySoftwareApps: vi.fn().mockReturnValue(of([])),
+      getMySubscriptions: vi.fn().mockReturnValue(of([])),
+      getAssignableSubscriptions: vi.fn().mockReturnValue(of([])),
+      getMyOrders: vi.fn().mockReturnValue(of([])),
+      getGroupSoftwareApps: vi.fn().mockReturnValue(of([]))
+    };
+    TestBed.configureTestingModule({ providers: [
+      SoftwareAppsService,
+      { provide: PLATFORM_ID, useValue: 'server' },
+      { provide: ApiService, useValue: api },
+      { provide: AuthService, useValue: { isAuthenticated: signal(true) } },
+      { provide: AccountContextService, useValue: { selectedGroupId: signal(100) } }
+    ] });
+    const service = TestBed.inject(SoftwareAppsService);
+
+    await Promise.all([service.refreshApps(), service.refreshMyApps(), service.refreshGroupApps(100)]);
+
+    expect(api.getSoftwareApps).not.toHaveBeenCalled();
+    expect(api.getMySoftwareApps).not.toHaveBeenCalled();
+    expect(api.getGroupSoftwareApps).not.toHaveBeenCalled();
   });
 });

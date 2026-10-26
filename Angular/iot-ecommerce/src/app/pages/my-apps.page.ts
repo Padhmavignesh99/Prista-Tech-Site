@@ -17,7 +17,7 @@ type AppFilter = 'all' | 'individual' | 'group';
   standalone: true,
   imports: [CommonModule, RouterLink],
   templateUrl: './my-apps.page.html',
-  styleUrl: './my-apps.page.css'
+  styleUrls: ['./my-apps.page.css', './account-dashboard-theme.css']
 })
 export class MyAppsPageComponent implements OnInit {
   readonly showAccountBreadcrumb = signal(false);
@@ -77,6 +77,10 @@ export class MyAppsPageComponent implements OnInit {
 
   setSearch(event: Event): void {
     this.searchTerm.set((event.target as HTMLInputElement).value);
+  }
+
+  setPlanFilter(filter: AppFilter): void {
+    this.activeFilter.set(filter);
   }
 
   resetFilters(): void {

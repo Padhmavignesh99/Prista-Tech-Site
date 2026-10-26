@@ -2085,10 +2085,15 @@ type ProductSectionId =
       }
       .mobile-sort-control select {
         width: auto;
-        min-height: auto;
-        padding: 0 1rem 0 0;
-        border: 0;
-        background: transparent;
+        height: 32px !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 1.25rem 0 .5rem !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        outline: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
         color: #351916;
         font-size: .72rem;
       }
@@ -2299,7 +2304,8 @@ type ProductSectionId =
     .product-search-control input { height:40px!important;min-height:0!important;margin:0!important;padding:0 .8rem!important;border:0!important;border-radius:0!important;outline:0!important;background:transparent!important;box-shadow:none!important; }
     .product-search-control input:focus { border:0!important;outline:0!important;box-shadow:none!important; }
     .sort-control { height:42px;padding:0 0 0 .75rem!important;border:1px solid #d5deea!important;border-radius:9px!important;display:flex!important;align-items:center;gap:.2rem!important;background:#f8fafc!important;box-shadow:none!important;overflow:hidden; }
-    .sort-control select { height:40px!important;min-height:0!important;margin:0!important;padding:.2rem 1.8rem .2rem .35rem!important;border:0!important;border-radius:0!important;outline:0!important;background-color:transparent!important;box-shadow:none!important; }
+    .sort-control select { height:40px!important;min-height:0!important;margin:0!important;padding:.2rem 1.8rem .2rem .65rem!important;border:0!important;border-radius:0!important;outline:0!important;background-color:transparent!important;box-shadow:none!important; }
+    .sort-control select option,.mobile-sort-control select option{padding:8px 12px!important;text-indent:7px!important}
     .top-controls .compare-switch { height:42px!important;padding:0 .65rem!important;border-color:#d5deea!important;background:#f8fafc!important;box-shadow:none!important;overflow:hidden; }
     .top-controls .compare-switch .switch-wrap { flex:0 0 42px; }
     .top-controls .compare-switch .switch-text { min-width:24px;font-size:.7rem; }

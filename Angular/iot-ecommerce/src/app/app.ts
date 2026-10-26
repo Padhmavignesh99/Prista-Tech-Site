@@ -755,7 +755,7 @@ export class App implements OnDestroy {
     }
 
     this.profileGroupsSub?.unsubscribe();
-    this.profileGroupsSub = this.api.getGroups().subscribe({
+    this.profileGroupsSub = this.api.getOrganizationGroups().subscribe({
       next: (groups) => {
         const activeGroups = (groups ?? []).filter((group) => group.isActive !== false);
         this.profileGroups.set(activeGroups);

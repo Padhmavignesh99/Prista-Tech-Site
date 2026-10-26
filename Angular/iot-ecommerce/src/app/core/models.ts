@@ -657,6 +657,11 @@ export interface GroupItem {
   unreadCount?: number;
 }
 
+/** True only for workspaces that can be selected and managed as group accounts. */
+export function isOrganizationGroup(group: GroupItem | null | undefined): group is GroupItem {
+  return !!group && group.privacy !== 'self' && group.privacy !== 'direct';
+}
+
 export interface QrLoginStart {
   challengeId: string;
   secret: string;

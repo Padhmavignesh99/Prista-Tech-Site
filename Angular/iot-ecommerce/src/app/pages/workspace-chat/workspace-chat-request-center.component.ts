@@ -35,7 +35,8 @@ export type WorkspaceChatRequestTab = 'search' | 'friends' | 'incoming' | 'sent'
     @media(max-width:900px){.request-center{grid-template-rows:86px 70px auto minmax(0,1fr)}header{padding:0 18px}.back{display:grid!important}.refresh{display:none!important}.directory-search{margin:10px 18px}.request-tabs{padding:0 12px}.request-list{display:block;padding:18px}.request-list article{margin-bottom:12px}.friendship-notice{display:grid!important}}@media(max-width:560px){.request-list article{grid-template-columns:50px minmax(0,1fr)}.avatar{width:50px;height:50px}.request-list article>button,.row-actions{grid-column:2;justify-self:start}}
 
     .request-filter{display:flex;align-items:center;gap:12px;padding:0 28px 14px;border-bottom:1px solid var(--chat-request-line,#c9ced6);font-size:14px;font-weight:600}
-    .request-filter select{flex:1;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--chat-request-line,#c9ced6);border-radius:8px;background:#fff;color:#111;font:inherit}
+    .request-filter select{flex:1;min-width:0;min-height:44px;padding:8px 34px 8px 14px;border:1px solid var(--chat-request-line,#c9ced6);border-radius:8px;background:#fff;color:#111;font:inherit}
+    .request-filter select option{padding:8px 12px;text-indent:7px}
     @media(max-width:900px){
       .request-center{min-width:0;overflow:hidden;grid-template-rows:auto auto auto minmax(0,1fr)}
       header{min-height:76px;padding:12px 16px;gap:10px;box-sizing:border-box}header>div{min-width:0}header h2{font-size:21px}header p{font-size:12px;line-height:18px}header button{flex:0 0 40px}

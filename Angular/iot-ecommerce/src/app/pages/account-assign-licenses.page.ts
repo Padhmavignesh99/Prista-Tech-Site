@@ -10,11 +10,12 @@ import { AccountAssignLicenseFormPageComponent } from './account-assign-license-
   selector: 'app-account-assign-licenses-page',
   standalone: true,
   imports: [RouterLink, FormsModule, AccountAssignLicenseFormPageComponent],
+  styleUrl: './account-dashboard-theme.css',
   template: `
     <main class="license-page">
       <nav class="breadcrumb"><a routerLink="/account">Account</a><i>chevron_right</i><b>Assign Licenses</b></nav>
       <header class="page-header">
-        <div class="title-line"><h1><span class="desktop-title">License Allocation &amp; Assignments</span><span class="mobile-title">License Allocation</span></h1></div>
+        <div><span class="dashboard-eyebrow">Workspace Seat Manager</span><div class="title-line"><h1><span class="desktop-title">License Allocation &amp; Assignments</span><span class="mobile-title">License Allocation</span></h1></div></div>
         <div class="header-actions"><button type="button" class="primary" (click)="openAssignmentModal()"><i>add</i>Add Assignment</button></div>
       </header>
       <section class="metric-grid" aria-label="License summary">

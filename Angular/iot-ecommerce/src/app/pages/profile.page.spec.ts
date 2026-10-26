@@ -1,11 +1,12 @@
 import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfilePageComponent } from './profile.page';
 
 function createPage() {
   const page = Object.create(ProfilePageComponent.prototype) as any;
   page.loading = signal(false);
+  page.activeSection = signal<'personal' | 'addresses' | 'danger'>('personal');
   page.profilePhotoSource = signal<string | null>(null);
   page.profilePhotoSequence = 0;
   page.profileImageDataUrl = 'existing-profile-picture';
@@ -99,5 +100,30 @@ describe('Account Profile picture adjustment', () => {
     expect(page.loading()).toBe(false);
     expect(page.profileImageDataUrl).toBe('data:image/png;base64,cropped');
     expect(page.toast.show).toHaveBeenLastCalledWith('Failed to update profile.');
+  });
+});
+
+function addSection(id: string, top: number): void {
+  const section = document.createElement('section');
+  section.id = id;
+  section.getBoundingClientRect = vi.fn(() => ({ top }) as DOMRect);
+  document.body.append(section);
+}
+
+describe('Account Profile section navigation', () => {
+  afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
+
+  it('updates the active tab immediately as sections cross the viewport activation line', () => {
+    addSection('personal', -500);
+    addSection('addresses', 180);
+    addSection('danger', 900);
+    const page = createPage();
+
+    page.updateActiveSectionFromScroll();
+    expect(page.activeSection()).toBe('addresses');
+
+    document.getElementById('addresses')!.getBoundingClientRect = vi.fn(() => ({ top: 300 }) as DOMRect);
+    page.updateActiveSectionFromScroll();
+    expect(page.activeSection()).toBe('personal');
   });
 });

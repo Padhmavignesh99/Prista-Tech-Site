@@ -17,7 +17,7 @@ type OrderSort = 'newest' | 'oldest' | 'amount-asc' | 'amount-desc';
   standalone: true,
   imports: [CurrencyPipe, DatePipe, RouterLink, FormsModule],
   templateUrl: './user-orders.page.html',
-  styleUrl: './user-orders.page.css'
+  styleUrls: ['./user-orders.page.css', './account-dashboard-theme.css']
 })
 export class UserOrdersPageComponent implements OnInit {
   readonly orderPlaceholderImage = '/nav-logo.svg';

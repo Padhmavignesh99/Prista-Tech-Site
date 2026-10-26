@@ -131,7 +131,7 @@ export class AccountAssignGroupLicensePageComponent implements OnInit {
 
   ngOnInit(): void {
     forkJoin({
-      groups: this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))),
+      groups: this.api.getOrganizationGroups(true).pipe(catchError(() => of([] as GroupItem[]))),
       subscriptions: this.api.getAssignableSubscriptions().pipe(catchError(() => of([] as Subscription[])))
     }).subscribe({
       next: ({ groups, subscriptions }) => {

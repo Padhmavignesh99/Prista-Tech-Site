@@ -56,7 +56,9 @@ export interface WorkspaceInCallMessageRequest {
 export class WorkspaceChatRealtimeService {
   private readonly auth = inject(AuthService);
   private connection?: HubConnection;
+  private connectionStart?: Promise<void>;
   private readonly joinedGroupIds = new Set<number>();
+  private readonly confirmedGroupIds = new Set<number>();
 
   readonly messageCreated = new Subject<WorkspaceChatMessage>();
   readonly messageUpdated = new Subject<WorkspaceChatMessage>();
@@ -90,7 +92,12 @@ export class WorkspaceChatRealtimeService {
   readonly contactStatusChanged = new Subject<{ requestId: number; action: string; requesterUserId: number; recipientUserId: number; directGroupId?: number }>();
 
   async connect(): Promise<void> {
-    if (this.connection?.state === HubConnectionState.Connected || this.connection?.state === HubConnectionState.Connecting) return;
+    if (this.connection?.state === HubConnectionState.Connected) return;
+    if (this.connection?.state === HubConnectionState.Connecting && this.connectionStart) {
+      await this.connectionStart;
+      return;
+    }
+    if (this.connection?.state === HubConnectionState.Reconnecting) return;
 
     this.connection = new HubConnectionBuilder()
       .withUrl(`${appConfigValues.apiBaseUrl}/hubs/workspace-chat`, { accessTokenFactory: () => this.auth.getToken() ?? '' })
@@ -132,32 +139,52 @@ export class WorkspaceChatRealtimeService {
     this.connection.on('GroupMembershipChanged', raw => this.groupMembershipChanged.next({ groupId: Number(raw?.groupId), userId: Number(raw?.userId) || undefined, action: String(raw?.action || ''), requiresKeyRotation: Boolean(raw?.requiresKeyRotation) }));
     this.connection.on('EncryptionEpochChanged', raw => this.encryptionEpochChanged.next({ groupId: Number(raw?.groupId), epochId: Number(raw?.epochId) || undefined, requiresKeyRotation: Boolean(raw?.requiresKeyRotation) }));
     this.connection.on('ContactStatusChanged', raw => this.contactStatusChanged.next({ requestId: Number(raw?.requestId), action: String(raw?.action || ''), requesterUserId: Number(raw?.requesterUserId), recipientUserId: Number(raw?.recipientUserId), directGroupId: Number(raw?.directGroupId) || undefined }));
+    this.connection.onreconnecting(() => this.confirmedGroupIds.clear());
     this.connection.onreconnected(async () => {
+      this.confirmedGroupIds.clear();
       for (const groupId of this.joinedGroupIds) {
         try {
           await this.connection?.invoke('JoinGroup', groupId);
+          if (this.joinedGroupIds.has(groupId)) this.confirmedGroupIds.add(groupId);
           this.groupReconnected.next(groupId);
         } catch {
           // The HTTP history request remains the fallback if a group can no longer be joined.
         }
       }
     });
-    await this.connection.start();
+    this.connection.onclose(() => this.confirmedGroupIds.clear());
+    const start = this.connection.start();
+    this.connectionStart = start;
+    try {
+      await start;
+    } finally {
+      if (this.connectionStart === start) this.connectionStart = undefined;
+    }
   }
 
   async joinGroup(groupId: number): Promise<void> {
     this.joinedGroupIds.add(groupId);
     await this.connect();
-    if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('JoinGroup', groupId);
+    if (this.connection?.state === HubConnectionState.Connected && this.joinedGroupIds.has(groupId)) {
+      await this.connection.invoke('JoinGroup', groupId);
+      if (this.joinedGroupIds.has(groupId)) this.confirmedGroupIds.add(groupId);
+    }
   }
 
   async leaveGroup(groupId: number): Promise<void> {
     this.joinedGroupIds.delete(groupId);
+    this.confirmedGroupIds.delete(groupId);
     if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('LeaveGroup', groupId);
   }
 
   async sendTyping(groupId: number, isTyping: boolean): Promise<void> {
-    if (this.connection?.state === HubConnectionState.Connected) await this.connection.invoke('SendTyping', groupId, isTyping);
+    if (this.connection?.state !== HubConnectionState.Connected || !this.confirmedGroupIds.has(groupId)) return;
+    try {
+      await this.connection.invoke('SendTyping', groupId, isTyping);
+    } catch {
+      // Typing indicators are best-effort. Avoid surfacing a stale group-membership race to the composer.
+      this.confirmedGroupIds.delete(groupId);
+    }
   }
 
   async joinCall(groupId: number, callType: 'audio' | 'video', accessCode?: string, enableWaitingRoom = true, meetingMode: 'meeting' | 'webinar' = 'meeting', scheduledCallMessageId?: number): Promise<WorkspaceCallJoinResult> {
@@ -228,6 +255,8 @@ export class WorkspaceChatRealtimeService {
   async disconnect(): Promise<void> {
     await this.connection?.stop();
     this.connection = undefined;
+    this.connectionStart = undefined;
+    this.confirmedGroupIds.clear();
   }
 
   private normalize(raw: WorkspaceChatMessage): WorkspaceChatMessage {

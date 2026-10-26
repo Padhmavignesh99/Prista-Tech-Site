@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
 import { catchError, finalize, forkJoin, of, switchMap, tap } from 'rxjs';
 import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
@@ -7,7 +8,11 @@ import { SoftwareApp, Subscription } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class SoftwareAppsService {
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private groupAppsRequestVersion = 0;
+  private appsRefresh?: Promise<void>;
+  private myAppsRefresh?: Promise<void>;
+  private groupAppsRefresh?: { groupId: number; promise: Promise<void> };
   readonly apps = signal<SoftwareApp[]>([]);
   readonly myApps = signal<SoftwareApp[]>([]);
   readonly groupApps = signal<SoftwareApp[]>([]);
@@ -244,6 +249,7 @@ export class SoftwareAppsService {
   });
 
   private readonly syncAuth = effect(() => {
+    if (!this.isBrowser) return;
     // When a user logs in/out, refresh the list so `isInstalled` reflects server state.
     void this.refreshApps();
     if (this.auth.isAuthenticated()) {
@@ -257,6 +263,7 @@ export class SoftwareAppsService {
   });
 
   private readonly syncGroupContext = effect(() => {
+    if (!this.isBrowser) return;
     const groupId = this.accountContext.selectedGroupId();
     if (!this.auth.isAuthenticated() || groupId <= 0) {
       this.groupApps.set([]);
@@ -273,9 +280,7 @@ export class SoftwareAppsService {
     private readonly api: ApiService,
     private readonly auth: AuthService,
     private readonly accountContext: AccountContextService
-  ) {
-    void this.refreshApps();
-  }
+  ) {}
 
   isInstalled(softwareAppId: number): boolean {
     return this.installedIds().has(softwareAppId);
@@ -319,9 +324,11 @@ export class SoftwareAppsService {
   }
 
   refreshApps(): Promise<void> {
+    if (!this.isBrowser) return Promise.resolve();
+    if (this.appsRefresh) return this.appsRefresh;
     this.loading.set(true);
     this.error.set(null);
-    return new Promise((resolve) => {
+    const pending = new Promise<void>((resolve) => {
       this.api.getSoftwareApps()
         .pipe(
           tap((apps) => this.apps.set(apps ?? [])),
@@ -337,9 +344,13 @@ export class SoftwareAppsService {
         )
         .subscribe();
     });
+    this.appsRefresh = pending;
+    void pending.then(() => { if (this.appsRefresh === pending) this.appsRefresh = undefined; });
+    return pending;
   }
 
   refreshMyApps(): Promise<void> {
+    if (!this.isBrowser) return Promise.resolve();
     if (!this.auth.isAuthenticated()) {
       this.myApps.set([]);
       this.mySubscriptions.set([]);
@@ -347,8 +358,9 @@ export class SoftwareAppsService {
       this.paidOrderPlanTypesByProductId.set({});
       return Promise.resolve();
     }
+    if (this.myAppsRefresh) return this.myAppsRefresh;
 
-    return new Promise((resolve) => {
+    const pending = new Promise<void>((resolve) => {
       forkJoin({
         apps: this.api.getMySoftwareApps().pipe(catchError(() => of([]))),
         subscriptions: this.api.getMySubscriptions(true).pipe(catchError(() => of([]))),
@@ -382,10 +394,13 @@ export class SoftwareAppsService {
         )
         .subscribe();
     });
+    this.myAppsRefresh = pending;
+    void pending.then(() => { if (this.myAppsRefresh === pending) this.myAppsRefresh = undefined; });
+    return pending;
   }
 
   refreshGroupApps(groupId: number): Promise<void> {
-    const requestVersion = ++this.groupAppsRequestVersion;
+    if (!this.isBrowser) return Promise.resolve();
     if (!this.auth.isAuthenticated() || (groupId || 0) <= 0) {
       this.groupApps.set([]);
       this.groupAppsGroupId.set(0);
@@ -393,11 +408,13 @@ export class SoftwareAppsService {
       this.groupAppsError.set(null);
       return Promise.resolve();
     }
+    if (this.groupAppsRefresh?.groupId === groupId) return this.groupAppsRefresh.promise;
+    const requestVersion = ++this.groupAppsRequestVersion;
 
     this.groupAppsGroupId.set(groupId);
     this.groupAppsLoading.set(true);
     this.groupAppsError.set(null);
-    return new Promise((resolve) => {
+    const pending = new Promise<void>((resolve) => {
       this.api.getGroupSoftwareApps(groupId)
         .pipe(
           tap((apps) => {
@@ -422,6 +439,11 @@ export class SoftwareAppsService {
         )
         .subscribe();
     });
+    this.groupAppsRefresh = { groupId, promise: pending };
+    void pending.then(() => {
+      if (this.groupAppsRefresh?.promise === pending) this.groupAppsRefresh = undefined;
+    });
+    return pending;
   }
 
   install(softwareAppId: number): void {

@@ -1015,7 +1015,7 @@ export class AccountLicensesPageComponent implements OnInit {
       this.apps.refreshApps(),
       this.apps.refreshMyApps(),
       firstValueFrom(this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[])))),
-      firstValueFrom(this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))))
+      firstValueFrom(this.api.getOrganizationGroups(true).pipe(catchError(() => of([] as GroupItem[]))))
     ])
       .then(([, , assignments, groups]) => {
         this.rows.set(this.buildRowsFromMyApps(assignments, groups));

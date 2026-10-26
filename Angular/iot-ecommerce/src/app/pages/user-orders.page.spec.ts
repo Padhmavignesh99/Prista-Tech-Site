@@ -106,6 +106,16 @@ describe('UserOrdersPageComponent responsive order-history UI', () => {
     }).compileComponents();
 
     const fixture = TestBed.createComponent(UserOrdersPageComponent);
+    const appShell = document.createElement('div');
+    const contentShell = document.createElement('div');
+    const pageContainer = document.createElement('div');
+    appShell.className = 'app-shell';
+    contentShell.className = 'content-shell';
+    pageContainer.className = 'page-container';
+    appShell.appendChild(contentShell);
+    contentShell.appendChild(pageContainer);
+    document.body.appendChild(appShell);
+    pageContainer.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -152,11 +162,18 @@ describe('UserOrdersPageComponent responsive order-history UI', () => {
     expect(getComputedStyle(searchInput).borderTopWidth).toBe('0px');
     expect(getComputedStyle(searchInput).boxShadow).toBe('none');
 
-    for (const card of root.querySelectorAll<HTMLElement>('.summary-card, .order-card')) {
+    for (const card of root.querySelectorAll<HTMLElement>('.summary-card')) {
+      const style = getComputedStyle(card);
+      expect(style.backgroundImage).toContain('linear-gradient');
+      expect(style.boxShadow).not.toBe('none');
+      expect(getComputedStyle(card.querySelector('strong')!).color).not.toBe(style.backgroundColor);
+    }
+    for (const card of root.querySelectorAll<HTMLElement>('.order-card')) {
       const style = getComputedStyle(card);
       expect(style.backgroundColor).toBe('rgb(255, 255, 255)');
       expect(style.boxShadow).not.toBe('none');
     }
+    appShell.remove();
   });
 
   it('renders the complete responsive empty-order experience', async () => {

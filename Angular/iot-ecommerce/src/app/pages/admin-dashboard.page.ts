@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
+import { ConfirmDialogService } from '../core/confirm-dialog.service';
 import {
   ApiUser,
   AssignLicenseItem,
@@ -33,6 +34,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
   selector: 'app-admin-dashboard-page',
   standalone: true,
   imports: [DatePipe, AdminPageContentComponent],
+  styleUrls: ['./account-dashboard-theme.css'],
   template: `
     <section class="admin-shell" [class.sidebar-collapsed]="!menuOpen()">
       <aside class="left-sidebar" [class.closed]="!menuOpen()">
@@ -668,6 +670,51 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
         }
       </main>
     </section>
+    @if (selectedUserToBlock(); as user) {
+      <div class="modal-backdrop" role="presentation" (click)="closeBlockUserPopup()" (keydown.escape)="closeBlockUserPopup()">
+        <section
+          class="request-popup block-user-popup"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="block-user-popup-title"
+          aria-describedby="block-user-popup-description"
+          (click)="$event.stopPropagation()"
+        >
+          <button
+            type="button"
+            class="popup-close"
+            aria-label="Close block user popup"
+            (click)="closeBlockUserPopup()"
+            [disabled]="blockUserSubmitting()"
+          >&times;</button>
+          <div class="popup-icon block-user-icon" aria-hidden="true">!</div>
+          <h3 id="block-user-popup-title">Block user</h3>
+          <p id="block-user-popup-description" class="block-user-description">
+            Block <strong>{{ user.fullName }}</strong>? They will not be able to sign in until their account is unblocked.
+          </p>
+          <label class="block-reason-label" for="block-user-reason">Reason</label>
+          <textarea
+            id="block-user-reason"
+            rows="4"
+            maxlength="300"
+            autofocus
+            [value]="blockReason()"
+            [disabled]="blockUserSubmitting()"
+            (input)="blockReason.set($any($event.target).value)"
+          ></textarea>
+          <div class="block-reason-meta"><span>Shown in the account notification</span><span>{{ blockReason().length }}/300</span></div>
+          @if (blockUserError()) {
+            <p class="block-user-error" role="alert">{{ blockUserError() }}</p>
+          }
+          <div class="popup-actions">
+            <button type="button" class="popup-btn secondary" (click)="closeBlockUserPopup()" [disabled]="blockUserSubmitting()">Cancel</button>
+            <button type="button" class="popup-btn danger" (click)="confirmBlockUser()" [disabled]="blockUserSubmitting()">
+              {{ blockUserSubmitting() ? 'Blocking...' : 'Block user' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
     @if (selectedBusinessRequest(); as request) {
       <div class="modal-backdrop" role="presentation" (click)="closeBusinessRequestPopup()">
         <section class="request-popup" role="dialog" aria-modal="true" aria-labelledby="business-request-popup-title" (click)="$event.stopPropagation()">
@@ -853,6 +900,25 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
     .popup-btn.secondary:hover,
     .popup-btn.primary:focus-visible,
     .popup-btn.secondary:focus-visible { background:#000; color:#fff; border-color:#000; outline:none; box-shadow:0 12px 22px rgba(0,0,0,.22); }
+    .block-user-popup { width:min(500px, 92vw); text-align:left; }
+    .block-user-popup h3 { text-align:center; margin-bottom:10px; }
+    .block-user-icon { background:#fff1f2; color:#be123c; box-shadow:0 10px 22px rgba(190,18,60,.14); font-weight:900; }
+    .block-user-description { margin:0 0 18px; color:#475569; line-height:1.55; text-align:center; }
+    .block-user-description strong { color:#111827; }
+    .block-reason-label { display:block; margin-bottom:7px; color:#1f2937; font-size:14px; font-weight:800; }
+    .block-user-popup textarea { width:100%; min-height:104px; resize:vertical; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:10px; padding:11px 12px; background:#fff; color:#111827; font:inherit; line-height:1.45; }
+    .block-user-popup textarea:focus { border-color:#be123c; outline:3px solid rgba(190,18,60,.12); }
+    .block-reason-meta { display:flex; justify-content:space-between; gap:12px; margin-top:6px; color:#64748b; font-size:12px; }
+    .block-user-error { margin:12px 0 0; padding:9px 11px; border-radius:8px; background:#fff1f2; color:#be123c; font-size:13px; font-weight:700; }
+    .block-user-popup .popup-actions { justify-content:flex-end; }
+    .block-user-popup .popup-btn.secondary { background:#fff; color:#334155; border-color:#cbd5e1; }
+    .block-user-popup .popup-btn.secondary:hover,
+    .block-user-popup .popup-btn.secondary:focus-visible { background:#f8fafc; color:#0f172a; border-color:#94a3b8; }
+    .block-user-popup .popup-btn.danger { background:#be123c; color:#fff; border:1px solid #be123c; }
+    .block-user-popup .popup-btn.danger:hover,
+    .block-user-popup .popup-btn.danger:focus-visible { background:#9f1239; border-color:#9f1239; outline:none; }
+    .block-user-popup button:disabled,
+    .block-user-popup textarea:disabled { opacity:.65; cursor:not-allowed; }
     @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
     @keyframes popupIn { from { opacity:0; transform:translateY(12px) scale(.96); } to { opacity:1; transform:translateY(0) scale(1); } }
     .avatar-fallback {
@@ -2061,6 +2127,10 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
 
   readonly users = signal<ApiUser[]>([]);
   readonly expandedMobileUserId = signal<string | null>(null);
+  readonly selectedUserToBlock = signal<ApiUser | null>(null);
+  readonly blockReason = signal('Account blocked by PristaTech admin.');
+  readonly blockUserSubmitting = signal(false);
+  readonly blockUserError = signal('');
   readonly products = signal<Product[]>([]);
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly productSubcategories = signal<ProductSubcategory[]>([]);
@@ -2496,7 +2566,12 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
       .sort((a, b) => b.quantity - a.quantity || a.productName.localeCompare(b.productName));
   });
 
-  constructor(private readonly api: ApiService, private readonly route: ActivatedRoute, private readonly router: Router) {}
+  constructor(
+    private readonly api: ApiService,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router,
+    private readonly confirm: ConfirmDialogService
+  ) {}
 
   ngOnInit(): void {
     this.dashboardClockHandle = setInterval(() => this.dashboardDate.set(new Date()), 60_000);
@@ -2681,19 +2756,40 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     this.expandedMobileUserId.update((id) => id === user.id ? null : user.id);
   }
 
-  deleteUser(user: ApiUser): void {
-    if (!this.confirmDelete(`user "${user.fullName}"`)) return;
+  async deleteUser(user: ApiUser): Promise<void> {
+    if (!await this.confirmDelete(`user "${user.fullName}"`)) return;
     this.api.deleteUser(user.id).subscribe({ next: () => this.reloadUsers() });
   }
 
   blockUser(user: ApiUser): void {
-    const reason = window.prompt(
-      `Block user "${user.fullName}"?\n\nReason`,
-      'Account blocked by PristaTech admin.'
-    );
-    if (reason === null) return;
+    this.selectedUserToBlock.set(user);
+    this.blockReason.set('Account blocked by PristaTech admin.');
+    this.blockUserError.set('');
+  }
 
-    this.api.blockUser(user.id, reason).subscribe({ next: () => this.reloadUsers() });
+  closeBlockUserPopup(): void {
+    if (this.blockUserSubmitting()) return;
+    this.selectedUserToBlock.set(null);
+    this.blockUserError.set('');
+  }
+
+  confirmBlockUser(): void {
+    const user = this.selectedUserToBlock();
+    if (!user || this.blockUserSubmitting()) return;
+
+    this.blockUserSubmitting.set(true);
+    this.blockUserError.set('');
+    this.api.blockUser(user.id, this.blockReason()).subscribe({
+      next: () => {
+        this.blockUserSubmitting.set(false);
+        this.selectedUserToBlock.set(null);
+        this.reloadUsers();
+      },
+      error: () => {
+        this.blockUserSubmitting.set(false);
+        this.blockUserError.set(`Unable to block ${user.fullName}. Please try again.`);
+      }
+    });
   }
 
   unblockUser(user: ApiUser): void {
@@ -2713,8 +2809,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/admin/products', item.productId]);
   }
 
-  deleteProduct(item: Product): void {
-    if (!this.confirmDelete(`product "${item.title}"`)) return;
+  async deleteProduct(item: Product): Promise<void> {
+    if (!await this.confirmDelete(`product "${item.title}"`)) return;
     this.api.deleteProduct(item.productId).subscribe({ next: () => this.reloadProducts() });
   }
 
@@ -2726,8 +2822,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/admin/product-categories', item.productCategoryId]);
   }
 
-  deleteProductCategory(item: ProductCategory): void {
-    if (!this.confirmDelete(`product category "${item.title}"`)) return;
+  async deleteProductCategory(item: ProductCategory): Promise<void> {
+    if (!await this.confirmDelete(`product category "${item.title}"`)) return;
     this.api.deleteProductCategory(item.productCategoryId).subscribe({ next: () => this.reloadProductCategories() });
   }
 
@@ -2739,8 +2835,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/admin/product-subcategories', item.productSubcategoryId]);
   }
 
-  deleteProductSubcategory(item: ProductSubcategory): void {
-    if (!this.confirmDelete(`product subcategory "${item.title}"`)) return;
+  async deleteProductSubcategory(item: ProductSubcategory): Promise<void> {
+    if (!await this.confirmDelete(`product subcategory "${item.title}"`)) return;
     this.api.deleteProductSubcategory(item.productSubcategoryId).subscribe({ next: () => this.reloadProductSubcategories() });
   }
 
@@ -2752,8 +2848,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/orders', item.id], { queryParams: { from: 'admin', tab: 'orders' } });
   }
 
-  deleteOrder(item: Order): void {
-    if (!this.confirmDelete(`order #${item.id}`)) return;
+  async deleteOrder(item: Order): Promise<void> {
+    if (!await this.confirmDelete(`order #${item.id}`)) return;
     this.api.deleteOrder(item.id).subscribe({ next: () => this.reloadOrders() });
   }
 
@@ -2765,8 +2861,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/account/license']);
   }
 
-  deleteSubscription(item: Subscription): void {
-    if (!this.confirmDelete(`subscription #${item.subscriptionId}`)) return;
+  async deleteSubscription(item: Subscription): Promise<void> {
+    if (!await this.confirmDelete(`subscription #${item.subscriptionId}`)) return;
     this.subscriptions.update((rows) => rows.filter((x) => x.subscriptionId !== item.subscriptionId));
   }
 
@@ -2778,8 +2874,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     void this.router.navigate(['/account/user', item.assignLicenseId, 'edit']);
   }
 
-  deleteAssignLicense(item: AssignLicenseItem): void {
-    if (!this.confirmDelete(`assigned license #${item.assignLicenseId}`)) return;
+  async deleteAssignLicense(item: AssignLicenseItem): Promise<void> {
+    if (!await this.confirmDelete(`assigned license #${item.assignLicenseId}`)) return;
     this.api.deleteAssignLicense(item.assignLicenseId, item.groupId).subscribe({ next: () => this.reloadAssignLicenses() });
   }
 
@@ -2791,8 +2887,8 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     this.api.setCareerSubmissionRead(item.careerSubmissionId, !item.isRead).subscribe({ next: () => this.reloadCareerSubmissions() });
   }
 
-  deleteCareerSubmission(item: CareerSubmission): void {
-    if (!this.confirmDelete(`career submission #${item.careerSubmissionId}`)) return;
+  async deleteCareerSubmission(item: CareerSubmission): Promise<void> {
+    if (!await this.confirmDelete(`career submission #${item.careerSubmissionId}`)) return;
     this.api.deleteCareerSubmission(item.careerSubmissionId).subscribe({ next: () => this.reloadCareerSubmissions() });
   }
 
@@ -2816,13 +2912,19 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     this.selectedBusinessRequest.set(null);
   }
 
-  deleteBusinessRequest(item: CareerSubmission): void {
-    if (!this.confirmDelete(`business request #${item.careerSubmissionId}`)) return;
+  async deleteBusinessRequest(item: CareerSubmission): Promise<void> {
+    if (!await this.confirmDelete(`business request #${item.careerSubmissionId}`)) return;
     this.api.deleteCareerSubmission(item.careerSubmissionId).subscribe({ next: () => this.reloadCareerSubmissions() });
   }
 
-  private confirmDelete(target: string): boolean {
-    return window.confirm(`Delete ${target}?\n\nYes: click OK\nNo: click Cancel`);
+  private confirmDelete(target: string): Promise<boolean> {
+    return this.confirm.confirm({
+      title: 'Delete confirmation',
+      message: `Are you sure you want to delete ${target}? This action cannot be undone.`,
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      destructive: true
+    });
   }
 
   private reloadUsers(): void {

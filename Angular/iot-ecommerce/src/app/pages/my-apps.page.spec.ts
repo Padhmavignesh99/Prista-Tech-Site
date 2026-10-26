@@ -131,11 +131,19 @@ describe('MyAppsPageComponent account access', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const element = fixture.nativeElement as HTMLElement;
+    const text = element.textContent ?? '';
     expect(text).toContain('Developer Team Applications');
     expect(text).toContain('SPC');
     expect(text).toContain('Open App');
     expect(fixture.nativeElement.querySelector('.breadcrumb')).toBeNull();
+
+    const filters = Array.from(element.querySelectorAll<HTMLButtonElement>('.filter-tabs button'));
+    expect(filters.map(option => option.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['All 1', 'Individual 0', 'Group 1']);
+    filters[2].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.activeFilter()).toBe('group');
+    expect(filters[2].classList).toContain('active');
 
     queryParamMap.next(convertToParamMap({ from: 'account' }));
     fixture.detectChanges();

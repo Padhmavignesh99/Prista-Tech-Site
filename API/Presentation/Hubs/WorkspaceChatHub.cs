@@ -53,8 +53,8 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(groupId));
         var connections = ConnectionsByGroup.GetOrAdd(groupId, _ => new ConcurrentDictionary<string, byte>());
         var showPresence = await db.WorkspaceChatUserSettings.AsNoTracking().Where(x => x.UserId == userId).Select(x => (bool?)x.ShowPresence).FirstOrDefaultAsync() ?? true;
-        if (showPresence) connections[Context.ConnectionId] = 0;
-        await Clients.Group(GroupName(groupId)).SendAsync("PresenceChanged", new { groupId, onlineCount = connections.Count });
+        connections[Context.ConnectionId] = showPresence ? (byte)1 : (byte)0;
+        await Clients.Group(GroupName(groupId)).SendAsync("PresenceChanged", new { groupId, onlineCount = VisibleConnectionCount(connections) });
     }
 
     public async Task LeaveGroup(int groupId)
@@ -375,8 +375,10 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
     {
         if (!ConnectionsByGroup.TryGetValue(groupId, out var connections) || !connections.TryRemove(Context.ConnectionId, out _)) return;
         if (connections.IsEmpty) ConnectionsByGroup.TryRemove(groupId, out _);
-        await Clients.Group(GroupName(groupId)).SendAsync("PresenceChanged", new { groupId, onlineCount = connections.Count });
+        await Clients.Group(GroupName(groupId)).SendAsync("PresenceChanged", new { groupId, onlineCount = VisibleConnectionCount(connections) });
     }
+
+    private static int VisibleConnectionCount(ConcurrentDictionary<string, byte> connections) => connections.Values.Count(value => value == 1);
 
     private static string CallRoomName(int groupId, string roomName) => $"workspace-call:{groupId}:{roomName.ToLowerInvariant()}";
     private static string CallChatGroupName(int groupId) => $"workspace-call-chat:{groupId}";

@@ -25,7 +25,7 @@ type PlanFilter = 'all' | 'group' | 'individual';
   standalone: true,
   imports: [CommonModule, RouterLink],
   templateUrl: './account-licenses-redesign.page.html',
-  styleUrl: './account-licenses-redesign.page.css'
+  styleUrls: ['./account-licenses-redesign.page.css', './account-dashboard-theme.css']
 })
 export class AccountLicensesRedesignPageComponent implements OnInit {
   readonly loading = signal(false);
@@ -190,7 +190,7 @@ export class AccountLicensesRedesignPageComponent implements OnInit {
     Promise.all([
       this.apps.refreshApps(), this.apps.refreshMyApps(),
       firstValueFrom(this.api.getAssignLicenses().pipe(catchError(() => of([] as AssignLicenseItem[])))),
-      firstValueFrom(this.api.getGroups(true).pipe(catchError(() => of([] as GroupItem[]))))
+      firstValueFrom(this.api.getOrganizationGroups(true).pipe(catchError(() => of([] as GroupItem[]))))
     ]).then(([, , assignments, groups]) => { this.rows.set(this.buildRows(assignments, groups)); this.currentPage.set(1); })
       .catch(() => { this.rows.set([]); this.error.set('Unable to load subscriptions right now.'); })
       .finally(() => this.loading.set(false));

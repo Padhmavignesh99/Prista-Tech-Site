@@ -52,17 +52,9 @@ public class WorkspaceSelfChatTests
         Assert.IsType<OkObjectResult>((await owner.CreateSelfChat(default)).Result);
         var groupId = await db.OrganizationGroups.Where(item => item.Privacy == "self").Select(item => item.OrganizationGroupId).SingleAsync();
 
-        db.WorkspaceChatMessages.Add(new WorkspaceChatMessage
-        {
-            TenantId = 1,
-            OrganizationGroupId = groupId,
-            SenderUserId = 1,
-            Body = "Remember this",
-            MessageType = "text",
-            SentAtUtc = DateTime.UtcNow,
-            DeliveredAtUtc = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
+        Assert.IsType<OkObjectResult>((await owner.Send(new SendWorkspaceChatMessageRequest(groupId, "Remember this"), default)).Result);
+        var saved = Assert.Single(db.WorkspaceChatMessages.Where(item => item.OrganizationGroupId == groupId));
+        Assert.Equal("Remember this", saved.Body);
         Assert.IsType<OkObjectResult>((await owner.Get(groupId, null, null, cancellationToken: default)).Result);
 
         var outsider = Controller(db, 2);

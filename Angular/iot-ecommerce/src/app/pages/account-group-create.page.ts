@@ -306,7 +306,7 @@ export class AccountGroupCreatePageComponent implements OnInit {
     this.loading = true;
     this.error = '';
     forkJoin({
-      groups: this.api.getGroups().pipe(catchError(() => of([] as GroupItem[]))),
+      groups: this.api.getOrganizationGroups().pipe(catchError(() => of([] as GroupItem[]))),
       employees: this.api.getEmployees().pipe(catchError(() => of([] as EmployeeItem[]))),
       users: this.api.getUsers().pipe(catchError(() => of([] as ApiUser[])))
     }).subscribe({

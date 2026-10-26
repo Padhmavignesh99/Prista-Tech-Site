@@ -394,6 +394,7 @@ type ReleaseSlide =
       font-weight: 700;
       padding: 0 2.6rem 0 1rem;
     }
+    .select-wrap select option { padding: 8px 12px; text-indent: 7px; }
     .clear {
       position: absolute;
       top: 50%;
