@@ -1,4 +1,5 @@
 import { AdminPageContentComponent } from './admin-page-content.component';
+import { AdminHomeCarouselComponent } from './admin-home-carousel.component';
 import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -17,6 +18,7 @@ import {
 
 type AdminTab =
   | 'dashboard'
+  | 'home-carousel'
   | 'page-content'
   | 'users'
   | 'products'
@@ -28,12 +30,12 @@ type AdminTab =
   | 'career-submissions'
   | 'business-requests';
 
-type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
+type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content' | 'home-carousel'>;
 
 @Component({
   selector: 'app-admin-dashboard-page',
   standalone: true,
-  imports: [DatePipe, AdminPageContentComponent],
+  imports: [DatePipe, AdminPageContentComponent, AdminHomeCarouselComponent],
   styleUrls: ['./account-dashboard-theme.css'],
   template: `
     <section class="admin-shell" [class.sidebar-collapsed]="!menuOpen()">
@@ -42,6 +44,7 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
           <span class="brand-dot"></span><span class="brand-line"></span><span class="brand-line"></span>
         </div>
         <button class="menu-btn" [class.active]="tab() === 'dashboard'" (click)="setTab('dashboard')"><span class="menu-ic material-symbols-outlined">dashboard</span><span class="menu-label">Dashboard</span></button>
+        <button class="menu-btn" [class.active]="tab() === 'home-carousel'" (click)="setTab('home-carousel')"><span class="menu-ic material-symbols-outlined">view_carousel</span><span class="menu-label">Home Carousel</span></button>
         <button class="menu-btn" [class.active]="tab() === 'users'" (click)="setTab('users')"><span class="menu-ic material-symbols-outlined">group</span><span class="menu-label">User</span></button>
         <button class="menu-btn" [class.active]="tab() === 'products'" (click)="setTab('products')"><span class="menu-ic material-symbols-outlined">inventory_2</span><span class="menu-label">Products</span></button>
         <button class="menu-btn" [class.active]="tab() === 'product-categories'" (click)="setTab('product-categories')"><span class="menu-ic material-symbols-outlined">category</span><span class="menu-label">Product Categories</span></button>
@@ -405,8 +408,9 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content'>;
           </section>
         }
 
+        @if (tab() === 'home-carousel') { <app-admin-home-carousel /> }
         @if (tab() === 'page-content') { <app-admin-page-content /> }
-        @if (tab() !== 'dashboard' && tab() !== 'page-content') {
+        @if (tab() !== 'dashboard' && tab() !== 'page-content' && tab() !== 'home-carousel') {
         <section class="table-panel">
           <h3>{{ tableTitle() }}</h3>
           <div class="table-actions">
@@ -2138,7 +2142,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly subscriptions = signal<Subscription[]>([]);
   readonly assignLicenses = signal<AssignLicenseItem[]>([]);
   readonly careerSubmissions = signal<CareerSubmission[]>([]);
-  readonly currentPage = computed(() => (this.tab() === 'dashboard' || this.tab() === 'page-content') ? 1 : this.pageByTab()[this.tab() as PaginatedTab]);
+  readonly currentPage = computed(() => (this.tab() === 'dashboard' || this.tab() === 'page-content' || this.tab() === 'home-carousel') ? 1 : this.pageByTab()[this.tab() as PaginatedTab]);
   readonly totalRows = computed(() => {
     switch (this.tab()) {
       case 'users': return this.users().length;
@@ -2171,6 +2175,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   readonly tableTitle = computed(() => {
     const map: Record<AdminTab, string> = {
       dashboard: 'Recent Registered User',
+      'home-carousel': 'Home Carousel',
       'page-content': 'Page Content',
       users: 'Users',
       products: 'Products',
@@ -2580,7 +2585,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
     }
 
     const tabFromQuery = this.route.snapshot.queryParamMap.get('tab') as AdminTab | null;
-    if (tabFromQuery && ['dashboard', 'page-content', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
+    if (tabFromQuery && ['dashboard', 'home-carousel', 'page-content', 'users', 'products', 'product-categories', 'product-subcategories', 'orders', 'user-subscriptions', 'assign-licenses', 'career-submissions', 'business-requests'].includes(tabFromQuery)) {
       this.tab.set(tabFromQuery);
     }
 
@@ -2603,7 +2608,7 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   setTab(next: AdminTab): void {
     if (next !== this.tab() && !this.canDeactivate()) return;
     this.tab.set(next);
-    if (next !== 'dashboard' && next !== 'page-content') {
+    if (next !== 'dashboard' && next !== 'page-content' && next !== 'home-carousel') {
       this.ensureValidPage(next);
     }
     if (this.isMobileAdminView()) {
@@ -2635,13 +2640,13 @@ export class AdminDashboardPageComponent implements OnInit, OnDestroy {
   }
 
   prevPage(): void {
-    if (this.tab() === 'dashboard') return;
+    if (this.tab() === 'dashboard' || this.tab() === 'page-content' || this.tab() === 'home-carousel') return;
     const tab = this.tab() as PaginatedTab;
     this.pageByTab.update((state) => ({ ...state, [tab]: Math.max(1, (state[tab] ?? 1) - 1) }));
   }
 
   nextPage(): void {
-    if (this.tab() === 'dashboard') return;
+    if (this.tab() === 'dashboard' || this.tab() === 'page-content' || this.tab() === 'home-carousel') return;
     const tab = this.tab() as PaginatedTab;
     this.pageByTab.update((state) => ({ ...state, [tab]: Math.min(this.totalPages(), (state[tab] ?? 1) + 1) }));
   }

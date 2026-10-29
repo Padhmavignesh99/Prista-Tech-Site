@@ -43,11 +43,16 @@
     </section>
 
     <div class="app-controls">
-      <div class="filter-tabs" role="tablist" aria-label="Filter applications by plan">
-        <button type="button" [class.active]="activeFilter() === 'all'" (click)="setPlanFilter('all')">All <b>{{ installedApps().length }}</b></button>
-        <button type="button" [class.active]="activeFilter() === 'individual'" (click)="setPlanFilter('individual')"><i></i>Individual <b>{{ individualApps().length }}</b></button>
-        <button type="button" [class.active]="activeFilter() === 'group'" (click)="setPlanFilter('group')"><i></i>Group <b>{{ groupApps().length }}</b></button>
-      </div>
+      <label class="plan-filter">
+        <i class="plan-filter-icon" aria-hidden="true">filter_list</i>
+        <span>Plan type</span>
+        <select aria-label="Filter applications by plan" [value]="activeFilter()" (change)="setPlanFilter($any($event.target).value)">
+          <option value="all">All ({{ installedApps().length }})</option>
+          <option value="individual">Individual Plans ({{ individualApps().length }})</option>
+          <option value="group">Group Plans ({{ groupApps().length }})</option>
+        </select>
+        <i class="plan-filter-chevron" aria-hidden="true">expand_more</i>
+      </label>
       <label class="search-box">
         <i>search</i>
         <input type="search" aria-label="Search your apps" placeholder="Search your apps..." [value]="searchTerm()" (input)="setSearch($event)" />

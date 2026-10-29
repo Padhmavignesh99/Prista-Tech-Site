@@ -311,6 +311,191 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("CatalogDefaultMedia");
                 });
 
+            modelBuilder.Entity("API.Models.ChatBrainAttachment", b =>
+                {
+                    b.Property<long>("ChatBrainAttachmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ChatBrainAttachmentId"));
+
+                    b.Property<long?>("ChatBrainMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ChatBrainThreadId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsGenerated")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("ChatBrainAttachmentId");
+
+                    b.HasIndex("ChatBrainMessageId");
+
+                    b.HasIndex("ChatBrainThreadId", "CreatedAtUtc");
+
+                    b.ToTable("ChatBrainAttachments");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainFeedback", b =>
+                {
+                    b.Property<long>("ChatBrainFeedbackId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ChatBrainFeedbackId"));
+
+                    b.Property<long>("ChatBrainMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ChatBrainFeedbackId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ChatBrainMessageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ChatBrainFeedback");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainMessage", b =>
+                {
+                    b.Property<long>("ChatBrainMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ChatBrainMessageId"));
+
+                    b.Property<long>("ChatBrainThreadId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CitationsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(100000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ModelId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("ParentUserMessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderRequestId")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<bool>("UsedWebSearch")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("VariantIndex")
+                        .HasColumnType("int");
+
+                    b.HasKey("ChatBrainMessageId");
+
+                    b.HasIndex("ChatBrainThreadId", "ChatBrainMessageId");
+
+                    b.ToTable("ChatBrainMessages");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainThread", b =>
+                {
+                    b.Property<long>("ChatBrainThreadId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ChatBrainThreadId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ChatBrainThreadId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TenantId", "UserId", "UpdatedAtUtc");
+
+                    b.ToTable("ChatBrainThreads");
+                });
+
             modelBuilder.Entity("API.Models.CheckoutQuote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -386,6 +571,12 @@ namespace API.Infrastructure.Migrations
                     b.Property<Guid>("CheckoutQuoteId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ComboLinkId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ComboOfferId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -445,6 +636,8 @@ namespace API.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CheckoutQuoteId");
+
+                    b.HasIndex("ComboLinkId");
 
                     b.ToTable("CheckoutQuoteItems");
                 });
@@ -658,6 +851,119 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("CmsPageId", "Status");
 
                     b.ToTable("CmsPageRevisions");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOffer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal?>("DiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("HardwarePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("HardwareProductId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OfferEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("OfferStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("SoftwarePlanId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("SoftwarePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("HardwareProductId");
+
+                    b.HasIndex("IsActive", "OfferStartUtc", "OfferEndUtc");
+
+                    b.ToTable("ComboOffers");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOfferHardwareItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComboOfferId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("ComboOfferId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("ComboOfferHardwareItems");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOfferSoftwareItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ComboOfferId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("ProductPlanId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductPlanId");
+
+                    b.HasIndex("ComboOfferId", "ProductPlanId")
+                        .IsUnique();
+
+                    b.ToTable("ComboOfferSoftwareItems");
                 });
 
             modelBuilder.Entity("API.Models.CommerceAnalyticsEvent", b =>
@@ -997,6 +1303,74 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("Employees");
                 });
 
+            modelBuilder.Entity("API.Models.HomeCarouselSlide", b =>
+                {
+                    b.Property<int>("HomeCarouselSlideId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("HomeCarouselSlideId"));
+
+                    b.Property<string>("ButtonLabel")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DisplayDurationUnit")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<int>("DisplayDurationValue")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MediaContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("MediaData")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("MediaFileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Subtitle")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("HomeCarouselSlideId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("HomeCarouselSlides");
+                });
+
             modelBuilder.Entity("API.Models.InventoryItem", b =>
                 {
                     b.Property<int>("Id")
@@ -1158,6 +1532,10 @@ namespace API.Infrastructure.Migrations
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
 
+                    b.Property<decimal?>("LocationAccuracyMeters")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
                     b.Property<DateTime>("LoginAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1169,10 +1547,6 @@ namespace API.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)")
                         .HasDefaultValue("Password");
-
-                    b.Property<decimal?>("LocationAccuracyMeters")
-                        .HasPrecision(9, 2)
-                        .HasColumnType("decimal(9,2)");
 
                     b.Property<decimal?>("Longitude")
                         .HasPrecision(9, 6)
@@ -1199,74 +1573,6 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("UserId", "IsRevoked", "LoginAtUtc");
 
                     b.ToTable("LoginActivities");
-                });
-
-            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
-                {
-                    b.Property<long>("SecurityAuditLogId").ValueGeneratedOnAdd().HasColumnType("bigint");
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SecurityAuditLogId"));
-                    b.Property<string>("ActionResult").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
-                    b.Property<string>("EventType").IsRequired().HasMaxLength(80).HasColumnType("nvarchar(80)");
-                    b.Property<string>("FailureReasonCode").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<string>("IpAddress").HasMaxLength(45).HasColumnType("nvarchar(45)");
-                    b.Property<DateTime>("OccurredAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("CURRENT_TIMESTAMP");
-                    b.Property<string>("RequestId").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<string>("ResourceId").HasMaxLength(160).HasColumnType("nvarchar(160)");
-                    b.Property<string>("ResourceType").HasMaxLength(80).HasColumnType("nvarchar(80)");
-                    b.Property<DateTime?>("RetentionUntilUtc").HasColumnType("datetime2");
-                    b.Property<string>("Severity").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
-                    b.Property<int?>("TenantId").HasColumnType("int");
-                    b.Property<string>("UserAgent").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
-                    b.Property<long?>("UserId").HasColumnType("bigint");
-                    b.HasKey("SecurityAuditLogId");
-                    b.HasIndex("TenantId", "OccurredAtUtc");
-                    b.HasIndex("UserId", "OccurredAtUtc");
-                    b.ToTable("SecurityAuditLogs");
-                });
-
-            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
-                {
-                    b.Property<long>("UserLoginHistoryId").ValueGeneratedOnAdd().HasColumnType("bigint");
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserLoginHistoryId"));
-                    b.Property<string>("BrowserName").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<DateTime>("CreatedAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("CURRENT_TIMESTAMP");
-                    b.Property<string>("DeviceType").HasMaxLength(30).HasColumnType("nvarchar(30)");
-                    b.Property<string>("FailureReasonCode").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<string>("IpAddress").HasMaxLength(45).HasColumnType("nvarchar(45)");
-                    b.Property<string>("LoginIdentifier").HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<string>("LoginMethod").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
-                    b.Property<string>("LoginStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
-                    b.Property<string>("OperatingSystem").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<string>("RequestId").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<int?>("TenantId").HasColumnType("int");
-                    b.Property<string>("UserAgent").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
-                    b.Property<long?>("UserId").HasColumnType("bigint");
-                    b.HasKey("UserLoginHistoryId");
-                    b.HasIndex("TenantId", "CreatedAtUtc");
-                    b.HasIndex("UserId", "CreatedAtUtc");
-                    b.ToTable("UserLoginHistory");
-                });
-
-            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
-                {
-                    b.Property<long>("UserRefreshTokenId").ValueGeneratedOnAdd().HasColumnType("bigint");
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserRefreshTokenId"));
-                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
-                    b.Property<DateTime>("ExpiresAtUtc").HasColumnType("datetime2");
-                    b.Property<Guid>("FamilyId").HasColumnType("uniqueidentifier");
-                    b.Property<long?>("ReplacedByTokenId").HasColumnType("bigint");
-                    b.Property<DateTime?>("RevokedAtUtc").HasColumnType("datetime2");
-                    b.Property<string>("RevokedReason").HasMaxLength(80).HasColumnType("nvarchar(80)");
-                    b.Property<long>("SessionId").HasColumnType("bigint");
-                    b.Property<byte[]>("TokenHash").IsRequired().HasMaxLength(32).HasColumnType("varbinary(32)");
-                    b.Property<DateTime?>("UsedAtUtc").HasColumnType("datetime2");
-                    b.Property<long>("UserId").HasColumnType("bigint");
-                    b.HasKey("UserRefreshTokenId");
-                    b.HasIndex("FamilyId", "RevokedAtUtc");
-                    b.HasIndex("SessionId");
-                    b.HasIndex("TokenHash").IsUnique();
-                    b.HasIndex("UserId", "ExpiresAtUtc");
-                    b.ToTable("UserRefreshTokens");
                 });
 
             modelBuilder.Entity("API.Models.Order", b =>
@@ -1404,6 +1710,12 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<Guid?>("ComboLinkId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ComboOfferId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1426,6 +1738,9 @@ namespace API.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("ProductPlanId")
+                        .HasColumnType("int");
 
                     b.Property<string>("ProductTitle")
                         .IsRequired()
@@ -1945,6 +2260,9 @@ namespace API.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("IsAdvertisement")
+                        .HasColumnType("bit");
+
                     b.Property<bool?>("IsApp")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -1963,15 +2281,6 @@ namespace API.Infrastructure.Migrations
                     b.Property<bool>("IsUpcoming")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsAdvertisement")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime?>("OfferStartUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("OfferEndUtc")
-                        .HasColumnType("datetime2");
-
                     b.Property<string>("KeyFeatures")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -1979,6 +2288,12 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<byte[]>("LogoFileName")
                         .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime?>("OfferEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("OfferStartUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("ProductCategoryId")
                         .HasColumnType("int");
@@ -2356,9 +2671,6 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductGroupPlanId"));
 
-                    b.Property<decimal?>("OfferPrice")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<int>("DurationInMonths")
                         .HasColumnType("int");
 
@@ -2373,6 +2685,9 @@ namespace API.Infrastructure.Migrations
 
                     b.Property<int>("NoOfLicenses")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("OfferPrice")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("PlanPoints")
                         .IsRequired()
@@ -2432,9 +2747,6 @@ namespace API.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ProductIndividualPlanId"));
 
-                    b.Property<decimal?>("OfferPrice")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<int>("DurationInMonths")
                         .HasColumnType("int");
 
@@ -2451,6 +2763,9 @@ namespace API.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<decimal?>("OfferPrice")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("PlanPoints")
                         .IsRequired()
@@ -2474,9 +2789,6 @@ namespace API.Infrastructure.Migrations
                 {
                     b.Property<int>("ProductPlanId")
                         .HasColumnType("int");
-
-                    b.Property<decimal?>("OfferPrice")
-                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("DurationInMonths")
                         .HasColumnType("int");
@@ -2502,6 +2814,9 @@ namespace API.Infrastructure.Migrations
                     b.Property<int>("NoOfLicensesAssigned")
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<decimal?>("OfferPrice")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("PlanPoints")
                         .IsRequired()
@@ -2766,6 +3081,76 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("PromotionId", "UserId");
 
                     b.ToTable("PromotionRedemptions");
+                });
+
+            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
+                {
+                    b.Property<long>("SecurityAuditLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SecurityAuditLogId"));
+
+                    b.Property<string>("ActionResult")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("FailureReasonCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ResourceId")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ResourceType")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("RetentionUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("SecurityAuditLogId");
+
+                    b.HasIndex("TenantId", "OccurredAtUtc");
+
+                    b.HasIndex("UserId", "OccurredAtUtc");
+
+                    b.ToTable("SecurityAuditLogs");
                 });
 
             modelBuilder.Entity("API.Models.Shipment", b =>
@@ -3272,7 +3657,7 @@ namespace API.Infrastructure.Migrations
                             CountryId = 1,
                             CreatedAtUtc = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             Dbname = "ECOM",
-                            Dbpassword = "sha256:e2186dbdb1bb4193608605e84f33208765b5693b55edd4f730a719a100eeea6f",
+                            Dbpassword = "AQAAAAIAAYagAAAAEP/z+qsMG+fGcsoFDW6ewC0GpGTsnP/9nSp7YASWXXGvvz3IBwT61ToePge5fT89Lw==",
                             Dbserver = "localhost",
                             Dbusername = "sa",
                             Email = "admin@pristatech.com",
@@ -3559,7 +3944,7 @@ namespace API.Infrastructure.Migrations
                             IsBlocked = false,
                             IsEmailVerified = true,
                             LastName = "Admin",
-                            Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
+                            Password = "AQAAAAIAAYagAAAAENTQdzfDD01yAcWMuaBAC57WUkvCfmGhGUwOlwO5GUNcVvYjDAvfGd8PLuN3w+FcwA==",
                             TenantId = 1,
                             TwoFactorEnabled = false,
                             UserName = "admin@pristatech.com"
@@ -3576,7 +3961,7 @@ namespace API.Infrastructure.Migrations
                             IsBlocked = false,
                             IsEmailVerified = true,
                             LastName = "Admin Two",
-                            Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
+                            Password = "AQAAAAIAAYagAAAAEK8TwY8HfCPZwnwiiOkWtcrGIn/lxk5iTx6IWnXHrCvr2DFqUZQV7nNzFYgJ8+0cmw==",
                             TenantId = 1,
                             TwoFactorEnabled = false,
                             UserName = "admin2@pristatech.com"
@@ -3593,7 +3978,7 @@ namespace API.Infrastructure.Migrations
                             IsBlocked = false,
                             IsEmailVerified = true,
                             LastName = "Admin Three",
-                            Password = "sha256:6f2cb9dd8f4b65e24e1c3f3fa5bc57982349237f11abceacd45bbcb74d621c25",
+                            Password = "AQAAAAIAAYagAAAAEKHcBp5p61Ml4rFSlmsX6hPONgDUJdEOxlMrkIQflVv9Xdp9UNcu8a96DKgD5jwYsw==",
                             TenantId = 1,
                             TwoFactorEnabled = false,
                             UserName = "admin3@pristatech.com"
@@ -3871,6 +4256,76 @@ namespace API.Infrastructure.Migrations
                     b.ToTable("UserInvites");
                 });
 
+            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
+                {
+                    b.Property<long>("UserLoginHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserLoginHistoryId"));
+
+                    b.Property<string>("BrowserName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DeviceType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("FailureReasonCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<string>("LoginIdentifier")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("LoginMethod")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("LoginStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("OperatingSystem")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("TenantId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserLoginHistoryId");
+
+                    b.HasIndex("TenantId", "CreatedAtUtc");
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
+
+                    b.ToTable("UserLoginHistory");
+                });
+
             modelBuilder.Entity("API.Models.UserNotification", b =>
                 {
                     b.Property<long>("UserNotificationId")
@@ -3922,6 +4377,61 @@ namespace API.Infrastructure.Migrations
                     b.HasIndex("UserId", "IsRead", "CreatedAtUtc");
 
                     b.ToTable("UserNotifications");
+                });
+
+            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
+                {
+                    b.Property<long>("UserRefreshTokenId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("UserRefreshTokenId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("ReplacedByTokenId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varbinary(32)");
+
+                    b.Property<DateTime?>("UsedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserRefreshTokenId");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("FamilyId", "RevokedAtUtc");
+
+                    b.HasIndex("UserId", "ExpiresAtUtc");
+
+                    b.ToTable("UserRefreshTokens");
                 });
 
             modelBuilder.Entity("API.Models.UserTwoFactorCode", b =>
@@ -5638,6 +6148,73 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("API.Models.ChatBrainAttachment", b =>
+                {
+                    b.HasOne("API.Models.ChatBrainMessage", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("ChatBrainMessageId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("API.Models.ChatBrainThread", "Thread")
+                        .WithMany("Attachments")
+                        .HasForeignKey("ChatBrainThreadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("Thread");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainFeedback", b =>
+                {
+                    b.HasOne("API.Models.ChatBrainMessage", "Message")
+                        .WithMany("Feedback")
+                        .HasForeignKey("ChatBrainMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainMessage", b =>
+                {
+                    b.HasOne("API.Models.ChatBrainThread", "Thread")
+                        .WithMany("Messages")
+                        .HasForeignKey("ChatBrainThreadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Thread");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainThread", b =>
+                {
+                    b.HasOne("API.Models.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.CheckoutQuote", b =>
                 {
                     b.HasOne("API.Models.TenantUser", "User")
@@ -5691,6 +6268,53 @@ namespace API.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Page");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOffer", b =>
+                {
+                    b.HasOne("API.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("HardwareProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("API.Models.ComboOfferHardwareItem", b =>
+                {
+                    b.HasOne("API.Models.ComboOffer", "ComboOffer")
+                        .WithMany("HardwareItems")
+                        .HasForeignKey("ComboOfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ComboOffer");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOfferSoftwareItem", b =>
+                {
+                    b.HasOne("API.Models.ComboOffer", "ComboOffer")
+                        .WithMany("SoftwareItems")
+                        .HasForeignKey("ComboOfferId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.ProductPlan", "ProductPlan")
+                        .WithMany()
+                        .HasForeignKey("ProductPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ComboOffer");
+
+                    b.Navigation("ProductPlan");
                 });
 
             modelBuilder.Entity("API.Models.CommerceRefund", b =>
@@ -5777,6 +6401,17 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("TimeZone");
                 });
 
+            modelBuilder.Entity("API.Models.HomeCarouselSlide", b =>
+                {
+                    b.HasOne("API.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("API.Models.InventoryItem", b =>
                 {
                     b.HasOne("API.Models.ProductVariant", "ProductVariant")
@@ -5832,44 +6467,6 @@ namespace API.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
-                {
-                    b.HasOne("API.Models.TenantUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
-                {
-                    b.HasOne("API.Models.TenantUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
-                {
-                    b.HasOne("API.Models.LoginActivity", "Session")
-                        .WithMany()
-                        .HasForeignKey("SessionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("API.Models.TenantUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Session");
                     b.Navigation("User");
                 });
 
@@ -6134,6 +6731,16 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Promotion");
                 });
 
+            modelBuilder.Entity("API.Models.SecurityAuditLog", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.Shipment", b =>
                 {
                     b.HasOne("API.Models.Order", "Order")
@@ -6392,6 +6999,16 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("API.Models.UserLoginHistory", b =>
+                {
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("API.Models.UserNotification", b =>
                 {
                     b.HasOne("API.Models.TenantUser", "User")
@@ -6399,6 +7016,25 @@ namespace API.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("API.Models.UserRefreshToken", b =>
+                {
+                    b.HasOne("API.Models.LoginActivity", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("API.Models.TenantUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
 
                     b.Navigation("User");
                 });
@@ -6864,6 +7500,20 @@ namespace API.Infrastructure.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("API.Models.ChatBrainMessage", b =>
+                {
+                    b.Navigation("Attachments");
+
+                    b.Navigation("Feedback");
+                });
+
+            modelBuilder.Entity("API.Models.ChatBrainThread", b =>
+                {
+                    b.Navigation("Attachments");
+
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("API.Models.CheckoutQuote", b =>
                 {
                     b.Navigation("Items");
@@ -6881,6 +7531,13 @@ namespace API.Infrastructure.Migrations
             modelBuilder.Entity("API.Models.CmsPageRevision", b =>
                 {
                     b.Navigation("Blocks");
+                });
+
+            modelBuilder.Entity("API.Models.ComboOffer", b =>
+                {
+                    b.Navigation("HardwareItems");
+
+                    b.Navigation("SoftwareItems");
                 });
 
             modelBuilder.Entity("API.Models.Department", b =>

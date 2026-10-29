@@ -26,6 +26,8 @@ import {
   GroupItem,
   isOrganizationGroup,
   GroupLicenseAssignResult,
+  HomeCarouselSlide,
+  HomeCarouselSlideUpsert,
   LocationItem,
   NewsItem,
   OrgUserItem,
@@ -390,6 +392,41 @@ export class ApiService {
     return this.http
       .delete<void>(`${appConfigValues.apiBaseUrl}/products/${id}`)
       .pipe(tap(() => this.clearProductCaches()));
+  }
+
+  getHomeCarouselSlides(admin = false): Observable<HomeCarouselSlide[]> {
+    const suffix = admin ? '/admin' : '';
+    return this.http.get<HomeCarouselSlide[]>(`${appConfigValues.apiBaseUrl}/home-carousel${suffix}`)
+      .pipe(map((slides) => slides.map((slide) => this.withHomeCarouselMediaUrl(slide))));
+  }
+
+  createHomeCarouselSlide(payload: HomeCarouselSlideUpsert): Observable<HomeCarouselSlide> {
+    return this.http.post<HomeCarouselSlide>(`${appConfigValues.apiBaseUrl}/home-carousel`, payload)
+      .pipe(map((slide) => this.withHomeCarouselMediaUrl(slide)));
+  }
+
+  updateHomeCarouselSlide(id: number, payload: HomeCarouselSlideUpsert): Observable<HomeCarouselSlide> {
+    return this.http.put<HomeCarouselSlide>(`${appConfigValues.apiBaseUrl}/home-carousel/${id}`, payload)
+      .pipe(map((slide) => this.withHomeCarouselMediaUrl(slide)));
+  }
+
+  reorderHomeCarouselSlides(slideIds: number[]): Observable<void> {
+    return this.http.put<void>(`${appConfigValues.apiBaseUrl}/home-carousel/reorder`, { slideIds });
+  }
+
+  deleteHomeCarouselSlide(id: number): Observable<void> {
+    return this.http.delete<void>(`${appConfigValues.apiBaseUrl}/home-carousel/${id}`);
+  }
+
+  private withHomeCarouselMediaUrl(slide: HomeCarouselSlide): HomeCarouselSlide {
+    const mediaUrl = slide.mediaUrl.startsWith('/api/')
+      ? `${appConfigValues.apiBaseUrl}${slide.mediaUrl.slice(4)}`
+      : slide.mediaUrl;
+    const displayDurationValue = Number(slide.displayDurationValue) > 0
+      ? Number(slide.displayDurationValue)
+      : 5;
+    const displayDurationUnit = slide.displayDurationUnit === 'minutes' ? 'minutes' : 'seconds';
+    return { ...slide, mediaUrl, displayDurationValue, displayDurationUnit };
   }
 
   getProductReviews(productId: number): Observable<ProductReview[]> {

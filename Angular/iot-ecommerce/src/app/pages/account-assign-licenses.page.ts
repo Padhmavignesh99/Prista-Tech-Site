@@ -69,6 +69,9 @@ import { AccountAssignLicenseFormPageComponent } from './account-assign-license-
     .allocation-list{gap:24px}
     .allocation-card,.embedded-form{border:1px solid #d7e0eb!important;border-radius:18px!important;background:#fff!important;box-shadow:0 12px 30px rgb(15 23 42 / 10%)!important}
     .member-card{border:1px solid #d7e0eb!important;border-radius:14px!important;background:#fff!important;box-shadow:0 6px 16px rgb(15 23 42 / 8%)!important}
+    .header-actions .primary{min-width:210px;justify-content:center;border:1px solid transparent!important;color:#fff!important;background:linear-gradient(110deg,#5b45e8,#df174b)!important;box-shadow:0 8px 20px rgba(91,69,232,.22)!important;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
+    .header-actions .primary:hover{filter:saturate(1.08) brightness(.97);transform:translateY(-1px);box-shadow:0 11px 24px rgba(91,69,232,.28)!important}
+    .header-actions .primary:focus-visible{outline:3px solid rgba(91,69,232,.25);outline-offset:3px}
     @media(max-width:850px){.toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.assignment-search{grid-column:1/-1;height:46px}.metric-grid article{min-height:112px;border-radius:13px!important;box-shadow:0 6px 16px rgb(15 23 42 / 9%)!important}.allocation-list{gap:16px}.allocation-card,.embedded-form{border-radius:14px!important;box-shadow:0 8px 22px rgb(15 23 42 / 10%)!important}.member-card{box-shadow:0 5px 14px rgb(15 23 42 / 8%)!important}}
   `]
 })

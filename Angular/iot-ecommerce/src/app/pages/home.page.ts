@@ -3,7 +3,7 @@ import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, QueryList, Vie
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { NewsItem, Product, ProductCategory } from '../core/models';
+import { HomeCarouselSlide, NewsItem, Product, ProductCategory } from '../core/models';
 import { toImageDataUrl } from '../core/image-data-url';
 import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.component';
 
@@ -12,28 +12,79 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
   standalone: true,
   imports: [CurrencyPipe, ComboOfferBannerComponent],
   template: `
-    <section class="ai-video-hero">
-      <div class="ai-video-frame">
-        <video
-          #aiHeroVideo
-          autoplay
-          muted
-          loop
-          playsinline
-          preload="auto"
-          controlsList="nofullscreen nodownload noplaybackrate noremoteplayback"
-          disablePictureInPicture
-          (loadedmetadata)="tryPlayHeroVideo()">
-          <source
-            src="/home-page-video.mp4"
-            type="video/mp4" />
-          Your browser does not support the video tag.
-        </video>
-        <div class="ai-video-overlay">
-          <p>We convert your products into smart products using the IOT platform</p>
-          <button type="button" (click)="openAllProductCategories()">Discover more</button>
+    <section class="ai-video-hero" aria-label="Featured products and software">
+      @if (currentHeroSlide(); as slide) {
+        <article
+          class="ai-video-frame carousel-frame"
+          [class.dragging]="heroDragging()"
+          role="link"
+          tabindex="0"
+          [attr.aria-label]="slide.title + '. Open ' + slide.productTitle"
+          (click)="onHeroClick($event, slide)"
+          (keydown)="onHeroKeydown($event, slide)"
+          (mouseenter)="pauseHero()"
+          (mouseleave)="onHeroMouseLeave()"
+          (pointerdown)="onHeroPointerDown($event)"
+          (pointermove)="onHeroPointerMove($event)"
+          (pointerup)="onHeroPointerUp($event)"
+          (pointercancel)="onHeroPointerCancel($event)">
+          <div class="hero-slide-content" [style.transform]="'translateX(' + heroDragOffsetX() + 'px)'">
+            @if (isHeroVideo(slide)) {
+              <video
+                #aiHeroVideo
+                [src]="slide.mediaUrl"
+                autoplay
+                muted
+                playsinline
+                preload="auto"
+                controlsList="nofullscreen nodownload noplaybackrate noremoteplayback"
+                disablePictureInPicture
+                draggable="false"
+                (loadedmetadata)="tryPlayHeroVideo()"
+                (ended)="nextHero()"></video>
+            } @else {
+              <img [src]="slide.mediaUrl" [alt]="slide.title" draggable="false" />
+            }
+            <div class="ai-video-overlay">
+              <div class="hero-copy">
+                <span>{{ slide.isSoftware ? 'Featured software' : 'Featured product' }}</span>
+                <h1>{{ slide.title }}</h1>
+                @if (slide.subtitle) { <p>{{ slide.subtitle }}</p> }
+                <button type="button" (click)="openHeroSlide(slide); $event.stopPropagation()">{{ slide.buttonLabel }}</button>
+              </div>
+            </div>
+          </div>
+          @if (homeCarouselSlides().length > 1) {
+            <div class="hero-status" (click)="$event.stopPropagation()">
+              <div class="hero-timer" role="timer" aria-live="off" [attr.aria-label]="heroTimerAriaLabel()">
+                <svg viewBox="0 0 64 64" aria-hidden="true">
+                  <circle class="hero-timer-track" cx="32" cy="32" r="26"></circle>
+                  <circle
+                    class="hero-timer-progress"
+                    cx="32"
+                    cy="32"
+                    r="26"
+                    stroke-dasharray="163.36"
+                    [attr.stroke-dashoffset]="heroTimerDashOffset()"></circle>
+                </svg>
+              </div>
+              <div class="hero-dots" aria-label="Carousel slides">
+                @for (item of homeCarouselSlides(); track item.homeCarouselSlideId; let index = $index) {
+                  <button type="button" [class.active]="index === activeHeroIndex()" (click)="goToHero(index)" [attr.aria-label]="'Show slide ' + (index + 1)"></button>
+                }
+              </div>
+            </div>
+          }
+        </article>
+      } @else {
+        <div class="ai-video-frame fallback-hero">
+          <video #aiHeroVideo autoplay muted loop playsinline preload="auto" controlsList="nofullscreen nodownload noplaybackrate noremoteplayback" disablePictureInPicture (loadedmetadata)="tryPlayHeroVideo()">
+            <source src="/home-page-video.mp4" type="video/mp4" />
+            Your browser does not support the video tag.
+          </video>
+          <div class="ai-video-overlay"><div class="hero-copy"><h1>We convert your products into smart products using the IOT platform</h1><button type="button" (click)="openAllProductCategories()">Discover more</button></div></div>
         </div>
-      </div>
+      }
     </section>
 
     @if (homeCategories().length > 0) {
@@ -239,13 +290,28 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
       width: 100%;
       height: 100%;
     }
-    .ai-video-frame video {
+    .ai-video-frame video,
+    .ai-video-frame img {
       width: 100%;
       height: 100%;
       min-height: 420px;
       display: block;
       object-fit: cover;
     }
+    .carousel-frame {
+      cursor: grab;
+      touch-action: pan-y;
+      user-select: none;
+    }
+    .carousel-frame.dragging { cursor: grabbing; }
+    .carousel-frame:focus-visible { outline: 3px solid #4de2f0; outline-offset: -3px; }
+    .hero-slide-content {
+      position: absolute;
+      inset: 0;
+      transition: transform .28s cubic-bezier(.22, .61, .36, 1);
+      will-change: transform;
+    }
+    .carousel-frame.dragging .hero-slide-content { transition: none; }
     .home-content {
       padding: clamp(0.85rem, 2.4vw, 1.25rem);
     }
@@ -342,20 +408,36 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
       pointer-events: none;
       background: linear-gradient(270deg, rgba(4, 16, 24, .62) 0%, rgba(4, 16, 24, .22) 52%, rgba(4, 16, 24, 0) 100%);
     }
-    .ai-video-overlay button {
-      display: none;
+    .hero-copy {
+      width:min(760px, 54%);
+      display:flex;
+      flex-direction:column;
+      align-items:flex-end;
+      text-align:right;
+      color:#fff;
     }
-    .ai-video-overlay p {
+    .hero-copy > span { margin-bottom:.55rem; padding:.35rem .62rem; border:1px solid rgba(255,255,255,.48); border-radius:999px; background:rgba(8,28,36,.42); text-transform:uppercase; letter-spacing:.1em; font-size:.74rem; font-weight:800; }
+    .hero-copy h1 {
       margin: 0;
-      max-width: min(46ch, 52%);
-      text-align: right;
       color: #ffffff;
       font-weight: 700;
-      line-height: 1.35;
+      line-height: 1.1;
       letter-spacing: .01em;
-      font-size: clamp(1.8rem, 4.4vw, 4.2rem);
+      font-size: clamp(2rem, 4.6vw, 4.8rem);
       text-shadow: 0 4px 18px rgba(0, 0, 0, .5);
     }
+    .hero-copy p { margin:.8rem 0 0; max-width:54ch; color:rgba(255,255,255,.9); font-size:clamp(.95rem,1.4vw,1.2rem); line-height:1.55; text-shadow:0 3px 12px rgba(0,0,0,.55); }
+    .hero-copy button { margin-top:1.1rem; border:1px solid rgba(255,255,255,.8); border-radius:999px; padding:.72rem 1.15rem; background:#fff; color:#113946; font-weight:800; cursor:pointer; pointer-events:auto; }
+    .hero-status { position:absolute; z-index:3; left:50%; bottom:1.1rem; transform:translateX(-50%); display:flex; align-items:center; gap:.65rem; padding:.36rem .6rem .36rem .36rem; border:1px solid rgba(255,255,255,.22); border-radius:999px; background:rgba(4,18,24,.52); backdrop-filter:blur(8px); }
+    .hero-timer { position:relative; width:46px; height:46px; flex:0 0 46px; display:grid; place-items:center; color:#fff; }
+    .hero-timer svg { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); overflow:visible; }
+    .hero-timer circle { fill:none; stroke-width:4; }
+    .hero-timer-track { stroke:rgba(255,255,255,.24); }
+    .hero-timer-progress { stroke:#46d9e8; stroke-linecap:round; transition:stroke-dashoffset .12s linear; filter:drop-shadow(0 0 3px rgba(70,217,232,.55)); }
+    .hero-dots { display:flex; align-items:center; gap:.45rem; }
+    .hero-dots button { width:9px; height:9px; padding:0; border:0; border-radius:999px; background:rgba(255,255,255,.55); cursor:pointer; transition:width .2s ease,background .2s ease; }
+    .hero-dots button.active { width:28px; background:#fff; }
+    .hero-dots button:focus-visible { outline:2px solid #46d9e8; outline-offset:3px; }
     .scroll-banner {
       opacity: 0;
       transform: translateX(-36px) scale(.98);
@@ -553,7 +635,8 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
       .ad-card img { aspect-ratio: 4 / 3; }
       .news-track { grid-template-columns: 1fr; }
       .news-card { grid-template-columns: 1fr; }
-      .ai-video-overlay p { max-width: 78%; font-size: clamp(1.35rem, 6.2vw, 2.6rem); }
+      .hero-copy { width:min(680px, 72%); }
+      .hero-copy h1 { font-size:clamp(2rem,6vw,3.7rem); }
     }
     @media (max-width: 767px) {
       :host { display: block; background: #fff; }
@@ -564,7 +647,8 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
         margin: 0 calc(50% - 50vw);
         border-bottom: 5px solid #0f7780;
       }
-      .ai-video-frame video { min-height: 430px; }
+      .ai-video-frame video,
+      .ai-video-frame img { min-height: 430px; }
       .ai-video-overlay {
         align-items: flex-end;
         justify-content: center;
@@ -575,25 +659,21 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
         background: linear-gradient(90deg, rgba(3,12,17,.76), rgba(3,12,17,.36) 72%, rgba(3,12,17,.2));
         pointer-events: none;
       }
-      .ai-video-overlay p {
+      .hero-copy {
         width: 100%;
-        max-width: 18ch;
-        margin: 0;
-        text-align: right;
-        text-transform: uppercase;
-        font-size: clamp(1.8rem, 9.2vw, 3rem);
-        line-height: .98;
-        font-weight: 900;
-        letter-spacing: -.035em;
+        align-items:flex-start;
+        text-align:left;
       }
-      .ai-video-overlay button {
-        display: none !important;
+      .hero-copy h1 { font-size:clamp(1.9rem,9vw,3rem); line-height:1.02; }
+      .hero-copy p { max-width:36ch; font-size:.92rem; }
+      .hero-copy button {
+        display: inline-flex;
         align-self: flex-start;
         min-width: 128px;
         min-height: 44px;
-        margin-left: calc((100% - min(18ch, 100%)) / 2);
+        margin-left: 0;
         border: 0;
-        border-radius: 3px;
+        border-radius: 999px;
         background: #d90000;
         color: #fff;
         padding: 0 1rem;
@@ -605,6 +685,9 @@ import { ComboOfferBannerComponent } from '../shared/combo-offer-banner.componen
         letter-spacing: .04em;
         cursor: pointer;
       }
+      .hero-status { right:.85rem; left:auto; bottom:.85rem; transform:none; gap:.45rem; padding:.3rem .48rem .3rem .3rem; }
+      .hero-timer { width:42px; height:42px; flex-basis:42px; }
+      .hero-timer circle { stroke-width:4; }
       .category-carousel {
         margin: 0;
         padding: 1.75rem .75rem 1.25rem;
@@ -714,6 +797,53 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
   @ViewChild('categoryTrack') private readonly categoryTrack?: ElementRef<HTMLElement>;
 
   readonly news = signal<NewsItem[]>([]);
+  private readonly defaultHomeVideoSlide: HomeCarouselSlide = {
+    homeCarouselSlideId: 0,
+    title: 'We convert your products into smart products using the IOT platform',
+    subtitle: 'Build connected, intelligent products with PristaTech.',
+    buttonLabel: 'Discover more',
+    mediaFileName: 'home-page-video.mp4',
+    mediaContentType: 'video/mp4',
+    mediaUrl: '/home-page-video.mp4',
+    productId: 0,
+    productTitle: 'Product categories',
+    isSoftware: false,
+    sortOrder: 0,
+    isActive: true,
+    displayDurationValue: 60,
+    displayDurationUnit: 'seconds',
+    createdAtUtc: '',
+    updatedAtUtc: ''
+  };
+  readonly homeCarouselSlides = signal<HomeCarouselSlide[]>([this.defaultHomeVideoSlide]);
+  readonly activeHeroIndex = signal(0);
+  readonly heroPaused = signal(false);
+  readonly heroDragging = signal(false);
+  readonly heroDragOffsetX = signal(0);
+  readonly heroTimerTotalMs = signal(0);
+  readonly heroTimerRemainingMs = signal(0);
+  readonly currentHeroSlide = computed(() => {
+    const slides = this.homeCarouselSlides();
+    return slides.length === 0 ? null : slides[this.activeHeroIndex() % slides.length];
+  });
+  readonly heroTimerProgress = computed(() => {
+    const total = this.heroTimerTotalMs();
+    if (total <= 0) return 0;
+    return Math.max(0, Math.min(100, (this.heroTimerRemainingMs() / total) * 100));
+  });
+  readonly heroTimerDashOffset = computed(() => 163.36 * (1 - this.heroTimerProgress() / 100));
+  readonly heroTimerDisplay = computed(() => {
+    if (this.currentHeroSlide()?.displayDurationUnit === 'minutes') {
+      const minutes = Math.max(0, Math.ceil(this.heroTimerRemainingMs() / 60_000));
+      return { value: String(minutes), unit: minutes === 1 ? 'MIN' : 'MINS' };
+    }
+    const totalSeconds = Math.max(0, Math.ceil(this.heroTimerRemainingMs() / 1000));
+    return { value: String(totalSeconds), unit: totalSeconds === 1 ? 'SEC' : 'SECS' };
+  });
+  readonly heroTimerAriaLabel = computed(() => {
+    const timer = this.heroTimerDisplay();
+    return `${timer.value} ${timer.unit.toLowerCase()} until the next advertisement`;
+  });
   readonly productCategories = signal<ProductCategory[]>([]);
   readonly softwareCategories = signal<ProductCategory[]>([]);
   readonly homeCategories = computed(() => this.productCategories().slice(0, 7));
@@ -765,11 +895,19 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly hasComboOffers = signal(false);
 
   private autoSlideTimer: ReturnType<typeof setInterval> | null = null;
+  private heroSlideTimer: ReturnType<typeof setTimeout> | null = null;
+  private heroProgressTimer: ReturnType<typeof setInterval> | null = null;
+  private heroTimerDeadline = 0;
+  private heroPausedRemainingMs = 0;
   private newsRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private adSlideTimer: ReturnType<typeof setInterval> | null = null;
   private bannerObserver: IntersectionObserver | null = null;
   private bannerQueryChangeSub: Subscription | null = null;
   private readonly swipeThresholdPx = 28;
+  private heroPointerId: number | null = null;
+  private heroStartX = 0;
+  private heroDeltaX = 0;
+  private heroSuppressClick = false;
   private adCardsMediaQuery: MediaQueryList | null = null;
   private adCardsMediaQueryHandler: ((event: MediaQueryListEvent) => void) | null = null;
   private adPointerId: number | null = null;
@@ -794,6 +932,7 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnInit(): void {
     this.setupAdCardsPerView();
+    this.loadHomeCarousel();
     this.loadAdProducts();
     this.loadSmallBannerProducts();
     this.loadHomeCategories();
@@ -832,6 +971,7 @@ export class HomePageComponent implements OnInit, OnDestroy, AfterViewInit {
       clearInterval(this.autoSlideTimer);
       this.autoSlideTimer = null;
     }
+    this.clearHeroTimer(true);
     if (this.newsRefreshTimer) {
       clearInterval(this.newsRefreshTimer);
       this.newsRefreshTimer = null;
@@ -921,6 +1061,208 @@ if (this.bannerObserver) {
         void video.play().catch(() => {});
       }
     }, 300);
+  }
+
+  loadHomeCarousel(): void {
+    this.api.getHomeCarouselSlides().subscribe({
+      next: (slides) => {
+        const uploadedSlides = (slides ?? []).filter((slide) => slide.homeCarouselSlideId !== this.defaultHomeVideoSlide.homeCarouselSlideId);
+        this.homeCarouselSlides.set([this.defaultHomeVideoSlide, ...uploadedSlides]);
+        this.activeHeroIndex.set(0);
+        setTimeout(() => this.tryPlayHeroVideo());
+        this.scheduleHeroAdvance();
+      },
+      error: () => {
+        this.homeCarouselSlides.set([this.defaultHomeVideoSlide]);
+        this.activeHeroIndex.set(0);
+        this.clearHeroTimer(true);
+        setTimeout(() => this.tryPlayHeroVideo());
+      }
+    });
+  }
+
+  isHeroVideo(slide: HomeCarouselSlide): boolean {
+    return slide.mediaContentType.startsWith('video/');
+  }
+
+  nextHero(): void {
+    const total = this.homeCarouselSlides().length;
+    if (total < 2) return;
+    this.activeHeroIndex.set((this.activeHeroIndex() + 1) % total);
+    setTimeout(() => this.tryPlayHeroVideo());
+    this.scheduleHeroAdvance();
+  }
+
+  previousHero(): void {
+    const total = this.homeCarouselSlides().length;
+    if (total < 2) return;
+    this.activeHeroIndex.set((this.activeHeroIndex() - 1 + total) % total);
+    setTimeout(() => this.tryPlayHeroVideo());
+    this.scheduleHeroAdvance();
+  }
+
+  goToHero(index: number): void {
+    if (index < 0 || index >= this.homeCarouselSlides().length) return;
+    this.activeHeroIndex.set(index);
+    setTimeout(() => this.tryPlayHeroVideo());
+    this.scheduleHeroAdvance();
+  }
+
+  pauseHero(): void {
+    if (this.heroPaused()) return;
+    this.updateHeroCountdown();
+    this.heroPausedRemainingMs = this.heroTimerRemainingMs();
+    this.heroPaused.set(true);
+    this.clearHeroTimer();
+  }
+
+  resumeHero(): void {
+    if (!this.heroPaused()) return;
+    this.heroPaused.set(false);
+    this.scheduleHeroAdvance(false);
+  }
+
+  private scheduleHeroAdvance(resetCountdown = true): void {
+    this.clearHeroTimer();
+    const slide = this.currentHeroSlide();
+    if (!slide || this.homeCarouselSlides().length < 2) {
+      this.clearHeroTimer(true);
+      return;
+    }
+    const multiplier = slide.displayDurationUnit === 'minutes' ? 60_000 : 1_000;
+    const durationMs = Math.max(1, slide.displayDurationValue) * multiplier;
+    const remainingMs = resetCountdown || this.heroPausedRemainingMs <= 0
+      ? durationMs
+      : Math.min(durationMs, this.heroPausedRemainingMs);
+
+    this.heroTimerTotalMs.set(durationMs);
+    this.heroTimerRemainingMs.set(remainingMs);
+    this.heroPausedRemainingMs = remainingMs;
+
+    if (typeof window === 'undefined' || this.heroPaused()) return;
+
+    this.heroPausedRemainingMs = 0;
+    this.heroTimerDeadline = Date.now() + remainingMs;
+    this.heroSlideTimer = setTimeout(() => this.nextHero(), remainingMs);
+    this.heroProgressTimer = setInterval(() => this.updateHeroCountdown(), 100);
+  }
+
+  private updateHeroCountdown(): void {
+    if (this.heroTimerDeadline <= 0) return;
+    this.heroTimerRemainingMs.set(Math.max(0, this.heroTimerDeadline - Date.now()));
+  }
+
+  private clearHeroTimer(resetCountdown = false): void {
+    if (this.heroSlideTimer) {
+      clearTimeout(this.heroSlideTimer);
+      this.heroSlideTimer = null;
+    }
+    if (this.heroProgressTimer) {
+      clearInterval(this.heroProgressTimer);
+      this.heroProgressTimer = null;
+    }
+    this.heroTimerDeadline = 0;
+    if (resetCountdown) {
+      this.heroPausedRemainingMs = 0;
+      this.heroTimerTotalMs.set(0);
+      this.heroTimerRemainingMs.set(0);
+    }
+  }
+
+  openHeroSlide(slide: HomeCarouselSlide): void {
+    if (slide.homeCarouselSlideId === this.defaultHomeVideoSlide.homeCarouselSlideId) {
+      this.openAllProductCategories();
+      return;
+    }
+    void this.router.navigate(['/products', slide.productId], { queryParams: { from: 'home-carousel' } });
+  }
+
+  onHeroClick(event: MouseEvent, slide: HomeCarouselSlide): void {
+    if (this.heroSuppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.heroSuppressClick = false;
+      return;
+    }
+    this.openHeroSlide(slide);
+  }
+
+  onHeroKeydown(event: KeyboardEvent, slide: HomeCarouselSlide): void {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.previousHero();
+      return;
+    }
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.nextHero();
+      return;
+    }
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    this.openHeroSlide(slide);
+  }
+
+  onHeroPointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea')) return;
+
+    this.heroPointerId = event.pointerId;
+    this.heroStartX = event.clientX;
+    this.heroDeltaX = 0;
+    this.heroSuppressClick = false;
+    this.heroDragging.set(true);
+    this.heroDragOffsetX.set(0);
+    this.pauseHero();
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  }
+
+  onHeroPointerMove(event: PointerEvent): void {
+    if (this.heroPointerId !== event.pointerId) return;
+    if (event.pointerType === 'mouse' && (event.buttons & 1) !== 1) return;
+
+    this.heroDeltaX = event.clientX - this.heroStartX;
+    if (Math.abs(this.heroDeltaX) > 6) event.preventDefault();
+    this.heroDragOffsetX.set(Math.max(-240, Math.min(240, this.heroDeltaX)));
+  }
+
+  onHeroPointerUp(event: PointerEvent): void {
+    if (this.heroPointerId !== event.pointerId) return;
+    this.finishHeroSwipe();
+    this.resetHeroSwipe(event);
+  }
+
+  onHeroPointerCancel(event: PointerEvent): void {
+    if (this.heroPointerId !== event.pointerId) return;
+    this.resetHeroSwipe(event);
+  }
+
+  onHeroMouseLeave(): void {
+    if (this.heroPointerId === null) this.resumeHero();
+  }
+
+  private finishHeroSwipe(): void {
+    if (this.heroDeltaX <= -this.swipeThresholdPx) {
+      this.heroSuppressClick = true;
+      this.nextHero();
+    } else if (this.heroDeltaX >= this.swipeThresholdPx) {
+      this.heroSuppressClick = true;
+      this.previousHero();
+    }
+  }
+
+  private resetHeroSwipe(event: PointerEvent): void {
+    const target = event.currentTarget as HTMLElement | null;
+    target?.releasePointerCapture?.(event.pointerId);
+    const shouldResume = event.pointerType !== 'mouse' || !target?.matches(':hover');
+    this.heroPointerId = null;
+    this.heroStartX = 0;
+    this.heroDeltaX = 0;
+    this.heroDragOffsetX.set(0);
+    this.heroDragging.set(false);
+    if (shouldResume) this.resumeHero();
   }
 
   adImageSrcFor(product: Product, preferSmallBanner = false): string {

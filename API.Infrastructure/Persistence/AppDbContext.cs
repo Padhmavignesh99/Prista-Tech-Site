@@ -64,6 +64,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CmsBlock> CmsBlocks => Set<CmsBlock>();
     public DbSet<CmsNavigationItem> CmsNavigationItems => Set<CmsNavigationItem>();
     public DbSet<CmsMediaAsset> CmsMediaAssets => Set<CmsMediaAsset>();
+    public DbSet<HomeCarouselSlide> HomeCarouselSlides => Set<HomeCarouselSlide>();
     public DbSet<ProductSubcategory> ProductSubcategories => Set<ProductSubcategory>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<CatalogDefaultMedia> CatalogDefaultMedia => Set<CatalogDefaultMedia>();
@@ -185,6 +186,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.ContentType).HasMaxLength(80).IsRequired();
             entity.Property(x => x.AltText).HasMaxLength(300).IsRequired();
             entity.Property(x => x.Data).IsRequired();
+        });
+
+        builder.Entity<HomeCarouselSlide>(entity =>
+        {
+            entity.HasKey(x => x.HomeCarouselSlideId);
+            entity.Property(x => x.Title).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.Subtitle).HasMaxLength(500);
+            entity.Property(x => x.ButtonLabel).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.MediaFileName).HasMaxLength(260).IsRequired();
+            entity.Property(x => x.MediaContentType).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.MediaData).IsRequired();
+            entity.Property(x => x.DisplayDurationUnit).HasMaxLength(12).IsRequired();
+            entity.HasIndex(x => new { x.IsActive, x.SortOrder });
+            entity.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<SiteMenuSection>(entity =>

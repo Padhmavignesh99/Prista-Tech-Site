@@ -33,3 +33,16 @@
   .notification-page .tabs.expanded + .scopes .scope-select,.notification-page .tabs.expanded + .scopes .scope-select:first-child,.notification-page .tabs.expanded + .scopes .scope-select:last-child{grid-template-columns:64px 1fr 20px;width:100%;min-width:0;height:44px;background:#fff!important}
   .notification-page .tabs.expanded + .scopes .scope-select>span:first-child{display:block;font-size:13px;font-weight:600}
 }
+
+/* One clean search field and a single notification-type dropdown. */
+.desktop-actions .notification-search{box-sizing:border-box;overflow:hidden}
+.desktop-actions .notification-search input{height:100%;margin:0;padding:0 9px;border:0!important;border-radius:0!important;outline:0!important;appearance:none;-webkit-appearance:none;background:transparent!important;box-shadow:none!important}
+.desktop-actions .notification-search input::-webkit-search-decoration,.desktop-actions .notification-search input::-webkit-search-cancel-button,.mobile-search input::-webkit-search-decoration{appearance:none;-webkit-appearance:none}
+.notification-type-select{position:relative;box-sizing:border-box;min-width:265px;height:40px;display:grid;grid-template-columns:22px auto minmax(0,1fr) 20px;align-items:center;gap:7px;margin:0;padding:0 10px 0 12px;border:1px solid #d9e3ef;border-radius:10px;background:#f8fafc;color:#526781;cursor:pointer;transition:border-color .18s ease,background-color .18s ease,box-shadow .18s ease}
+.notification-type-select:hover{border-color:#b8c7d8;background:#fff}
+.notification-type-select:focus-within{border-color:#ed1745;background:#fff;box-shadow:0 0 0 3px rgba(237,23,69,.1)}
+.notification-type-select>span:first-child{color:#ed1745;font-size:19px}
+.notification-type-select .select-label{font-size:13px;font-weight:650;white-space:nowrap}
+.notification-type-select select{position:relative;z-index:1;min-width:0;width:100%;height:38px;margin:0;padding:0 8px;border:0!important;outline:0!important;appearance:none;-webkit-appearance:none;background:transparent!important;color:#17233a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:none!important}
+.notification-type-select .chevron{pointer-events:none;color:#7890aa;font-size:19px}
+@media(max-width:700px){.notification-page .filter-bar{overflow:visible}.notification-type-select{width:100%;min-width:0;height:46px;background:#fff}.notification-type-select select{height:44px;font-size:14px}}

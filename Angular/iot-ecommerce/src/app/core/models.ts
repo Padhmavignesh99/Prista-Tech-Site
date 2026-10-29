@@ -195,6 +195,39 @@ export interface Product {
   productPlans: ProductPlan[];
 }
 
+export interface HomeCarouselSlide {
+  homeCarouselSlideId: number;
+  title: string;
+  subtitle?: string;
+  buttonLabel: string;
+  mediaFileName: string;
+  mediaContentType: string;
+  mediaUrl: string;
+  productId: number;
+  productTitle: string;
+  isSoftware: boolean;
+  sortOrder: number;
+  isActive: boolean;
+  displayDurationValue: number;
+  displayDurationUnit: 'seconds' | 'minutes';
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface HomeCarouselSlideUpsert {
+  title: string;
+  subtitle?: string;
+  buttonLabel?: string;
+  productId: number;
+  sortOrder: number;
+  isActive: boolean;
+  displayDurationValue: number;
+  displayDurationUnit: 'seconds' | 'minutes';
+  mediaFileName?: string;
+  mediaContentType?: string;
+  mediaBase64?: string;
+}
+
 export interface ProductUpsertPayload {
   title: string;
   productCategoryId: number;

@@ -18,7 +18,7 @@ type FilterKey = 'all' | 'unread' | 'devices' | 'security' | 'firmware' | 'syste
           <div class="title-line"><h1>Notifications</h1><span class="new-count" [class.hot]="notifications.unreadCount()">{{ notifications.unreadCount() }} new</span></div>
         </div>
         <div class="desktop-actions">
-          <label><span class="material-symbols-outlined">search</span><input #searchBox type="search" placeholder="Search alerts & events..." (input)="search.set(searchBox.value)" /></label>
+          <label class="notification-search"><span class="material-symbols-outlined">search</span><input #searchBox type="search" placeholder="Search alerts & events..." (input)="search.set(searchBox.value)" /></label>
           <button type="button" (click)="notifications.markAllRead()"><span class="material-symbols-outlined green">check</span>Mark all as read</button>
           <button type="button" (click)="preferencesOpen.set(true)"><span class="material-symbols-outlined">settings</span>Preferences</button>
         </div>
@@ -32,15 +32,16 @@ type FilterKey = 'all' | 'unread' | 'devices' | 'security' | 'firmware' | 'syste
       @if (mobileSearchOpen()) { <label class="mobile-search"><span class="material-symbols-outlined">search</span><input #mobileSearch type="search" placeholder="Search alerts & events..." (input)="search.set(mobileSearch.value)" /></label> }
 
       <section class="filter-bar">
-        <button class="filter-trigger" type="button" (click)="filtersExpanded.update(v => !v)">Filters <span class="material-symbols-outlined">expand_more</span></button>
-        <div class="tabs" [class.expanded]="filtersExpanded()">
-          @for (filter of filters; track filter.key) {
-            <button type="button" [class.active]="selectedFilter() === filter.key" (click)="selectedFilter.set(filter.key)">{{ filter.label }}
-              @if (filter.key === 'all') { <small>({{ notifications.items().length }})</small> }
-              @if (filter.key === 'unread') { <small [class.badge]="notifications.unreadCount()">{{ notifications.unreadCount() }}</small> }
-            </button>
-          }
-        </div>
+        <label class="notification-type-select">
+          <span class="material-symbols-outlined" aria-hidden="true">filter_list</span>
+          <span class="select-label">Filter:</span>
+          <select aria-label="Filter notifications by type" [value]="selectedFilter()" (change)="selectedFilter.set($any($event.target).value)">
+            @for (filter of filters; track filter.key) {
+              <option [value]="filter.key">{{ filter.label }}@if (filter.key === 'all') { ({{ notifications.items().length }}) }@if (filter.key === 'unread') { ({{ notifications.unreadCount() }}) }</option>
+            }
+          </select>
+          <span class="chevron material-symbols-outlined" aria-hidden="true">expand_more</span>
+        </label>
         <div class="scopes" aria-label="Notification scope filters">
           <label class="scope-select">
             <span>Site:</span>
@@ -131,7 +132,7 @@ type FilterKey = 'all' | 'unread' | 'devices' | 'security' | 'firmware' | 'syste
 })
 export class NotificationsPageComponent {
   readonly notifications = inject(NotificationsService); readonly auth = inject(AuthService);
-  readonly selectedFilter = signal<FilterKey>('all'); readonly search = signal(''); readonly selectedSite = signal('all'); readonly selectedPriority = signal('all'); readonly selectedDate = signal('7'); readonly filtersExpanded = signal(false); readonly mobileSearchOpen = signal(false); readonly preferencesOpen = signal(false); readonly enabledChannels = signal(new Set(['push','email']));
+  readonly selectedFilter = signal<FilterKey>('all'); readonly search = signal(''); readonly selectedSite = signal('all'); readonly selectedPriority = signal('all'); readonly selectedDate = signal('7'); readonly mobileSearchOpen = signal(false); readonly preferencesOpen = signal(false); readonly enabledChannels = signal(new Set(['push','email']));
   readonly filters: {key:FilterKey,label:string}[] = [{key:'all',label:'All'},{key:'unread',label:'Unread'},{key:'devices',label:'Device Alerts'},{key:'security',label:'Security & Access'},{key:'firmware',label:'Firmware & Updates'},{key:'system',label:'System & Billing'}];
   readonly channels = [{key:'push',label:'Push Notifications',icon:'smartphone'},{key:'email',label:'Email Critical Digest',icon:'mail'},{key:'sms',label:'SMS Urgent Escalation',icon:'sms'}];
   readonly visibleItems = computed(() => {
