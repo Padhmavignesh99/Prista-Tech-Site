@@ -1,0 +1,23 @@
+<section class="harness-shell">
+  <header class="harness-toolbar">
+    <a routerLink="/account" class="account-link" aria-label="Back to account">← Account</a>
+    <strong>Chat Brain <span>DeepSeek Harness</span></strong>
+    <button type="button" (click)="launch(true)" [disabled]="launching()" title="Restart Harness without deleting your sessions">Restart</button>
+  </header>
+  @if (frameUrl(); as url) {
+    <iframe [src]="url" title="DeepSeek Harness workspace" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>
+  } @else {
+    <div class="harness-state" role="status" [attr.aria-busy]="launching()">
+      @if (launching()) {
+        <span class="loading-ring" aria-hidden="true"></span>
+        <h1>Opening your workspace</h1>
+        <p>Starting DeepSeek Harness. Your saved sessions and settings will be available shortly.</p>
+      } @else {
+        <h1>{{ needsLogin() ? 'Sign in to Chat Brain' : 'Harness is unavailable' }}</h1>
+        <p role="alert">{{ error() }}</p>
+        @if (needsLogin()) { <a routerLink="/login">Sign in</a> }
+        @else { <button type="button" (click)="launch()">Retry</button> }
+      }
+    </div>
+  }
+</section>

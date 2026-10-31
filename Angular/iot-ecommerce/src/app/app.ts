@@ -679,6 +679,7 @@ export class App implements OnDestroy {
     body.classList.toggle('my-apps-route', this.isMyAppsRoute);
     body.classList.toggle('workspace-route', this.isWorkspaceRoute && this.hideChromeLayout);
     body.classList.toggle('blog-route', this.isBlogRoute);
+    body.classList.toggle('chat-brain-route', this.isChatBrainRoute);
   }
 
   ngOnDestroy(): void {
@@ -686,6 +687,7 @@ export class App implements OnDestroy {
     this.document.body.classList.remove('category-route');
     this.document.body.classList.remove('my-apps-route');
     this.document.body.classList.remove('blog-route');
+    this.document.body.classList.remove('chat-brain-route');
     this.routerEventsSub.unsubscribe();
     if (this.footerProductsSub) {
       this.footerProductsSub.unsubscribe();

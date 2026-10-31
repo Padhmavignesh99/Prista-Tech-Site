@@ -155,16 +155,9 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceTranslationGateway, WorkspaceTranslationGateway>();
         services.AddScoped<IWorkspaceImageGenerationGateway, WorkspaceImageGenerationGateway>();
         services.AddScoped<IWorkspacePushGateway, WorkspacePushGateway>();
-        services.AddScoped<OpenAiChatBrainGateway>();
-        services.AddScoped<DevelopmentChatBrainGateway>();
-        services.AddScoped<IChatBrainGateway>(serviceProvider =>
-        {
-            var openAi = serviceProvider.GetRequiredService<OpenAiChatBrainGateway>();
-            var environment = serviceProvider.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
-            return openAi.IsEnabled || !environment.IsDevelopment()
-                ? openAi
-                : serviceProvider.GetRequiredService<DevelopmentChatBrainGateway>();
-        });
+        services.AddScoped<DeepSeekChatBrainGateway>();
+        // Legacy stored-chat endpoints remain available; never substitute canned replies.
+        services.AddScoped<IChatBrainGateway>(sp => sp.GetRequiredService<DeepSeekChatBrainGateway>());
         services.AddScoped<ITenantDatabaseProvisioner, TenantDatabaseProvisioner>();
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();

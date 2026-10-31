@@ -6,14 +6,28 @@ using Microsoft.Extensions.Options;
 
 namespace API.Services;
 
-public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory, IOptions<ChatBrainGatewayOptions> options) : IChatBrainGateway
+/// <summary>
+/// Stateless DeepSeek Responses API adapter used by Chat Brain. The application
+/// owns conversation history and sends only the current private thread context.
+/// </summary>
+public sealed class DeepSeekChatBrainGateway(
+    IHttpClientFactory httpClientFactory,
+    IOptions<ChatBrainGatewayOptions> options) : IChatBrainGateway
 {
     private readonly ChatBrainGatewayOptions _options = options.Value;
-    public bool IsEnabled => _options.Enabled && Uri.TryCreate(_options.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && !string.IsNullOrWhiteSpace(_options.ApiKey);
 
-    public async IAsyncEnumerable<ChatBrainGatewayEvent> StreamAsync(ChatBrainGatewayRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public bool IsEnabled =>
+        _options.Enabled &&
+        Uri.TryCreate(_options.BaseUrl, UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        !string.IsNullOrWhiteSpace(_options.ApiKey);
+
+    public async IAsyncEnumerable<ChatBrainGatewayEvent> StreamAsync(
+        ChatBrainGatewayRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (!IsEnabled) throw new InvalidOperationException("Chat Brain is not configured.");
+        if (!IsEnabled) throw new InvalidOperationException("DeepSeek Harness is not configured.");
+
         using var client = httpClientFactory.CreateClient();
         client.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/");
         client.Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 15, 600));
@@ -24,19 +38,21 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
             role = message.Role,
             content = BuildContent(message)
         }).ToArray();
-        var tools = new List<object>();
-        if (request.EnableWebSearch) tools.Add(new { type = "web_search" });
-        if (request.EnableImageGeneration) tools.Add(new { type = "image_generation", model = _options.ImageModel, action = "auto" });
+        var tools = request.EnableWebSearch
+            ? new object[] { new { type = "web_search" } }
+            : [];
+        var effort = NormalizeReasoningEffort(_options.ReasoningEffort);
         var payload = new
         {
             model = request.ModelId,
+            instructions = "You are Chat Brain, a precise and practical assistant inside PristaTech. Use tools when useful, distinguish facts from assumptions, and never reveal hidden chain-of-thought. Give concise reasoning summaries when they help the user.",
             input,
             tools,
-            include = request.EnableWebSearch ? new[] { "web_search_call.action.sources" } : Array.Empty<string>(),
+            reasoning = new { effort },
             max_output_tokens = request.MaxOutputTokens,
-            stream = true,
-            store = false
+            stream = true
         };
+
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "responses")
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
@@ -45,7 +61,7 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
         if (!response.IsSuccessStatusCode)
         {
             var detail = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new HttpRequestException($"OpenAI returned {(int)response.StatusCode}: {SafeProviderError(detail)}", null, response.StatusCode);
+            throw new HttpRequestException($"DeepSeek returned {(int)response.StatusCode}: {SafeProviderError(detail)}", null, response.StatusCode);
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -63,6 +79,7 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
                 mapped = MapEvents(document.RootElement).ToArray();
             }
             catch (JsonException) { }
+
             foreach (var item in mapped) yield return item;
         }
     }
@@ -70,12 +87,15 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
     private static object[] BuildContent(ChatBrainGatewayMessage message)
     {
         var content = new List<object>();
-        if (!string.IsNullOrWhiteSpace(message.Content)) content.Add(new { type = "input_text", text = message.Content });
+        if (!string.IsNullOrWhiteSpace(message.Content))
+            content.Add(new { type = message.Role == "assistant" ? "output_text" : "input_text", text = message.Content });
+
         foreach (var file in message.Attachments ?? [])
         {
+            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("DeepSeek Responses supports image attachments only.");
             var dataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(file.Content)}";
-            if (file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) content.Add(new { type = "input_image", image_url = dataUrl, detail = "auto" });
-            else content.Add(new { type = "input_file", filename = file.Name, file_data = dataUrl });
+            content.Add(new { type = "input_image", image_url = dataUrl, detail = "auto" });
         }
         return content.ToArray();
     }
@@ -88,20 +108,14 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
             yield return new("delta", root.TryGetProperty("delta", out var delta) ? delta.GetString() : string.Empty);
             yield break;
         }
+        if (type == "response.reasoning_text.delta")
+        {
+            yield return new("tool", "Deep thinking…");
+            yield break;
+        }
         if (type is "response.web_search_call.in_progress" or "response.web_search_call.searching")
         {
             yield return new("tool", "Searching the web…");
-            yield break;
-        }
-        if (type is "response.image_generation_call.in_progress" or "response.image_generation_call.generating" or "response.image_generation_call.partial_image")
-        {
-            yield return new("tool", "Creating an image…");
-            yield break;
-        }
-        if (type == "response.output_item.done" && root.TryGetProperty("item", out var item) && item.TryGetProperty("type", out var itemType) && itemType.GetString() == "image_generation_call" && item.TryGetProperty("result", out var result))
-        {
-            var image = ImageEvent(result.GetString());
-            if (image is not null) yield return image;
             yield break;
         }
         if (type == "response.output_text.annotation.added" && root.TryGetProperty("annotation", out var annotation))
@@ -114,8 +128,9 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
         {
             foreach (var citation in CompletedCitations(completed)) yield return citation;
             var requestId = completed.TryGetProperty("id", out var id) ? id.GetString() : null;
-            var inputTokens = 0; var outputTokens = 0;
-            if (completed.TryGetProperty("usage", out var usage))
+            var inputTokens = 0;
+            var outputTokens = 0;
+            if (completed.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
             {
                 if (usage.TryGetProperty("input_tokens", out var input)) inputTokens = input.GetInt32();
                 if (usage.TryGetProperty("output_tokens", out var output)) outputTokens = output.GetInt32();
@@ -123,7 +138,13 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
             yield return new("completed", RequestId: requestId, InputTokens: inputTokens, OutputTokens: outputTokens);
             yield break;
         }
-        if (type is "error" or "response.failed") yield return new("error", "The model could not complete this response.");
+        if (type == "response.incomplete")
+        {
+            yield return new("error", "DeepSeek reached the response limit before finishing.");
+            yield break;
+        }
+        if (type is "error" or "response.failed")
+            yield return new("error", ProviderEventError(root));
     }
 
     private static IEnumerable<ChatBrainGatewayEvent> CompletedCitations(JsonElement response)
@@ -151,18 +172,27 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
         if (!annotation.TryGetProperty("url", out var urlNode)) return null;
         var url = urlNode.GetString();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
-            (!string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-             !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))) return null;
+            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)) return null;
         var title = annotation.TryGetProperty("title", out var titleNode) ? titleNode.GetString() : url;
         return new("citation", Url: url, Title: string.IsNullOrWhiteSpace(title) ? url : title);
     }
 
-    private static ChatBrainGatewayEvent? ImageEvent(string? base64)
+    private static string ProviderEventError(JsonElement root)
     {
-        if (string.IsNullOrWhiteSpace(base64)) return null;
-        try { return new("image", Image: Convert.FromBase64String(base64), ImageContentType: "image/png"); }
-        catch (FormatException) { return null; }
+        if (root.TryGetProperty("response", out var response) &&
+            response.TryGetProperty("error", out var error) &&
+            error.TryGetProperty("message", out var message))
+            return message.GetString() ?? "DeepSeek could not complete this response.";
+        return "DeepSeek could not complete this response.";
     }
+
+    private static string NormalizeReasoningEffort(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        "none" => "none",
+        "low" => "low",
+        "max" => "max",
+        _ => "high"
+    };
 
     private static string SafeProviderError(string value)
     {
@@ -170,7 +200,12 @@ public sealed class OpenAiChatBrainGateway(IHttpClientFactory httpClientFactory,
         try
         {
             using var json = JsonDocument.Parse(value);
-            if (json.RootElement.TryGetProperty("error", out var error) && error.TryGetProperty("message", out var message)) return (message.GetString() ?? "request failed")[..Math.Min(message.GetString()?.Length ?? 0, 300)];
+            if (json.RootElement.TryGetProperty("error", out var error) &&
+                error.TryGetProperty("message", out var message))
+            {
+                var text = message.GetString() ?? "request failed";
+                return text[..Math.Min(text.Length, 300)];
+            }
         }
         catch (JsonException) { }
         return "request failed";

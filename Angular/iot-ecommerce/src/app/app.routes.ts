@@ -34,7 +34,7 @@ export const routes: Routes = [
   { path: 'profile', loadComponent: () => import('./pages/profile.page').then((m) => m.ProfilePageComponent) },
   { path: 'notifications', loadComponent: () => import('./pages/notifications.page').then((m) => m.NotificationsPageComponent) },
   { path: 'chat-brain', loadComponent: () => import('./pages/chat-brain.page').then((m) => m.ChatBrainPageComponent) },
-  { path: 'chat-brain/:threadId', loadComponent: () => import('./pages/chat-brain.page').then((m) => m.ChatBrainPageComponent) },
+  { path: 'chat-brain/:threadId', redirectTo: 'chat-brain', pathMatch: 'full' },
   { path: 'chat', loadComponent: () => import('./pages/workspace-chat.page').then((m) => m.WorkspaceChatPageComponent) },
   { path: 'chat/brain', redirectTo: 'chat-brain', pathMatch: 'full' },
   { path: 'chat/brain/:threadId', redirectTo: 'chat-brain/:threadId', pathMatch: 'full' },

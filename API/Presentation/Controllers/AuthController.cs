@@ -452,6 +452,7 @@ public class AuthController(
     {
         if (long.TryParse(User.FindFirstValue("sessionId"), out var sessionId))
         {
+            HttpContext.RequestServices.GetService<HarnessAccessStore>()?.Revoke(sessionId);
             var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId);
             if (session is not null)
             {

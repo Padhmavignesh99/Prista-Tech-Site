@@ -1,17 +1,60 @@
-# Chat Brain OpenAI setup
+# Chat Brain: official DeepSeek Harness (local processes)
 
-Chat Brain is disabled by default. Configure it through deployment secrets or environment variables; never commit an API key.
+Chat Brain embeds the official `@deepseek-ai/dsh` web UI, pinned to **0.2.1-rc.5** in `tools/deepseek-harness/package-lock.json`. It uses real Harness sessions, plugins, tools, model settings, and workspace files. No Docker and no development-response fallback are used.
 
-When the API runs in the `Development` environment without a provider key, it uses a clearly identified local fallback so the New Chat, prompt, streaming, persistence, and retry experience can be tested end to end. The fallback does not claim current web knowledge. Non-development environments never use it and require the configuration below.
+## Run locally on Windows
+
+1. Install Node.js **24.9 or newer** and the project's .NET SDK. Harness resolves PowerShell 7 when installed and can fall back to Windows PowerShell for supported tools; PowerShell 7 is recommended for the best command-tool compatibility.
+2. From the repository root run `./tools/setup-harness.ps1`. This runs `npm ci --legacy-peer-deps=false` and checks the official CLI. The explicit peer setting is required even if your npm user configuration enables legacy peer handling.
+3. Start the API normally in Visual Studio, or run `./tools/start-harness-local.ps1 -SkipInstall`. It starts the Harness gateway automatically at `http://localhost:5300`.
+4. In a second terminal, run `npm start` from `Angular/iot-ecommerce` and open `http://localhost:4200/chat-brain`. Sign in with an existing application account.
+5. In the official UI, use **Settings → Models** to configure your DeepSeek API key. Choose/add your private workspace in the Harness workspace picker. Its directory is listed below. Missing credentials produce a real configuration error, never a synthetic reply.
+
+The API must be restarted after updating this integration. Stop an older API instance first if it holds the API or gateway port. The Restart button in Chat Brain restarts only the current user's Harness process and preserves its data.
+
+## Storage and lifecycle
+
+Each tenant/user receives separate directories:
 
 ```text
-ChatBrainGateway__Enabled=true
-ChatBrainGateway__ApiKey=<OpenAI API key>
-ChatBrainGateway__BaseUrl=https://api.openai.com/v1
-ChatBrainGateway__DefaultModel=gpt-5-mini
-ChatBrainGateway__AllowedModels__0=gpt-5-mini
+API/App_Data/harness/<tenantId>/<userId>/home       # DSH_HOME: settings, sessions, credentials, plugins
+API/App_Data/harness/<tenantId>/<userId>/workspace  # initial working directory, user files
 ```
 
-Configure the parallel capability arrays when adding models. A model is offered only when it is present in `AllowedModels`; web search, file inputs, image inputs, and image generation are enabled only when that exact ID also appears in the relevant capability array.
+These directories are ignored by Git. Back them up as private application data; the Harness stores configured provider credentials there. Existing Chat Brain database records and `App_Data/chat-brain` attachments are preserved but are not imported into Harness. Legacy numeric thread URLs redirect to the new entry page.
 
-The application calls the OpenAI Responses API with `store: false`. Chat Brain thread history remains in the application database and private attachments are stored under `API/App_Data/chat-brain`.
+There is one runtime per tenant/user, with duplicate starts serialized. HTTP transfers and WebSocket activity update its idle timer. Idle runtimes stop after 30 minutes; opening Chat Brain again restarts them. API shutdown stops owned process trees. Restarting the API invalidates bootstrap tickets and gateway browser grants, requiring the embedded frame to be reopened.
+
+## Configuration
+
+`DeepSeekHarness` in `appsettings.json` controls:
+
+| Setting | Default |
+| --- | --- |
+| `Enabled` | `true` |
+| `GatewayUrl` | `http://localhost:5300` |
+| `ParentOrigins` | local Angular origins on port 4200 |
+| `NodeExecutable` | `node` |
+| `RuntimeScript` | `../tools/deepseek-harness/node_modules/@deepseek-ai/dsh/lib/bin.js` |
+| `DataDirectory` | `App_Data/harness` |
+| `IdleMinutes` | `30` |
+| `StartupSeconds` | `120` |
+| `MaxProcesses` | `8` |
+
+Relative paths resolve against the API content root. Change the gateway port if 5300 is occupied, and add the exact Angular origin to `ParentOrigins` if you use a different port. This provider accepts only an HTTP loopback gateway. For an HTTPS parent, provide an HTTPS gateway/reverse proxy before embedding; browsers block HTTP content inside HTTPS pages.
+
+`ChatBrainGateway` configuration now applies only to legacy API endpoints; it does not configure the official Harness. User models and keys belong in the official settings UI. The process environment is filtered so application database, JWT, and provider secrets are not inherited by Harness tools.
+
+## Authentication and local trust
+
+The authenticated API issues a single-use entry ticket valid for 60 seconds. The gateway exchanges it for an HttpOnly cookie scoped to that runtime, checks the original application user/session on every request, and rechecks open WebSocket authorization every 10 seconds. Logout/revocation or expiry removes access. Application cookies and authorization headers never reach Harness. Upstream launch tokens and cookies remain server-side.
+
+This mode is for **trusted local users**: processes run under the host Windows account, and command/plugin tools have that account's filesystem permissions. Separate folders are not an OS sandbox. Do not expose the gateway publicly or use this provider as isolation for untrusted tenants. The runtime reads only its explicitly selected Harness home, while users can select other folders through its official workspace picker under the accepted local trust model.
+
+`IHarnessRuntimeProvider` is the boundary for a future remote service; preserve the gateway access checks when replacing the local provider.
+
+## Verification
+
+Run `dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter HarnessTests`. It checks single-use tickets, ownership, cookie stripping, WebSocket transport, session revocation, missing dependencies, real official UI startup, per-user processes, and persisted files after restart. The real-runtime smoke test is skipped when the pinned npm dependency is not installed. Run setup first to include it.
+
+Run the Angular Chat Brain tests and production build. Configure a valid DeepSeek key in the official UI for the final live-answer check; runtime readiness alone does not mean a provider key has been configured.

@@ -121,7 +121,7 @@ public sealed class ChatBrainController(
         var thread = await OwnedThread(user, threadId, cancellationToken); if (thread is null) return NotFound();
         if (files.Count is < 1 || files.Count > Math.Clamp(_options.MaxAttachments, 1, 10)) return BadRequest("Choose between one and five files.");
         var maxBytes = Math.Clamp(_options.MaxAttachmentBytes, 1_048_576, 50L * 1024 * 1024);
-        if (files.Any(x => x.Length <= 0 || x.Length > maxBytes) || files.Sum(x => x.Length) > maxBytes) return BadRequest("Attachments must be no more than 50 MB combined.");
+        if (files.Any(x => x.Length <= 0 || x.Length > maxBytes) || files.Sum(x => x.Length) > maxBytes) return BadRequest($"Attachments must be no more than {maxBytes / 1024 / 1024} MB combined.");
         var saved = new List<ChatBrainAttachment>(); var writtenPaths = new List<string>();
         try
         {
@@ -177,7 +177,10 @@ public sealed class ChatBrainController(
         if (attachmentIds.Length > Math.Clamp(_options.MaxAttachments, 1, 10)) return BadRequest("Too many attachments were selected.");
         var attachments = attachmentIds.Length == 0 ? [] : await db.ChatBrainAttachments.Where(x => attachmentIds.Contains(x.ChatBrainAttachmentId) && x.ChatBrainThreadId == threadId && x.ChatBrainMessageId == null).ToListAsync(cancellationToken);
         if (attachments.Count != attachmentIds.Length) return BadRequest("One or more attachments are unavailable.");
-        if (attachments.Count > 0 && !Contains(_options.FileCapableModels, model)) return BadRequest("The selected model does not support file inputs.");
+        var hasImages = attachments.Any(x => x.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
+        var hasDocuments = attachments.Any(x => !x.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase));
+        if (hasImages && !Contains(_options.ImageCapableModels, model)) return BadRequest("The selected model does not support image inputs.");
+        if (hasDocuments && !Contains(_options.FileCapableModels, model)) return BadRequest("The selected model does not support document inputs.");
         if (!TryBeginGeneration(user.UserId, out var limitError)) return StatusCode(StatusCodes.Status429TooManyRequests, limitError);
 
         try
@@ -324,7 +327,7 @@ public sealed class ChatBrainController(
     private string? DefaultModel(IEnumerable<ChatBrainModelDto>? models = null) => (models?.Select(x => x.Id) ?? AllowedModels()).FirstOrDefault(x => x == _options.DefaultModel) ?? (models?.Select(x => x.Id) ?? AllowedModels()).FirstOrDefault();
     private static bool Contains(IEnumerable<string>? values, string value) => values?.Contains(value, StringComparer.Ordinal) == true;
     private static string CreateTitle(string prompt) { var clean = string.Join(' ', prompt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); return clean[..Math.Min(60, clean.Length)]; }
-    private static string ProviderError(Exception exception) => exception is HttpRequestException ? "The OpenAI service is unavailable. Try again shortly." : exception.Message.StartsWith("Chat Brain", StringComparison.Ordinal) ? exception.Message : "Chat Brain could not complete this response.";
+    private static string ProviderError(Exception exception) => exception is HttpRequestException ? "The DeepSeek service is unavailable. Try again shortly." : exception.Message.StartsWith("DeepSeek", StringComparison.Ordinal) || exception.Message.StartsWith("Chat Brain", StringComparison.Ordinal) ? exception.Message : "Chat Brain could not complete this response.";
     private async Task SafeSave() { try { await db.SaveChangesAsync(CancellationToken.None); } catch (Exception exception) { logger.LogError(exception, "Unable to persist the final Chat Brain response state."); } }
 
     private static ChatBrainThreadDto ToThreadDto(ChatBrainThread thread, string? preview = null) => new(thread.ChatBrainThreadId, thread.Title, thread.ModelId, thread.CreatedAtUtc, thread.UpdatedAtUtc, preview);

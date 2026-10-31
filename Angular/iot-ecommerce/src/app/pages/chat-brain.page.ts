@@ -1,190 +1,53 @@
-import { DatePipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, SecurityContext, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DomSanitizer } from '@angular/platform-browser';
-import { firstValueFrom, Subscription } from 'rxjs';
-import { marked } from 'marked';
-import { ChatBrainAttachment, ChatBrainMessage, ChatBrainService, ChatBrainStatus, ChatBrainThread } from '../core/chat-brain.service';
+import { isPlatformBrowser } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { appConfigValues } from '../core/config';
 
 @Component({
   selector: 'app-chat-brain-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe],
-  styleUrl: './chat-brain.page.css',
-  template: `
-    <section class="brain-shell" [class.mobile-threads-open]="mobileThreadsOpen()">
-      <aside class="thread-pane" [class.mobile-hidden]="!!activeThread()">
-        <header><a routerLink="/account" aria-label="Back to account"><span class="material-symbols-outlined">domain</span></a><div><span>ENTERPRISE CORP</span><h1>Chat Brain</h1></div><button class="mobile-thread-close" type="button" (click)="toggleMobileThreads()" aria-label="Close Brain threads"><span class="material-symbols-outlined">close</span></button><button type="button" (click)="newThread()" aria-label="New Chat Brain thread"><span class="material-symbols-outlined">edit_square</span></button></header>
-        <label class="thread-search"><span class="material-symbols-outlined">search</span><input [(ngModel)]="search" (ngModelChange)="loadThreads()" placeholder="Search Brain chats" /></label>
-        <button class="new-thread" type="button" (click)="newThread()"><span class="material-symbols-outlined">add</span>New chat</button>
-        <div class="thread-list" aria-label="Chat Brain threads">
-          @for (thread of filteredThreads(); track thread.id) {
-            <article [class.active]="activeThread()?.id === thread.id"><button type="button" class="thread-open" (click)="openThread(thread)"><span class="material-symbols-outlined">psychology</span><span><strong>{{thread.title}}</strong><small>{{thread.preview || thread.modelId}}</small></span></button><button type="button" class="thread-menu" (click)="manageThread(thread)" aria-label="Manage {{thread.title}}"><span class="material-symbols-outlined">more_horiz</span></button></article>
-          } @empty { <div class="empty-threads"><span class="material-symbols-outlined">neurology</span><p>No Brain chats yet.</p><small>Start a conversation to create your first private AI thread.</small></div> }
-        </div>
-        <p class="privacy-mini"><span class="material-symbols-outlined">lock</span>Private to your account</p>
-      </aside>
-
-      <main class="brain-main" [class.mobile-open]="!!activeThread()">
-        <header class="brain-header">
-          <button class="mobile-back" type="button" (click)="toggleMobileThreads()" aria-label="Open Brain threads"><span class="material-symbols-outlined">menu</span></button>
-          <span class="brain-mark"><span class="material-symbols-outlined">neurology</span></span>
-          <div><nav class="brain-breadcrumb" aria-label="Breadcrumb"><a routerLink="/account">Account</a><span aria-hidden="true">/</span><strong aria-current="page">Chat Brain</strong></nav><b class="brain-title">{{activeThread()?.title || 'New chat'}}</b><small><i></i>{{status()?.enabled ? 'AI assistant ready' : 'AI service unavailable'}}</small></div>
-          <label class="model-picker"><span>Model</span><select [(ngModel)]="selectedModel" (change)="changeModel()" [disabled]="streaming()">@for (model of status()?.models || []; track model.id) { <option [value]="model.id">{{model.id}}</option> }</select></label>
-          @if (activeThread()) { <button class="header-action" type="button" (click)="renameActiveThread()" aria-label="Rename thread"><span class="material-symbols-outlined">edit</span></button><button class="header-action danger" type="button" (click)="deleteActiveThread()" aria-label="Delete thread"><span class="material-symbols-outlined">delete</span></button> }
-        </header>
-
-        <section class="message-area" role="log" aria-live="polite">
-          @if (!activeThread() || !messages().length) {
-            <div class="brain-welcome">
-              <span class="welcome-mark"><span class="material-symbols-outlined">neurology</span></span>
-              <h2>How can I help you today?</h2>
-              <p>Ask a question, explore an idea, summarize a document, or plan your next task.</p>
-              <section class="prompt-cards" aria-label="Suggested prompts">
-                <button type="button" (click)="usePrompt('Explain a complex topic in simple terms')"><span class="material-symbols-outlined">school</span><b>Learn something</b><small>Explain a complex topic simply</small></button>
-                <button type="button" (click)="usePrompt('Help me write a professional email')"><span class="material-symbols-outlined">edit_note</span><b>Write and improve</b><small>Draft, rewrite, or refine content</small></button>
-                <button type="button" (click)="usePrompt('Create a step-by-step plan for my project')"><span class="material-symbols-outlined">task_alt</span><b>Make a plan</b><small>Turn a goal into clear next steps</small></button>
-                <button type="button" (click)="usePrompt('Analyze the attached file and summarize the key points')"><span class="material-symbols-outlined">description</span><b>Analyze a file</b><small>Attach a document to get started</small></button>
-              </section>
-            </div>
-          }
-          @for (message of visibleMessages(); track message.id) {
-            <article class="message" [class.user]="message.role === 'user'" [class.assistant]="message.role === 'assistant'">
-              <span class="message-avatar"><span class="material-symbols-outlined">{{message.role === 'assistant' ? 'neurology' : 'person'}}</span></span>
-              <div class="message-body"><header><strong>{{message.role === 'assistant' ? 'Chat Brain' : 'You'}}</strong><time>{{message.createdAtUtc | date:'shortTime'}}</time>@if(message.modelId && message.role === 'assistant'){<em>{{message.modelId}}</em>}</header>
-                @if (message.role === 'assistant') { <div class="markdown" [innerHTML]="renderMarkdown(message.content)"></div> } @else { <p class="user-copy">{{message.content}}</p> }
-                @if(message.status === 'streaming'){<p class="thinking"><i></i><i></i><i></i>{{toolStatus() || 'Thinking'}}</p>}
-                @if(message.status === 'failed'){<p class="message-error"><span class="material-symbols-outlined">error</span>Response interrupted. You can retry it.</p>}
-                @if(message.status === 'cancelled'){<p class="message-note">Stopped</p>}
-                @if(message.attachments.length){<div class="message-files">@for(file of message.attachments; track file.id){@if(file.contentType.startsWith('image/')){<a [href]="attachmentUrl(file.url)" [download]="file.name" target="_blank" rel="noopener"><img [src]="attachmentUrl(file.url)" [alt]="file.name" /><span>{{file.name}}</span></a>}@else{<a [href]="attachmentUrl(file.url)" [download]="file.name"><span class="material-symbols-outlined">description</span><span><b>{{file.name}}</b><small>{{formatBytes(file.sizeBytes)}}</small></span></a>}}</div>}
-                @if(message.citations.length){<section class="citations"><strong>Sources</strong><div>@for(source of message.citations; track source.url){<a [href]="source.url" target="_blank" rel="noopener noreferrer"><span class="material-symbols-outlined">language</span>{{source.title || source.url}}</a>}</div></section>}
-                @if(message.role === 'assistant' && message.status !== 'streaming'){<footer class="message-actions"><button type="button" (click)="copy(message)" title="Copy"><span class="material-symbols-outlined">content_copy</span></button><button type="button" (click)="regenerate(message)" [disabled]="streaming()" title="Regenerate"><span class="material-symbols-outlined">refresh</span></button><button type="button" [class.selected]="message.myFeedback === 1" (click)="rate(message,1)" title="Helpful"><span class="material-symbols-outlined">thumb_up</span></button><button type="button" [class.selected]="message.myFeedback === -1" (click)="rate(message,-1)" title="Not helpful"><span class="material-symbols-outlined">thumb_down</span></button>@if(messageVariants(message).length > 1){<span class="variant-picker"><button type="button" (click)="selectAdjacentVariant(message,-1)" [disabled]="variantPosition(message) === 1" title="Previous response"><span class="material-symbols-outlined">chevron_left</span></button><b>{{variantPosition(message)}} / {{messageVariants(message).length}}</b><button type="button" (click)="selectAdjacentVariant(message,1)" [disabled]="variantPosition(message) === messageVariants(message).length" title="Next response"><span class="material-symbols-outlined">chevron_right</span></button></span>}@if(message.outputTokens){<small>{{message.outputTokens}} output tokens</small>}</footer>}
-              </div>
-            </article>
-          }
-        </section>
-
-        <footer class="brain-composer">
-          @if(!status()?.enabled){<div class="setup-warning"><span class="material-symbols-outlined">settings_alert</span><span><b>Chat Brain needs setup</b>Ask an administrator to configure the OpenAI gateway.</span></div>}
-          @if(pendingAttachments().length){<div class="attachment-strip">@for(file of pendingAttachments(); track file.id){<span><span class="material-symbols-outlined">{{file.contentType.startsWith('image/') ? 'image' : 'description'}}</span>{{file.name}}<button type="button" (click)="removeAttachment(file)" aria-label="Remove {{file.name}}">×</button></span>}</div>}
-          <form (ngSubmit)="send()">
-            <textarea [(ngModel)]="prompt" name="prompt" [maxlength]="status()?.maxPromptCharacters || 32000" rows="1" placeholder="Message Chat Brain…" (keydown)="composerKeydown($event)" [disabled]="streaming()" aria-label="Message Chat Brain"></textarea>
-            <div class="composer-tools"><label title="Attach images or documents"><input type="file" multiple (change)="chooseFiles($event)" [disabled]="streaming() || uploading()" /><span class="material-symbols-outlined">attach_file</span><span>Attach</span></label><button type="button" [class.active]="webSearch" (click)="webSearch=!webSearch" [disabled]="streaming() || !selectedModelInfo()?.supportsWebSearch" title="Search the web for this prompt"><span class="material-symbols-outlined">language</span><span>Web search</span></button><span class="privacy-label"><span class="material-symbols-outlined">shield</span>Only this Brain thread is used</span></div>
-            @if(streaming()){<button class="send stop" type="button" (click)="stop()" aria-label="Stop response"><span class="material-symbols-outlined">stop</span></button>}@else{<button class="send" type="submit" [disabled]="(!prompt.trim() && !pendingAttachments().length) || uploading()" aria-label="Send"><span class="material-symbols-outlined">arrow_upward</span></button>}
-          </form>
-          @if(error()){<p class="composer-error" role="alert">{{error()}}</p>}
-          <small>Chat Brain can make mistakes. Check important information. Your people and group chats are never included.</small>
-        </footer>
-      </main>
-    </section>
-  `,
-  styles: [`
-    :host{display:block;height:100dvh;font-family:Inter,"Open Sans",Arial,sans-serif;color:#122033}.brain-shell{--accent:#7c3aed;display:grid;grid-template-columns:100px 340px minmax(0,1fr);height:100dvh;background:#f7f8fb}.thread-pane{display:flex;min-width:0;flex-direction:column;border-right:1px solid #dbe2eb;background:#fff}.thread-pane>header{display:flex;align-items:center;gap:12px;height:100px;padding:0 20px;border-bottom:1px solid #e3e8ee}.thread-pane>header>a,.thread-pane>header>button{display:grid;width:38px;height:38px;place-items:center;border:0;border-radius:10px;color:#41536b;background:#f4f6f9;text-decoration:none;cursor:pointer}.thread-pane>header>button{margin-left:auto;color:#fff;background:var(--accent)}.thread-pane>header div{min-width:0}.thread-pane>header span:not(.material-symbols-outlined){color:#7c3aed;font-size:10px;font-weight:800;letter-spacing:1.2px}.thread-pane h1{margin:3px 0 0;font-size:23px}.thread-search{display:flex;align-items:center;height:44px;margin:18px 18px 10px;padding:0 13px;border:1px solid #d9e0e9;border-radius:11px;background:#f8fafc;color:#7b8ca3}.thread-search input{min-width:0;width:100%;border:0;outline:0;padding-left:9px;background:transparent;font:inherit}.new-thread{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;margin:0 18px 14px;border:1px solid #c4b5fd;border-radius:11px;color:#6d28d9;background:#f5f3ff;font-weight:700;cursor:pointer}.thread-list{flex:1;overflow:auto;padding:0 10px}.thread-list article{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:center;border-radius:12px}.thread-list article.active{background:#f0ebff}.thread-open{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:9px;width:100%;min-width:0;padding:12px;border:0;color:#26364a;background:transparent;text-align:left;cursor:pointer}.thread-open>.material-symbols-outlined{display:grid;width:38px;height:38px;place-items:center;border-radius:11px;color:#6d28d9;background:#ede9fe}.thread-open>span:last-child{display:grid;gap:4px;min-width:0}.thread-open strong,.thread-open small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thread-open small{color:#718096}.thread-menu{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#64748b;cursor:pointer}.privacy-mini{display:flex;align-items:center;gap:6px;margin:10px 18px 18px;color:#6b7280;font-size:12px}.privacy-mini span{font-size:16px}.empty-threads{display:grid;place-items:center;padding:50px 25px;color:#7b8798;text-align:center}.empty-threads>.material-symbols-outlined{font-size:48px;color:#a78bfa}.empty-threads p{margin:12px 0 4px;font-weight:700}.empty-threads small{line-height:1.45}
-    .brain-main{display:grid;grid-template-rows:100px minmax(0,1fr) auto;min-width:0;background:linear-gradient(180deg,#fbfbfd,#f6f7fb)}.brain-header{display:flex;align-items:center;gap:13px;padding:0 30px;border-bottom:1px solid #dfe5ed;background:#fff}.brain-mark{display:grid;width:52px;height:52px;place-items:center;border-radius:16px;color:#fff;background:linear-gradient(135deg,#7c3aed,#2563eb);box-shadow:0 8px 20px #6d28d940}.brain-mark .material-symbols-outlined{font-size:30px}.brain-header>div{display:grid;gap:4px;margin-right:auto}.brain-header strong{font-size:19px}.brain-header small{display:flex;align-items:center;gap:6px;color:#64748b}.brain-header small i{width:8px;height:8px;border-radius:50%;background:#22c55e}.model-picker{display:grid;gap:3px}.model-picker span{color:#718096;font-size:10px;font-weight:700;text-transform:uppercase}.model-picker select{height:38px;max-width:190px;border:1px solid #d7deea;border-radius:9px;padding:0 10px;background:#f8fafc}.header-action{display:grid;width:38px;height:38px;place-items:center;border:1px solid #dbe2eb;border-radius:10px;color:#52647b;background:#fff;cursor:pointer}.header-action.danger{color:#dc2626}.mobile-back{display:none}
-    .message-area{overflow:auto;padding:30px clamp(22px,6vw,90px) 36px;scroll-behavior:smooth}.brain-welcome{display:grid;max-width:840px;min-height:100%;place-content:center;margin:auto;text-align:center}.welcome-icon{display:grid;width:78px;height:78px;place-items:center;margin:0 auto 18px;border-radius:25px;color:#fff;background:linear-gradient(135deg,#7c3aed,#2563eb);box-shadow:0 14px 35px #6d28d948}.welcome-icon span{font-size:44px}.brain-welcome h2{margin:0;font-size:34px;letter-spacing:-.7px}.brain-welcome>p{max-width:620px;margin:12px auto 28px;color:#64748b;line-height:1.55}.prompt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}.prompt-cards button{display:grid;gap:7px;min-height:130px;padding:18px;border:1px solid #dce3ed;border-radius:15px;background:#fff;text-align:left;cursor:pointer;box-shadow:0 5px 18px #1725540a}.prompt-cards button:hover{border-color:#a78bfa;transform:translateY(-1px)}.prompt-cards .material-symbols-outlined{color:#7c3aed;font-size:28px}.prompt-cards b{font-size:15px}.prompt-cards small{color:#64748b;line-height:1.4}
-    .message{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;max-width:980px;margin:0 auto 30px}.message-avatar{display:grid;width:42px;height:42px;place-items:center;border-radius:13px;color:#fff;background:#334155}.message.assistant .message-avatar{background:linear-gradient(135deg,#7c3aed,#2563eb)}.message-body{min-width:0;padding-top:3px}.message-body>header{display:flex;align-items:center;gap:10px;margin-bottom:8px}.message-body>header time{color:#94a3b8;font-size:12px}.message-body>header em{padding:3px 7px;border-radius:6px;color:#6d28d9;background:#ede9fe;font-size:10px;font-style:normal}.user-copy{display:inline-block;max-width:780px;margin:0;padding:13px 16px;border-radius:5px 17px 17px 17px;background:#e9e2ff;white-space:pre-wrap;line-height:1.55}.markdown{font-size:15px;line-height:1.7;overflow-wrap:anywhere}.markdown :is(p,ul,ol,pre,table,blockquote){margin:0 0 13px}.markdown pre{overflow:auto;padding:16px;border-radius:11px;color:#e2e8f0;background:#111827}.markdown code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.markdown :not(pre)>code{padding:2px 5px;border-radius:5px;background:#e9edf3}.markdown table{width:100%;border-collapse:collapse;background:#fff}.markdown th,.markdown td{border:1px solid #dce3eb;padding:8px}.markdown a{color:#2563eb}.thinking{display:flex;align-items:center;gap:5px;color:#64748b;font-size:13px}.thinking i{width:6px;height:6px;border-radius:50%;background:#7c3aed;animation:pulse 1s infinite}.thinking i:nth-child(2){animation-delay:.16s}.thinking i:nth-child(3){animation-delay:.32s}.message-error{display:flex;align-items:center;gap:7px;color:#b91c1c}.message-note{color:#64748b;font-style:italic}.message-files{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.message-files>a{display:flex;align-items:center;gap:9px;max-width:300px;padding:9px;border:1px solid #dbe3ed;border-radius:11px;color:#334155;background:#fff;text-decoration:none}.message-files img{display:block;max-width:min(520px,100%);max-height:420px;border-radius:9px}.message-files a:has(img){display:grid;max-width:540px}.message-files a>span:not(.material-symbols-outlined){display:grid}.message-files small{color:#718096}.citations{margin-top:16px}.citations>strong{font-size:12px;text-transform:uppercase;color:#64748b}.citations>div{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}.citations a{display:flex;align-items:center;gap:5px;max-width:280px;padding:7px 10px;border:1px solid #dbe3ed;border-radius:999px;color:#334155;background:#fff;text-decoration:none;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.citations .material-symbols-outlined{font-size:15px;color:#7c3aed}.message-actions{display:flex;align-items:center;gap:4px;margin-top:10px}.message-actions button{display:grid;width:31px;height:31px;place-items:center;border:0;border-radius:8px;color:#64748b;background:transparent;cursor:pointer}.message-actions button:hover,.message-actions button.selected{color:#6d28d9;background:#ede9fe}.message-actions button:disabled{opacity:.35;cursor:default}.message-actions .material-symbols-outlined{font-size:18px}.message-actions small{margin-left:8px;color:#94a3b8}.variant-picker{display:flex;align-items:center;margin-left:4px;color:#64748b}.variant-picker b{min-width:38px;text-align:center;font-size:11px}
-    .brain-composer{padding:10px clamp(22px,6vw,90px) 18px;background:linear-gradient(0deg,#f7f8fb 75%,transparent)}.brain-composer>form{position:relative;max-width:980px;margin:auto;border:1px solid #cbd5e1;border-radius:18px;background:#fff;box-shadow:0 12px 34px #17255414}.brain-composer textarea{display:block;width:100%;min-height:58px;max-height:180px;resize:vertical;border:0;outline:0;padding:17px 64px 10px 18px;background:transparent;box-sizing:border-box;font:inherit;font-size:16px}.composer-tools{display:flex;align-items:center;gap:7px;padding:5px 62px 11px 10px}.composer-tools label,.composer-tools button{display:flex;align-items:center;gap:5px;height:31px;border:0;border-radius:9px;padding:0 9px;color:#53657b;background:transparent;font:inherit;font-size:12px;cursor:pointer}.composer-tools label:hover,.composer-tools button:hover,.composer-tools button.active{color:#6d28d9;background:#ede9fe}.composer-tools input{display:none}.composer-tools .material-symbols-outlined{font-size:18px}.privacy-label{display:flex;align-items:center;gap:4px;margin-left:auto;color:#94a3b8;font-size:11px}.privacy-label .material-symbols-outlined{font-size:15px}.send{position:absolute;right:12px;bottom:12px;display:grid;width:42px;height:42px;place-items:center;border:0;border-radius:13px;color:#fff;background:linear-gradient(135deg,#7c3aed,#2563eb);cursor:pointer}.send:disabled{color:#9ca3af;background:#e5e7eb}.send.stop{background:#1e293b}.attachment-strip{display:flex;max-width:980px;margin:0 auto 8px;gap:7px;overflow:auto}.attachment-strip>span{display:flex;align-items:center;gap:5px;max-width:260px;padding:7px 9px;border:1px solid #d7deea;border-radius:9px;background:#fff;font-size:12px;white-space:nowrap}.attachment-strip>span>.material-symbols-outlined{font-size:17px;color:#7c3aed}.attachment-strip button{border:0;background:transparent;font-size:19px;cursor:pointer}.brain-composer>small{display:block;max-width:980px;margin:7px auto 0;color:#8694a7;text-align:center;font-size:11px}.setup-warning{display:flex;max-width:980px;margin:0 auto 8px;align-items:center;gap:10px;padding:9px 12px;border:1px solid #fed7aa;border-radius:11px;color:#9a3412;background:#fff7ed}.setup-warning>span:last-child{display:grid;font-size:12px}.composer-error{max-width:980px;margin:7px auto 0;color:#b91c1c;font-size:13px}.thread-pane.mobile-hidden{display:flex}@keyframes pulse{0%,80%,100%{opacity:.3;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
-    @media(max-width:900px){.brain-shell{grid-template-columns:1fr}.brain-shell app-workspace-chat-navigation{display:none}.thread-pane{height:100dvh}.thread-pane.mobile-hidden{display:none}.brain-main{display:none;height:100dvh;grid-template-rows:76px minmax(0,1fr) auto}.brain-main.mobile-open{display:grid}.brain-header{padding:0 13px;gap:9px}.mobile-back{display:grid;width:38px;height:38px;place-items:center;border:0;background:transparent}.brain-mark{width:42px;height:42px;border-radius:13px}.brain-mark .material-symbols-outlined{font-size:25px}.brain-header>div strong{display:block;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brain-header>div small{font-size:10px}.model-picker span{display:none}.model-picker select{max-width:110px}.header-action{display:none}.message-area{padding:22px 15px}.brain-welcome h2{font-size:28px}.prompt-cards{grid-template-columns:1fr}.prompt-cards button{min-height:94px}.message{grid-template-columns:34px minmax(0,1fr);gap:9px;margin-bottom:24px}.message-avatar{width:34px;height:34px;border-radius:10px}.message-avatar .material-symbols-outlined{font-size:20px}.brain-composer{padding:8px 10px 12px}.brain-composer textarea{padding-left:14px}.composer-tools .privacy-label{display:none}.composer-tools label span:last-child,.composer-tools button span:last-child{display:none}.brain-composer>small{font-size:9px}.thread-pane>header{height:88px}}
-  `]
+  imports: [RouterLink],
+  templateUrl: './chat-brain.page.html',
+  styleUrl: './chat-brain.page.css'
 })
-export class ChatBrainPageComponent implements OnInit, OnDestroy {
-  private readonly brain = inject(ChatBrainService); private readonly route = inject(ActivatedRoute); private readonly router = inject(Router); private readonly sanitizer = inject(DomSanitizer);
-  readonly status = signal<ChatBrainStatus | null>(null); readonly threads = signal<ChatBrainThread[]>([]); readonly activeThread = signal<ChatBrainThread | null>(null); readonly messages = signal<ChatBrainMessage[]>([]); readonly pendingAttachments = signal<ChatBrainAttachment[]>([]); readonly streaming = signal(false); readonly uploading = signal(false); readonly toolStatus = signal(''); readonly error = signal(''); readonly mobileThreadsOpen = signal(false); private readonly variantSelections = signal<Record<number, number>>({});
-  readonly filteredThreads = computed(() => { const term = this.search.trim().toLowerCase(); return term ? this.threads().filter(x => `${x.title} ${x.preview || ''}`.toLowerCase().includes(term)) : this.threads(); });
-  readonly visibleMessages = computed(() => {
-    const messages = this.messages(); const selections = this.variantSelections(); const result: ChatBrainMessage[] = []; const renderedParents = new Set<number>();
-    const choose = (parentId: number) => { const variants = messages.filter(x => x.role === 'assistant' && x.parentUserMessageId === parentId).sort((a, b) => a.variantIndex - b.variantIndex); const selected = selections[parentId] ?? variants.at(-1)?.variantIndex; return variants.find(x => x.variantIndex === selected) ?? variants.at(-1); };
-    for (const message of messages) {
-      if (message.role === 'user') { result.push(message); const selected = choose(message.id); if (selected) { result.push(selected); renderedParents.add(message.id); } continue; }
-      if (message.role === 'assistant' && message.parentUserMessageId != null) { if (!renderedParents.has(message.parentUserMessageId)) { const selected = choose(message.parentUserMessageId); if (selected) result.push(selected); renderedParents.add(message.parentUserMessageId); } continue; }
-      result.push(message);
-    }
-    return result;
-  });
-  prompt = ''; search = ''; selectedModel = ''; webSearch = false; private abort?: AbortController; private readonly subscriptions = new Subscription(); private routeThreadId?: number;
+export class ChatBrainPageComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly platform = inject(PLATFORM_ID);
+  readonly frameUrl = signal<SafeResourceUrl | null>(null);
+  readonly launching = signal(false);
+  readonly error = signal('');
+  readonly needsLogin = signal(false);
 
   ngOnInit(): void {
-    this.subscriptions.add(this.route.paramMap.subscribe(params => { const id = Number(params.get('threadId')); this.routeThreadId = id > 0 ? id : undefined; void this.initialize(); }));
+    if (isPlatformBrowser(this.platform)) void this.launch();
   }
-  ngOnDestroy(): void { this.abort?.abort(); this.subscriptions.unsubscribe(); }
 
-  private async initialize(): Promise<void> {
+  async launch(restart = false): Promise<void> {
+    if (this.launching()) return;
+    this.launching.set(true);
+    this.error.set('');
+    this.needsLogin.set(false);
+    this.frameUrl.set(null);
     try {
-      if (!this.status()) { const status = await firstValueFrom(this.brain.status()); this.status.set(status); this.selectedModel = status.defaultModel || status.models[0]?.id || ''; }
-      await this.loadThreads();
-      if (this.routeThreadId) { const thread = this.threads().find(x => x.id === this.routeThreadId); if (thread) await this.selectThread(thread); else await this.router.navigate(['/chat-brain']); }
-    } catch { this.error.set('Chat Brain could not be loaded.'); }
+      const result = await firstValueFrom(this.http.post<{ state: string; entryUrl: string }>(
+        `${appConfigValues.apiBaseUrl}/chat-brain/runtime/${restart ? 'restart' : 'launch'}`, {}));
+      const url = new URL(result.entryUrl);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid Harness gateway address.');
+      this.frameUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(url.toString()));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse) {
+        this.needsLogin.set(error.status === 401);
+        this.error.set(error.status === 401 ? 'Sign in to open your private Harness workspace.'
+          : error.error?.message || error.error?.title || 'Harness could not start. Check that the API is running and the local runtime is installed.');
+      } else {
+        this.error.set(error instanceof Error ? error.message : 'Harness could not start.');
+      }
+    } finally {
+      this.launching.set(false);
+    }
   }
-
-  async loadThreads(): Promise<void> { try { this.threads.set(await firstValueFrom(this.brain.threads(this.search))); } catch { this.error.set('Brain chats could not be loaded.'); } }
-  async newThread(): Promise<void> { try { const thread = await firstValueFrom(this.brain.createThread(this.selectedModel || this.status()?.defaultModel)); this.threads.update(items => [thread, ...items]); this.activeThread.set(thread); this.messages.set([]); this.pendingAttachments.set([]); await this.openThread(thread); } catch (error) { this.showError(error); } }
-  async openThread(thread: ChatBrainThread): Promise<void> { this.mobileThreadsOpen.set(false); await this.router.navigate(['/chat-brain', thread.id]); }
-  private async selectThread(thread: ChatBrainThread): Promise<void> { this.activeThread.set(thread); this.selectedModel = this.status()?.models.some(x => x.id === thread.modelId) ? thread.modelId : (this.status()?.defaultModel || ''); this.pendingAttachments.set([]); this.variantSelections.set({}); this.error.set(''); try { const page = await firstValueFrom(this.brain.messages(thread.id)); this.messages.set(page.items); setTimeout(() => this.scrollToBottom()); } catch { this.error.set('This Brain chat could not be loaded.'); } }
-  closeMobileThread(): void { this.activeThread.set(null); this.messages.set([]); this.mobileThreadsOpen.set(false); void this.router.navigate(['/chat-brain']); }
-  toggleMobileThreads(): void { this.mobileThreadsOpen.update(value => !value); }
-  async changeModel(): Promise<void> { const thread = this.activeThread(); if (!thread || !this.selectedModel) return; try { const updated = await firstValueFrom(this.brain.updateThread(thread.id, { modelId: this.selectedModel })); this.activeThread.set(updated); this.replaceThread(updated); if (!this.selectedModelInfo()?.supportsWebSearch) this.webSearch = false; } catch (error) { this.showError(error); } }
-  selectedModelInfo() { return this.status()?.models.find(x => x.id === this.selectedModel); }
-  usePrompt(value: string): void { this.prompt = value; setTimeout(() => document.querySelector<HTMLTextAreaElement>('.brain-composer textarea')?.focus()); }
-  composerKeydown(event: KeyboardEvent): void { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void this.send(); } }
-
-  async chooseFiles(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement; const files = [...(input.files || [])]; input.value = ''; if (!files.length) return;
-    let thread = this.activeThread(); if (!thread) { await this.newThread(); thread = this.activeThread(); } if (!thread) return;
-    const max = this.status()?.maxAttachments || 5; if (this.pendingAttachments().length + files.length > max) { this.error.set(`Attach up to ${max} files per prompt.`); return; }
-    this.uploading.set(true); this.error.set('');
-    try { const uploaded = await firstValueFrom(this.brain.upload(thread.id, files)); this.pendingAttachments.update(items => [...items, ...uploaded]); }
-    catch (error) { this.showError(error); } finally { this.uploading.set(false); }
-  }
-  removeAttachment(file: ChatBrainAttachment): void { this.pendingAttachments.update(items => items.filter(x => x.id !== file.id)); }
-
-  async send(): Promise<void> {
-    const text = this.prompt.trim(); if ((!text && !this.pendingAttachments().length) || this.streaming()) return;
-    let thread = this.activeThread(); if (!thread) { await this.newThread(); thread = this.activeThread(); } if (!thread) return;
-    const attachmentIds = this.pendingAttachments().map(x => x.id); const attachments = this.pendingAttachments(); this.pendingAttachments.set([]); this.prompt = ''; this.error.set('');
-    const tempUser: ChatBrainMessage = { id: -Date.now(), threadId: thread.id, role: 'user', content: text || 'Review the attached files.', status: 'completed', modelId: this.selectedModel, usedWebSearch: this.webSearch, citations: [], attachments, inputTokens: 0, outputTokens: 0, variantIndex: 1, createdAtUtc: new Date().toISOString() };
-    const tempAssistant: ChatBrainMessage = { id: tempUser.id - 1, threadId: thread.id, parentUserMessageId: tempUser.id, role: 'assistant', content: '', status: 'streaming', modelId: this.selectedModel, usedWebSearch: this.webSearch, citations: [], attachments: [], inputTokens: 0, outputTokens: 0, variantIndex: 1, createdAtUtc: new Date().toISOString() };
-    this.messages.update(items => [...items, tempUser, tempAssistant]); this.streaming.set(true); this.toolStatus.set(''); this.abort = new AbortController(); setTimeout(() => this.scrollToBottom());
-    try { await this.brain.stream(thread.id, { prompt: tempUser.content, modelId: this.selectedModel, webSearch: this.webSearch, attachmentIds }, this.streamCallbacks(tempUser, tempAssistant), this.abort.signal); await this.loadThreads(); }
-    catch (error) { if ((error as DOMException)?.name !== 'AbortError') { this.messages.update(items => items.map(x => x.id === tempAssistant.id ? { ...x, status: 'failed' } : x)); this.showError(error); } }
-    finally { this.streaming.set(false); this.toolStatus.set(''); this.abort = undefined; }
-  }
-
-  async regenerate(message: ChatBrainMessage): Promise<void> {
-    if (this.streaming()) return; const temp: ChatBrainMessage = { ...message, id: -Date.now(), content: '', status: 'streaming', citations: [], attachments: [], variantIndex: message.variantIndex + 1, createdAtUtc: new Date().toISOString() };
-    if (message.parentUserMessageId != null) this.variantSelections.update(value => ({ ...value, [message.parentUserMessageId!]: temp.variantIndex }));
-    this.messages.update(items => [...items, temp]); this.streaming.set(true); this.abort = new AbortController();
-    try { await this.brain.regenerate(message.id, this.streamCallbacks(undefined, temp), this.abort.signal); }
-    catch (error) { if ((error as DOMException)?.name !== 'AbortError') { this.messages.update(items => items.map(x => x.id === temp.id ? { ...x, status: 'failed' } : x)); this.showError(error); } }
-    finally { this.streaming.set(false); this.toolStatus.set(''); this.abort = undefined; }
-  }
-
-  private streamCallbacks(tempUser: ChatBrainMessage | undefined, tempAssistant: ChatBrainMessage) {
-    let activeId = tempAssistant.id;
-    return {
-      started: (value: { userMessageId: number; assistantMessageId: number; variant: number }) => { activeId = value.assistantMessageId; this.messages.update(items => items.map(x => tempUser && x.id === tempUser.id ? { ...x, id: value.userMessageId } : x.id === tempAssistant.id ? { ...x, id: value.assistantMessageId, parentUserMessageId: value.userMessageId, variantIndex: value.variant } : x)); this.variantSelections.update(selections => ({ ...selections, [value.userMessageId]: value.variant })); },
-      delta: (value: { text: string }) => { this.messages.update(items => items.map(x => x.id === activeId ? { ...x, content: x.content + (value.text || '') } : x)); this.scrollToBottom(); },
-      tool: (value: { message: string }) => this.toolStatus.set(value.message),
-      citation: (value: any) => this.messages.update(items => items.map(x => x.id === activeId ? { ...x, citations: x.citations.some(c => c.url === value.url) ? x.citations : [...x.citations, value] } : x)),
-      image: (value: ChatBrainAttachment) => this.messages.update(items => items.map(x => x.id === activeId ? { ...x, attachments: [...x.attachments, value] } : x)),
-      completed: (value: { message: ChatBrainMessage }) => { this.messages.update(items => items.map(x => x.id === activeId ? value.message : x)); this.toolStatus.set(''); this.scrollToBottom(); },
-      error: (value: { message: string }) => { this.error.set(value.message); this.messages.update(items => items.map(x => x.id === activeId ? { ...x, status: 'failed' } : x)); }
-    };
-  }
-
-  stop(): void { this.abort?.abort(); this.streaming.set(false); this.messages.update(items => items.map(x => x.status === 'streaming' ? { ...x, status: 'cancelled' } : x)); }
-  messageVariants(message: ChatBrainMessage): ChatBrainMessage[] { return message.parentUserMessageId == null ? [message] : this.messages().filter(x => x.role === 'assistant' && x.parentUserMessageId === message.parentUserMessageId).sort((a, b) => a.variantIndex - b.variantIndex); }
-  variantPosition(message: ChatBrainMessage): number { return Math.max(1, this.messageVariants(message).findIndex(x => x.id === message.id) + 1); }
-  selectAdjacentVariant(message: ChatBrainMessage, direction: -1 | 1): void { const variants = this.messageVariants(message); const current = variants.findIndex(x => x.id === message.id); const next = variants[current + direction]; if (next && message.parentUserMessageId != null) this.variantSelections.update(value => ({ ...value, [message.parentUserMessageId!]: next.variantIndex })); }
-  async rate(message: ChatBrainMessage, rating: -1 | 1): Promise<void> { try { await firstValueFrom(this.brain.feedback(message.id, rating)); this.messages.update(items => items.map(x => x.id === message.id ? { ...x, myFeedback: rating } : x)); } catch (error) { this.showError(error); } }
-  async copy(message: ChatBrainMessage): Promise<void> { try { await navigator.clipboard.writeText(message.content); } catch { this.error.set('Copy is unavailable in this browser.'); } }
-  async renameActiveThread(): Promise<void> { const thread = this.activeThread(); if (!thread) return; const title = window.prompt('Rename Brain chat', thread.title)?.trim(); if (!title) return; try { const updated = await firstValueFrom(this.brain.updateThread(thread.id, { title })); this.activeThread.set(updated); this.replaceThread(updated); } catch (error) { this.showError(error); } }
-  async deleteActiveThread(): Promise<void> { const thread = this.activeThread(); if (!thread || !window.confirm(`Permanently delete “${thread.title}” and its files? This cannot be undone.`)) return; try { await firstValueFrom(this.brain.deleteThread(thread.id)); this.threads.update(items => items.filter(x => x.id !== thread.id)); this.closeMobileThread(); } catch (error) { this.showError(error); } }
-  manageThread(thread: ChatBrainThread): void { const action = window.prompt('Type rename or delete', 'rename')?.trim().toLowerCase(); if (action === 'rename') { this.activeThread.set(thread); void this.renameActiveThread(); } else if (action === 'delete') { this.activeThread.set(thread); void this.deleteActiveThread(); } }
-  renderMarkdown(value: string): string { const html = marked.parse(value || '', { async: false, breaks: true }) as string; return this.sanitizer.sanitize(SecurityContext.HTML, html) || ''; }
-  attachmentUrl(value: string): string { return this.brain.attachmentUrl(value); }
-  formatBytes(value: number): string { if (value < 1024) return `${value} B`; if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`; return `${(value / 1024 / 1024).toFixed(1)} MB`; }
-  private replaceThread(thread: ChatBrainThread): void { this.threads.update(items => items.map(x => x.id === thread.id ? { ...x, ...thread } : x)); }
-  private showError(error: unknown): void { this.error.set(error instanceof Error ? error.message : 'Chat Brain could not complete that action.'); }
-  private scrollToBottom(): void { setTimeout(() => { const area = document.querySelector<HTMLElement>('.message-area'); if (area) area.scrollTop = area.scrollHeight; }); }
 }

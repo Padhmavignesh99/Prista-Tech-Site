@@ -57,29 +57,14 @@ public class ChatBrainPersistenceTests
     [Fact]
     public void Gateway_is_disabled_without_an_api_key()
     {
-        var gateway = new OpenAiChatBrainGateway(new StubClientFactory(), Options.Create(new ChatBrainGatewayOptions
+        var gateway = new DeepSeekChatBrainGateway(new StubClientFactory(), Options.Create(new ChatBrainGatewayOptions
         {
             Enabled = true,
-            BaseUrl = "https://api.openai.com/v1",
+            BaseUrl = "https://api.deepseek.com",
             ApiKey = string.Empty
         }));
 
         Assert.False(gateway.IsEnabled);
-    }
-
-    [Fact]
-    public async Task Development_gateway_streams_a_complete_local_response()
-    {
-        var gateway = new DevelopmentChatBrainGateway();
-        var items = new List<ChatBrainGatewayEvent>();
-
-        await foreach (var item in gateway.StreamAsync(new ChatBrainGatewayRequest(
-            "gpt-5-mini", [new("user", "Create a step-by-step plan for my project")], false, false, 4000)))
-            items.Add(item);
-
-        Assert.True(gateway.IsEnabled);
-        Assert.Contains(items, item => item.Type == "delta" && !string.IsNullOrWhiteSpace(item.Text));
-        Assert.Contains(items, item => item.Type == "completed" && item.RequestId!.StartsWith("local_"));
     }
 
     [Fact]
@@ -89,24 +74,49 @@ public class ChatBrainPersistenceTests
             "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_123\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.com/source\",\"title\":\"Example source\"}]}]}],\"usage\":{\"input_tokens\":7,\"output_tokens\":2}}}\n\n" +
             "data: [DONE]\n\n";
         var handler = new StubHandler(events);
-        var gateway = new OpenAiChatBrainGateway(new StubClientFactory(handler), Options.Create(new ChatBrainGatewayOptions
+        var gateway = new DeepSeekChatBrainGateway(new StubClientFactory(handler), Options.Create(new ChatBrainGatewayOptions
         {
             Enabled = true,
-            BaseUrl = "https://api.openai.com/v1",
+            BaseUrl = "https://api.deepseek.com",
             ApiKey = "test-key"
         }));
         var items = new List<ChatBrainGatewayEvent>();
 
-        await foreach (var item in gateway.StreamAsync(new ChatBrainGatewayRequest("gpt-5-mini", [new("user", "Hello")], true, false, 4000))) items.Add(item);
+        await foreach (var item in gateway.StreamAsync(new ChatBrainGatewayRequest("deepseek-v4-pro", [new("user", "Hello")], true, false, 4000))) items.Add(item);
 
         Assert.Equal("Hello", items[0].Text);
         Assert.Equal("https://example.com/source", items[1].Url);
         Assert.Equal("Example source", items[1].Title);
         Assert.Equal("resp_123", items[2].RequestId);
         Assert.Equal(7, items[2].InputTokens);
-        Assert.Contains("\"store\":false", handler.RequestBody);
+        Assert.Contains("\"reasoning\":{\"effort\":\"high\"}", handler.RequestBody);
         Assert.Contains("\"type\":\"web_search\"", handler.RequestBody);
+        Assert.Equal("https://api.deepseek.com/responses", handler.RequestUri?.ToString());
+        Assert.DoesNotContain("\"store\"", handler.RequestBody);
         Assert.DoesNotContain("WorkspaceChat", handler.RequestBody);
+    }
+
+    [Fact]
+    public async Task DeepSeek_gateway_serializes_inline_image_context()
+    {
+        const string events = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_image\",\"output\":[],\"usage\":{\"input_tokens\":4,\"output_tokens\":1}}}\n\n";
+        var handler = new StubHandler(events);
+        var gateway = new DeepSeekChatBrainGateway(new StubClientFactory(handler), Options.Create(new ChatBrainGatewayOptions
+        {
+            Enabled = true,
+            BaseUrl = "https://api.deepseek.com",
+            ApiKey = "test-key"
+        }));
+
+        await foreach (var _ in gateway.StreamAsync(new ChatBrainGatewayRequest(
+            "deepseek-flash",
+            [new("user", "Describe this image", [new("screen.png", "image/png", [137, 80, 78, 71])])],
+            false,
+            false,
+            4000))) { }
+
+        Assert.Contains("\"type\":\"input_image\"", handler.RequestBody);
+        Assert.Contains("data:image/png;base64,iVBORw==", handler.RequestBody);
     }
 
     private sealed class StubClientFactory : IHttpClientFactory
@@ -119,8 +129,10 @@ public class ChatBrainPersistenceTests
     private sealed class StubHandler(string responseBody) : HttpMessageHandler
     {
         public string RequestBody { get; private set; } = string.Empty;
+        public Uri? RequestUri { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            RequestUri = request.RequestUri;
             RequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseBody, Encoding.UTF8, "text/event-stream") };
         }
