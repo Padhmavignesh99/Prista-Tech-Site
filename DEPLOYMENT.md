@@ -1,5 +1,7 @@
 # Deployment configuration
 
+For the application MCP endpoint and automatic Chat Brain connection, see [MCP.md](MCP.md). Configure `ApplicationMcp__InternalApiBaseUrl` to the API's trusted HTTPS origin in deployment and apply the execution-history migration before serving MCP traffic.
+
 Production secrets must come from Azure Key Vault references or environment variables, never source control. At minimum configure:
 
 - `ConnectionStrings__DefaultConnection`

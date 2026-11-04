@@ -263,6 +263,20 @@ if (app.Environment.IsDevelopment() || migrateOnly)
                 CREATE UNIQUE INDEX IF NOT EXISTS "IX_ChatBrainFeedback_ChatBrainMessageId_UserId"
                     ON "ChatBrainFeedback" ("ChatBrainMessageId", "UserId");
                 CREATE INDEX IF NOT EXISTS "IX_ChatBrainFeedback_UserId" ON "ChatBrainFeedback" ("UserId");
+                CREATE TABLE IF NOT EXISTS "ApplicationActionExecutions" (
+                    "TenantId" integer NOT NULL,
+                    "UserId" bigint NOT NULL,
+                    "ExecutionId" uuid NOT NULL,
+                    "ActionName" character varying(200) NOT NULL,
+                    "InputHash" character varying(64) NOT NULL,
+                    "Status" character varying(24) NOT NULL,
+                    "HttpStatus" integer NULL,
+                    "ResultJson" text NOT NULL,
+                    "StartedAtUtc" timestamp with time zone NOT NULL,
+                    "CompletedAtUtc" timestamp with time zone NULL,
+                    PRIMARY KEY ("TenantId", "UserId", "ExecutionId")
+                );
+                CREATE INDEX IF NOT EXISTS "IX_ApplicationActionExecutions_StartedAtUtc" ON "ApplicationActionExecutions" ("StartedAtUtc");
                 """);
             await DatabaseViewInitializer.EnsureRequiredViewsAsync(db);
         }

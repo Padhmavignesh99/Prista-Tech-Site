@@ -4,13 +4,16 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
+using API.Presentation.Mcp;
+using System.Text.Json;
 
 namespace API.Services;
 
 /// <summary>Trusted local development only: processes share the host OS account.</summary>
 public sealed partial class LocalHarnessRuntimeProvider(
     IOptions<HarnessOptions> options, IWebHostEnvironment environment,
-    ILogger<LocalHarnessRuntimeProvider> logger, TimeProvider? timeProvider = null) : BackgroundService, IHarnessRuntimeProvider
+    ILogger<LocalHarnessRuntimeProvider> logger, TimeProvider? timeProvider = null,
+    McpRuntimeCredentials? mcpCredentials = null, IOptions<PristaMcpOptions>? mcpOptions = null) : BackgroundService, IHarnessRuntimeProvider
 {
     private sealed class Runtime : IDisposable
     {
@@ -22,8 +25,12 @@ public sealed partial class LocalHarnessRuntimeProvider(
         public int ActiveRequests;
         public string State = "stopped";
         public string? Error;
+        public HarnessAccess? McpAccess;
+        public string? AccessToken;
+        public Action? RevokeMcp;
         public void Dispose()
         {
+            RevokeMcp?.Invoke();
             Connection?.Client.Dispose();
             Connection = null;
             try { if (Process is { HasExited: false }) Process.Kill(entireProcessTree: true); }
@@ -49,6 +56,43 @@ public sealed partial class LocalHarnessRuntimeProvider(
     }
 
     private string ScriptPath => Path.GetFullPath(_options.RuntimeScript, environment.ContentRootPath);
+
+    public async Task ConfigureApplicationMcpAsync(HarnessOwner owner, long loginSessionId, DateTime expiresAtUtc, string accessToken, CancellationToken cancellationToken)
+    {
+        if (mcpCredentials is null || mcpOptions?.Value.Enabled != true) return;
+        if (string.IsNullOrWhiteSpace(accessToken)) throw new InvalidOperationException("Sign in again to connect application actions.");
+        var runtime = _runtimes.GetOrAdd(owner, _ => new Runtime());
+        await runtime.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            runtime.McpAccess = new(owner, loginSessionId, expiresAtUtc, runtime.Id);
+            runtime.AccessToken = accessToken;
+            runtime.RevokeMcp = () => mcpCredentials.RevokeRuntime(runtime.Id);
+            if (runtime.Process is { HasExited: false }) await WriteMcpOverlay(owner, runtime, cancellationToken);
+        }
+        finally { runtime.Gate.Release(); }
+    }
+
+    private string McpOverlayPath(HarnessOwner owner) => Path.Combine(Path.GetFullPath(_options.DataDirectory, environment.ContentRootPath),
+        owner.TenantId.ToString(), owner.UserId.ToString(), "prista-mcp.patch.yml");
+
+    private async Task WriteMcpOverlay(HarnessOwner owner, Runtime runtime, CancellationToken cancellationToken)
+    {
+        if (mcpCredentials is null || mcpOptions?.Value.Enabled != true || runtime.McpAccess is null || runtime.AccessToken is null) return;
+        mcpCredentials.RevokeRuntime(runtime.Id);
+        var token = mcpCredentials.Issue(runtime.McpAccess, runtime.AccessToken);
+        var endpoint = new Uri(mcpOptions.Value.InternalOrigin(), "/mcp");
+        var path = McpOverlayPath(owner);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // This application-owned overlay never overwrites user profiles or settings. The original JWT stays in API memory.
+        var patch = "- insert:\n    - id: prista-application-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n" +
+            "        serverName: prista\n        transport: streamable-http\n        url: " + JsonSerializer.Serialize(endpoint.ToString()) + "\n" +
+            "        headers:\n          Authorization: " + JsonSerializer.Serialize("Bearer " + token) + "\n" +
+            "        failOnStartupError: false\n        toolCallTimeoutMs: 65000\n";
+        var temporary = path + ".tmp";
+        await File.WriteAllTextAsync(temporary, patch, cancellationToken);
+        File.Move(temporary, path, overwrite: true);
+    }
 
     public async Task<HarnessRuntimeConnection> StartAsync(HarnessOwner owner, CancellationToken cancellationToken)
     {
@@ -97,6 +141,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
         var workspace = Path.Combine(userRoot, "workspace");
         Directory.CreateDirectory(home);
         Directory.CreateDirectory(workspace);
+        await WriteMcpOverlay(owner, runtime, cancellationToken);
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -108,7 +153,12 @@ public sealed partial class LocalHarnessRuntimeProvider(
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = workspace,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        foreach (var argument in new[] { ScriptPath, "web", "--no-open", "--host", "127.0.0.1", "--port", port.ToString(),
+        start.ArgumentList.Add(ScriptPath);
+        start.ArgumentList.Add("--profile");
+        start.ArgumentList.Add("web");
+        if (mcpOptions?.Value.Enabled == true && runtime.McpAccess is not null)
+        { start.ArgumentList.Add("--patch"); start.ArgumentList.Add(McpOverlayPath(owner)); }
+        foreach (var argument in new[] { "--no-open", "--host", "127.0.0.1", "--port", port.ToString(),
                      "--public-url", publicUrl, "--trusted-host", new Uri(_options.GatewayUrl).Authority })
             start.ArgumentList.Add(argument);
 
@@ -133,7 +183,11 @@ public sealed partial class LocalHarnessRuntimeProvider(
         }
         process.OutputDataReceived += (_, args) => Observe(args.Data);
         process.ErrorDataReceived += (_, args) => Observe(args.Data);
-        process.Exited += (_, _) => ready.TrySetException(new InvalidOperationException("Harness exited during startup. Run tools/setup-harness.ps1 to verify its dependencies."));
+        process.Exited += (_, _) =>
+        {
+            if (ReferenceEquals(runtime.Process, process)) runtime.RevokeMcp?.Invoke();
+            ready.TrySetException(new InvalidOperationException("Harness exited during startup. Run tools/setup-harness.ps1 to verify its dependencies."));
+        };
         process.Start();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -180,7 +234,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
             try
             {
                 if (runtime.ActiveRequests != 0 || runtime.LastUsed >= Now.AddMinutes(-Math.Max(1, _options.IdleMinutes))) continue;
-                runtime.Dispose(); runtime.State = "stopped"; runtime.Error = null;
+                runtime.Dispose(); runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null;
             }
             finally { runtime.Gate.Release(); }
         }
@@ -190,7 +244,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
     {
         if (!_runtimes.TryGetValue(owner, out var runtime)) return;
         await runtime.Gate.WaitAsync(cancellationToken);
-        try { runtime.Dispose(); runtime.State = "stopped"; runtime.Error = null; }
+        try { runtime.Dispose(); runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null; }
         finally { runtime.Gate.Release(); }
     }
 

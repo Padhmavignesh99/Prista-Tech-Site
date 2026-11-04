@@ -9,6 +9,7 @@ namespace API.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<ApplicationActionExecution> ApplicationActionExecutions => Set<ApplicationActionExecution>();
     private static readonly ValueConverter<string[], string> StringArrayConverter = new(
         v => SerializeStringArray(v),
         v => DeserializeStringArray(v));
@@ -137,6 +138,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<ApplicationActionExecution>(entity =>
+        {
+            entity.HasKey(x => new { x.TenantId, x.UserId, x.ExecutionId });
+            entity.Property(x => x.ActionName).HasMaxLength(200);
+            entity.Property(x => x.InputHash).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.HasIndex(x => x.StartedAtUtc);
+        });
         builder.Entity<CmsPage>(entity =>
         {
             entity.HasKey(x => x.CmsPageId);

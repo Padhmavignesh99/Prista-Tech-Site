@@ -22,6 +22,23 @@ namespace API.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("API.Models.ApplicationActionExecution", b =>
+                {
+                    b.Property<int>("TenantId").HasColumnType("int");
+                    b.Property<long>("UserId").HasColumnType("bigint");
+                    b.Property<Guid>("ExecutionId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ActionName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("InputHash").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(24).HasColumnType("nvarchar(24)");
+                    b.Property<int?>("HttpStatus").HasColumnType("int");
+                    b.Property<string>("ResultJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("StartedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("TenantId", "UserId", "ExecutionId");
+                    b.HasIndex("StartedAtUtc");
+                    b.ToTable("ApplicationActionExecutions");
+                });
+
             modelBuilder.Entity("API.Models.AddressCountry", b =>
                 {
                     b.Property<int>("Id")

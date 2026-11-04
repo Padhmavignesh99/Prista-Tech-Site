@@ -10,6 +10,7 @@ public interface IHarnessRuntimeProvider
     Task<HarnessRuntimeConnection> StartAsync(HarnessOwner owner, CancellationToken cancellationToken);
     Task StopAsync(HarnessOwner owner, CancellationToken cancellationToken);
     IDisposable Touch(HarnessOwner owner);
+    Task ConfigureApplicationMcpAsync(HarnessOwner owner, long loginSessionId, DateTime expiresAtUtc, string accessToken, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed record HarnessRuntimeConnection(string Id, Uri Address, HttpClient Client,

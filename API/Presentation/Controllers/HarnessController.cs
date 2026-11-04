@@ -37,6 +37,10 @@ public sealed class HarnessController(
         try
         {
             if (restart) await provider.StopAsync(identity.Value.Owner, cancellationToken);
+            var authorization = Request.Headers.Authorization.ToString();
+            var accessToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? authorization[7..].Trim() : Request.Cookies["prista_access"] ?? "";
+            await provider.ConfigureApplicationMcpAsync(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, accessToken, cancellationToken);
             var runtime = await provider.StartAsync(identity.Value.Owner, cancellationToken);
             var ticket = accessStore.Issue(new(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, runtime.Id));
             var gatewayUri = new UriBuilder(options.Value.GatewayUrl);

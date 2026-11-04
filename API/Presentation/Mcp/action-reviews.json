@@ -1,0 +1,1318 @@
+{
+  "Auth.ApproveQrLogin": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.ForgotPassword": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Generate2FA": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.GoogleLogin": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Login": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Logout": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.QrLoginStatus": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Refresh": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Register": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.ResetPassword": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.RevokeSession": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.SeedData": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Session": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Sessions": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.StartQrLogin": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.Verify2FA": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Auth.VerifyTwoFactor": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Careers.Create": {
+    "module": "careers",
+    "excludedReason": null
+  },
+  "Careers.Delete": {
+    "module": "careers",
+    "excludedReason": null
+  },
+  "Careers.GetAll": {
+    "module": "careers",
+    "excludedReason": null
+  },
+  "Careers.GetResume": {
+    "module": "careers",
+    "excludedReason": null
+  },
+  "Careers.SetRead": {
+    "module": "careers",
+    "excludedReason": null
+  },
+  "Cart.Clear": {
+    "module": "cart",
+    "excludedReason": null
+  },
+  "Cart.GetMine": {
+    "module": "cart",
+    "excludedReason": null
+  },
+  "Cart.Upsert": {
+    "module": "cart",
+    "excludedReason": null
+  },
+  "CatalogV2.GetBySlug": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "CatalogV2.Search": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ChatBrain.CreateResponse": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.CreateThread": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.DeleteThread": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.DownloadAttachment": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.GetMessages": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.GetThreads": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.Regenerate": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.SaveFeedback": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.Status": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.UpdateThread": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ChatBrain.UploadAttachments": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "CheckoutV2.CreateOrder": {
+    "module": "checkout",
+    "excludedReason": null
+  },
+  "CheckoutV2.CreateQuote": {
+    "module": "checkout",
+    "excludedReason": null
+  },
+  "Cms.CreatePage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.DeleteBlock": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.DeleteMedia": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.DeleteNavigation": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.DeletePage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.DeletePageContent": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetAdminData": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetAdminPage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetMedia": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetNavigation": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetPageContentEditor": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetPageContentOptions": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetPublishedByKey": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetPublishedByPath": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.GetPublishedPageContent": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.Publish": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.ReorderBlocks": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.RestorePage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.SavePageContent": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.Seed": {
+    "module": "cms",
+    "excludedReason": "Development seeding or diagnostic endpoint."
+  },
+  "Cms.UpdatePage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.UploadMedia": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.UpsertBlock": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Cms.UpsertNavigation": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "ComboOffers.Create": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ComboOffers.Delete": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ComboOffers.Get": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ComboOffers.Update": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "CommerceEventsV2.Batch": {
+    "module": "system",
+    "excludedReason": "Browser telemetry ingestion is not an application workflow."
+  },
+  "Email.SendOrderConfirmation": {
+    "module": "email",
+    "excludedReason": null
+  },
+  "Email.SendTestEmail": {
+    "module": "email",
+    "excludedReason": "Development seeding or diagnostic endpoint."
+  },
+  "Harness.Launch": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Harness.Restart": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "Harness.Status": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "HomeCarousel.Create": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.Delete": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.GetActive": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.GetAdmin": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.GetMedia": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.Reorder": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "HomeCarousel.Update": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "InventoryAdminV2.Adjust": {
+    "module": "inventory",
+    "excludedReason": null
+  },
+  "News.GetAiTechNews": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "News.GetLatestNews": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "Notifications.GetMine": {
+    "module": "notifications",
+    "excludedReason": null
+  },
+  "Notifications.MarkAllRead": {
+    "module": "notifications",
+    "excludedReason": null
+  },
+  "Notifications.MarkRead": {
+    "module": "notifications",
+    "excludedReason": null
+  },
+  "Notifications.PushDevices": {
+    "module": "notifications",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "Notifications.PushStatus": {
+    "module": "notifications",
+    "excludedReason": null
+  },
+  "Notifications.RegisterPushDevice": {
+    "module": "notifications",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "Notifications.RemovePushDevice": {
+    "module": "notifications",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "OrderCancellations.GetAll": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "OrderCancellations.MyRequests": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "OrderCancellations.Review": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.Checkout": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.Delete": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.GetAll": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.GetById": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.GetMyOrders": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.RequestCancellation": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.RequestReturn": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.UpdateOrder": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.UpdateShippingAddress": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Orders.UpdateStatus": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Organization.AcceptGroupInvite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.AddGroupMembers": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.AssignLicenseToGroup": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateAssignLicense": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateBusinessAccessRequest": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateDepartment": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateDesignation": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateEmployee": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateGroup": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateGroupInvite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.CreateSite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteAssignLicense": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteDepartment": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteDesignation": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteEmployee": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteGroup": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteGroupInvite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteGroupMember": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.DeleteSite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetAssignLicenseById": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetAssignLicensePageData": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetAssignLicenses": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetAssignableSubscriptions": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetDepartmentById": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetDepartments": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetDesignationById": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetDesignations": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetDevices": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetEmployeeById": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetEmployees": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetGroupCallHistory": {
+    "module": "organization",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "Organization.GetGroupInviteCandidates": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetGroups": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetLearningGroups": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetLocations": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetMyGroupInvites": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetSiteById": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetSites": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetUsers": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.GetVariables": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.LeaveGroup": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateAssignLicense": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateDepartment": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateDesignation": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateEmployee": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateGroup": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Organization.UpdateSite": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Payments.CreateRazorpayOrder": {
+    "module": "payments",
+    "excludedReason": "Payment provider checkout and verification must stay in the existing user/provider flow."
+  },
+  "Payments.RazorpayWebhook": {
+    "module": "payments",
+    "excludedReason": "Payment provider checkout and verification must stay in the existing user/provider flow."
+  },
+  "Payments.VerifyPayment": {
+    "module": "payments",
+    "excludedReason": "Payment provider checkout and verification must stay in the existing user/provider flow."
+  },
+  "ProductCategories.Create": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductCategories.Delete": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductCategories.GetAll": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductCategories.Update": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductPlans.Get": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductPlans.ReplacePlans": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductSubcategories.Create": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductSubcategories.Delete": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductSubcategories.GetAll": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "ProductSubcategories.Update": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.Create": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.CreateReview": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.Delete": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetAll": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetById": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetProductLogo": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetProductPdf": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetProductPreviewImage": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.GetReviews": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.SetHomeBanner": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.SetSmallBanner": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.SetUserReviewFormVisibility": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.SetUserReviewsVisibility": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "Products.Update": {
+    "module": "catalog",
+    "excludedReason": null
+  },
+  "PromotionsAdminV2.Create": {
+    "module": "commerce",
+    "excludedReason": null
+  },
+  "PromotionsAdminV2.Get": {
+    "module": "commerce",
+    "excludedReason": null
+  },
+  "PromotionsAdminV2.Update": {
+    "module": "commerce",
+    "excludedReason": null
+  },
+  "RefundsV2.Create": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "RefundsV2.Get": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "Seo.Sitemap": {
+    "module": "system",
+    "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."
+  },
+  "ShipmentsV2.Get": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "ShipmentsV2.Upsert": {
+    "module": "orders",
+    "excludedReason": null
+  },
+  "SiteContent.CreateGroup": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.CreateTopic": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.DeleteGroup": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.DeleteTopic": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.GetAdminContent": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.GetNavigation": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.GetPage": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.UpdateGroup": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.UpdateSection": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.UpdateTopic": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SiteContent.UpsertEntry": {
+    "module": "cms",
+    "excludedReason": null
+  },
+  "SoftwareApps.GetApps": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.GetGroupApps": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.GetLaunchUrl": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.GetMyApps": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.Install": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.Uninstall": {
+    "module": "software",
+    "excludedReason": null
+  },
+  "SoftwareApps.ValidateLaunchToken": {
+    "module": "software",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Subscriptions.Cancel": {
+    "module": "subscriptions",
+    "excludedReason": null
+  },
+  "Subscriptions.Create": {
+    "module": "subscriptions",
+    "excludedReason": null
+  },
+  "Subscriptions.GetMine": {
+    "module": "subscriptions",
+    "excludedReason": null
+  },
+  "TenantManagement.CreateTenant": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.CreateTenantAddress": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.CreateTenantUser": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetCountries": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetStates": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetTenant": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetTenantTypes": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetTenants": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "TenantManagement.GetTimeZones": {
+    "module": "organization",
+    "excludedReason": null
+  },
+  "Users.Block": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.Create": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.CreateAddress": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.CreateUserAddress": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.Delete": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.DeleteAddress": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.DeleteMe": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.DeleteUserAddress": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.DisableTwoFactor": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.EnableTwoFactor": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.GetAddressCountries": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.GetAddressStates": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.GetAll": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.GetById": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.GetMyAddresses": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.GetSecurityStatus": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.GetUserAddresses": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.Me": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.ResetPassword": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.SetupAuthenticator": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.StartEmailTwoFactor": {
+    "module": "users",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "Users.Unblock": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "Users.Update": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.UpdateAddress": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.UpdateMe": {
+    "module": "users",
+    "excludedReason": null
+  },
+  "Users.UpdateUserAddress": {
+    "module": "users",
+    "excludedReason": "Account security or identity administration requires the existing account flow."
+  },
+  "WorkspaceChat.AcceptContactRequest": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Assistant": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.ClearForMe": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ClosePoll": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreateAutomation": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.CreateContactRequest": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreateDirectChat": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreateEncryptionEpoch": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.CreateInvite": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreatePoll": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreateSelfChat": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.CreateTask": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.DeclineContactRequest": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Delete": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.DeleteAutomation": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.DeleteCloudBackup": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.DeleteForEveryone": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.DeleteForMe": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.DeleteWiki": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Download": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.EnableMeetingDialIn": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.Export": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Forward": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GenerateImage": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.Get": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetAllPreferences": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetAudit": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetAutomations": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.GetBusinessProfile": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetCallSessions": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetCloudBackup": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetContactCard": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetContactRequests": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetContacts": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetConversationMembers": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetCurrentEncryptionEpoch": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetEditHistory": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetEncryptionDevices": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetEncryptionEpoch": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetEncryptionRecipients": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.GetFileVersions": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetImageGenerationStatus": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.GetInvites": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetMediaLibrary": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetMeetingIntegrations": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.GetMessage": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetMessageContext": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetPermissions": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetPreferences": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetReactionParticipants": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetReceiptDetails": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetThread": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetTranslationStatus": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.GetUserChatSettings": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.GetWiki": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.JoinByInvite": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.MarkRead": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ReceiveWebhook": {
+    "module": "workspace",
+    "excludedReason": "Provider webhook authentication must remain outside application actions."
+  },
+  "WorkspaceChat.RegisterDeviceEncryptionKey": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.RemoveConversationMember": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Report": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.RevokeDeviceEncryptionKey": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.RevokeInvite": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.SaveBusinessProfile": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.SaveCloudBackup": {
+    "module": "workspace",
+    "excludedReason": "Authentication, encryption, or device credential management."
+  },
+  "WorkspaceChat.SaveWiki": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Search": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.SearchDirectory": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Send": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.StartMeetingLiveStream": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.StopMeetingLiveStream": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.ToggleBlock": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.TogglePin": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ToggleReaction": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ToggleSave": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ToggleStar": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.ToggleTask": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.TransferOwnership": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.TranslateCaption": {
+    "module": "workspace",
+    "excludedReason": "Recursive AI, automation, real-time media, or device credential workflow."
+  },
+  "WorkspaceChat.Update": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.UpdateMemberRole": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.UpdatePermissions": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.UpdatePoll": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.UpdatePreferences": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.UpdateUserChatSettings": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Upload": {
+    "module": "workspace",
+    "excludedReason": null
+  },
+  "WorkspaceChat.Vote": {
+    "module": "workspace",
+    "excludedReason": null
+  }
+}

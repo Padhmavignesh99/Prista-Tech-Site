@@ -18,6 +18,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using API.Presentation.Mcp;
+using ModelContextProtocol.Server;
+using ModelContextProtocol.AspNetCore;
 
 namespace API.Presentation.Composition;
 
@@ -124,6 +127,18 @@ public static class DependencyInjection
             options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             options.JsonSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
         });
+        services.AddHttpContextAccessor();
+        services.Configure<PristaMcpOptions>(configuration.GetSection(PristaMcpOptions.SectionName));
+        services.AddSingleton<McpRuntimeCredentials>();
+        services.AddSingleton<ApplicationActionRegistry>();
+        services.AddScoped<ApplicationActionExecutor>();
+        services.AddScoped<McpAttachments>();
+        services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
+        if (configuration.GetValue("ApplicationMcp:Enabled", true))
+            services.AddMcpServer(options => options.ServerInstructions = ApplicationMcpTools.Instructions)
+                .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+                .WithTools<ApplicationMcpTools>();
         services.AddSignalR();
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
@@ -209,7 +224,9 @@ public static class DependencyInjection
         app.UseRateLimiter();
         app.UseResponseCaching();
         app.UseOutputCache();
+        app.Use(McpIdentityMiddleware.ResolveCredential);
         app.UseAuthentication();
+        app.Use(McpIdentityMiddleware.ValidateSession);
         app.Use(async (context, next) =>
         {
             var isUnsafe = !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
@@ -251,6 +268,8 @@ public static class DependencyInjection
         app.UseAuthorization();
 
         app.MapControllers();
+        if (app.Configuration.GetValue("ApplicationMcp:Enabled", true))
+            app.MapMcp("/mcp").RequireAuthorization();
         app.MapHub<WorkspaceChatHub>("/api/hubs/workspace-chat");
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
         app.MapHealthChecks("/health/ready");

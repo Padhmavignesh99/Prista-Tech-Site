@@ -49,4 +49,5 @@ Angular/iot-ecommerce/.codex-dark-*.png
 # Runtime uploads and test output
 API/App_Data/
 **/test-results/
+**/TestResults/
 **/*.csproj.lscache
