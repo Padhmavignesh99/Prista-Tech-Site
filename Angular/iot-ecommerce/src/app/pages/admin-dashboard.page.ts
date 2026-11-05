@@ -413,7 +413,10 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content' | 'home-carou
         @if (tab() !== 'dashboard' && tab() !== 'page-content' && tab() !== 'home-carousel') {
         <section class="table-panel">
           <h3>{{ tableTitle() }}</h3>
-          <div class="table-actions">
+          <div class="table-actions" [class.products-actions]="tab() === 'products'">
+            @if (tab() === 'products') {
+              <button type="button" class="crud-btn" (click)="manageComboOffers()">Manage Combo Product</button>
+            }
             <button type="button" class="crud-btn add" (click)="addCurrent()">Add</button>
             <button type="button" class="crud-btn refresh" (click)="refreshCurrent()">Refresh</button>
           </div>
@@ -475,7 +478,6 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content' | 'home-carou
             }
 
             @if (tab() === 'products') {
-              <button type="button" (click)="manageComboOffers()">Manage combo offers</button>
               <table>
                 <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Type</th><th>Price</th><th>Group Plan Month</th><th>Group Plan Price</th><th>Group Licenses</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
@@ -2051,6 +2053,10 @@ type PaginatedTab = Exclude<AdminTab, 'dashboard' | 'page-content' | 'home-carou
         border-top-left-radius:10px;
         border-top-right-radius:10px;
       }
+    }
+
+    @media (max-width: 700px) {
+      .table-actions.products-actions { position:static; flex-wrap:wrap; margin-bottom:8px; }
     }
 
     @media (max-width: 430px) {

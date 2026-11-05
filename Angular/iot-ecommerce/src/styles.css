@@ -585,6 +585,23 @@ a:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
+/* Framed filters own the border and focus indicator; their selects stay flat.
+   Override the global field theme above, including its !important declarations. */
+.app-shell .content-shell .page-container :is(.plan-filter, .filter-box, .notification-type-select, .scope-select, .sort-control, .mobile-sort-control) select {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  min-width: 0;
+}
+
+.app-shell .content-shell .page-container :is(.plan-filter, .filter-box, .notification-type-select, .scope-select, .sort-control, .mobile-sort-control):focus-within {
+  border-color: var(--accent) !important;
+  outline: none !important;
+  box-shadow: var(--focus-ring) !important;
+}
+
 /* App-wide search box design */
 .content-shell .search-wrap,
 .content-shell .search-box,
