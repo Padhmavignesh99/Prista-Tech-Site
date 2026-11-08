@@ -22,6 +22,15 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 var seedSiteContentOnly = args.Contains("--seed-site-content", StringComparer.OrdinalIgnoreCase);
 var seedAddressesOnly = args.Contains("--seed-addresses", StringComparer.OrdinalIgnoreCase);
 var seedAll = args.Contains("--seed", StringComparer.OrdinalIgnoreCase);
+var importObjectsOnly = args.Contains("--import-local-objects", StringComparer.OrdinalIgnoreCase);
+var verifyObjectsOnly = args.Contains("--verify-object-storage", StringComparer.OrdinalIgnoreCase);
+if (verifyObjectsOnly)
+{
+    await using var verificationScope = app.Services.CreateAsyncScope();
+    var count = await verificationScope.ServiceProvider.GetRequiredService<API.Services.LegacyObjectImporter>().VerifyAsync();
+    app.Logger.LogInformation("Verified {ObjectCount} local application objects against database bytes and hashes.", count);
+    return;
+}
 
 // Keep local/Visual Studio databases aligned with the current EF model before
 // any request can query newly added columns. Production migrations remain an
@@ -277,6 +286,27 @@ if (app.Environment.IsDevelopment() || migrateOnly)
                     PRIMARY KEY ("TenantId", "UserId", "ExecutionId")
                 );
                 CREATE INDEX IF NOT EXISTS "IX_ApplicationActionExecutions_StartedAtUtc" ON "ApplicationActionExecutions" ("StartedAtUtc");
+                CREATE TABLE IF NOT EXISTS "StoredObjects" (
+                    "StoredObjectId" uuid PRIMARY KEY,
+                    "TenantId" integer NOT NULL,
+                    "OwnerId" bigint NOT NULL,
+                    "Area" character varying(40) NOT NULL,
+                    "ObjectKey" character varying(2048) NOT NULL,
+                    "KeyHash" character varying(64) NOT NULL,
+                    "ContentHash" character varying(64) NOT NULL,
+                    "Content" bytea NOT NULL,
+                    "SizeBytes" bigint NOT NULL,
+                    "IsDirectory" boolean NOT NULL,
+                    "UpdatedAtUtc" timestamp with time zone NOT NULL
+                );
+                ALTER TABLE "StoredObjects" ADD COLUMN IF NOT EXISTS "IsDirectory" boolean NOT NULL DEFAULT false;
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_StoredObjects_TenantId_OwnerId_Area_KeyHash"
+                    ON "StoredObjects" ("TenantId", "OwnerId", "Area", "KeyHash");
+                CREATE TABLE IF NOT EXISTS "DataProtectionKeys" (
+                    "DataProtectionKeyId" uuid PRIMARY KEY,
+                    "FriendlyName" character varying(256) NOT NULL,
+                    "Xml" text NOT NULL
+                );
                 """);
             await DatabaseViewInitializer.EnsureRequiredViewsAsync(db);
         }
@@ -296,7 +326,7 @@ if (app.Environment.IsDevelopment() || migrateOnly)
 
     // Local development must always have the protected route registry and the
     // starter marketing pages. The seed only inserts missing records.
-    if (!seedSiteContentOnly && !seedAddressesOnly && !seedAll) await DataSeeder.SeedCmsContentAsync(app.Services);
+    if (!seedSiteContentOnly && !seedAddressesOnly && !seedAll && !importObjectsOnly) await DataSeeder.SeedCmsContentAsync(app.Services);
 }
 
 // Seed data is also explicit. Run it after migrations in development or from a
@@ -329,6 +359,10 @@ if (seedAll)
     app.Logger.LogInformation("Database seed data completed successfully.");
     return;
 }
+
+await using (var storageScope = app.Services.CreateAsyncScope())
+    await storageScope.ServiceProvider.GetRequiredService<API.Services.LegacyObjectImporter>().ImportAsync();
+if (importObjectsOnly) return;
 
 app.UsePresentation();
 await app.RunAsync();

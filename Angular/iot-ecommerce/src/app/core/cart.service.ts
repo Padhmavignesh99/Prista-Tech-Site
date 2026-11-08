@@ -1,3 +1,4 @@
+import { applicationStorage } from './application-storage';
 import { Injectable, computed, signal } from '@angular/core';
 
 export interface CartItem {
@@ -187,16 +188,22 @@ export class CartService {
   private persist(items: CartItem[]): void {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(this.storageKey, JSON.stringify(items));
+      applicationStorage.setItem(this.storageKey, JSON.stringify(items));
     } catch {
       // ignore storage failures
     }
   }
 
   constructor() {
+    this.restoreItems();
+    applicationStorage.onRestore(() => this.restoreItems());
+  }
+
+  private restoreItems(): void {
+    this.itemsSignal.set([]);
     if (typeof window !== 'undefined') {
       try {
-        const raw = window.localStorage.getItem(this.storageKey);
+        const raw = applicationStorage.getItem(this.storageKey);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {

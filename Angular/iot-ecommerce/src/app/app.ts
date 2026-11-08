@@ -1,3 +1,4 @@
+import { applicationStorage } from './core/application-storage';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Component, ElementRef, HostListener, Inject, OnDestroy, PLATFORM_ID, ViewChild, effect, signal } from '@angular/core';
  
@@ -905,8 +906,8 @@ export class App implements OnDestroy {
       return;
     }
 
-    const stored = window.localStorage.getItem('app-mobile-font-scale')
-      || window.localStorage.getItem('workspace-chat-font-scale')
+    const stored = applicationStorage.getItem('app-mobile-font-scale')
+      || applicationStorage.getItem('workspace-chat-font-scale')
       || '1';
     const scale = Number(stored);
     const safeScale = Number.isFinite(scale) ? Math.min(Math.max(scale, 1), 1.5) : 1;

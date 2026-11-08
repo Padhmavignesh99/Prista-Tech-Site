@@ -150,7 +150,8 @@ public class HarnessTests
     [Fact]
     public async Task Missing_runtime_dependency_returns_actionable_status()
     {
-        using var provider = new LocalHarnessRuntimeProvider(Options.Create(new HarnessOptions { RuntimeScript = "missing.js" }), Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance);
+        await using var services = StorageServices();
+        using var provider = new LocalHarnessRuntimeProvider(Options.Create(new HarnessOptions { RuntimeScript = "missing.js" }), Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance, StateStore(services));
         Assert.Equal("unavailable", provider.Status(new(1, 1)).State);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.StartAsync(new(1, 1), default));
         Assert.Contains("setup-harness", exception.Message);
@@ -184,7 +185,9 @@ public class HarnessTests
             DataDirectory = dataRoot, StartupSeconds = 90, GatewayUrl = $"http://localhost:{FreePort()}"
         });
         var clock = new Clock();
-        using var provider = new LocalHarnessRuntimeProvider(options, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance, clock);
+        await using var services = StorageServices();
+        var stateStore = StateStore(services);
+        using var provider = new LocalHarnessRuntimeProvider(options, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance, stateStore, clock);
         await provider.StartAsync(default);
         try
         {
@@ -208,7 +211,7 @@ public class HarnessTests
                 RuntimeScript = options.Value.RuntimeScript, DataDirectory = dataRoot,
                 NodeExecutable = Path.Combine(dataRoot, "missing-node.exe")
             });
-            using var missingNode = new LocalHarnessRuntimeProvider(missingNodeOptions, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance);
+            using var missingNode = new LocalHarnessRuntimeProvider(missingNodeOptions, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance, stateStore);
             var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => missingNode.StartAsync(new(3, 3), default));
             Assert.Contains("Node.js could not start", failure.Message);
             Assert.Equal("failed", missingNode.Status(new(3, 3)).State);
@@ -218,13 +221,14 @@ public class HarnessTests
                 // Node loads JSON then exits, simulating a runtime that dies before readiness.
                 RuntimeScript = Path.Combine(RepoRoot, "tools/deepseek-harness/package.json"), DataDirectory = dataRoot
             });
-            using var failedProcess = new LocalHarnessRuntimeProvider(failedProcessOptions, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance);
+            using var failedProcess = new LocalHarnessRuntimeProvider(failedProcessOptions, Environment(), NullLogger<LocalHarnessRuntimeProvider>.Instance, stateStore);
             await Assert.ThrowsAsync<InvalidOperationException>(() => failedProcess.StartAsync(new(4, 4), default));
             Assert.Equal("failed", failedProcess.Status(new(4, 4)).State);
             await VerifyOfficialGateway(provider, runtime, options);
             var marker = Path.Combine(dataRoot, "1", "1", "workspace", "persistence.txt");
             await File.WriteAllTextAsync(marker, "preserved");
             await provider.StopAsync(new(1, 1), default);
+            File.Delete(marker);
             var restarted = await provider.StartAsync(new(1, 1), default);
             Assert.Equal("preserved", await File.ReadAllTextAsync(marker));
             Assert.Equal(runtime.Id, restarted.Id);
@@ -264,6 +268,45 @@ public class HarnessTests
             var html = await client.GetStringAsync(new Uri(root, "?ticket=" + ticket));
             Assert.Contains("__DSH_BOOT__", html);
             Assert.DoesNotContain("?token=", html);
+            Assert.Contains("<title>PristaTech Harness</title>", html);
+            Assert.DoesNotContain("<title>DeepSeek Harness</title>", html);
+            foreach (var icon in new[] { "favicon.svg", "favicon-dark.svg" })
+            {
+                var logo = await client.GetStringAsync(new Uri(root, icon));
+                Assert.Contains("aria-label=\"Prista logo\"", logo);
+                Assert.Contains("#ff1a1a", logo);
+            }
+            var manifest = await client.GetStringAsync(new Uri(root, "manifest.webmanifest"));
+            Assert.Contains("PristaTech Harness", manifest);
+            Assert.DoesNotContain("DeepSeek Harness", manifest);
+            var pluginUrls = System.Text.RegularExpressions.Regex.Matches(html, "(?:src|href)=\"([^\"]*plugins/[^\"]+)\"")
+                .Select(match => WebUtility.HtmlDecode(match.Groups[1].Value)).Distinct().ToArray();
+            Assert.NotEmpty(pluginUrls);
+            var brandSeen = false;
+            var titleSeen = false;
+            foreach (var pluginUrl in pluginUrls)
+            {
+                using var pluginResponse = await client.GetAsync(new Uri(root, pluginUrl));
+                pluginResponse.EnsureSuccessStatusCode();
+                var plugin = await pluginResponse.Content.ReadAsStringAsync();
+                if (pluginUrl.Contains("dsh-client-ui-brand-official/client.js"))
+                {
+                    Assert.Contains("function PristaMark", plugin);
+                    Assert.Contains("conversation.hero.brand.mark", plugin);
+                    Assert.DoesNotContain("function OfficialBrandMark", plugin);
+                    Assert.Contains("PristaTech Harness", plugin);
+                    Assert.Null(pluginResponse.Headers.ETag);
+                    brandSeen = true;
+                }
+                if (pluginUrl.Contains("dsh-client-ui-layout/client.js"))
+                {
+                    Assert.Contains("const productTitle = \"PristaTech Harness\";", plugin);
+                    Assert.DoesNotContain("const productTitle = \"DeepSeek Harness\";", plugin);
+                    titleSeen = true;
+                }
+            }
+            Assert.True(brandSeen, "The real client boot graph must load the Prista brand module.");
+            Assert.True(titleSeen, "The real client boot graph must load the branded workspace title.");
             var script = System.Text.RegularExpressions.Regex.Match(html, "src=\"(\\./assets/[^\"]+)\"").Groups[1].Value;
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri(root, script))).StatusCode);
             using var invalidRpc = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/session/modelCatalog"))
@@ -292,6 +335,12 @@ public class HarnessTests
     }
 
     internal static string RepoRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+    private static ServiceProvider StorageServices()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase("harness-storage-" + Guid.NewGuid()).Options;
+        return new ServiceCollection().AddScoped(_ => new AppDbContext(options)).AddScoped<DatabaseObjectStore>().BuildServiceProvider();
+    }
+    private static HarnessStateStore StateStore(IServiceProvider services) => new(services.GetRequiredService<IServiceScopeFactory>());
     private static IWebHostEnvironment Environment() => new TestEnvironment { ContentRootPath = RepoRoot };
     private static int FreePort() { var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop(); return port; }
     private sealed class Clock : TimeProvider

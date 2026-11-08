@@ -1,3 +1,4 @@
+import { applicationStorage } from './application-storage';
 import { Injectable, computed, signal } from '@angular/core';
 import { GroupItem, isOrganizationGroup } from './models';
 
@@ -9,6 +10,7 @@ export class AccountContextService {
   readonly selectedGroup = this.selectedGroupSignal.asReadonly();
   readonly selectedGroupId = computed(() => this.selectedGroupSignal()?.groupId ?? 0);
   readonly isGroupAccount = computed(() => this.selectedGroupId() > 0);
+  constructor() { applicationStorage.onRestore(() => this.selectedGroupSignal.set(this.readStoredGroup())); }
 
   selectGroup(group: GroupItem): void {
     if (!isOrganizationGroup(group)) {
@@ -42,18 +44,18 @@ export class AccountContextService {
   }
 
   private readStoredGroup(): GroupItem | null {
-    if (typeof localStorage === 'undefined') {
+    if (typeof applicationStorage === 'undefined') {
       return null;
     }
 
     try {
-      const raw = localStorage.getItem(this.storageKey);
+      const raw = applicationStorage.getItem(this.storageKey);
       if (!raw) {
         return null;
       }
       const parsed = JSON.parse(raw) as GroupItem;
       if (Number(parsed?.groupId || 0) <= 0 || !isOrganizationGroup(parsed)) {
-        localStorage.removeItem(this.storageKey);
+        applicationStorage.removeItem(this.storageKey);
         return null;
       }
       return parsed;
@@ -63,22 +65,22 @@ export class AccountContextService {
   }
 
   private writeStoredGroup(group: GroupItem): void {
-    if (typeof localStorage === 'undefined') {
+    if (typeof applicationStorage === 'undefined') {
       return;
     }
     try {
-      localStorage.setItem(this.storageKey, JSON.stringify(group));
+      applicationStorage.setItem(this.storageKey, JSON.stringify(group));
     } catch {
       // Ignore storage failures; the in-memory selection still works.
     }
   }
 
   private removeStoredGroup(): void {
-    if (typeof localStorage === 'undefined') {
+    if (typeof applicationStorage === 'undefined') {
       return;
     }
     try {
-      localStorage.removeItem(this.storageKey);
+      applicationStorage.removeItem(this.storageKey);
     } catch {
       // Ignore storage failures; the in-memory selection still works.
     }

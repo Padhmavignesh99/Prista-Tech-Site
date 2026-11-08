@@ -1,4 +1,12 @@
 {
+  "ClientState.Read": {
+    "module": "system",
+    "excludedReason": "Private browser state is restored by the application client."
+  },
+  "ClientState.Write": {
+    "module": "system",
+    "excludedReason": "Private browser state is saved by the application client."
+  },
   "Auth.ApproveQrLogin": {
     "module": "system",
     "excludedReason": "Authentication, runtime, recursive AI, or infrastructure endpoint."

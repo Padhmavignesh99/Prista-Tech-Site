@@ -73,6 +73,7 @@
     "@capacitor/cli": "^7.6.8",
     "@types/express": "^5.0.1",
     "@types/node": "^20.17.19",
+    "fake-indexeddb": "^6.2.4",
     "jsdom": "^27.1.0",
     "typescript": "~6.0.3",
     "vitest": "^4.0.8"

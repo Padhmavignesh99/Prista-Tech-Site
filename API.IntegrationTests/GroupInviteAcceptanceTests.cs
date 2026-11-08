@@ -179,7 +179,7 @@ public sealed class GroupInviteAcceptanceTests
     {
         var provider = new Mock<IDataProtectionProvider>();
         provider.Setup(x => x.CreateProtector(It.IsAny<string>())).Returns(Mock.Of<IDataProtector>());
-        var controller = new WorkspaceChatController(db, hub.Object, Mock.Of<IWebHostEnvironment>(), Mock.Of<IWorkspaceMeetingGateway>(), Mock.Of<IWorkspaceTranslationGateway>(), Mock.Of<IWorkspaceImageGenerationGateway>(), Mock.Of<IWorkspacePushGateway>(), provider.Object, new ConfigurationBuilder().Build(), NullLogger<WorkspaceChatController>.Instance);
+        var controller = new WorkspaceChatController(db, hub.Object, Mock.Of<IWorkspaceMeetingGateway>(), Mock.Of<IWorkspaceTranslationGateway>(), Mock.Of<IWorkspaceImageGenerationGateway>(), Mock.Of<IWorkspacePushGateway>(), provider.Object, new ConfigurationBuilder().Build(), NullLogger<WorkspaceChatController>.Instance);
         controller.ControllerContext = Context(userId);
         return controller;
     }

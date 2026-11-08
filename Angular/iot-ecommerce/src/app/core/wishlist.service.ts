@@ -1,3 +1,4 @@
+import { applicationStorage } from './application-storage';
 import { Injectable, computed, signal } from '@angular/core';
 import { toImageDataUrl } from './image-data-url';
 import { ComboOffer, Product } from './models';
@@ -97,13 +98,19 @@ export class WishlistService {
 
   private persist(items: WishlistItem[]): void {
     if (typeof window === 'undefined') return;
-    try { window.localStorage.setItem(this.storageKey, JSON.stringify(items)); } catch { /* ignore */ }
+    try { applicationStorage.setItem(this.storageKey, JSON.stringify(items)); } catch { /* ignore */ }
   }
 
   constructor() {
+    this.restoreItems();
+    applicationStorage.onRestore(() => this.restoreItems());
+  }
+
+  private restoreItems(): void {
+    this.itemsSignal.set([]);
     if (typeof window === 'undefined') return;
     try {
-      const raw = window.localStorage.getItem(this.storageKey);
+      const raw = applicationStorage.getItem(this.storageKey);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return;

@@ -1,3 +1,4 @@
+import { applicationStorage } from './application-storage';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, finalize, map, of } from 'rxjs';
@@ -65,6 +66,7 @@ export class NotificationsService {
   readonly groupInviteChangeVersion = computed(() => this.groupInviteChangeSignal());
 
   constructor() {
+    applicationStorage.onRestore(() => this.nowSignal.set(Date.now()));
     if (typeof window !== 'undefined') {
       window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
     }
@@ -240,9 +242,9 @@ export class NotificationsService {
   }
 
   private displayedInviteReads(): Set<number> {
-    if (typeof localStorage === 'undefined') return new Set<number>();
+    if (typeof applicationStorage === 'undefined') return new Set<number>();
     try {
-      const raw = localStorage.getItem(this.displayedInviteReadKey());
+      const raw = applicationStorage.getItem(this.displayedInviteReadKey());
       const ids = JSON.parse(raw || '[]');
       return new Set(Array.isArray(ids) ? ids.map((id) => Number(id)).filter((id) => id > 0) : []);
     } catch {
@@ -256,9 +258,9 @@ export class NotificationsService {
   }
 
   private rememberDisplayedInviteRead(inviteId: number): void {
-    if (!Number.isFinite(inviteId) || inviteId <= 0 || typeof localStorage === 'undefined') return;
+    if (!Number.isFinite(inviteId) || inviteId <= 0 || typeof applicationStorage === 'undefined') return;
     const ids = this.displayedInviteReads();
     ids.add(inviteId);
-    localStorage.setItem(this.displayedInviteReadKey(), JSON.stringify([...ids]));
+    applicationStorage.setItem(this.displayedInviteReadKey(), JSON.stringify([...ids]));
   }
 }

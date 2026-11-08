@@ -1,3 +1,4 @@
+import { applicationStorage } from '../core/application-storage';
 import { Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -259,7 +260,7 @@ export class AccountGroupCreatePageComponent implements OnInit {
 
   ngOnInit(): void {
     try {
-      this.sidebarCollapsed = localStorage.getItem('group-sidebar-collapsed') === 'true';
+      this.sidebarCollapsed = applicationStorage.getItem('group-sidebar-collapsed') === 'true';
     } catch {
       this.sidebarCollapsed = false;
     }
@@ -269,7 +270,7 @@ export class AccountGroupCreatePageComponent implements OnInit {
   toggleSidebar(): void {
     this.sidebarCollapsed = !this.sidebarCollapsed;
     try {
-      localStorage.setItem('group-sidebar-collapsed', String(this.sidebarCollapsed));
+      applicationStorage.setItem('group-sidebar-collapsed', String(this.sidebarCollapsed));
     } catch {
       // Sidebar remains usable when browser storage is unavailable.
     }

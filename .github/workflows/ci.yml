@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 9.0.x
       - run: dotnet restore E-Commerence.sln
       - run: dotnet build E-Commerence.sln -c Release --no-restore --warnaserror
       - run: dotnet test E-Commerence.sln -c Release --no-build
@@ -38,29 +38,35 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=high
 
-  containers:
+  artifacts:
     if: github.event_name == 'push'
     needs: [api, storefront]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/setup-dotnet@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+          dotnet-version: 9.0.x
+      - uses: actions/setup-node@v4
         with:
-          context: .
-          file: API/Dockerfile
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/prista-api:${{ github.sha }}
-      - uses: docker/build-push-action@v6
+          node-version: 24
+      - run: dotnet publish API/API.csproj -c Release -o artifacts/api
+      - run: npm ci --prefix Angular/iot-ecommerce
+      - run: npm run build --prefix Angular/iot-ecommerce
+      - uses: actions/upload-artifact@v4
         with:
-          context: Angular/iot-ecommerce
-          file: Angular/iot-ecommerce/Dockerfile
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/prista-storefront:${{ github.sha }}
+          name: prista-api
+          path: artifacts/api
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prista-harness
+          path: |
+            tools/deepseek-harness/package.json
+            tools/deepseek-harness/package-lock.json
+            tools/setup-harness.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prista-storefront
+          path: Angular/iot-ecommerce/dist/iot-ecommerce

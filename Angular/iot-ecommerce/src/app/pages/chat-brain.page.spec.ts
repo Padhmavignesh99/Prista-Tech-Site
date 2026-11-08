@@ -16,12 +16,16 @@ describe('Chat Brain official Harness host', () => {
 
   it('launches once and embeds the official gateway document', async () => {
     const { fixture, http } = create();
+    expect(fixture.nativeElement.querySelector('.harness-brand')?.textContent).toContain('PristaTech Harness');
+    expect(fixture.nativeElement.querySelector('.harness-logo')?.getAttribute('src')).toBe('/nav-logo.svg');
+    expect(fixture.nativeElement.textContent).toContain('Starting PristaTech Harness.');
+    expect(fixture.nativeElement.textContent).not.toContain('DeepSeek Harness');
     void fixture.componentInstance.launch();
     const request = http.expectOne('/api/chat-brain/runtime/launch');
     expect(request.request.method).toBe('POST');
     request.flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/example/?ticket=bootstrap' });
     await fixture.whenStable(); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('iframe')?.title).toBe('DeepSeek Harness workspace');
+    expect(fixture.nativeElement.querySelector('iframe')?.title).toBe('PristaTech Harness workspace');
     expect(fixture.nativeElement.querySelector('.brain-composer')).toBeNull();
   });
 

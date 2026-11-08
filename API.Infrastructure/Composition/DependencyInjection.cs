@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 
 namespace API.Infrastructure.Composition;
 
@@ -32,7 +33,10 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options =>
             DatabaseProviderConfiguration.Configure(options, configuration));
+        services.AddScoped<DatabaseObjectStore>();
         services.AddDataProtection().SetApplicationName("PristaTech");
+        services.AddOptions<KeyManagementOptions>().Configure<IServiceScopeFactory>((options, scopes) =>
+            options.XmlRepository = new DatabaseDataProtectionRepository(scopes));
 
         var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret));

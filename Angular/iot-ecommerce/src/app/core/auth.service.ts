@@ -4,6 +4,7 @@ import { tap } from 'rxjs/operators';
 import { map } from 'rxjs/operators';
 import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
+import { applicationStorage } from './application-storage';
 import { appConfigValues } from './config';
 import { ApiMessage, AuthResponse, QrLoginStart, QrLoginStatus } from './models';
 import { mapAuthResponse, mapMessage, toGoogleAuthPayload, toLoginPayload, toRegisterPayload } from './api.mappers';
@@ -165,7 +166,9 @@ export class AuthService {
   }
 
   logout(): void {
-    this.http.post<void>(`${appConfigValues.apiBaseUrl}/auth/logout`, {}).subscribe({ error: () => {} });
+    this.http.post<void>(`${appConfigValues.apiBaseUrl}/auth/logout`, {}).subscribe({
+      next: () => { void applicationStorage.reload(); }, error: () => { void applicationStorage.reload(); }
+    });
     this.clearSession();
   }
 
@@ -184,6 +187,7 @@ export class AuthService {
     this.userEmailSignal.set('');
     this.userImageSignal.set('');
     this.userIdSignal.set(0);
+    applicationStorage.clearCache();
   }
 
   getToken(): string | null {
@@ -239,6 +243,7 @@ export class AuthService {
   }
 
   private setSession(response: AuthResponse): void {
+    const previousUser = this.currentUserId();
     const nativeClient = isNativeClient();
     if (response.requiresTwoFactor || (nativeClient && !response.token)) {
       return;
@@ -262,6 +267,7 @@ export class AuthService {
     this.userImageSignal.set(response.profileImageDataUrl ?? '');
     this.userIdSignal.set(Number(response.userId) || 0);
     this.pendingLoginContext = {};
+    if (previousUser !== this.currentUserId()) { applicationStorage.clearCache(); void applicationStorage.reload(); }
   }
 
   private resolveUserIdFromToken(token: string | null): number {

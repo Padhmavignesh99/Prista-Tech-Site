@@ -9,6 +9,8 @@ namespace API.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<StoredObject> StoredObjects => Set<StoredObject>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<ApplicationActionExecution> ApplicationActionExecutions => Set<ApplicationActionExecution>();
     private static readonly ValueConverter<string[], string> StringArrayConverter = new(
         v => SerializeStringArray(v),
@@ -138,6 +140,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        builder.Entity<DataProtectionKey>(entity =>
+        {
+            entity.HasKey(x => x.DataProtectionKeyId);
+            entity.Property(x => x.FriendlyName).HasMaxLength(256).IsRequired();
+            entity.Property(x => x.Xml).IsRequired();
+        });
+        builder.Entity<StoredObject>(entity =>
+        {
+            entity.HasKey(x => x.StoredObjectId);
+            entity.Property(x => x.Area).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.ObjectKey).HasMaxLength(2048).IsRequired();
+            entity.Property(x => x.KeyHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.ContentHash).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Content).IsRequired();
+            entity.HasIndex(x => new { x.TenantId, x.OwnerId, x.Area, x.KeyHash }).IsUnique();
+        });
         builder.Entity<ApplicationActionExecution>(entity =>
         {
             entity.HasKey(x => new { x.TenantId, x.UserId, x.ExecutionId });
@@ -698,6 +716,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(t => t.TenantTypeId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Keep model seeds deterministic; runtime-generated password hashes create a new migration on every build.
             entity.HasData(new Tenant
             {
                 TenantId = 1,
@@ -711,7 +730,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 Dbserver = "localhost",
                 Dbname = "ECOM",
                 Dbusername = "sa",
-                Dbpassword = PasswordSecurity.Hash("change-me"),
+                Dbpassword = "AQAAAAIAAYagAAAAEP/z+qsMG+fGcsoFDW6ewC0GpGTsnP/9nSp7YASWXXGvvz3IBwT61ToePge5fT89Lw==",
                 IsActive = true,
                 Name = "PristaTech",
                 Slug = "pristatech",
@@ -896,7 +915,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     LastName = "Admin",
                     DisplayName = "Prista Admin",
                     UserName = "admin@pristatech.com",
-                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Password = "AQAAAAIAAYagAAAAENTQdzfDD01yAcWMuaBAC57WUkvCfmGhGUwOlwO5GUNcVvYjDAvfGd8PLuN3w+FcwA==",
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,
@@ -914,7 +933,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     LastName = "Admin Two",
                     DisplayName = "Prista Admin Two",
                     UserName = "admin2@pristatech.com",
-                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Password = "AQAAAAIAAYagAAAAEK8TwY8HfCPZwnwiiOkWtcrGIn/lxk5iTx6IWnXHrCvr2DFqUZQV7nNzFYgJ8+0cmw==",
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,
@@ -932,7 +951,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     LastName = "Admin Three",
                     DisplayName = "Prista Admin Three",
                     UserName = "admin3@pristatech.com",
-                    Password = PasswordSecurity.Hash("Admin@12345"),
+                    Password = "AQAAAAIAAYagAAAAEKHcBp5p61Ml4rFSlmsX6hPONgDUJdEOxlMrkIQflVv9Xdp9UNcu8a96DKgD5jwYsw==",
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,

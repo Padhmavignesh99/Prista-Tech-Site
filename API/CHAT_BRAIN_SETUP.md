@@ -1,4 +1,4 @@
-# Chat Brain: official DeepSeek Harness (local processes)
+# Chat Brain: PristaTech Harness (native processes, database persistence)
 
 Chat Brain embeds the official `@deepseek-ai/dsh` web UI, pinned to **0.2.1-rc.5** in `tools/deepseek-harness/package-lock.json`. It uses real Harness sessions, plugins, tools, model settings, and workspace files. No Docker and no development-response fallback are used.
 
@@ -21,7 +21,11 @@ API/App_Data/harness/<tenantId>/<userId>/home       # DSH_HOME: settings, sessio
 API/App_Data/harness/<tenantId>/<userId>/workspace  # initial working directory, user files
 ```
 
-These directories are ignored by Git. Back them up as private application data; the Harness stores configured provider credentials there. Existing Chat Brain database records and `App_Data/chat-brain` attachments are preserved but are not imported into Harness. Legacy numeric thread URLs redirect to the new entry page.
+These directories are runtime working caches. `StoredObjects` in the configured database stores the managed home/workspace files and empty directories, including sessions, settings, credentials, and attachment bytes. Launch restores that user's database objects. Gateway activity, a two-second checkpoint loop, and runtime shutdown save changes; a hard host failure can lose changes since the last checkpoint. Executable `node_modules` dependencies and transient home lock/temp files are excluded. Explicitly selected folders outside the managed workspace remain external files.
+
+Apply the schema with `dotnet run --project API -- --migrate`, then stop existing runtimes and run `dotnet run --project API -- --import-local-objects` to import existing data without starting the server. Startup performs the same idempotent import. Legacy Chat Brain and workspace-chat attachments are imported into their database object areas; retained files are no longer the attachment read/write store. Import markers prevent a deleted object from being restored from an old disk copy. Existing numeric Chat Brain records are retained separately from Harness sessions.
+
+Back up the database as private application data; it now includes configured provider credentials and the `DataProtectionKeys` encryption key ring. Restore tests delete cached files and verify recovery from database bytes.
 
 There is one runtime per tenant/user, with duplicate starts serialized. HTTP transfers and WebSocket activity update its idle timer. Idle runtimes stop after 30 minutes; opening Chat Brain again restarts them. API shutdown stops owned process trees. Restarting the API invalidates bootstrap tickets and gateway browser grants, requiring the embedded frame to be reopened.
 

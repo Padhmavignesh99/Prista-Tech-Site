@@ -25,7 +25,7 @@ public sealed record TranslateWorkspaceCaptionRequest(int GroupId, string Text, 
 public sealed record GenerateWorkspaceImageRequest(int GroupId, string Prompt, string? Size);
 
 [ApiController, Authorize, Route("api/workspace-chat")]
-public sealed class WorkspaceChatController(AppDbContext db, IHubContext<WorkspaceChatHub> hub, IWebHostEnvironment environment, IWorkspaceMeetingGateway meetingGateway, IWorkspaceTranslationGateway translationGateway, IWorkspaceImageGenerationGateway imageGenerationGateway, IWorkspacePushGateway pushGateway, IDataProtectionProvider dataProtectionProvider, IConfiguration configuration, ILogger<WorkspaceChatController> logger) : ControllerBase
+public sealed class WorkspaceChatController(AppDbContext db, IHubContext<WorkspaceChatHub> hub, IWorkspaceMeetingGateway meetingGateway, IWorkspaceTranslationGateway translationGateway, IWorkspaceImageGenerationGateway imageGenerationGateway, IWorkspacePushGateway pushGateway, IDataProtectionProvider dataProtectionProvider, IConfiguration configuration, ILogger<WorkspaceChatController> logger) : ControllerBase
 {
     private const long MaxUploadBytes = 501L * 1024 * 1024;
     private const long MaxImageBytes = 25L * 1024 * 1024;
@@ -828,13 +828,12 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         {
             var sourceFileName = Path.GetFileName(new Uri(source.AttachmentUrl, UriKind.RelativeOrAbsolute).IsAbsoluteUri
                 ? new Uri(source.AttachmentUrl).AbsolutePath : source.AttachmentUrl.Split('?', 2)[0]);
-            var sourcePath = Path.Combine(environment.ContentRootPath, "App_Data", "workspace-chat", source.TenantId.ToString(), source.OrganizationGroupId.ToString(), sourceFileName);
-            if (System.IO.File.Exists(sourcePath))
+            var objectStore = new DatabaseObjectStore(db);
+            var sourceBytes = await objectStore.ReadAsync(DatabaseObjectStore.Chat(source.TenantId, source.OrganizationGroupId), sourceFileName, cancellationToken);
+            if (sourceBytes is not null)
             {
-                var destinationDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "workspace-chat", forwarded.TenantId.ToString(), request.GroupId.ToString());
-                Directory.CreateDirectory(destinationDirectory);
                 var destinationName = $"{Guid.NewGuid():N}{Path.GetExtension(sourceFileName)}";
-                System.IO.File.Copy(sourcePath, Path.Combine(destinationDirectory, destinationName));
+                await objectStore.PutAsync(DatabaseObjectStore.Chat(forwarded.TenantId, request.GroupId), destinationName, sourceBytes, cancellationToken);
                 forwarded.AttachmentUrl = $"/api/workspace-chat/files/{destinationName}?groupId={request.GroupId}";
             }
         }
@@ -1606,7 +1605,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             if (string.IsNullOrWhiteSpace(request.AttachmentUrl)) return BadRequest("Upload the replacement file before creating a new version.");
         }
         var hasAttachment = messageType is "image" or "gif" or "sticker" or "emoji" or "file" or "audio" or "voice" or "video";
-        if (hasAttachment && !IsValidStoredAttachment(groupTenantId.Value, request.GroupId, request.AttachmentUrl)) return BadRequest("Upload the attachment securely before sending it.");
+        if (hasAttachment && !await IsValidStoredAttachment(groupTenantId.Value, request.GroupId, request.AttachmentUrl, cancellationToken)) return BadRequest("Upload the attachment securely before sending it.");
         if (hasAttachment)
         {
             if (!request.AttachmentSizeBytes.HasValue || request.AttachmentSizeBytes is <= 0 or > MaxVideoBytes) return BadRequest("Provide a valid attachment size up to 500 MB.");
@@ -1641,7 +1640,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             AttachmentMimeType = hasAttachment ? request.AttachmentMimeType?.Trim().ToLowerInvariant() : null,
             AttachmentDurationSeconds = hasAttachment ? request.AttachmentDurationSeconds : null,
             AttachmentWidth = hasAttachment ? request.AttachmentWidth : null, AttachmentHeight = hasAttachment ? request.AttachmentHeight : null,
-            ThumbnailUrl = hasAttachment && IsValidStoredAttachment(groupTenantId.Value, request.GroupId, request.ThumbnailUrl) ? request.ThumbnailUrl : null,
+            ThumbnailUrl = hasAttachment && await IsValidStoredAttachment(groupTenantId.Value, request.GroupId, request.ThumbnailUrl, cancellationToken) ? request.ThumbnailUrl : null,
             AlbumId = request.AlbumId, FileThreadId = fileThreadId,
             FileVersion = fileVersion, PreviousVersionMessageId = previousVersion?.WorkspaceChatMessageId, CallType = request.CallType?.Trim(),
             CallStatus = request.CallStatus?.Trim(), ReplyToMessageId = replyTo?.WorkspaceChatMessageId,
@@ -1726,11 +1725,10 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var storedExtension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (storedExtension != ".bin" && storedExtension != extension) return BadRequest("The upload metadata does not match the stored file.");
         var storedName = $"{Guid.NewGuid():N}{storedExtension}";
-        var directory = Path.Combine(environment.ContentRootPath, "App_Data", "workspace-chat", groupTenantId.Value.ToString(), groupId.ToString());
-        Directory.CreateDirectory(directory);
-        await using (var stream = System.IO.File.Create(Path.Combine(directory, storedName)))
+        await using (var stream = new MemoryStream())
         {
             await file.CopyToAsync(stream, cancellationToken);
+            await new DatabaseObjectStore(db).PutAsync(DatabaseObjectStore.Chat(groupTenantId.Value, groupId), storedName, stream.ToArray(), cancellationToken);
         }
 
         return Ok(new
@@ -1753,11 +1751,11 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (!string.Equals(safeName, storedName, StringComparison.Ordinal)) return BadRequest();
         var groupTenantId = await GroupTenantId(groupId, cancellationToken);
         if (!groupTenantId.HasValue) return NotFound("The group is unavailable.");
-        var path = Path.Combine(environment.ContentRootPath, "App_Data", "workspace-chat", groupTenantId.Value.ToString(), groupId.ToString(), safeName);
-        if (!System.IO.File.Exists(path)) return NotFound();
+        var bytes = await new DatabaseObjectStore(db).ReadAsync(DatabaseObjectStore.Chat(groupTenantId.Value, groupId), safeName, cancellationToken);
+        if (bytes is null) return NotFound();
         var provider = new FileExtensionContentTypeProvider();
-        if (!provider.TryGetContentType(path, out var contentType)) contentType = "application/octet-stream";
-        return PhysicalFile(path, contentType, enableRangeProcessing: true);
+        if (!provider.TryGetContentType(safeName, out var contentType)) contentType = "application/octet-stream";
+        return File(bytes, contentType, enableRangeProcessing: true);
     }
 
     [HttpGet("{messageId:long}/versions")]
@@ -2197,15 +2195,14 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
 
     private static WorkspaceChatEncryptionEpochDto ToEpochDto(WorkspaceChatEncryptionEpoch epoch, long userId) => new(epoch.WorkspaceChatEncryptionEpochId, epoch.OrganizationGroupId, epoch.EpochNumber, epoch.Reason, Utc(epoch.CreatedAtUtc), Utc(epoch.RetiredAtUtc), epoch.Envelopes.Where(x => x.RecipientUserId == userId).Select(x => new WorkspaceChatEpochEnvelopeDto(x.RecipientUserId, x.RecipientDeviceKeyId, x.WrappedKey, x.EphemeralPublicKeyJwk)).ToArray());
 
-    private bool IsValidStoredAttachment(int tenantId, int groupId, string? attachmentUrl)
+    private async Task<bool> IsValidStoredAttachment(int tenantId, int groupId, string? attachmentUrl, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(attachmentUrl)) return false;
         var prefix = "/api/workspace-chat/files/"; var expectedQuery = $"?groupId={groupId}"; var value = attachmentUrl.Trim();
         if (!value.StartsWith(prefix, StringComparison.Ordinal) || !value.EndsWith(expectedQuery, StringComparison.Ordinal)) return false;
         var storedName = value[prefix.Length..^expectedQuery.Length];
         if (string.IsNullOrWhiteSpace(storedName) || storedName != Path.GetFileName(storedName)) return false;
-        var path = Path.Combine(environment.ContentRootPath, "App_Data", "workspace-chat", tenantId.ToString(), groupId.ToString(), storedName);
-        return System.IO.File.Exists(path);
+        return await new DatabaseObjectStore(db).ExistsAsync(DatabaseObjectStore.Chat(tenantId, groupId), storedName, cancellationToken);
     }
 
     private static bool IsValidLocationUrl(string? attachmentUrl) => Uri.TryCreate(attachmentUrl?.Trim(), UriKind.Absolute, out var uri) &&

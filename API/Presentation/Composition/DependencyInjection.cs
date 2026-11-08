@@ -143,6 +143,8 @@ public static class DependencyInjection
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<HarnessAccessStore>();
+        services.AddSingleton<HarnessStateStore>();
+        services.AddScoped<LegacyObjectImporter>();
         services.AddSingleton<LocalHarnessRuntimeProvider>();
         services.AddSingleton<IHarnessRuntimeProvider>(sp => sp.GetRequiredService<LocalHarnessRuntimeProvider>());
         services.AddHostedService(sp => sp.GetRequiredService<LocalHarnessRuntimeProvider>());
@@ -232,6 +234,8 @@ public static class DependencyInjection
             var isUnsafe = !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)
                 && !HttpMethods.IsOptions(context.Request.Method) && !HttpMethods.IsTrace(context.Request.Method);
             var usesBrowserCookie = context.Request.Cookies.ContainsKey("prista_access");
+            var isClientState = context.Request.Path.StartsWithSegments("/api/client-state");
+            var usesStateCookie = context.Request.Cookies.ContainsKey("prista_state");
             var isAuthenticated = context.User.Identity?.IsAuthenticated == true;
             var isWebhook = context.Request.Path.StartsWithSegments("/api/payments/razorpay/webhook");
             // SignalR performs its own authenticated negotiate POST outside
@@ -244,7 +248,7 @@ public static class DependencyInjection
             // Refresh the Angular-readable request token during normal safe
             // requests. This also repairs sessions holding the legacy swapped
             // XSRF cookie after the application is upgraded.
-            if (!isUnsafe && usesBrowserCookie && isAuthenticated)
+            if (!isUnsafe && ((usesBrowserCookie && isAuthenticated) || isClientState))
             {
                 var tokens = antiforgery.GetAndStoreTokens(context);
                 if (!string.IsNullOrWhiteSpace(tokens.RequestToken))
@@ -259,7 +263,9 @@ public static class DependencyInjection
                 }
             }
 
-            if (isUnsafe && usesBrowserCookie && isAuthenticated && !allowsAnonymous && !isWebhook && !isSignalRTransport)
+            if (isUnsafe && !isWebhook && !isSignalRTransport &&
+                ((usesBrowserCookie && isAuthenticated && (!allowsAnonymous || isClientState))
+                    || (isClientState && usesStateCookie && !isAuthenticated)))
             {
                 await antiforgery.ValidateRequestAsync(context);
             }

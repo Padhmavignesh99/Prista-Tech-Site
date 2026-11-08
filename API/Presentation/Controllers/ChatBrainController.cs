@@ -17,9 +17,9 @@ public sealed class ChatBrainController(
     AppDbContext db,
     IChatBrainGateway gateway,
     IOptions<ChatBrainGatewayOptions> gatewayOptions,
-    IWebHostEnvironment environment,
     ILogger<ChatBrainController> logger) : ControllerBase
 {
+    private readonly DatabaseObjectStore _objects = new(db);
     private static readonly ConcurrentDictionary<long, ConcurrentQueue<DateTime>> RequestWindows = new();
     private static readonly ConcurrentDictionary<long, byte> ActiveGenerations = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -93,10 +93,9 @@ public sealed class ChatBrainController(
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var thread = await db.ChatBrainThreads.Include(x => x.Attachments).FirstOrDefaultAsync(x => x.ChatBrainThreadId == threadId && x.TenantId == user.TenantId && x.UserId == user.UserId, cancellationToken);
         if (thread is null) return NotFound();
-        var files = thread.Attachments.Select(x => AttachmentPath(user, threadId, x.StoredName)).ToArray();
+        var files = thread.Attachments.Select(x => $"{threadId}/{x.StoredName}").ToArray();
         db.ChatBrainThreads.Remove(thread); await db.SaveChangesAsync(cancellationToken);
-        foreach (var path in files) TryDelete(path);
-        var directory = ThreadDirectory(user, threadId); if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+        foreach (var key in files) await _objects.DeleteAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), key, cancellationToken);
         return NoContent();
     }
 
@@ -122,29 +121,40 @@ public sealed class ChatBrainController(
         if (files.Count is < 1 || files.Count > Math.Clamp(_options.MaxAttachments, 1, 10)) return BadRequest("Choose between one and five files.");
         var maxBytes = Math.Clamp(_options.MaxAttachmentBytes, 1_048_576, 50L * 1024 * 1024);
         if (files.Any(x => x.Length <= 0 || x.Length > maxBytes) || files.Sum(x => x.Length) > maxBytes) return BadRequest($"Attachments must be no more than {maxBytes / 1024 / 1024} MB combined.");
-        var saved = new List<ChatBrainAttachment>(); var writtenPaths = new List<string>();
+        foreach (var file in files)
+        {
+            var name = Path.GetFileName(file.FileName); var extension = Path.GetExtension(name);
+            if (string.IsNullOrWhiteSpace(name) || !AllowedExtensions.Contains(extension)) return BadRequest($"{name} is not a supported Chat Brain attachment.");
+            await using var source = file.OpenReadStream();
+            if (!await HasValidSignature(source, extension, cancellationToken)) return BadRequest($"{name} does not match its file type.");
+        }
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var saved = new List<ChatBrainAttachment>(); var writtenKeys = new List<string>();
         try
         {
-            Directory.CreateDirectory(ThreadDirectory(user, threadId));
             foreach (var file in files)
             {
                 var originalName = Path.GetFileName(file.FileName); var extension = Path.GetExtension(originalName);
-                if (string.IsNullOrWhiteSpace(originalName) || !AllowedExtensions.Contains(extension)) return BadRequest($"{originalName} is not a supported Chat Brain attachment.");
                 await using var source = file.OpenReadStream();
-                if (!await HasValidSignature(source, extension, cancellationToken)) return BadRequest($"{originalName} does not match its file type.");
-                source.Position = 0;
                 var storedName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
-                var path = AttachmentPath(user, threadId, storedName);
-                await using (var output = System.IO.File.Create(path)) await source.CopyToAsync(output, cancellationToken);
-                writtenPaths.Add(path);
+                var key = $"{threadId}/{storedName}";
+                await using var output = new MemoryStream();
+                await source.CopyToAsync(output, cancellationToken);
+                await _objects.PutAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), key, output.ToArray(), cancellationToken);
+                writtenKeys.Add(key);
                 saved.Add(new ChatBrainAttachment { ChatBrainThreadId = threadId, OriginalName = originalName[..Math.Min(260, originalName.Length)], StoredName = storedName, ContentType = NormalizeContentType(file.ContentType, extension), SizeBytes = file.Length, CreatedAtUtc = DateTime.UtcNow });
             }
             db.ChatBrainAttachments.AddRange(saved); thread.UpdatedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return Ok(saved.Select(ToAttachmentDto));
         }
         catch
         {
-            foreach (var path in writtenPaths) TryDelete(path);
+            if (transaction is null)
+            {
+                foreach (var attachment in saved) db.Entry(attachment).State = EntityState.Detached;
+                foreach (var key in writtenKeys) await _objects.DeleteAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), key, CancellationToken.None);
+            }
             throw;
         }
     }
@@ -156,11 +166,12 @@ public sealed class ChatBrainController(
         var attachment = await db.ChatBrainAttachments.AsNoTracking().Include(x => x.Thread)
             .FirstOrDefaultAsync(x => x.ChatBrainAttachmentId == attachmentId && x.Thread.TenantId == user.TenantId && x.Thread.UserId == user.UserId, cancellationToken);
         if (attachment is null) return NotFound();
-        var path = AttachmentPath(user, attachment.ChatBrainThreadId, attachment.StoredName); if (!System.IO.File.Exists(path)) return NotFound();
+        var bytes = await _objects.ReadAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), $"{attachment.ChatBrainThreadId}/{attachment.StoredName}", cancellationToken);
+        if (bytes is null) return NotFound();
         Response.Headers.Append("X-Content-Type-Options", "nosniff");
         Response.Headers.Append("Content-Security-Policy", "sandbox; default-src 'none'");
         Response.Headers.ContentDisposition = $"inline; filename*=UTF-8''{Uri.EscapeDataString(attachment.OriginalName)}";
-        return PhysicalFile(path, attachment.ContentType, enableRangeProcessing: true);
+        return File(bytes, attachment.ContentType, enableRangeProcessing: true);
     }
 
     [HttpPost("threads/{threadId:long}/responses")]
@@ -288,8 +299,9 @@ public sealed class ChatBrainController(
             foreach (var attachment in message.Attachments.Take(Math.Clamp(_options.MaxAttachments, 1, 10)))
             {
                 if (totalBytes + attachment.SizeBytes > maxBytes) continue;
-                var path = AttachmentPath(user, threadId, attachment.StoredName); if (!System.IO.File.Exists(path)) continue;
-                var bytes = await System.IO.File.ReadAllBytesAsync(path, cancellationToken); totalBytes += bytes.Length;
+                var bytes = await _objects.ReadAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), $"{threadId}/{attachment.StoredName}", cancellationToken);
+                if (bytes is null) continue;
+                totalBytes += bytes.Length;
                 files.Add(new ChatBrainGatewayAttachment(attachment.OriginalName, attachment.ContentType, bytes));
             }
             result.Add(new ChatBrainGatewayMessage(message.Role, message.Content, files));
@@ -300,8 +312,9 @@ public sealed class ChatBrainController(
     private async Task<ChatBrainAttachment> SaveGeneratedImage(TenantUser user, long threadId, long messageId, byte[] content, string contentType, int index, CancellationToken cancellationToken)
     {
         if (content.Length > Math.Clamp(_options.MaxAttachmentBytes, 1_048_576, 50L * 1024 * 1024)) throw new InvalidOperationException("The generated image exceeded the configured file limit.");
-        Directory.CreateDirectory(ThreadDirectory(user, threadId)); var extension = contentType == "image/webp" ? ".webp" : contentType == "image/jpeg" ? ".jpg" : ".png";
-        var storedName = $"{Guid.NewGuid():N}{extension}"; await System.IO.File.WriteAllBytesAsync(AttachmentPath(user, threadId, storedName), content, cancellationToken);
+        var extension = contentType == "image/webp" ? ".webp" : contentType == "image/jpeg" ? ".jpg" : ".png";
+        var storedName = $"{Guid.NewGuid():N}{extension}";
+        await _objects.PutAsync(DatabaseObjectStore.Brain(user.TenantId, user.UserId), $"{threadId}/{storedName}", content, cancellationToken);
         var attachment = new ChatBrainAttachment { ChatBrainThreadId = threadId, ChatBrainMessageId = messageId, OriginalName = $"chat-brain-image-{index}{extension}", StoredName = storedName, ContentType = contentType, SizeBytes = content.LongLength, IsGenerated = true, CreatedAtUtc = DateTime.UtcNow };
         db.ChatBrainAttachments.Add(attachment); await db.SaveChangesAsync(cancellationToken); return attachment;
     }
@@ -345,9 +358,6 @@ public sealed class ChatBrainController(
         return long.TryParse(id, out var userId) ? await db.TenantUsers.FirstOrDefaultAsync(x => x.UserId == userId && x.IsActive != false, cancellationToken) : null;
     }
     private Task<ChatBrainThread?> OwnedThread(TenantUser user, long threadId, CancellationToken cancellationToken) => db.ChatBrainThreads.FirstOrDefaultAsync(x => x.ChatBrainThreadId == threadId && x.TenantId == user.TenantId && x.UserId == user.UserId, cancellationToken);
-    private string ThreadDirectory(TenantUser user, long threadId) => Path.Combine(environment.ContentRootPath, "App_Data", "chat-brain", user.TenantId.ToString(), user.UserId.ToString(), threadId.ToString());
-    private string AttachmentPath(TenantUser user, long threadId, string storedName) => Path.Combine(ThreadDirectory(user, threadId), Path.GetFileName(storedName));
-    private static void TryDelete(string path) { try { if (System.IO.File.Exists(path)) System.IO.File.Delete(path); } catch { } }
 
     private static string NormalizeContentType(string contentType, string extension) => extension.ToLowerInvariant() switch
     {

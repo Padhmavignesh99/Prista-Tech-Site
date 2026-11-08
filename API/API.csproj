@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Presentation\Services\prista-harness-brand.js" LogicalName="PristaHarnessBrand.js" />
+    <EmbeddedResource Include="..\Angular\iot-ecommerce\public\nav-logo.svg" LogicalName="PristaHarnessLogo.svg" />
     <EmbeddedResource Include="Presentation\Mcp\action-reviews.json" LogicalName="PristaMcpActions.json" />
     <ProjectReference Include="..\API.Application\API.Application.csproj" />
     <ProjectReference Include="..\API.Infrastructure\API.Infrastructure.csproj" />

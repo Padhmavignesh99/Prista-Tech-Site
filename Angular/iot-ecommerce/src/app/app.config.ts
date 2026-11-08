@@ -1,4 +1,4 @@
-import { ApplicationConfig, isDevMode, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideAnimations } from '@angular/platform-browser/animations';
@@ -9,6 +9,7 @@ import { routes } from './app.routes';
 import { authInterceptor } from './core/auth.interceptor';
 import { networkInterceptor } from './core/network.interceptor';
 import { providePristaWebMcpTools } from './core/web-mcp.tools';
+import { DatabaseBrowserStorageService } from './core/database-browser-storage.service';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
@@ -21,6 +22,7 @@ export const appConfig: ApplicationConfig = {
       })
     ),
     provideHttpClient(withInterceptors([authInterceptor, networkInterceptor])),
+    provideAppInitializer(() => inject(DatabaseBrowserStorageService).initialize()),
     providePristaWebMcpTools(),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),

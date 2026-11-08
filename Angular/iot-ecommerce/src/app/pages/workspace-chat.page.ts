@@ -1,3 +1,4 @@
+import { applicationStorage } from '../core/application-storage';
 import { WorkspaceChatPhotoEditorComponent } from './workspace-chat/workspace-chat-photo-editor.component';
 import { WorkspaceChatReactionsComponent } from './workspace-chat/workspace-chat-reactions.component';
 import { WorkspaceChatMessageInfoComponent } from './workspace-chat/workspace-chat-message-info.component';
@@ -3432,16 +3433,18 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private encryptionDeviceSetup?: Promise<void>;
   private encryptionPreferenceLoad: Promise<void> = Promise.resolve();
   callTranscript: string[] = [];
+  private stopStorageRestore?: () => void;
 
   ngOnInit(): void {
+    this.stopStorageRestore = applicationStorage.onRestore(() => { this.loadConversationDrafts(); this.refreshOfflineCount(); });
     this.routedInfoPage.set(this.route.snapshot.data['mobileInfoPage'] === true);
     try {
-      this.darkMode.set(localStorage.getItem('workspace-chat-theme') === 'dark');
-      this.interfaceLanguage.set(localStorage.getItem('workspace-chat-language') || document.documentElement.lang || navigator.language || 'en-US');
-      this.chatLocked.set(Boolean(localStorage.getItem('workspace-chat-passcode-hash')));
-      this.highContrast.set(localStorage.getItem('workspace-chat-high-contrast') === 'true');
-      this.reducedMotion.set(localStorage.getItem('workspace-chat-reduced-motion') === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches);
-      this.fontScale.set(localStorage.getItem('workspace-chat-font-scale') || '1');
+      this.darkMode.set(applicationStorage.getItem('workspace-chat-theme') === 'dark');
+      this.interfaceLanguage.set(applicationStorage.getItem('workspace-chat-language') || document.documentElement.lang || navigator.language || 'en-US');
+      this.chatLocked.set(Boolean(applicationStorage.getItem('workspace-chat-passcode-hash')));
+      this.highContrast.set(applicationStorage.getItem('workspace-chat-high-contrast') === 'true');
+      this.reducedMotion.set(applicationStorage.getItem('workspace-chat-reduced-motion') === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+      this.fontScale.set(applicationStorage.getItem('workspace-chat-font-scale') || '1');
       document.documentElement.lang = this.interfaceLanguage();
     } catch { /* Personalization storage is optional in privacy-restricted browsers. */ }
     this.loadConversationDrafts();
@@ -3617,6 +3620,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopStorageRestore?.();
      this.discardGroupPhotoAdjustment();
     if (this.scheduledCallBoundaryTimer) clearTimeout(this.scheduledCallBoundaryTimer);
     const groupId = this.selectedGroup()?.groupId;
@@ -3669,7 +3673,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   @HostListener('document:visibilitychange')
   handleVisibilityChange(): void {
-    if (document.hidden) { try { if (localStorage.getItem('workspace-chat-passcode-hash')) this.chatLocked.set(true); } catch { /* Optional local lock. */ } }
+    if (document.hidden) { try { if (applicationStorage.getItem('workspace-chat-passcode-hash')) this.chatLocked.set(true); } catch { /* Optional local lock. */ } }
   }
 
   @HostListener('window:online')
@@ -4769,7 +4773,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (this.preference().isChatLocked) { this.updatePreference({ isChatLocked: false }); return; }
     await this.configureChatLock();
     try {
-      if (localStorage.getItem('workspace-chat-passcode-hash')) this.updatePreference({ isChatLocked: true });
+      if (applicationStorage.getItem('workspace-chat-passcode-hash')) this.updatePreference({ isChatLocked: true });
     } catch { /* configureChatLock has already shown the relevant error. */ }
   }
 
@@ -4842,7 +4846,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   toggleAppearance(): void {
     this.darkMode.update(value => !value);
-    try { localStorage.setItem('workspace-chat-theme', this.darkMode() ? 'dark' : 'light'); } catch { /* Optional persistence. */ }
+    try { applicationStorage.setItem('workspace-chat-theme', this.darkMode() ? 'dark' : 'light'); } catch { /* Optional persistence. */ }
   }
 
   configureAccessibility(): void {
@@ -4854,10 +4858,10 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.fontScale.set(String(size / 100)); this.highContrast.set(highContrast); this.reducedMotion.set(reducedMotion);
     try {
       document.documentElement.style.setProperty('--app-mobile-font-scale', this.fontScale());
-      localStorage.setItem('app-mobile-font-scale', this.fontScale());
-      localStorage.setItem('workspace-chat-font-scale', this.fontScale());
-      localStorage.setItem('workspace-chat-high-contrast', String(highContrast));
-      localStorage.setItem('workspace-chat-reduced-motion', String(reducedMotion));
+      applicationStorage.setItem('app-mobile-font-scale', this.fontScale());
+      applicationStorage.setItem('workspace-chat-font-scale', this.fontScale());
+      applicationStorage.setItem('workspace-chat-high-contrast', String(highContrast));
+      applicationStorage.setItem('workspace-chat-reduced-motion', String(reducedMotion));
     } catch { /* Accessibility preferences still apply for the current session. */ }
   }
 
@@ -4940,32 +4944,32 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   async configureChatLock(): Promise<void> {
-    let currentHash = ''; try { currentHash = localStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { this.toast.show('Local chat lock storage is unavailable in this browser.'); return; }
+    let currentHash = ''; try { currentHash = applicationStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { this.toast.show('Local chat lock storage is unavailable in this browser.'); return; }
     if (!currentHash) {
       const passcode = window.prompt('Create a chat passcode (4–32 characters)') || ''; if (passcode.length < 4 || passcode.length > 32) { if (passcode) this.toast.show('Use a passcode between 4 and 32 characters.'); return; }
       const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== passcode) { this.toast.show('The passcodes do not match.'); return; }
-      localStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(passcode)); this.unlockPasscode = ''; this.chatLocked.set(true); return;
+      applicationStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(passcode)); this.unlockPasscode = ''; this.chatLocked.set(true); return;
     }
     const action = window.prompt(`Chat lock: enter lock, change, biometric, or disable${this.biometricAvailable() ? '\nBiometric unlock is enrolled on this device.' : ''}`, 'lock')?.trim().toLowerCase(); if (!action) return;
     if (action === 'lock') { this.unlockPasscode = ''; this.unlockError.set(''); this.chatLocked.set(true); return; }
     if (action === 'biometric') { await this.enrollBiometricUnlock(); return; }
     if (action !== 'change' && action !== 'disable') { this.toast.show('Enter lock, change, biometric, or disable.'); return; }
     const existing = window.prompt('Enter the current chat passcode') || ''; if (await this.hashPasscode(existing) !== currentHash) { this.toast.show('Incorrect chat passcode.'); return; }
-    if (action === 'disable') { localStorage.removeItem('workspace-chat-passcode-hash'); localStorage.removeItem('workspace-chat-biometric-id'); this.biometricAvailable.set(false); this.chatLocked.set(false); return; }
+    if (action === 'disable') { applicationStorage.removeItem('workspace-chat-passcode-hash'); applicationStorage.removeItem('workspace-chat-biometric-id'); this.biometricAvailable.set(false); this.chatLocked.set(false); return; }
     const replacement = window.prompt('Enter a new passcode (4–32 characters)') || ''; if (replacement.length < 4 || replacement.length > 32) { this.toast.show('Use a passcode between 4 and 32 characters.'); return; }
     const confirmation = window.prompt('Confirm the new chat passcode') || ''; if (confirmation !== replacement) { this.toast.show('The passcodes do not match.'); return; }
-    localStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(replacement)); this.toast.show('Chat passcode updated.');
+    applicationStorage.setItem('workspace-chat-passcode-hash', await this.hashPasscode(replacement)); this.toast.show('Chat passcode updated.');
   }
 
   async unlockChat(): Promise<void> {
-    let expected = ''; try { expected = localStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { /* handled below */ }
+    let expected = ''; try { expected = applicationStorage.getItem('workspace-chat-passcode-hash') || ''; } catch { /* handled below */ }
     if (!expected) { this.chatLocked.set(false); return; }
     if (await this.hashPasscode(this.unlockPasscode) !== expected) { this.unlockError.set('Incorrect passcode.'); this.unlockPasscode = ''; return; }
     this.unlockPasscode = ''; this.unlockError.set(''); this.chatLocked.set(false);
   }
 
   async unlockWithBiometrics(): Promise<void> {
-    let credentialId = ''; try { credentialId = localStorage.getItem('workspace-chat-biometric-id') || ''; } catch { /* handled below */ }
+    let credentialId = ''; try { credentialId = applicationStorage.getItem('workspace-chat-biometric-id') || ''; } catch { /* handled below */ }
     if (!credentialId || !window.PublicKeyCredential) { this.biometricAvailable.set(false); this.unlockError.set('Biometric unlock is not enrolled on this device.'); return; }
     try {
       const credential = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: this.fromBase64Url(credentialId) }], userVerification: 'required', timeout: 60000 } });
@@ -4984,12 +4988,12 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
         timeout: 60000, attestation: 'none'
       } }) as PublicKeyCredential | null;
       if (!credential) return;
-      localStorage.setItem('workspace-chat-biometric-id', this.toBase64Url(credential.rawId)); this.biometricAvailable.set(true); this.toast.show('Biometric/device unlock is enabled for chat on this browser.');
+      applicationStorage.setItem('workspace-chat-biometric-id', this.toBase64Url(credential.rawId)); this.biometricAvailable.set(true); this.toast.show('Biometric/device unlock is enabled for chat on this browser.');
     } catch (error) { this.toast.show(error instanceof Error && error.name === 'NotAllowedError' ? 'Biometric enrollment was cancelled.' : 'Unable to enroll biometric/device unlock.'); }
   }
 
   private async refreshBiometricAvailability(): Promise<void> {
-    try { this.biometricAvailable.set(Boolean(localStorage.getItem('workspace-chat-biometric-id')) && window.isSecureContext && Boolean(window.PublicKeyCredential) && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+    try { this.biometricAvailable.set(Boolean(applicationStorage.getItem('workspace-chat-biometric-id')) && window.isSecureContext && Boolean(window.PublicKeyCredential) && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
     catch { this.biometricAvailable.set(false); }
   }
 
@@ -5006,7 +5010,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const choice = window.prompt(`Language and live-caption locale:\n${Object.entries(languages).map(([code, name]) => `${code} — ${name}`).join('\n')}`, this.interfaceLanguage())?.trim();
     if (!choice || !languages[choice]) { if (choice) this.toast.show('Choose one of the displayed language codes.'); return; }
     this.interfaceLanguage.set(choice); document.documentElement.lang = choice; document.documentElement.dir = choice === 'ar-SA' ? 'rtl' : 'ltr';
-    try { localStorage.setItem('workspace-chat-language', choice); } catch { /* Optional persistence. */ }
+    try { applicationStorage.setItem('workspace-chat-language', choice); } catch { /* Optional persistence. */ }
   }
 
   private playNotificationSound(): void {
@@ -6678,11 +6682,11 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   chooseQuickReply(): void {
     const defaults = ['Thanks for the update.', 'I will review this and follow up.', 'Approved — please proceed.', 'Could you share more details?', 'Let’s discuss this in a meeting.'];
-    let saved: string[] = []; try { saved = JSON.parse(localStorage.getItem('workspace-chat-quick-replies') || '[]'); } catch { saved = []; }
+    let saved: string[] = []; try { saved = JSON.parse(applicationStorage.getItem('workspace-chat-quick-replies') || '[]'); } catch { saved = []; }
     const replies = [...new Set([...saved.filter(item => typeof item === 'string'), ...defaults])].slice(0, 20);
     const choice = window.prompt(`Quick replies:\n${replies.map((reply, index) => `${index + 1}. ${reply}`).join('\n')}\n\nEnter a number, or type a new reply to save it.`)?.trim(); if (!choice) return;
     const index = Number(choice) - 1; const reply = Number.isInteger(index) && replies[index] ? replies[index] : choice; this.draft = reply;
-    if (!replies.includes(reply)) { try { localStorage.setItem('workspace-chat-quick-replies', JSON.stringify([reply, ...saved].slice(0, 15))); } catch { /* Optional persistence. */ } }
+    if (!replies.includes(reply)) { try { applicationStorage.setItem('workspace-chat-quick-replies', JSON.stringify([reply, ...saved].slice(0, 15))); } catch { /* Optional persistence. */ } }
     this.composerToolsOpen.set(false);
   }
 
@@ -7050,7 +7054,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private loadConversationDrafts(): void {
     try {
-      const value = JSON.parse(localStorage.getItem('workspace-chat-conversation-drafts-v1') || '{}') as Record<string, ConversationDraft>;
+      const value = JSON.parse(applicationStorage.getItem('workspace-chat-conversation-drafts-v1') || '{}') as Record<string, ConversationDraft>;
       const drafts: Record<number, ConversationDraft> = {};
       Object.entries(value || {}).forEach(([key, draft]) => {
         const groupId = Number(key);
@@ -7067,7 +7071,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const next = { ...this.conversationDrafts() };
     if (!draft.body.trim() && !draft.replyToMessageId && !draft.attachmentIds.length) delete next[groupId]; else next[groupId] = draft;
     this.conversationDrafts.set(next);
-    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(next)); } catch { /* Draft autosave is best effort in restricted browsers. */ }
+    try { applicationStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(next)); } catch { /* Draft autosave is best effort in restricted browsers. */ }
   }
 
   private restoreConversationDraft(groupId: number): void {
@@ -7322,14 +7326,14 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private readOfflineOutbox(): OfflineChatMessage[] {
     try {
-      const parsed = JSON.parse(localStorage.getItem('workspace-chat-offline-outbox') || '[]');
+      const parsed = JSON.parse(applicationStorage.getItem('workspace-chat-offline-outbox') || '[]');
       return Array.isArray(parsed) ? parsed.filter(item => typeof item?.clientMessageId === 'string' && Number.isInteger(item?.groupId) && typeof item?.body === 'string') : [];
     } catch { return []; }
   }
 
   private writeOfflineOutbox(messages: OfflineChatMessage[]): void {
     const retained = messages.slice(-100);
-    try { localStorage.setItem('workspace-chat-offline-outbox', JSON.stringify(retained)); } catch { this.toast.show('This browser could not save the offline message. Copy it before leaving this page.'); }
+    try { applicationStorage.setItem('workspace-chat-offline-outbox', JSON.stringify(retained)); } catch { this.toast.show('This browser could not save the offline message. Copy it before leaving this page.'); }
     this.refreshOfflineCount();
   }
 
@@ -7362,7 +7366,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     await this.putOfflineAttachment(item); this.offlineAttachments.update(items => [...items.filter(existing => existing.id !== item.id), item]);
     const groupDraft = this.conversationDrafts()[item.groupId] || { body: '', cursorPosition: 0, attachmentIds: [], updatedAtUtc: item.queuedAtUtc };
     this.conversationDrafts.update(items => ({ ...items, [item.groupId]: { ...groupDraft, attachmentIds: [...new Set([...groupDraft.attachmentIds, item.id])], updatedAtUtc: new Date().toISOString() } }));
-    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
+    try { applicationStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
     this.refreshOfflineCount();
   }
 
@@ -7420,7 +7424,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     try { const db = await this.openOfflineAttachmentDb(); await new Promise<void>((resolve, reject) => { const request = db.transaction('attachments', 'readwrite').objectStore('attachments').delete(id); request.onsuccess = () => resolve(); request.onerror = () => reject(request.error); }); } catch { /* keep UI usable */ }
     this.offlineAttachments.update(items => items.filter(item => item.id !== id));
     this.conversationDrafts.update(items => Object.fromEntries(Object.entries(items).flatMap(([groupId, draft]) => { const updated = { ...draft, attachmentIds: draft.attachmentIds.filter(value => value !== id) }; return updated.body.trim() || updated.replyToMessageId || updated.attachmentIds.length ? [[groupId, updated]] : []; })) as Record<number, ConversationDraft>);
-    try { localStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
+    try { applicationStorage.setItem('workspace-chat-conversation-drafts-v1', JSON.stringify(this.conversationDrafts())); } catch { /* optional */ }
     this.refreshOfflineCount();
   }
 

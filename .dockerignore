@@ -1,9 +1,0 @@
-**/bin
-**/obj
-**/node_modules
-**/.angular
-**/dist
-.git
-.vs
-Screen Design
-*.user

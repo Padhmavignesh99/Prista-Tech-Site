@@ -12,7 +12,7 @@ namespace API.Services;
 /// <summary>Trusted local development only: processes share the host OS account.</summary>
 public sealed partial class LocalHarnessRuntimeProvider(
     IOptions<HarnessOptions> options, IWebHostEnvironment environment,
-    ILogger<LocalHarnessRuntimeProvider> logger, TimeProvider? timeProvider = null,
+    ILogger<LocalHarnessRuntimeProvider> logger, HarnessStateStore stateStore, TimeProvider? timeProvider = null,
     McpRuntimeCredentials? mcpCredentials = null, IOptions<PristaMcpOptions>? mcpOptions = null) : BackgroundService, IHarnessRuntimeProvider
 {
     private sealed class Runtime : IDisposable
@@ -28,12 +28,13 @@ public sealed partial class LocalHarnessRuntimeProvider(
         public HarnessAccess? McpAccess;
         public string? AccessToken;
         public Action? RevokeMcp;
+        public bool Restored;
         public void Dispose()
         {
             RevokeMcp?.Invoke();
             Connection?.Client.Dispose();
             Connection = null;
-            try { if (Process is { HasExited: false }) Process.Kill(entireProcessTree: true); }
+            try { if (Process is { HasExited: false }) { Process.Kill(entireProcessTree: true); Process.WaitForExit(10_000); } }
             catch (InvalidOperationException) { }
             Process?.Dispose();
             Process = null;
@@ -47,7 +48,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
 
     public HarnessRuntimeStatus Status(HarnessOwner owner)
     {
-        if (!_options.Enabled) return new("unavailable", "DeepSeek Harness is disabled.");
+        if (!_options.Enabled) return new("unavailable", "PristaTech Harness is disabled.");
         if (!File.Exists(ScriptPath)) return new("unavailable", "Install the local Harness runtime: run tools/setup-harness.ps1.");
         if (!_runtimes.TryGetValue(owner, out var runtime)) return new("stopped");
         if (runtime.State == "ready" && runtime.Process is not { HasExited: false })
@@ -56,6 +57,19 @@ public sealed partial class LocalHarnessRuntimeProvider(
     }
 
     private string ScriptPath => Path.GetFullPath(_options.RuntimeScript, environment.ContentRootPath);
+    private string UserRoot(HarnessOwner owner) => Path.Combine(Path.GetFullPath(_options.DataDirectory, environment.ContentRootPath),
+        owner.TenantId.ToString(), owner.UserId.ToString());
+
+    public async Task PersistAsync(HarnessOwner owner, CancellationToken cancellationToken)
+    {
+        if (!_runtimes.TryGetValue(owner, out var runtime)) return;
+        await runtime.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (runtime.Restored) await stateStore.SaveAsync(owner, UserRoot(owner), cancellationToken);
+        }
+        finally { runtime.Gate.Release(); }
+    }
 
     public async Task ConfigureApplicationMcpAsync(HarnessOwner owner, long loginSessionId, DateTime expiresAtUtc, string accessToken, CancellationToken cancellationToken)
     {
@@ -97,7 +111,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
     public async Task<HarnessRuntimeConnection> StartAsync(HarnessOwner owner, CancellationToken cancellationToken)
     {
         if (owner.TenantId <= 0 || owner.UserId <= 0) throw new InvalidOperationException("Invalid Harness owner.");
-        if (!_options.Enabled) throw new InvalidOperationException("DeepSeek Harness is disabled.");
+        if (!_options.Enabled) throw new InvalidOperationException("PristaTech Harness is disabled.");
         if (!File.Exists(ScriptPath)) throw new InvalidOperationException("Install the local Harness runtime: run tools/setup-harness.ps1.");
         var runtime = _runtimes.GetOrAdd(owner, _ => new Runtime());
         await runtime.Gate.WaitAsync(cancellationToken);
@@ -105,7 +119,10 @@ public sealed partial class LocalHarnessRuntimeProvider(
         {
             runtime.LastUsed = Now;
             if (runtime.Connection is not null && runtime.Process is { HasExited: false }) return runtime.Connection;
+            if (runtime.Restored) await stateStore.SaveAsync(owner, UserRoot(owner), cancellationToken);
             runtime.Dispose();
+            await stateStore.RestoreAsync(owner, UserRoot(owner), cancellationToken);
+            runtime.Restored = true;
             runtime.State = "starting";
             runtime.Error = null;
             await _launchGate.WaitAsync(cancellationToken);
@@ -221,20 +238,32 @@ public sealed partial class LocalHarnessRuntimeProvider(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         StoppingToken = stoppingToken;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            foreach (var (owner, runtime) in _runtimes)
+            {
+                if (runtime.Process is not { HasExited: false }) continue;
+                try { await PersistAsync(owner, stoppingToken); }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                { logger.LogError(exception, "Harness database persistence failed for tenant {TenantId}, user {UserId}.", owner.TenantId, owner.UserId); }
+            }
             await StopIdleAsync(stoppingToken);
+        }
     }
 
     public async Task StopIdleAsync(CancellationToken cancellationToken)
     {
-        foreach (var runtime in _runtimes.Values)
+        foreach (var (owner, runtime) in _runtimes)
         {
             await runtime.Gate.WaitAsync(cancellationToken);
             try
             {
                 if (runtime.ActiveRequests != 0 || runtime.LastUsed >= Now.AddMinutes(-Math.Max(1, _options.IdleMinutes))) continue;
-                runtime.Dispose(); runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null;
+                runtime.Dispose();
+                if (runtime.Restored) await stateStore.SaveAsync(owner, UserRoot(owner), cancellationToken);
+                runtime.Restored = false;
+                runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null;
             }
             finally { runtime.Gate.Release(); }
         }
@@ -244,14 +273,20 @@ public sealed partial class LocalHarnessRuntimeProvider(
     {
         if (!_runtimes.TryGetValue(owner, out var runtime)) return;
         await runtime.Gate.WaitAsync(cancellationToken);
-        try { runtime.Dispose(); runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null; }
+        try
+        {
+            runtime.Dispose();
+            if (runtime.Restored) await stateStore.SaveAsync(owner, UserRoot(owner), cancellationToken);
+            runtime.Restored = false;
+            runtime.AccessToken = null; runtime.McpAccess = null; runtime.State = "stopped"; runtime.Error = null;
+        }
         finally { runtime.Gate.Release(); }
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        foreach (var runtime in _runtimes.Values) runtime.Dispose();
+        foreach (var owner in _runtimes.Keys) await StopAsync(owner, cancellationToken);
     }
 
     [GeneratedRegex("https?://[^\\s\\u001b]+\\?token=[A-Za-z0-9_%.-]+")]

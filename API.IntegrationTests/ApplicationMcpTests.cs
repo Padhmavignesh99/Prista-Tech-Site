@@ -199,7 +199,7 @@ public sealed class ApplicationMcpTests
         });
         var credentials = host.App.Services.GetRequiredService<McpRuntimeCredentials>();
         using var provider = new LocalHarnessRuntimeProvider(options, host.App.Environment, NullLogger<LocalHarnessRuntimeProvider>.Instance,
-            TimeProvider.System, credentials, host.App.Services.GetRequiredService<IOptions<PristaMcpOptions>>());
+            new HarnessStateStore(host.App.Services.GetRequiredService<IServiceScopeFactory>()), TimeProvider.System, credentials, host.App.Services.GetRequiredService<IOptions<PristaMcpOptions>>());
         var owner = new HarnessOwner(2, 2);
         await provider.ConfigureApplicationMcpAsync(owner, 22, DateTime.UtcNow.AddMinutes(30), host.UserToken, default);
         try
