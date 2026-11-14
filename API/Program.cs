@@ -48,6 +48,7 @@ if (app.Environment.IsDevelopment() || migrateOnly)
             // PostgreSQL database, create the current provider-specific model;
             // an existing restored database is left intact.
             await db.Database.EnsureCreatedAsync();
+            await PurchasedAppSchema.EnsurePostgreSqlAsync(db);
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "CountryName" character varying(120) NOT NULL DEFAULT '';
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "StateName" character varying(120) NOT NULL DEFAULT '';

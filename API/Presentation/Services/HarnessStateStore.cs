@@ -85,7 +85,7 @@ public sealed class HarnessStateStore(IServiceScopeFactory scopes)
                     // Non-persisted dependency caches can keep parent directories alive.
                     if (!Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path);
                 }
-                else File.Delete(path);
+                else DeleteManagedFile(path);
             }
             foreach (var item in objects.Where(x => x.Key != Initialized).OrderBy(x => x.Key.Length))
             {
@@ -97,7 +97,7 @@ public sealed class HarnessStateStore(IServiceScopeFactory scopes)
                     ?? throw new IOException("A Harness database object disappeared during restore.");
                 if (Convert.ToHexString(SHA256.HashData(bytes)) != item.ContentHash)
                     throw new IOException("A Harness database object failed its integrity check.");
-                await File.WriteAllBytesAsync(path, bytes, cancellationToken);
+                await RestoreFileAsync(path, bytes, item.ContentHash, cancellationToken);
             }
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         }
@@ -148,6 +148,48 @@ public sealed class HarnessStateStore(IServiceScopeFactory scopes)
     }
 
     private static string Key(string root, string file) => Path.GetRelativePath(root, file).Replace('\\', '/');
+
+    private static async Task RestoreFileAsync(string path, byte[] bytes, string contentHash, CancellationToken cancellationToken)
+    {
+        // Harness publishes immutable attachments as read-only files. Do not rewrite
+        // matching objects, or change their permissions just to launch a workspace.
+        FileAttributes? attributes = null;
+        if (File.Exists(path))
+        {
+            attributes = File.GetAttributes(path);
+            await using var input = File.OpenRead(path);
+            if (Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken)) == contentHash) return;
+        }
+
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (attributes.HasValue && (attributes.Value & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(path, attributes.Value & ~FileAttributes.ReadOnly);
+            // Publish only a complete, integrity-checked database copy.
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            if (attributes.HasValue && File.Exists(path)) File.SetAttributes(path, attributes.Value);
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    private static void DeleteManagedFile(string path)
+    {
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReadOnly) != 0)
+            File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+        try { File.Delete(path); }
+        catch
+        {
+            if (File.Exists(path)) File.SetAttributes(path, attributes);
+            throw;
+        }
+    }
 
     private static string Resolve(string root, string key)
     {

@@ -1,6 +1,6 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, from, of, switchMap, throwError } from 'rxjs';
+import { catchError, filter, from, of, switchMap, take, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { Capacitor } from '@capacitor/core';
 import { appConfigValues } from './config';
@@ -27,14 +27,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (nativeClient) headers['X-Prista-Client'] = 'capacitor';
-  if (xsrfToken && unsafeRequest) headers['X-XSRF-TOKEN'] = xsrfToken;
 
   const send = (requestToken = '') => next(req.clone({
     withCredentials: true,
-    setHeaders: requestToken ? { ...headers, 'X-XSRF-TOKEN': requestToken } : headers
+    setHeaders: requestToken && unsafeRequest ? { ...headers, 'X-XSRF-TOKEN': requestToken } : headers
   }));
 
-  if (!nativeClient && unsafeRequest && !xsrfToken && typeof window !== 'undefined') {
+  const needsXsrf = !nativeClient && unsafeRequest && !xsrfToken && typeof window !== 'undefined';
+  const outbound = needsXsrf ? (() => {
     // An existing cookie-authenticated session can load before its readable
     // request token has been refreshed. Complete one safe authenticated call,
     // then send the original mutation with the newly issued XSRF header.
@@ -46,9 +46,20 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       catchError(() => of(null)),
       switchMap(() => send(readXsrfToken()))
     );
-  }
+  })() : send(xsrfToken);
 
-  return send().pipe(catchError((error) => {
+  return outbound.pipe(catchError((error) => {
+    if (!nativeClient && unsafeRequest && Number(error?.status) === 400 &&
+        error?.error?.type === 'https://pristatech.example/problems/invalid-antiforgery-token') {
+      // This explicit rejection occurs before the endpoint runs. Refresh the
+      // token for the current cookie identity and retry exactly once.
+      return next(new HttpRequest('GET', `${appConfigValues.apiBaseUrl}/auth/session`, {
+        withCredentials: true, headers: req.headers.delete('X-XSRF-TOKEN')
+      })).pipe(
+        filter(event => event instanceof HttpResponse), take(1),
+        switchMap(() => send(readXsrfToken()))
+      );
+    }
     const isUnauthorized = Number(error?.status) === 401;
     const isRefreshRequest = req.url.includes('/auth/refresh');
     const isCredentialRequest = /\/auth\/(login|register|google|twofactor\/verify|forgot-password|reset-password)/.test(req.url);

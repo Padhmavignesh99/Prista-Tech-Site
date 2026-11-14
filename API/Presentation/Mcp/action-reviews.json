@@ -1322,5 +1322,11 @@
   "WorkspaceChat.Vote": {
     "module": "workspace",
     "excludedReason": null
-  }
+  },
+  "Harness.ApplicationConnection": { "module": "software", "excludedReason": "Browser-only application connection diagnostics and credential renewal." },
+  "Harness.Warmup": { "module": "software", "excludedReason": "Browser-only runtime warmup and credential configuration." },
+  "SoftwareAppConnections.Read": { "module": "software", "excludedReason": "Browser-only purchased-app connection management." },
+  "SoftwareAppConnections.Open": { "module": "software", "excludedReason": "Browser-only SSO ticket exchange; credentials must not enter MCP results." },
+  "SoftwareAppConnections.Consume": { "module": "software", "excludedReason": "Authenticated connector backchannel and one-time credential consumption." }
+  ,"SoftwareAppConnections.Inspect": { "module": "software", "excludedReason": "Authenticated connector backchannel for reviewing a user-approved account link." }
 }

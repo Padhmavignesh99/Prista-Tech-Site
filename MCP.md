@@ -1,5 +1,30 @@
 # Application MCP and Chat Brain
 
+## Purchased Maintenance account setup
+
+The first purchased-app adapter connects product **5 (Maintance)** to the separate Maintenance application. It supports `ensure_account` only; conversion and Maintenance CRUD operations are not advertised or executed.
+
+Run `tools/setup-maintenance-connector.ps1` once to install a fresh shared connector credential in both APIs' development user-secret stores. Pass `-MaintenanceRoot` if the separate project is not at `D:/AI/CodeX/Maintenance-Management-System-main/Maintenance-Management-System-main`. Re-running this command rotates the credential; restart both APIs together afterwards. No secrets are stored in source or passed through the model.
+
+1. Start one Maintenance API instance using `dotnet run --project <MaintenanceRoot>/maintsys-api/MMS.API/MMS.API.csproj --launch-profile http` (port 5000). Its startup applies the additive external-identity/membership/receipt migration.
+2. Start one PristaTech API instance on port 5200. Its development PostgreSQL schema update adds connection/ticket tables; SQL Server uses `AddPurchasedAppConnections`. Production uses the existing controlled migration process.
+3. Start the PristaTech frontend on 4200 and Maintenance frontend on 4600, using their development configurations. Do not leave extra verification API instances running on these ports.
+4. Sign in to PristaTech with a current individual or group-assigned Maintenance license. Ask: **Connect my purchased Maintenance app and create my account.** For group licenses, select the correct group context when asked.
+
+The model calls `list_purchased_apps`, `inspect_app_action`, `execute_app_action` and `get_app_execution`. The input to `ensure_account` is `{}`; email, tenant, license context and user identity come from the authenticated session. Files, passwords and another person's identity are rejected.
+
+New users receive a passwordless SSO account with the standard Maintenance User role. Existing email matches return an owned PristaTech connection page. The user signs into Maintenance there and explicitly approves linking; the existing password, account roles and legacy tenant remain intact. Group workspaces have separate tenant mappings, so linking a personal account never shares its old workspace with group members. SSO sessions use their mapped tenant and standard User permissions, and must be renewed by reopening through PristaTech rather than an independent long-lived Maintenance refresh grant.
+
+Tickets are random, hashed at rest, single-use, five-minute credentials bound to the login session, user, app, context, purpose and execution ID. The backchannel rechecks session and entitlement at consumption. Browser tickets travel only in the handoff URL fragment and component memory, and never appear in model results. MCP receives only the owned connection-page URL.
+
+The connector-specific `/api/v1/integrations/prista/health` endpoint authenticates the backchannel and checks database connectivity. It does not make account setup depend on unrelated blob/Redis features. Connection diagnostics distinguish a missing adapter/credential from an unavailable app. Chat Brain reports PristaTech MCP initialization and purchased-tool discovery separately from Harness UI readiness.
+
+Execution IDs are reserved before dispatch. Retries of the same ID return the recorded outcome. After an uncertain result, `get_app_execution` reads Maintenance's committed receipt without sending account creation again. Receipt identity and context must match before PristaTech confirms success.
+
+Production configuration uses the same `PurchasedApps` connector settings and `PristaIntegration` settings through deployment secrets. Use HTTPS for non-loopback origins and a unique credential per app connector. Configure the Maintenance integration before enabling the PristaTech connector. Existing users are never linked by database migration.
+
+Maintenance-side sources are under `maintsys-api/MMS.API/Integrations`, `maintsys-api/MMS.API/Controllers/PristaIntegrationController.cs`, `maintsys-api/MMS.Infrastructure/Identity/PristaConnections.cs`, and the `prista/connect` frontend route. Its relational integration tests run with `dotnet test <MaintenanceRoot>/maintsys-api/MMS.IntegrationTests/MMS.IntegrationTests.csproj`; they use an isolated SQLite database and ephemeral HTTP ports.
+
 Chat Brain automatically connects its embedded DeepSeek Harness to the application's authenticated MCP endpoint. Explicit requests execute with the signed-in user's existing permissions and tenant/ownership checks. Action progress and results appear in the Harness conversation.
 
 ## Run locally
@@ -26,7 +51,7 @@ The model provider still needs its usual Harness account/model configuration. MC
 
 `InternalApiBaseUrl` is a trusted, server-configured API origin, never a client/model argument. Use HTTPS for a remote origin; HTTP is permitted only for loopback. In production, configure the API's HTTPS origin so HTTPS redirection does not interrupt internal dispatch. For environment configuration use `ApplicationMcp__InternalApiBaseUrl` and the other corresponding keys. Setting `Enabled` to `false` disables the endpoint and new Harness connections; restart existing Harness runtimes after changing enablement.
 
-Harness receives an application-owned `prista-mcp.patch.yml` overlay below its tenant/user data directory. User profiles, settings, and sessions are preserved. The overlay contains an opaque MCP-only credential; the original login JWT remains in API memory. Credentials are checked against the login session on every MCP request, expire with that session's token, and are revoked when the runtime stops or the API restarts. After renewing an expired application login, reopen/restart Chat Brain to reconnect.
+Harness receives an application-owned `prista-mcp.patch.yml` overlay below its tenant/user data directory. User profiles, settings, and sessions are preserved. The overlay contains an opaque MCP-only credential; the original login JWT remains in API memory. Credentials are checked against the login session on every MCP request and are revoked when the runtime stops or the API restarts. Within the same login session, token renewal updates the existing opaque credential in memory, so the running MCP client keeps its headers and tools. Chat Brain polls connection state and renews the backing access grant through its normal authenticated requests. A different login session requires a new grant; use **Reconnect apps** if tool synchronization has not resumed. The UI does not report an application connection as ready solely because Harness itself loaded.
 
 ## External clients
 

@@ -19,7 +19,11 @@ public sealed class ApplicationMcpTools(ApplicationActionRegistry registry, Appl
         "Stop dependent steps after any failed, cancelled or indeterminate execution. " +
         "Report completion only when status is completed. Explain partial changes and never imply rollback. " +
         "When an outcome is indeterminate, inspect current state and never automatically repeat the write. " +
-        "Use application tools for application work; do not use shell commands, direct database access or source editing to bypass them.";
+        "Use application tools for application work; do not use shell commands, direct database access or source editing to bypass them. " +
+        "For tasks inside purchased software, use list_purchased_apps, inspect_app_action, execute_app_action and get_app_execution. " +
+        "A storefront launch link does not execute an app task. Only advertised purchased-app actions are supported; do not fabricate converter or Maintenance CRUD capabilities. " +
+        "Maintenance account setup uses PristaTech SSO. Never generate a password or call the storefront registration endpoint for this purpose. " +
+        "Present a requires_user_action connection link to the user; existing accounts require authenticated link approval.";
 
     [McpServerTool(Name = "discover_actions", ReadOnly = true), Description("Find permitted application actions by module and optional search terms. Returns names and descriptions; use inspect_action for exact inputs.")]
     public async Task<object> DiscoverActions(string? module = null, string? search = null)

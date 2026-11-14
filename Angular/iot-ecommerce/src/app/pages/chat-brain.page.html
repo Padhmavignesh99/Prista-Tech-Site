@@ -5,6 +5,11 @@
       <img class="harness-logo" src="/nav-logo.svg" alt="PristaTech logo" width="24" height="24" />
       <div><strong>Chat Brain</strong><span>PristaTech Harness</span></div>
     </div>
+    <span class="application-connection" role="status" [attr.data-state]="applicationConnection().state">{{ applicationConnection().message }}</span>
+    @if (frameUrl() && applicationConnection().state !== 'connected') {
+      <button type="button" (click)="checkConnection()" [disabled]="launching()">Check connection</button>
+      <button type="button" (click)="launch(true)" [disabled]="launching()" title="Reconnect application tools while preserving saved sessions">Reconnect apps</button>
+    }
     <button type="button" (click)="launch(true)" [disabled]="launching()" title="Restart Harness without deleting your sessions">Restart</button>
   </header>
   @if (frameUrl(); as url) {
@@ -18,7 +23,7 @@
       } @else {
         <h1>{{ needsLogin() ? 'Sign in to Chat Brain' : 'Harness is unavailable' }}</h1>
         <p role="alert">{{ error() }}</p>
-        @if (needsLogin()) { <a routerLink="/login">Sign in</a> }
+        @if (needsLogin()) { <a routerLink="/login" [queryParams]="{ returnUrl: '/chat-brain' }">Sign in</a> }
         @else { <button type="button" (click)="launch()">Retry</button> }
       }
     </div>

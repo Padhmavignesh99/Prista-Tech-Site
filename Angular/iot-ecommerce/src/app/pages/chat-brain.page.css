@@ -7,6 +7,9 @@
 .harness-logo { display: block; flex-shrink: 0; object-fit: contain; border-radius: 4px; }
 .account-link { color: #444; text-decoration: none; }
 .harness-toolbar button { margin-left: auto; }
+.application-connection { font-size: 11px; color: #555; max-width: 280px; }
+.application-connection[data-state="connected"] { color: #166534; }
+.application-connection[data-state="reauth_required"], .application-connection[data-state="prista_unavailable"], .application-connection[data-state="configuration_error"] { color: #9a3412; }
 .harness-shell button { width: auto; padding: 5px 12px; border: 1px solid #d7d7d7 !important; border-radius: 6px; color: #333 !important; background: #fff !important; box-shadow: none; font-size: 12px; }
 .harness-shell button:hover { background: #eee !important; }
 .harness-shell button:disabled { opacity: .5; cursor: wait; }

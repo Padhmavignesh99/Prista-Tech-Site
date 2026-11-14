@@ -1,12 +1,16 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Security.Claims;
+using System.Text.Json;
+using API.Controllers;
 using API.Data;
 using API.Models;
 using API.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -18,6 +22,42 @@ namespace API.IntegrationTests;
 
 public class HarnessTests
 {
+    [Fact]
+    public async Task Warmup_requires_an_active_owner_and_never_issues_a_browser_ticket()
+    {
+        await using var services = StorageServices();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.TenantUsers.Add(new TenantUser { UserId = 4, TenantId = 2, FirstName = "Test", DisplayName = "Test", UserName = "warm@example.test", IsActive = true });
+        db.LoginActivities.Add(new LoginActivity { LoginActivityId = 12, UserId = 4 });
+        await db.SaveChangesAsync();
+        var provider = new FakeRuntime(new Uri("http://127.0.0.1:1"));
+        var options = Options.Create(new HarnessOptions { GatewayUrl = $"http://localhost:{FreePort()}" });
+        var access = new HarnessAccessStore(TimeProvider.System);
+        var gateway = new HarnessGateway(provider, access, services.GetRequiredService<IServiceScopeFactory>(), options, NullLogger<HarnessGateway>.Instance);
+        await gateway.StartAsync(default);
+        try
+        {
+            var controller = new HarnessController(provider, access, gateway, db, options)
+            {
+                ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+            };
+            Assert.IsType<UnauthorizedResult>(await controller.Warmup(default));
+            controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim(ClaimTypes.NameIdentifier, "4"), new Claim("sessionId", "12"),
+                new Claim("exp", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString())], "test"));
+            var response = Assert.IsType<OkObjectResult>(await controller.Warmup(default));
+            var json = JsonSerializer.SerializeToElement(response.Value);
+            Assert.Equal("ready", json.GetProperty("state").GetString());
+            Assert.False(json.TryGetProperty("entryUrl", out _));
+            Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+            db.LoginActivities.Single().IsRevoked = true;
+            await db.SaveChangesAsync();
+            Assert.IsType<UnauthorizedResult>(await controller.Warmup(default));
+        }
+        finally { await gateway.StopAsync(default); }
+    }
+
     [Fact]
     public void Bootstrap_tickets_are_single_use_scoped_expiring_and_revocable()
     {
@@ -227,10 +267,16 @@ public class HarnessTests
             await VerifyOfficialGateway(provider, runtime, options);
             var marker = Path.Combine(dataRoot, "1", "1", "workspace", "persistence.txt");
             await File.WriteAllTextAsync(marker, "preserved");
+            var attachment = Path.Combine(dataRoot, "1", "1", "home", "attachments", "v1", "objects", "ab", "readonly-object");
+            Directory.CreateDirectory(Path.GetDirectoryName(attachment)!);
+            await File.WriteAllBytesAsync(attachment, [0, 255, 42]);
+            File.SetAttributes(attachment, File.GetAttributes(attachment) | FileAttributes.ReadOnly);
             await provider.StopAsync(new(1, 1), default);
             File.Delete(marker);
             var restarted = await provider.StartAsync(new(1, 1), default);
             Assert.Equal("preserved", await File.ReadAllTextAsync(marker));
+            Assert.Equal(new byte[] { 0, 255, 42 }, await File.ReadAllBytesAsync(attachment));
+            Assert.True((File.GetAttributes(attachment) & FileAttributes.ReadOnly) != 0);
             Assert.Equal(runtime.Id, restarted.Id);
             Assert.Equal(HttpStatusCode.OK, (await restarted.Client.GetAsync(restarted.Address)).StatusCode);
             clock.Advance(TimeSpan.FromMinutes(31));

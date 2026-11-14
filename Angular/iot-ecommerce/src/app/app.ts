@@ -19,6 +19,7 @@ import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { NativePushService } from './core/native-push.service';
 import { CmsRegionHostComponent } from './shared/cms-region-host.component';
+import { HarnessWarmupService } from './core/harness-warmup.service';
 
 @Component({
   selector: 'app-root',
@@ -110,10 +111,17 @@ export class App implements OnDestroy {
     readonly cart: CartService,
     readonly notifications: NotificationsService,
     readonly nativePush: NativePushService,
+    private readonly harnessWarmup: HarnessWarmupService,
     private readonly router: Router,
     @Inject(DOCUMENT) private readonly document: Document,
     @Inject(PLATFORM_ID) platformId: object
   ) {
+    effect((onCleanup) => {
+      const authenticated = this.auth.isAuthenticated();
+      const userId = this.auth.currentUserId();
+      if (isPlatformBrowser(platformId) && authenticated && userId > 0)
+        onCleanup(this.harnessWarmup.keepWarm());
+    });
     if (typeof window !== 'undefined' && window.history.scrollRestoration) {
       window.history.scrollRestoration = 'manual';
     }

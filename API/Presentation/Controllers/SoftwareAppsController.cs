@@ -12,7 +12,7 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SoftwareAppsController(AppDbContext db, ITokenService tokenService) : ControllerBase
+public class SoftwareAppsController(AppDbContext db, ITokenService tokenService, SoftwareEntitlementService? entitlements = null) : ControllerBase
 {
     private long? ResolveUserId()
     {
@@ -651,121 +651,11 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService)
             return Unauthorized();
         }
 
-        var tenantId = await ResolveTenantIdAsync(userId);
-        var now = DateTime.UtcNow;
-
-        var user = await db.TenantUsers
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.UserId == userId.Value);
-        if (user is null)
-        {
-            return Unauthorized();
-        }
-
-        var tenantUser = await db.TenantUsers
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.UserId == userId.Value && x.TenantId == tenantId);
-        if (tenantUser is null)
-        {
-            return Unauthorized();
-        }
-
-        var normalizedEmail = (tenantUser.UserName ?? user.UserName ?? string.Empty).Trim().ToLowerInvariant();
-        var hasAssignedLicense = false;
-
-        var requestedGroupId = groupId.GetValueOrDefault();
-        if (requestedGroupId > 0)
-        {
-            var requestedGroup = await db.OrganizationGroups
-                .AsNoTracking()
-                .FirstOrDefaultAsync(g =>
-                    g.OrganizationGroupId == requestedGroupId &&
-                    g.IsActive != false);
-            if (requestedGroup is null)
-            {
-                return NotFound("Group not found.");
-            }
-
-            var canAccessRequestedGroup =
-                requestedGroup.CreatedByUserId == tenantUser.UserId ||
-                requestedGroup.OwnerUserId == tenantUser.UserId ||
-                await db.OrganizationGroupMembers
-                    .AsNoTracking()
-                    .AnyAsync(m =>
-                        m.OrganizationGroupId == requestedGroupId &&
-                        m.TenantUserId == tenantUser.UserId &&
-                        m.IsActive != false);
-
-            if (!canAccessRequestedGroup)
-            {
-                return Forbid();
-            }
-
-            hasAssignedLicense = await db.AssignLicenses
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.Subscription != null &&
-                    x.Subscription.ProductId == softwareAppId &&
-                    x.Subscription.TenantId == requestedGroup.TenantId &&
-                    x.Subscription.IsActive != false &&
-                    x.Subscription.IsExpired == false &&
-                    x.Subscription.ExpiredOn > now &&
-                    x.IsActive != false &&
-                    x.TenantUserId == tenantUser.UserId &&
-                    x.GroupId == requestedGroupId);
-        }
-
-        if (!hasAssignedLicense && requestedGroupId <= 0)
-        {
-            hasAssignedLicense = await db.AssignLicenses
-                .AsNoTracking()
-                .Where(x =>
-                    x.Subscription != null &&
-                    x.Subscription.ProductId == softwareAppId &&
-                    x.Subscription.IsActive != false &&
-                    x.Subscription.IsExpired == false &&
-                    x.Subscription.ExpiredOn > now &&
-                    x.IsActive != false &&
-                    x.TenantUserId == tenantUser.UserId &&
-                    !x.GroupId.HasValue)
-                .AnyAsync();
-        }
-
-        if (!hasAssignedLicense && requestedGroupId <= 0)
-        {
-            hasAssignedLicense = await db.UserApplications
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.TenantId == tenantId &&
-                    x.UserId == userId.Value &&
-                    x.ProductId == softwareAppId &&
-                    x.IsActive &&
-                    x.Subscription != null &&
-                    x.Subscription.IsActive != false &&
-                    x.Subscription.IsExpired == false &&
-                    x.Subscription.ExpiredOn > now &&
-                    !((x.Subscription.PlanType ?? string.Empty).ToLower().Contains("group")));
-        }
-
-        if (!hasAssignedLicense && requestedGroupId <= 0)
-        {
-            hasAssignedLicense = await db.Subscriptions
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.TenantId == tenantId &&
-                    x.CreatedBy == userId.Value &&
-                    x.ProductId == softwareAppId &&
-                    x.IsActive != false &&
-                    x.IsExpired == false &&
-                    x.ExpiredOn > now &&
-                    !((x.PlanType ?? string.Empty).ToLower().Contains("group")));
-        }
-
-        if (!hasAssignedLicense)
-        {
-            return Forbid();
-        }
-
+        var entitlement = await (entitlements ?? new SoftwareEntitlementService(db)).Resolve(userId.Value, softwareAppId, groupId);
+        if (entitlement is null) return Forbid();
+        var tenantUser = await db.TenantUsers.AsNoTracking().SingleAsync(x => x.UserId == userId.Value);
+        var normalizedEmail = entitlement.Email;
+        var requestedGroupId = entitlement.GroupId.GetValueOrDefault();
         var app = await db.Products
             .AsNoTracking()
             .Where(p => p.ProductId == softwareAppId && p.IsActive != false)

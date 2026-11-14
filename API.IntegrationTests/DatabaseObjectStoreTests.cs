@@ -111,6 +111,52 @@ public sealed class DatabaseObjectStoreTests
     }
 
     [Fact]
+    public async Task Harness_restore_preserves_matching_readonly_attachments_and_repairs_changed_ones()
+    {
+        await using var services = Services();
+        var state = new HarnessStateStore(services.GetRequiredService<IServiceScopeFactory>());
+        var owner = new HarnessOwner(2, 4);
+        var root = Path.Combine(HarnessTests.RepoRoot, ".codex-build", "readonly-harness-" + Guid.NewGuid().ToString("N"));
+        const string key = "home/attachments/v1/objects/e1/attachment";
+        var path = Path.Combine(root, key);
+        var stale = Path.Combine(root, "home/attachments/v1/file-objects/ab/stale");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            await File.WriteAllBytesAsync(path, [0, 255, 128, 42]);
+            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+            var modified = File.GetLastWriteTimeUtc(path);
+
+            // First adoption and subsequent launches must accept immutable objects.
+            await state.RestoreAsync(owner, root, default);
+            await state.SaveAsync(owner, root, default);
+            await state.RestoreAsync(owner, root, default);
+            Assert.Equal(modified, File.GetLastWriteTimeUtc(path));
+            Assert.True((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0);
+
+            await using (var scope = services.CreateAsyncScope())
+                await scope.ServiceProvider.GetRequiredService<DatabaseObjectStore>()
+                    .PutAsync(DatabaseObjectStore.Harness(2, 4), key, [1, 2, 3]);
+            Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+            await File.WriteAllTextAsync(stale, "obsolete cache object");
+            File.SetAttributes(stale, File.GetAttributes(stale) | FileAttributes.ReadOnly);
+
+            await state.RestoreAsync(owner, root, default);
+            Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(path));
+            Assert.True((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0);
+            Assert.False(File.Exists(stale));
+            await state.VerifyAsync(owner, root, default);
+            Assert.Empty(Directory.EnumerateFiles(root, "*.tmp", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Chat_brain_upload_and_download_use_database_bytes_and_preserve_ownership()
     {
         await using var services = Services();

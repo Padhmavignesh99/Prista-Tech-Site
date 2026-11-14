@@ -33,7 +33,7 @@ using Xunit;
 
 namespace API.IntegrationTests;
 
-public sealed class ApplicationMcpTests
+public sealed partial class ApplicationMcpTests
 {
     [Fact]
     public void Every_controller_endpoint_requires_an_explicit_review()
@@ -60,12 +60,20 @@ public sealed class ApplicationMcpTests
         Assert.True(initialized.GetProperty("result").TryGetProperty("protocolVersion", out _));
         var tools = await host.Rpc(new { jsonrpc = "2.0", id = 2, method = "tools/list" }, host.UserToken);
         Assert.Contains(tools.GetProperty("result").GetProperty("tools").EnumerateArray(), x => x.GetProperty("name").GetString() == "execute_action");
+        await using (var probeScope = host.App.Services.CreateAsyncScope())
+        {
+            var probe = probeScope.ServiceProvider.GetRequiredService<McpConnectionProbe>();
+            Assert.Equal("connected", (await probe.Check(host.UserToken, default)).State);
+            Assert.Equal("reauth_required", (await probe.Check("invalid-access-token", default)).State);
+        }
         var discovered = await host.Tool("discover_actions", new { module = "cms" });
         Assert.DoesNotContain("Cms.CreatePage", discovered.ToJsonString());
         Assert.False(await host.ToolFailed("inspect_action", new { actionName = "Cart.Upsert.put" }));
         var grant = host.App.Services.GetRequiredService<McpRuntimeCredentials>();
         var credential = grant.Issue(new(new(2, 2), 22, DateTime.UtcNow.AddMinutes(5), "test-runtime"), host.UserToken);
         await host.Rpc(Initialize(), credential);
+        await host.Rpc(new { jsonrpc = "2.0", id = 7, method = "tools/list" }, credential);
+        Assert.True(grant.HasSynchronizedTools(new(2, 2), 22));
         using var outsideMcp = new HttpRequestMessage(HttpMethod.Get, "/api/cart");
         outsideMcp.Headers.Authorization = new("Bearer", credential);
         using var rejected = await host.Client.SendAsync(outsideMcp);
@@ -201,7 +209,8 @@ public sealed class ApplicationMcpTests
         using var provider = new LocalHarnessRuntimeProvider(options, host.App.Environment, NullLogger<LocalHarnessRuntimeProvider>.Instance,
             new HarnessStateStore(host.App.Services.GetRequiredService<IServiceScopeFactory>()), TimeProvider.System, credentials, host.App.Services.GetRequiredService<IOptions<PristaMcpOptions>>());
         var owner = new HarnessOwner(2, 2);
-        await provider.ConfigureApplicationMcpAsync(owner, 22, DateTime.UtcNow.AddMinutes(30), host.UserToken, default);
+        var expires = DateTime.UtcNow.AddMinutes(30);
+        await provider.ConfigureApplicationMcpAsync(owner, 22, expires, host.UserToken, default);
         try
         {
             var runtime = await provider.StartAsync(owner, default);
@@ -212,10 +221,19 @@ public sealed class ApplicationMcpTests
             Assert.DoesNotContain(host.UserToken, text);
             var token = System.Text.RegularExpressions.Regex.Match(text, "Bearer (pmcp_[A-F0-9]+)").Groups[1].Value;
             Assert.NotEmpty(token); Assert.NotNull(credentials.Resolve(token));
+            Assert.True(credentials.HasSynchronizedTools(owner, 22));
+            await provider.ConfigureApplicationMcpAsync(owner, 22, expires, host.UserToken, default);
+            Assert.Equal(text, await File.ReadAllTextAsync(overlay));
+            Assert.NotNull(credentials.Resolve(token));
+            await provider.ConfigureApplicationMcpAsync(owner, 22, expires.AddMinutes(1), host.UserToken, default);
+            Assert.Equal(text, await File.ReadAllTextAsync(overlay));
+            Assert.Equal(expires.AddMinutes(1), credentials.Resolve(token)!.Access.ExpiresAtUtc);
+            await host.Rpc(Initialize(), token);
             var saved = Path.Combine(host.DataRoot, "harness", "2", "2", "workspace", "saved.txt");
             await File.WriteAllTextAsync(saved, "keep saved sessions and files");
             await provider.StopAsync(owner, default);
             Assert.Null(credentials.Resolve(token));
+            Assert.False(credentials.HasSynchronizedTools(owner, 22));
             await provider.ConfigureApplicationMcpAsync(owner, 22, DateTime.UtcNow.AddMinutes(30), host.UserToken, default);
             await provider.StartAsync(owner, default);
             Assert.Equal("keep saved sessions and files", await File.ReadAllTextAsync(saved));
@@ -244,7 +262,7 @@ public sealed class ApplicationMcpTests
         public string UserToken => userToken;
         public string DataRoot => app.Environment.ContentRootPath;
         public ConcurrentQueue<string> McpMethods { get; private set; } = new();
-        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null)
+        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null)
         {
             var port = FreePort();
             var contentRoot = Path.Combine(Path.GetTempPath(), "prista-mcp-test-" + Guid.NewGuid().ToString("N"));
@@ -257,14 +275,23 @@ public sealed class ApplicationMcpTests
                 ["Jwt:Issuer"] = "mcp-tests", ["Jwt:Audience"] = "mcp-tests", ["Jwt:Secret"] = "McpTestsOnly-LongEnoughSigningKey-1234567890", ["Jwt:AccessTokenMinutes"] = "60",
                 ["ConnectionStrings:PostgreSql"] = "Host=localhost;Database=unused;Username=test;Password=test",
                 ["ApplicationMcp:InternalApiBaseUrl"] = $"http://127.0.0.1:{port}", ["DeepSeekHarness:Enabled"] = "false", ["DeepSeekHarness:DataDirectory"] = "harness"
+                , ["PurchasedApps:Connectors:0:SoftwareAppId"] = "5", ["PurchasedApps:Connectors:0:Enabled"] = "true",
+                ["PurchasedAppSecrets:Maintenance"] = "Test-Connector-Credential-Only-1234567890"
             });
             builder.Services.AddApplication().AddInfrastructure(builder.Configuration).AddPresentation(builder.Configuration, builder.Environment);
             builder.Services.AddControllers().AddApplicationPart(typeof(ProductsController).Assembly);
             if (dispatchHandler is not null) builder.Services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => dispatchHandler);
+            if (purchasedHandler is not null) builder.Services.AddHttpClient("PurchasedApps").ConfigurePrimaryHttpMessageHandler(() => purchasedHandler);
             builder.Services.RemoveAll<IHostedService>();
             var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).EnableSensitiveDataLogging(false).Options;
             builder.Services.AddScoped(_ => new AppDbContext(dbOptions));
             var app = builder.Build();
+            if (purchasedHandler is not null) purchasedHandler.Consume = async raw =>
+            {
+                await using var callbackScope = app.Services.CreateAsyncScope();
+                var service = callbackScope.ServiceProvider.GetRequiredService<PurchasedAppService>();
+                return await service.ConsumeTicket(5, raw, "ensure_account", default) ?? await service.ConsumeTicket(5, raw, "status", default);
+            };
             var methods = new ConcurrentQueue<string>();
             app.Use(async (context, next) =>
             {

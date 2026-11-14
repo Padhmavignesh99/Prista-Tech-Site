@@ -133,12 +133,19 @@ public static class DependencyInjection
         services.AddSingleton<ApplicationActionRegistry>();
         services.AddScoped<ApplicationActionExecutor>();
         services.AddScoped<McpAttachments>();
+        services.Configure<PurchasedAppOptions>(configuration.GetSection(PurchasedAppOptions.SectionName));
+        services.AddScoped<SoftwareEntitlementService>();
+        services.AddScoped<PurchasedAppService>();
+        services.AddScoped<IPurchasedAppConnector, MaintenanceAppConnector>();
+        services.AddScoped<McpConnectionProbe>();
+        services.AddHttpClient("PurchasedApps", client => client.Timeout = TimeSpan.FromSeconds(35))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
         services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
         if (configuration.GetValue("ApplicationMcp:Enabled", true))
             services.AddMcpServer(options => options.ServerInstructions = ApplicationMcpTools.Instructions)
                 .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
-                .WithTools<ApplicationMcpTools>();
+                .WithTools<ApplicationMcpTools>().WithTools<PurchasedAppTools>();
         services.AddSignalR();
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.SectionName));
         services.AddSingleton(TimeProvider.System);

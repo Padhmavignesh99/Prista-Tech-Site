@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -453,6 +454,7 @@ public class AuthController(
         if (long.TryParse(User.FindFirstValue("sessionId"), out var sessionId))
         {
             HttpContext.RequestServices.GetService<HarnessAccessStore>()?.Revoke(sessionId);
+            HttpContext.RequestServices.GetService<API.Presentation.Mcp.McpRuntimeCredentials>()?.RevokeSession(sessionId);
             var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId);
             if (session is not null)
             {
@@ -494,6 +496,8 @@ public class AuthController(
         var session = await dbContext.LoginActivities.FirstOrDefaultAsync(x => x.LoginActivityId == sessionId && x.UserId == userId);
         if (session is null) return NotFound();
         session.IsRevoked = true; session.RevokedAtUtc = DateTime.UtcNow; await dbContext.SaveChangesAsync();
+        HttpContext.RequestServices.GetService<HarnessAccessStore>()?.Revoke(sessionId);
+        HttpContext.RequestServices.GetService<API.Presentation.Mcp.McpRuntimeCredentials>()?.RevokeSession(sessionId);
         await dbContext.UserRefreshTokens.Where(x => x.SessionId == sessionId && x.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RevokedAtUtc, DateTime.UtcNow).SetProperty(x => x.RevokedReason, "SessionRevoked"));
         AddSecurityAudit("SessionRevoked", userId, null, "Success", resourceType: "UserSession", resourceId: sessionId.ToString());
@@ -524,6 +528,7 @@ public class AuthController(
         {
             await RevokeRefreshTokenFamilyAsync(stored.FamilyId, "RefreshTokenReuse");
             stored.Session.IsRevoked = true;
+            HttpContext.RequestServices.GetService<API.Presentation.Mcp.McpRuntimeCredentials>()?.RevokeSession(stored.SessionId);
             stored.Session.RevokedAtUtc = now;
             AddSecurityAudit("RefreshTokenReuse", stored.UserId, stored.User.TenantId, "Failed", "TokenReuse", "UserSession", stored.SessionId.ToString(), "Critical");
             await dbContext.SaveChangesAsync();
@@ -1222,6 +1227,16 @@ public class AuthController(
                 Expires = DateTimeOffset.UtcNow.AddDays(Math.Clamp(jwtOptions.Value.RefreshTokenDays, 1, 90))
             });
         }
+        // Authentication ran before this action and still represents the old
+        // user (or an anonymous request). Bind the request token to the newly
+        // issued access cookie, using the same validation and claim mapping as
+        // the JWT authentication middleware on the next API request.
+        var bearer = HttpContext.RequestServices.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+        HttpContext.User = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler
+        {
+            MapInboundClaims = bearer.MapInboundClaims
+        }.ValidateToken(response.Token, bearer.TokenValidationParameters, out _);
         var tokens = antiforgery.GetAndStoreTokens(HttpContext);
         if (!string.IsNullOrWhiteSpace(tokens.RequestToken))
         {

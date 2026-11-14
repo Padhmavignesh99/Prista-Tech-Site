@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<StoredObject> StoredObjects => Set<StoredObject>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<ApplicationActionExecution> ApplicationActionExecutions => Set<ApplicationActionExecution>();
+    public DbSet<SoftwareAppConnection> SoftwareAppConnections => Set<SoftwareAppConnection>();
+    public DbSet<SoftwareAppConnectionTicket> SoftwareAppConnectionTickets => Set<SoftwareAppConnectionTicket>();
     private static readonly ValueConverter<string[], string> StringArrayConverter = new(
         v => SerializeStringArray(v),
         v => DeserializeStringArray(v));
@@ -163,6 +165,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.InputHash).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(24);
             entity.HasIndex(x => x.StartedAtUtc);
+        });
+        builder.Entity<SoftwareAppConnection>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ContextKey).HasMaxLength(120);
+            entity.Property(x => x.State).HasMaxLength(32);
+            entity.Property(x => x.ExternalUserId).HasMaxLength(100);
+            entity.Property(x => x.ExternalTenantId).HasMaxLength(100);
+            entity.HasIndex(x => new { x.TenantId, x.UserId, x.SoftwareAppId, x.ContextKey }).IsUnique();
+        });
+        builder.Entity<SoftwareAppConnectionTicket>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.TokenHash).HasMaxLength(64);
+            entity.Property(x => x.Purpose).HasMaxLength(32);
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => x.ExpiresAtUtc);
+            entity.HasOne<SoftwareAppConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<CmsPage>(entity =>
         {

@@ -79,7 +79,11 @@ public sealed partial class LocalHarnessRuntimeProvider(
         await runtime.Gate.WaitAsync(cancellationToken);
         try
         {
-            runtime.McpAccess = new(owner, loginSessionId, expiresAtUtc, runtime.Id);
+            var access = new HarnessAccess(owner, loginSessionId, expiresAtUtc, runtime.Id);
+            // Reopening or warming the same session must not invalidate the
+            // credential already in use by the running MCP client.
+            if (runtime.McpAccess == access && runtime.AccessToken == accessToken) return;
+            runtime.McpAccess = access;
             runtime.AccessToken = accessToken;
             runtime.RevokeMcp = () => mcpCredentials.RevokeRuntime(runtime.Id);
             if (runtime.Process is { HasExited: false }) await WriteMcpOverlay(owner, runtime, cancellationToken);
@@ -93,7 +97,6 @@ public sealed partial class LocalHarnessRuntimeProvider(
     private async Task WriteMcpOverlay(HarnessOwner owner, Runtime runtime, CancellationToken cancellationToken)
     {
         if (mcpCredentials is null || mcpOptions?.Value.Enabled != true || runtime.McpAccess is null || runtime.AccessToken is null) return;
-        mcpCredentials.RevokeRuntime(runtime.Id);
         var token = mcpCredentials.Issue(runtime.McpAccess, runtime.AccessToken);
         var endpoint = new Uri(mcpOptions.Value.InternalOrigin(), "/mcp");
         var path = McpOverlayPath(owner);
@@ -102,8 +105,10 @@ public sealed partial class LocalHarnessRuntimeProvider(
         var patch = "- insert:\n    - id: prista-application-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n" +
             "        serverName: prista\n        transport: streamable-http\n        url: " + JsonSerializer.Serialize(endpoint.ToString()) + "\n" +
             "        headers:\n          Authorization: " + JsonSerializer.Serialize("Bearer " + token) + "\n" +
-            "        failOnStartupError: false\n        toolCallTimeoutMs: 65000\n";
+            "        failOnStartupError: true\n        toolCallTimeoutMs: 65000\n" +
+            "        reconnect:\n          enabled: true\n          initialDelayMs: 500\n          maxDelayMs: 30000\n          maxAttempts: 10\n";
         var temporary = path + ".tmp";
+        if (File.Exists(path) && await File.ReadAllTextAsync(path, cancellationToken) == patch) return;
         await File.WriteAllTextAsync(temporary, patch, cancellationToken);
         File.Move(temporary, path, overwrite: true);
     }

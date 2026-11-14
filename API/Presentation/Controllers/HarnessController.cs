@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using API.Data;
 using API.Services;
+using API.Presentation.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace API.Controllers;
 [ApiController, Authorize, Route("api/chat-brain/runtime")]
 public sealed class HarnessController(
     IHarnessRuntimeProvider provider, HarnessAccessStore accessStore, HarnessGateway gateway,
-    AppDbContext db, IOptions<HarnessOptions> options) : ControllerBase
+    AppDbContext db, IOptions<HarnessOptions> options, McpConnectionProbe? probe = null, McpRuntimeCredentials? credentials = null) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken cancellationToken)
@@ -28,7 +29,36 @@ public sealed class HarnessController(
     [HttpPost("restart")]
     public Task<IActionResult> Restart(CancellationToken cancellationToken) => Open(true, cancellationToken);
 
-    private async Task<IActionResult> Open(bool restart, CancellationToken cancellationToken)
+    [HttpPost("warmup")]
+    public Task<IActionResult> Warmup(CancellationToken cancellationToken) => Open(false, cancellationToken, issueTicket: false);
+
+    [HttpGet("application-connection")]
+    public async Task<IActionResult> ApplicationConnection(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var identity = await Identity(ct);
+        if (identity is null) return Unauthorized();
+        var token = AccessToken();
+        await provider.ConfigureApplicationMcpAsync(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, token, ct);
+        return Ok(await ConnectionStatus(identity.Value.Owner, identity.Value.SessionId, token, ct));
+    }
+
+    private string AccessToken()
+    {
+        var authorization = Request.Headers.Authorization.ToString();
+        return authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? authorization[7..].Trim() : Request.Cookies["prista_access"] ?? "";
+    }
+    private async Task<McpConnectionStatus> ConnectionStatus(HarnessOwner owner, long sessionId, string token, CancellationToken ct)
+    {
+        if (probe is null) return new("disabled", "Application connection diagnostics are unavailable.");
+        var status = await probe.Check(token, ct);
+        if (status.State != "connected") credentials?.MarkDisconnected(owner, sessionId);
+        if (status.State == "connected" && credentials is not null && !credentials.HasSynchronizedTools(owner, sessionId))
+            return new("reconnecting", "Application tools have not connected in this workspace. Use Reconnect apps to complete the connection.");
+        return status;
+    }
+
+    private async Task<IActionResult> Open(bool restart, CancellationToken cancellationToken, bool issueTicket = true)
     {
         var identity = await Identity(cancellationToken);
         if (identity is null) return Unauthorized();
@@ -37,11 +67,16 @@ public sealed class HarnessController(
         try
         {
             if (restart) await provider.StopAsync(identity.Value.Owner, cancellationToken);
-            var authorization = Request.Headers.Authorization.ToString();
-            var accessToken = authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                ? authorization[7..].Trim() : Request.Cookies["prista_access"] ?? "";
+            var accessToken = AccessToken();
             await provider.ConfigureApplicationMcpAsync(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, accessToken, cancellationToken);
+            if (probe is not null)
+            {
+                var preflight = await probe.Check(accessToken, cancellationToken);
+                if (preflight.State is not ("connected" or "disabled"))
+                    return StatusCode(503, new { message = preflight.Message, reasonCode = preflight.State, applicationConnection = preflight });
+            }
             var runtime = await provider.StartAsync(identity.Value.Owner, cancellationToken);
+            if (!issueTicket) return Ok(new { state = "ready" });
             var ticket = accessStore.Issue(new(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, runtime.Id));
             var gatewayUri = new UriBuilder(options.Value.GatewayUrl);
             // localhost and 127.0.0.1 are different browser sites. Match the parent
@@ -50,7 +85,8 @@ public sealed class HarnessController(
             if (Uri.TryCreate(parent, UriKind.Absolute, out var parentUri) && parentUri.IsLoopback && gatewayUri.Uri.IsLoopback)
                 gatewayUri.Host = parentUri.Host;
             var entryUrl = $"{gatewayUri.Uri.GetLeftPart(UriPartial.Authority)}/s/{runtime.Id}/?ticket={ticket}";
-            return Ok(new { state = "ready", entryUrl });
+            var applicationConnection = await ConnectionStatus(identity.Value.Owner, identity.Value.SessionId, accessToken, cancellationToken);
+            return Ok(new { state = "ready", entryUrl, applicationConnection });
         }
         catch (InvalidOperationException exception)
         {
