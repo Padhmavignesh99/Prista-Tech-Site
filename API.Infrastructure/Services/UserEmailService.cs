@@ -6,7 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace API.Services;
 
 public class UserEmailService(
-    IBackgroundTaskQueue taskQueue) : IUserEmailService
+    IBackgroundTaskQueue taskQueue,
+    API.Data.AppDbContext dbContext) : IUserEmailService
 {
     public void QueueWelcomeEmail(string toEmail, string? fullName = null)
     {
@@ -18,31 +19,18 @@ public class UserEmailService(
         var safeEmail = toEmail.Trim();
         var safeName = fullName?.Trim();
 
-        taskQueue.Queue(async (sp, ct) =>
+        var pending = new API.Models.OutboxMessage
         {
-            var emailSender = sp.GetRequiredService<IEmailSender>();
-            var innerLogger = sp.GetRequiredService<ILogger<UserEmailService>>();
-
-            try
-            {
-                var subject = "Welcome to PristaTech";
-                var html = BuildWelcomeHtml(safeEmail, safeName);
-                var text = BuildWelcomeText(safeEmail, safeName);
-
-                await emailSender.SendAsync(
-                    new EmailMessage(
-                        ToEmail: safeEmail,
-                        Subject: subject,
-                        HtmlBody: html,
-                        TextBody: text,
-                        ToName: safeName),
-                    ct);
-            }
-            catch (Exception ex)
-            {
-                innerLogger.LogWarning(ex, "Failed sending welcome email to {ToEmail}.", safeEmail);
-            }
-        });
+            Type = EmailRecoveryService.WelcomeEmailType,
+            AggregateId = Guid.NewGuid().ToString(),
+            PayloadJson = System.Text.Json.JsonSerializer.Serialize(new EmailMessage(
+                safeEmail, "Welcome to PristaTech", BuildWelcomeHtml(safeEmail, safeName),
+                BuildWelcomeText(safeEmail, safeName), safeName))
+        };
+        dbContext.OutboxMessages.Add(pending);
+        dbContext.SaveChanges();
+        var messageId = pending.Id;
+        taskQueue.Queue((sp, ct) => sp.GetRequiredService<EmailRecoveryService>().SendWelcomeAsync(messageId, ct));
     }
 
     public void QueuePasswordResetEmail(string toEmail, string resetLink, string? fullName = null)

@@ -1,10 +1,10 @@
-# Order Confirmation Email
+# Registration and order email
 
-The API sends an **order confirmation email** (items + totals) after a successful payment.
+The API sends a welcome email after registration and an order confirmation email (items + totals) after a successful payment. Password resets, verification codes and order status changes also use the same SMTP sender.
 
 ## Configure SMTP
 
-Update `API/appsettings.json` (and/or `API/appsettings.Development.json`) under `EmailSettings`:
+The checked-in settings deliberately contain no sender credentials. Set the following using `API/appsettings.Local.json`, .NET user secrets (development), or environment variables:
 
 - `EmailSettings:From`: sender email
 - `EmailSettings:SmtpServer`: SMTP host (example: `smtp.gmail.com`)
@@ -19,6 +19,24 @@ Avoid committing real passwords; prefer environment variables or .NET user-secre
 
 `API/Program.cs` loads an optional `API/appsettings.Local.json` (not meant for source control). Put your SMTP password there for local testing.
 
+```json
+{
+  "EmailSettings": {
+    "From": "your-sender@gmail.com",
+    "Username": "your-sender@gmail.com",
+    "Password": "your-google-app-password",
+    "SmtpServer": "smtp.gmail.com",
+    "Port": 465,
+    "EnableSsl": true,
+    "FromName": "PristaTech"
+  }
+}
+```
+
+For Gmail, use an app password for an account with two-step verification enabled. Do not use the account's normal login password.
+
+Environment variable names use double underscores, for example `EmailSettings__From`, `EmailSettings__Username` and `EmailSettings__Password`. Environment variables and command-line values override local settings; development user secrets override local settings as well. Restart the API after changing credentials.
+
 ## Test from Swagger
 
 - `POST /api/email/test` sends a test email to the logged-in user's email.
@@ -32,3 +50,9 @@ The email is queued after:
 - Razorpay webhook `payment.captured` updates the order.
 
 To prevent duplicates, `Order.OrderConfirmationEmailSentAtUtc` is set after a successful send.
+
+Welcome emails are saved in `OutboxMessages` with type `email.welcome` before being queued. Failed sends remain pending with an attempt count and last error. A recovery worker runs at startup and every minute to retry pending welcome emails and paid orders without a sent timestamp, including orders that have already shipped or been delivered. Unpaid, cancelled, returned and refunded orders do not receive a purchase confirmation.
+
+Transient SMTP connection failures and temporary SMTP responses are retried up to three times per send. Authentication and configuration errors require corrected credentials. Other user notifications use the background queue and these SMTP retries, but are not stored for recovery after a restart.
+
+Delivery is at least once: an API crash after the SMTP server accepts a message but before its database marker is saved can cause a duplicate on recovery. The sent markers prevent ordinary repeat requests from resending successful messages.

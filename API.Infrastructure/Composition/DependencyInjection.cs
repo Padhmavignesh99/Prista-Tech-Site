@@ -165,6 +165,8 @@ public static class DependencyInjection
         services.AddScoped<ITenantDatabaseProvisioner, TenantDatabaseProvisioner>();
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();
+        services.AddScoped<EmailRecoveryService>();
+        services.AddHostedService<EmailRecoveryWorker>();
         services.AddHostedService<AccountDeletionCleanupService>();
 
         return services;

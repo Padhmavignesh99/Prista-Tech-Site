@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Moq.Protected;
 using Xunit;
@@ -37,6 +38,7 @@ public sealed class RazorpayCheckoutFlowTests
         var order = new Order
         {
             UserId = 42,
+            User = new TenantUser { UserId = 42, UserName = "buyer@example.test", FirstName = "Buyer", DisplayName = "Buyer" },
             ShippingAddress = "Chennai - 600030",
             SubtotalAmount = 3000m,
             ShippingPrice = 10m,
@@ -57,11 +59,12 @@ public sealed class RazorpayCheckoutFlowTests
         var clientFactory = new Mock<IHttpClientFactory>();
         clientFactory.Setup(factory => factory.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler.Object));
 
+        var queue = new BackgroundTaskQueue();
         var controller = new PaymentsController(
             db,
             clientFactory.Object,
             Options.Create(new RazorpayOptions { KeyId = "rzp_test_checkout", KeySecret = keySecret }),
-            new BackgroundTaskQueue(),
+            queue,
             NullLogger<PaymentsController>.Instance)
         {
             ControllerContext = new ControllerContext
@@ -100,5 +103,18 @@ public sealed class RazorpayCheckoutFlowTests
         var attempt = await db.PaymentAttempts.SingleAsync(item => item.OrderId == order.Id);
         Assert.Equal("captured", attempt.Status);
         Assert.Equal(providerPaymentId, attempt.ProviderPaymentId);
+
+        var sender = new Mock<IEmailSender>();
+        sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        using var services = new ServiceCollection()
+            .AddSingleton<IOrderEmailService>(new OrderEmailService(db, sender.Object, NullLogger<OrderEmailService>.Instance))
+            .BuildServiceProvider();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var queuedEmail = await queue.DequeueAsync(timeout.Token);
+        await queuedEmail(services, timeout.Token);
+        sender.Verify(x => x.SendAsync(It.Is<EmailMessage>(email =>
+            email.ToEmail == "buyer@example.test" && email.Subject == $"Order #{order.Id} confirmed"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.NotNull(order.OrderConfirmationEmailSentAtUtc);
     }
 }

@@ -25,7 +25,8 @@ public class OrderEmailService(AppDbContext dbContext, IEmailSender emailSender,
             return new OrderEmailSendResult(false, "order_not_found");
         }
 
-        if (order.PaymentStatus != PaymentStatus.Paid || order.Status != OrderStatus.Confirmed)
+        if (order.PaymentStatus != PaymentStatus.Paid ||
+            order.Status is not (OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered))
         {
             logger.LogInformation(
                 "Skipping order confirmation email for order {OrderId}: PaymentStatus={PaymentStatus}, Status={Status}.",

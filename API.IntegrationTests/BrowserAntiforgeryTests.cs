@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -26,6 +27,29 @@ namespace API.IntegrationTests;
 
 public sealed class BrowserAntiforgeryTests
 {
+    [Fact]
+    public async Task Registration_request_delivers_a_welcome_email_through_the_background_worker()
+    {
+        var delivered = new TaskCompletionSource<EmailMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sender = new Mock<IEmailSender>();
+        sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailMessage, CancellationToken>((message, _) => delivered.TrySetResult(message))
+            .Returns(Task.CompletedTask);
+        await using var host = await Host.Start(sender.Object);
+        host.Client.DefaultRequestHeaders.Add("X-Prista-Client", "capacitor");
+        var registration = new { email = " NEW.Customer@example.test ", fullName = "New Customer", password = "Test-password-123!" };
+        using var response = await host.Client.PostAsJsonAsync("/api/auth/register", registration);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var email = await delivered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("new.customer@example.test", email.ToEmail);
+        Assert.Equal("New Customer", email.ToName);
+        Assert.Equal("Welcome to PristaTech", email.Subject);
+
+        using var duplicate = await host.Client.PostAsJsonAsync("/api/auth/register", registration);
+        Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+        sender.Verify(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task Login_and_account_switch_issue_tokens_for_the_new_user_and_reject_old_tokens()
     {
@@ -77,7 +101,7 @@ public sealed class BrowserAntiforgeryTests
             if (token is not null) request.Headers.Add("X-XSRF-TOKEN", token);
             return client.SendAsync(request);
         }
-        public static async Task<Host> Start()
+        public static async Task<Host> Start(IEmailSender? emailSender = null)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -95,9 +119,15 @@ public sealed class BrowserAntiforgeryTests
             builder.Services.AddApplication().AddInfrastructure(builder.Configuration).AddPresentation(builder.Configuration, builder.Environment);
             builder.Services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
             builder.Services.RemoveAll<IHostedService>();
-            var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options;
             builder.Services.AddScoped(_ => new AppDbContext(options));
-            builder.Services.AddSingleton(Mock.Of<IUserEmailService>());
+            if (emailSender is null) builder.Services.AddSingleton(Mock.Of<IUserEmailService>());
+            else
+            {
+                builder.Services.AddSingleton(emailSender);
+                builder.Services.AddHostedService<QueuedHostedService>();
+            }
             var app = builder.Build();
             app.UsePresentation();
             var cookies = new CookieContainer();
@@ -110,6 +140,7 @@ public sealed class BrowserAntiforgeryTests
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.TenantTypes.Add(new TenantType { Code = "USER", Name = "User", IsActive = true });
                 foreach (var (id, email) in new[] { (1, "first@example.test"), (2, "second@example.test") })
                     db.TenantUsers.Add(new TenantUser { UserId = id, TenantId = id, UserName = email, FirstName = "Test", DisplayName = "Test", IsActive = true, IsEmailVerified = true, Password = PasswordSecurity.Hash("Test-password-123!"), CreatedOn = DateTime.UtcNow, LastLoginAtUtc = DateTime.UtcNow });
                 await db.SaveChangesAsync();

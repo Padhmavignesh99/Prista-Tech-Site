@@ -33,26 +33,33 @@ public class SmtpEmailSender(IOptions<EmailSettingsOptions> options, ILogger<Smt
 
         var secureSocket = GetSecureSocketOptions(_options.Port, _options.EnableSsl);
 
-        using var smtp = new MailKit.Net.Smtp.SmtpClient();
-        smtp.Timeout = 30_000;
-
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            logger.LogInformation("Sending email via SMTP {SmtpServer}:{Port} to {ToEmail}.", _options.SmtpServer, _options.Port, message.ToEmail);
-            await smtp.ConnectAsync(_options.SmtpServer, _options.Port, secureSocket, cancellationToken);
-            await smtp.AuthenticateAsync(_options.Username, _options.Password, cancellationToken);
-
-            await smtp.SendAsync(mime, cancellationToken);
-            logger.LogInformation("Email sent to {ToEmail}.", message.ToEmail);
-        }
-        finally
-        {
-            if (smtp.IsConnected)
+            using var smtp = new MailKit.Net.Smtp.SmtpClient { Timeout = 30_000 };
+            try
             {
-                await smtp.DisconnectAsync(true, cancellationToken);
+                logger.LogInformation("Sending email via SMTP {SmtpServer}:{Port}, attempt {Attempt}.", _options.SmtpServer, _options.Port, attempt);
+                await smtp.ConnectAsync(_options.SmtpServer, _options.Port, secureSocket, cancellationToken);
+                await smtp.AuthenticateAsync(_options.Username, _options.Password, cancellationToken);
+                await smtp.SendAsync(mime, cancellationToken);
             }
+            catch (Exception exception) when (attempt < 3 && !cancellationToken.IsCancellationRequested && IsTransient(exception))
+            {
+                logger.LogWarning(exception, "Temporary SMTP failure on attempt {Attempt}; retrying.", attempt);
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken);
+                continue;
+            }
+
+            // SMTP has accepted the message. A disconnect error must not cause a duplicate send.
+            try { await smtp.DisconnectAsync(true, cancellationToken); }
+            catch (Exception exception) { logger.LogDebug(exception, "SMTP disconnect failed after message acceptance."); }
+            logger.LogInformation("Email sent to {ToEmail}.", message.ToEmail);
+            return;
         }
     }
+
+    private static bool IsTransient(Exception exception) => exception is IOException or TimeoutException or System.Net.Sockets.SocketException ||
+        exception is SmtpCommandException smtpException && (int)smtpException.StatusCode is >= 400 and < 500;
 
     private static SecureSocketOptions GetSecureSocketOptions(int port, bool enableSsl)
     {
