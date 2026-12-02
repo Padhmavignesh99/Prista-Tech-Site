@@ -1,9 +1,10 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiService } from '../core/api.service';
+import { ApiService, PurchasedAppConnection } from '../core/api.service';
+import { SoftwareApp } from '../core/models';
 import { AuthService } from '../core/auth.service';
 import { AccountContextService } from '../core/account-context.service';
 import { SoftwareAppsService } from '../core/software-apps.service';
@@ -11,6 +12,66 @@ import { ToastService } from '../core/toast.service';
 import { MyAppsPageComponent } from './my-apps.page';
 
 describe('MyAppsPageComponent account access', () => {
+  it('finishes Google consent, removes credentials from the address and ignores an older connection response', async () => {
+    const app = { softwareAppId: 6, name: 'Google Sheet', planType: 'Individual Plan', isInstalled: true } as SoftwareApp;
+    const connected: PurchasedAppConnection = { softwareAppId: 6, name: 'Google Sheet', availability: 'available', connectionState: 'connected', actions: ['find_spreadsheets', 'read_sheet', 'append_rows'] };
+    const initialResponse = new Subject<{ apps: PurchasedAppConnection[] }>();
+    const api = {
+      getPurchasedAppConnections: vi.fn().mockReturnValueOnce(initialResponse).mockReturnValue(of({ apps: [connected] })),
+      completeGoogleApp: vi.fn(() => of({ state: 'connected' })),
+      authorizeGoogleApp: vi.fn(() => of({ destination: 'https://invalid.example' }))
+    };
+    const accountContext = { isGroupAccount: signal(false), selectedGroupId: signal(0), selectedGroup: signal(null) };
+    const toast = { show: vi.fn() };
+    await TestBed.configureTestingModule({
+      imports: [MyAppsPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: SoftwareAppsService, useValue: { subscribedApps: signal([app]), groupSubscribedApps: signal([app]), groupAppsLoading: signal(false), groupAppsError: signal(null),
+          refreshApps: vi.fn(), refreshMyApps: vi.fn(), refreshGroupApps: vi.fn(), getActiveSubscriptionForProduct: vi.fn() } },
+        { provide: AccountContextService, useValue: accountContext },
+        { provide: AuthService, useValue: { isAuthenticated: signal(true) } },
+        { provide: ApiService, useValue: api },
+        { provide: ToastService, useValue: toast },
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({ connectApp: '6' })) } }
+      ]
+    }).compileComponents();
+    window.history.replaceState(null, '', '/my-apps#googleState=protected-state&googleCode=one-use-code');
+    const fixture = TestBed.createComponent(MyAppsPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.completeGoogleApp).toHaveBeenCalledExactlyOnceWith('protected-state', 'one-use-code');
+    expect(window.location.hash).toBe('');
+    initialResponse.next({ apps: [{ ...connected, connectionState: 'not_connected' }] });
+    initialResponse.complete();
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const logo = fixture.nativeElement.querySelector('.app-icon img') as HTMLImageElement;
+    expect(logo.getAttribute('src')).toContain('/api/products/6/logo');
+    expect(getComputedStyle(fixture.nativeElement.querySelector('.app-card')).display).toBe('flex');
+    logo.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.app-icon img')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.app-icon span')?.textContent).toBe('G');
+    expect(page.appLogo({ ...app, logoFileNameBase64: 'data:image/png;base64,aW1hZ2U=' })).toBe('data:image/png;base64,aW1hZ2U=');
+    expect(fixture.nativeElement.textContent).toContain('Connected to Chat Brain');
+    expect(page.connectionFor(app)).toEqual(connected);
+    expect(page.connectionLabel({ ...connected, availability: 'connector_not_configured' })).toBe('Task connector not available');
+    expect(page.connectionLabel({ ...connected, availability: 'app_unavailable' })).toBe('App service unavailable');
+    expect(page.connectionLabel({ ...connected, availability: 'configuration_error' })).toBe('Connector setup required');
+    expect(page.connectionLabel({ ...connected, connectionState: 'reauth_required' })).toBe('Reconnect your account');
+    page.connectGoogleApp(app);
+    expect(api.authorizeGoogleApp).toHaveBeenCalledWith(6, undefined);
+    expect(toast.show).toHaveBeenCalledWith('Google authorization returned an invalid address.');
+    accountContext.isGroupAccount.set(true); accountContext.selectedGroupId.set(100);
+    expect(page.connectionFor(app)).toBeUndefined();
+    page.appConnections.set([connected, { ...connected, groupId: 100, connectionState: 'not_connected' }]);
+    page.connectGoogleApp(app);
+    expect(api.authorizeGoogleApp).toHaveBeenLastCalledWith(6, 100);
+    fixture.destroy();
+  });
+
   it('uses the cart office background for empty personal and group accounts, with a personal-only Browse Apps link', async () => {
     const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const apps = {
@@ -37,7 +98,7 @@ describe('MyAppsPageComponent account access', () => {
         { provide: SoftwareAppsService, useValue: apps },
         { provide: AccountContextService, useValue: accountContext },
         { provide: AuthService, useValue: { isAuthenticated: signal(true) } },
-        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn() } },
+        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn(), getPurchasedAppConnections: vi.fn(() => of({ apps: [] })) } },
         { provide: ToastService, useValue: { show: vi.fn() } },
         { provide: ActivatedRoute, useValue: { queryParamMap } }
       ]
@@ -117,7 +178,7 @@ describe('MyAppsPageComponent account access', () => {
         { provide: SoftwareAppsService, useValue: apps },
         { provide: AccountContextService, useValue: accountContext },
         { provide: AuthService, useValue: auth },
-        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn() } },
+        { provide: ApiService, useValue: { getSoftwareAppLaunchUrl: vi.fn(), getPurchasedAppConnections: vi.fn(() => of({ apps: [] })) } },
         { provide: ToastService, useValue: { show: vi.fn() } },
         {
           provide: ActivatedRoute,

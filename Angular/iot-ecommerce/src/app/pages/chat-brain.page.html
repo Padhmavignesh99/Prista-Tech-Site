@@ -6,6 +6,7 @@
       <div><strong>Chat Brain</strong><span>PristaTech Harness</span></div>
     </div>
     <span class="application-connection" role="status" [attr.data-state]="applicationConnection().state">{{ applicationConnection().message }}</span>
+    <a routerLink="/my-apps" class="account-link" title="Connect purchased app accounts and check task availability">My Apps</a>
     @if (frameUrl() && applicationConnection().state !== 'connected') {
       <button type="button" (click)="checkConnection()" [disabled]="launching()">Check connection</button>
       <button type="button" (click)="launch(true)" [disabled]="launching()" title="Reconnect application tools while preserving saved sessions">Reconnect apps</button>

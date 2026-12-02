@@ -1325,6 +1325,10 @@
   },
   "Harness.ApplicationConnection": { "module": "software", "excludedReason": "Browser-only application connection diagnostics and credential renewal." },
   "Harness.Warmup": { "module": "software", "excludedReason": "Browser-only runtime warmup and credential configuration." },
+  "SoftwareAppConnections.List": { "module": "software", "excludedReason": "Browser-only connector inventory; MCP uses list_purchased_apps." },
+  "SoftwareAppConnections.AuthorizeGoogle": { "module": "software", "excludedReason": "Browser-only Google OAuth consent; credentials must not enter MCP results." },
+  "SoftwareAppConnections.GoogleCallback": { "module": "software", "excludedReason": "Browser-only OAuth redirect; state is validated on authenticated completion." },
+  "SoftwareAppConnections.CompleteGoogle": { "module": "software", "excludedReason": "Browser-only authenticated Google code exchange." },
   "SoftwareAppConnections.Read": { "module": "software", "excludedReason": "Browser-only purchased-app connection management." },
   "SoftwareAppConnections.Open": { "module": "software", "excludedReason": "Browser-only SSO ticket exchange; credentials must not enter MCP results." },
   "SoftwareAppConnections.Consume": { "module": "software", "excludedReason": "Authenticated connector backchannel and one-time credential consumption." }

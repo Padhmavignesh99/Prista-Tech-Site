@@ -17,6 +17,7 @@ public static class PurchasedAppSchema
         );
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SoftwareAppConnections_TenantId_UserId_SoftwareAppId_ContextKey"
             ON "SoftwareAppConnections" ("TenantId", "UserId", "SoftwareAppId", "ContextKey");
+        ALTER TABLE "SoftwareAppConnections" ADD COLUMN IF NOT EXISTS "ProtectedCredentials" text NULL;
         CREATE TABLE IF NOT EXISTS "SoftwareAppConnectionTickets" (
             "Id" uuid PRIMARY KEY, "TokenHash" character varying(64) NOT NULL,
             "ConnectionId" uuid NOT NULL REFERENCES "SoftwareAppConnections" ("Id") ON DELETE CASCADE,

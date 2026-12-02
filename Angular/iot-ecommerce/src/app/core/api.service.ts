@@ -144,8 +144,30 @@ import {
   toUserUpdatePayload
 } from './api.mappers';
 
+export interface PurchasedAppConnection {
+  softwareAppId: number;
+  groupId?: number | null;
+  name: string;
+  availability: string;
+  connectionState: string;
+  connectionId?: string;
+  connectUrl?: string;
+  actions: string[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  getPurchasedAppConnections(): Observable<{ apps: PurchasedAppConnection[] }> {
+    return this.http.get<{ apps: PurchasedAppConnection[] }>(`${appConfigValues.apiBaseUrl}/software-app-connections`);
+  }
+
+  authorizeGoogleApp(softwareAppId: number, groupId?: number): Observable<{ destination: string }> {
+    return this.http.post<{ destination: string }>(`${appConfigValues.apiBaseUrl}/software-app-connections/google/authorize`, { softwareAppId, groupId });
+  }
+
+  completeGoogleApp(state: string, code: string): Observable<{ state: string }> {
+    return this.http.post<{ state: string }>(`${appConfigValues.apiBaseUrl}/software-app-connections/google/complete`, { state, code });
+  }
   private comboOfferRevision = 0;
   private static readonly commonDepartmentNames = new Set(['operations', 'engineering', 'hr']);
   private static readonly commonDesignationNames = new Set(['manager', 'executive', 'engineer']);

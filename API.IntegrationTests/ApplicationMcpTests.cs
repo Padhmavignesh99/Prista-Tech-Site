@@ -262,7 +262,7 @@ public sealed partial class ApplicationMcpTests
         public string UserToken => userToken;
         public string DataRoot => app.Environment.ContentRootPath;
         public ConcurrentQueue<string> McpMethods { get; private set; } = new();
-        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null)
+        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null, HttpMessageHandler? googleHandler = null)
         {
             var port = FreePort();
             var contentRoot = Path.Combine(Path.GetTempPath(), "prista-mcp-test-" + Guid.NewGuid().ToString("N"));
@@ -277,11 +277,13 @@ public sealed partial class ApplicationMcpTests
                 ["ApplicationMcp:InternalApiBaseUrl"] = $"http://127.0.0.1:{port}", ["DeepSeekHarness:Enabled"] = "false", ["DeepSeekHarness:DataDirectory"] = "harness"
                 , ["PurchasedApps:Connectors:0:SoftwareAppId"] = "5", ["PurchasedApps:Connectors:0:Enabled"] = "true",
                 ["PurchasedAppSecrets:Maintenance"] = "Test-Connector-Credential-Only-1234567890"
+                , ["GoogleSheets:ClientId"] = "google-test-client", ["GoogleSheets:ClientSecret"] = "google-test-secret"
             });
             builder.Services.AddApplication().AddInfrastructure(builder.Configuration).AddPresentation(builder.Configuration, builder.Environment);
             builder.Services.AddControllers().AddApplicationPart(typeof(ProductsController).Assembly);
             if (dispatchHandler is not null) builder.Services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => dispatchHandler);
             if (purchasedHandler is not null) builder.Services.AddHttpClient("PurchasedApps").ConfigurePrimaryHttpMessageHandler(() => purchasedHandler);
+            if (googleHandler is not null) builder.Services.AddHttpClient("GoogleSheets").ConfigurePrimaryHttpMessageHandler(() => googleHandler);
             builder.Services.RemoveAll<IHostedService>();
             var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).EnableSensitiveDataLogging(false).Options;
             builder.Services.AddScoped(_ => new AppDbContext(dbOptions));

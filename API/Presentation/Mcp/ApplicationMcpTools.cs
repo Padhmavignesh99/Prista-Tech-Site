@@ -21,6 +21,9 @@ public sealed class ApplicationMcpTools(ApplicationActionRegistry registry, Appl
         "When an outcome is indeterminate, inspect current state and never automatically repeat the write. " +
         "Use application tools for application work; do not use shell commands, direct database access or source editing to bypass them. " +
         "For tasks inside purchased software, use list_purchased_apps, inspect_app_action, execute_app_action and get_app_execution. " +
+        "For Google Sheets, find_spreadsheets resolves the exact file name, read_sheet reads the named tab and headers, then append_rows writes literal values matching those columns. " +
+        "If the user delegates choosing values, choose reasonable values from the sheet context and complete the requested rows. Ask only for ambiguous files or missing required targets. " +
+        "If Google authorization is required, present connectUrl. After connecting, rediscover the apps and resume the task. An app purchase or storefront sign-in alone does not grant Google access. " +
         "A storefront launch link does not execute an app task. Only advertised purchased-app actions are supported; do not fabricate converter or Maintenance CRUD capabilities. " +
         "Maintenance account setup uses PristaTech SSO. Never generate a password or call the storefront registration endpoint for this purpose. " +
         "Present a requires_user_action connection link to the user; existing accounts require authenticated link approval.";

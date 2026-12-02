@@ -28,7 +28,7 @@ public sealed class McpConnectionProbe(IHttpClientFactory clients, IOptions<Pris
                 return new("prista_unavailable", "PristaTech could not list its application tools.");
             var names = list.EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToHashSet();
             return new[] { "list_purchased_apps", "inspect_app_action", "execute_app_action", "get_app_execution" }.All(names.Contains)
-                ? new("connected", "PristaTech applications connected")
+                ? new("connected", "Application tools connected · Check My Apps for app authorization")
                 : new("configuration_error", "Purchased-app tools are missing. Update and reconnect the PristaTech API.");
         }
         catch (InvalidOperationException) { return new("configuration_error", "The PristaTech application endpoint is not configured correctly."); }

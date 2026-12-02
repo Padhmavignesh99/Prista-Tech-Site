@@ -37,10 +37,22 @@
     </header>
 
     <section class="metrics" aria-label="Application summary">
-      <div class="metric-card"><div><span>Total Apps</span><strong>{{ installedApps().length }}</strong><small><em></em>All systems operational</small></div><i class="blue">widgets</i></div>
+      <div class="metric-card"><div><span>Total Apps</span><strong>{{ installedApps().length }}</strong><small>Purchased and assigned apps</small></div><i class="blue">widgets</i></div>
       <div class="metric-card"><div><span>Individual Plans</span><strong>{{ individualApps().length }}</strong><small>Personal subscriptions</small></div><i class="cyan">person</i></div>
       <div class="metric-card"><div><span>Group Plans</span><strong>{{ groupApps().length }}</strong><small>Organization managed</small></div><i class="purple">groups</i></div>
     </section>
+
+    <div class="task-connection-banner">
+      <div><strong>Run tasks with Chat Brain</strong><p>Connect your app account, then describe your task in Chat Brain. Results are confirmed by the app.</p></div>
+      <a routerLink="/chat-brain">Open Chat Brain</a>
+      @if (suggestedConnection(); as connection) {
+        @if (connection.actions.includes('append_rows') && connection.connectionState !== 'connected') {
+          <button type="button" (click)="connectGoogleConnection(connection)" [disabled]="connectingAppId() > 0 || connection.availability === 'configuration_error'">Connect {{ connection.name }}{{ connection.groupId ? ' for group ' + connection.groupId : '' }}</button>
+        }
+      }
+      <button type="button" (click)="refreshConnections()" [disabled]="connectionsLoading()">{{ connectionsLoading() ? 'Checking...' : 'Refresh connections' }}</button>
+    </div>
+    @if (connectionError()) { <p role="alert">{{ connectionError() }}</p> }
 
     <div class="app-controls">
       <label class="plan-filter">
@@ -79,7 +91,7 @@
                   <div class="app-identity">
                     <div class="app-icon" [style.background]="app.iconBackground || (isGroupPlan(app) ? '#fff1f4' : '#f1edff')" aria-hidden="true">
                       @if (appLogo(app); as logo) {
-                        <img [src]="logo" alt="" />
+                        <img [src]="logo" alt="" loading="lazy" (error)="onLogoError(logo)" />
                       } @else {
                         <span>{{ app.iconGlyph || app.name.charAt(0) || 'A' }}</span>
                       }
@@ -101,6 +113,18 @@
                   <div class="license-details">
                     @if (app.licenseStartOn) { <span>Activated <b>{{ formatDate(app.licenseStartOn) }}</b></span> }
                     @if (app.licenseEndOn) { <span>Renews <b>{{ formatDate(app.licenseEndOn) }}</b></span> }
+                  </div>
+                  <div class="task-connection" [class.suggested]="suggestedConnectAppId() === app.softwareAppId">
+                    <span role="status">{{ connectionLabel(connectionFor(app)) }}</span>
+                    @if (connectionFor(app); as connection) {
+                      @if (connection.actions.includes('append_rows')) {
+                        <button type="button" (click)="connectGoogleApp(app)" [disabled]="connectingAppId() > 0 || connection.availability === 'configuration_error'">
+                          {{ connectingAppId() === app.softwareAppId ? 'Connecting...' : connection.connectionState === 'connected' ? 'Reconnect Google Sheets' : 'Connect Google Sheets' }}
+                        </button>
+                      }
+                      @if (connection.availability === 'configuration_error') { <small>Ask your administrator to configure this connector.</small> }
+                      @if (connection.actions.length && connection.availability === 'available') { <a routerLink="/chat-brain">Assign a task</a> }
+                    }
                   </div>
                   @if (canOpenApp(app)) {
                     <button type="button" class="open-button" [disabled]="launchingAppId() === app.softwareAppId" (click)="openApp(app.softwareAppId)">

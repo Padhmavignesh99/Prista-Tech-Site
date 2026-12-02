@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace API.Presentation.Mcp;
 
 public sealed record PurchasedAppResult(Guid ExecutionId, int SoftwareAppId, int? GroupId, string Action,
-    string Status, string ReasonCode, string Message, string? ConnectUrl = null);
+    string Status, string ReasonCode, string Message, string? ConnectUrl = null, object? Result = null);
 public sealed record AppTicketIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId, int? GroupId,
     string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose);
 public sealed record MaintenanceAccountReceipt(Guid ExecutionId, string State, string? UserId = null, string? TenantId = null,
@@ -20,7 +20,7 @@ public sealed record MaintenanceAccountReceipt(Guid ExecutionId, string State, s
 
 public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementService entitlements,
     IOptions<PurchasedAppOptions> options, IConfiguration configuration, IHttpContextAccessor accessor, IHttpClientFactory clients,
-    IEnumerable<IPurchasedAppConnector> adapters)
+    IEnumerable<IPurchasedAppConnector> adapters, GoogleSheetsAppService sheets)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private (long UserId, long SessionId) Caller()
@@ -119,25 +119,31 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
                 m.TenantUserId == caller.UserId && m.IsActive != false))).Select(x => (int?)x.OrganizationGroupId).ToListAsync(ct);
         groups.Insert(0, null);
         var apps = new List<object>();
-        foreach (var app in options.Value.Connectors)
+        var products = await db.Products.Where(x => x.IsActive != false && (x.IsApp == true || (x.ProductCategory.Type ?? "").ToLower() == "software"))
+            .Select(x => new { SoftwareAppId = x.ProductId, Name = x.Title }).ToListAsync(ct);
+        foreach (var app in products)
         foreach (var group in groups)
         {
             var access = await entitlements.Resolve(caller.UserId, app.SoftwareAppId, group, ct);
             if (access is null) continue;
             string availability;
-            try { availability = await Available(Connector(app.SoftwareAppId), ct) ? "available" : "app_unavailable"; }
+            var connector = options.Value.Connectors.FirstOrDefault(x => x.SoftwareAppId == app.SoftwareAppId && x.Enabled);
+            var isSheets = sheets.Matches(app.SoftwareAppId, app.Name);
+            try { availability = isSheets ? sheets.Availability : connector is null ? "connector_not_configured" : await Available(Connector(app.SoftwareAppId), ct) ? "available" : "app_unavailable"; }
             catch (InvalidOperationException) { availability = "configuration_error"; }
             var row = await db.SoftwareAppConnections.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId &&
                 x.SoftwareAppId == app.SoftwareAppId && x.ContextKey == access.ContextKey && x.TenantId == access.TenantId, ct);
-            var name = await db.Products.Where(x => x.ProductId == app.SoftwareAppId).Select(x => x.Title).SingleAsync(ct);
             var groupName = group.HasValue ? await db.OrganizationGroups.Where(x => x.OrganizationGroupId == group).Select(x => x.Name).SingleAsync(ct) : null;
-            apps.Add(new { softwareAppId = app.SoftwareAppId, groupId = group, groupName, name, availability,
-                connectionState = row?.State ?? "not_connected", actions = adapters.FirstOrDefault(x => x.Adapter == app.Adapter)?.Actions ?? Array.Empty<string>() });
+            apps.Add(new { softwareAppId = app.SoftwareAppId, groupId = group, groupName, name = app.Name, availability,
+                connectionState = row?.State ?? "not_connected", connectionId = row?.Id,
+                connectUrl = isSheets ? sheets.ConnectUrl(app.SoftwareAppId, group) : row is not null ? ConnectUrl(row.Id) : null,
+                actions = isSheets ? GoogleSheetsAppService.Actions : connector is null ? Array.Empty<string>() : adapters.FirstOrDefault(x => x.Adapter == connector.Adapter)?.Actions ?? Array.Empty<string>() });
         }
         return new { apps };
     }
     public async Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct)
     {
+        if (await sheets.Handles(appId, ct)) return await sheets.Inspect(appId, groupId, action, ct);
         _ = await RequireEntitlement(appId, groupId, ct);
         _ = Connector(appId);
         if (action != "ensure_account") throw new ArgumentException("This connector only supports ensure_account.");
@@ -147,6 +153,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
     }
     public async Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
     {
+        if (await sheets.Handles(appId, ct)) return await sheets.Execute(appId, groupId, action, executionId, input, ct);
         if (executionId == Guid.Empty || action != "ensure_account" || input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Any())
             throw new ArgumentException("Provide ensure_account, a new execution UUID and an empty input object. Identity comes from the signed-in session.");
         var access = await RequireEntitlement(appId, groupId, ct);
@@ -239,6 +246,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         var caller = Caller();
         var row = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct)
             ?? throw new ArgumentException("Execution not found for this account.");
+        if (row.ActionName.StartsWith("sheets:", StringComparison.Ordinal)) return await sheets.GetExecution(executionId, ct);
         if (!row.ActionName.StartsWith("purchased:", StringComparison.Ordinal)) throw new ArgumentException("This is not a purchased-app execution.");
         var parts = row.ActionName.Split(':');
         var appId = int.Parse(parts[1]);
@@ -279,6 +287,8 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
     public async Task<object> GetConnection(Guid id, CancellationToken ct)
     {
         var row = await OwnedConnection(id, ct);
+        if (await sheets.Handles(row.SoftwareAppId, ct))
+            return new { row.Id, row.SoftwareAppId, row.GroupId, row.State, availability = sheets.Availability };
         string availability;
         try { availability = await Available(Connector(row.SoftwareAppId), ct) ? "available" : "app_unavailable"; }
         catch (InvalidOperationException) { availability = "configuration_error"; }

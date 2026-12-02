@@ -134,6 +134,11 @@ public static class DependencyInjection
         services.AddScoped<ApplicationActionExecutor>();
         services.AddScoped<McpAttachments>();
         services.Configure<PurchasedAppOptions>(configuration.GetSection(PurchasedAppOptions.SectionName));
+        services.AddDataProtection();
+        services.Configure<GoogleSheetsOptions>(configuration.GetSection(GoogleSheetsOptions.SectionName));
+        services.AddScoped<GoogleSheetsAppService>();
+        services.AddHttpClient("GoogleSheets", client => client.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<SoftwareEntitlementService>();
         services.AddScoped<PurchasedAppService>();
         services.AddScoped<IPurchasedAppConnector, MaintenanceAppConnector>();

@@ -3,7 +3,7 @@ import { Component, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AccountContextService } from '../core/account-context.service';
-import { ApiService } from '../core/api.service';
+import { ApiService, PurchasedAppConnection } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { toImageDataUrl } from '../core/image-data-url';
 import { SoftwareApp } from '../core/models';
@@ -25,6 +25,16 @@ export class MyAppsPageComponent implements OnInit {
   readonly launchingAppId = signal(0);
   readonly searchTerm = signal('');
   readonly activeFilter = signal<AppFilter>('all');
+  readonly appConnections = signal<PurchasedAppConnection[]>([]);
+  readonly connectionsLoading = signal(false);
+  readonly connectionError = signal('');
+  readonly connectingAppId = signal(0);
+  readonly suggestedConnectAppId = signal(0);
+  readonly suggestedGroupId = signal<number | null>(null);
+  readonly failedLogoSources = signal<ReadonlySet<string>>(new Set());
+  private connectionsRequestVersion = 0;
+  readonly suggestedConnection = computed(() => this.appConnections().find(value => value.softwareAppId === this.suggestedConnectAppId()
+    && (value.groupId ?? null) === this.suggestedGroupId()));
 
   constructor(
     readonly apps: SoftwareAppsService,
@@ -66,13 +76,76 @@ export class MyAppsPageComponent implements OnInit {
       || (!this.apps.groupAppsLoading() && !this.apps.groupAppsError())));
 
   ngOnInit(): void {
-    this.route.queryParamMap.subscribe(params => this.showAccountBreadcrumb.set(params.get('from') === 'account'));
+    this.route.queryParamMap.subscribe(params => {
+      this.showAccountBreadcrumb.set(params.get('from') === 'account');
+      this.suggestedConnectAppId.set(Number(params.get('connectApp')) || 0);
+      this.suggestedGroupId.set(Number(params.get('groupId')) || null);
+    });
     void this.apps.refreshApps();
     if (this.isLoggedIn()) {
       void this.apps.refreshMyApps();
+      this.refreshConnections();
+      this.finishGoogleConnection();
       const groupId = this.accountContext.selectedGroupId();
       if (groupId > 0) void this.apps.refreshGroupApps(groupId);
     }
+  }
+
+  refreshConnections(): void {
+    const version = ++this.connectionsRequestVersion;
+    this.connectionsLoading.set(true);
+    this.connectionError.set('');
+    this.api.getPurchasedAppConnections().pipe(finalize(() => { if (version === this.connectionsRequestVersion) this.connectionsLoading.set(false); })).subscribe({
+      next: value => { if (version === this.connectionsRequestVersion) this.appConnections.set(value.apps); },
+      error: () => { if (version === this.connectionsRequestVersion) this.connectionError.set('Unable to check app connections. Try again.'); }
+    });
+  }
+
+  connectionFor(app: SoftwareApp): PurchasedAppConnection | undefined {
+    const groupId = this.accountContext.isGroupAccount() ? this.accountContext.selectedGroupId() : null;
+    return this.appConnections().find(value => value.softwareAppId === app.softwareAppId && (value.groupId ?? null) === groupId);
+  }
+
+  connectionLabel(connection?: PurchasedAppConnection): string {
+    if (!connection) return this.connectionsLoading() ? 'Checking task connection...' : 'Task connection not checked';
+    if (connection.availability === 'connector_not_configured') return 'Task connector not available';
+    if (connection.availability === 'configuration_error') return 'Connector setup required';
+    if (connection.availability === 'app_unavailable') return 'App service unavailable';
+    if (connection.connectionState === 'connected') return 'Connected to Chat Brain';
+    if (connection.connectionState === 'reauth_required') return 'Reconnect your account';
+    return 'Connect your account for tasks';
+  }
+
+  connectGoogleApp(app: SoftwareApp): void {
+    const connection = this.connectionFor(app);
+    if (connection) this.connectGoogleConnection(connection);
+  }
+
+  connectGoogleConnection(connection: PurchasedAppConnection): void {
+    if (this.connectingAppId()) return;
+    this.connectingAppId.set(connection.softwareAppId);
+    this.api.authorizeGoogleApp(connection.softwareAppId, connection.groupId ?? undefined).pipe(finalize(() => this.connectingAppId.set(0))).subscribe({
+      next: result => {
+        const url = new URL(result.destination);
+        if (url.origin === 'https://accounts.google.com') window.location.assign(url.toString());
+        else this.toast.show('Google authorization returned an invalid address.');
+      },
+      error: error => this.toast.show(error.error?.message || 'Unable to connect Google Sheets. Try again.')
+    });
+  }
+
+  private finishGoogleConnection(): void {
+    if (typeof window === 'undefined') return;
+    const values = new URLSearchParams(window.location.hash.slice(1));
+    const state = values.get('googleState'); const code = values.get('googleCode'); const error = values.get('googleError');
+    if (!state && !code && !error) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    if (error) { this.toast.show(error); return; }
+    if (!state || !code) { this.toast.show('Google connection was incomplete. Connect again.'); return; }
+    this.api.completeGoogleApp(state, code).subscribe({
+      next: () => { this.toast.show('Google Sheets connected. Return to Chat Brain to run your task.'); this.refreshConnections(); },
+      error: error => this.toast.show(error.error?.message || 'Google Sheets could not connect. Try again.')
+    });
   }
 
   setSearch(event: Event): void {
@@ -143,7 +216,14 @@ export class MyAppsPageComponent implements OnInit {
     return Boolean(this.apps.getActiveSubscriptionForProduct(softwareAppId)) || app.isLicenseExpired !== true;
   }
 
-  appLogo(app: Pick<SoftwareApp, 'logoFileNameBase64'>): string {
-    return toImageDataUrl(app.logoFileNameBase64);
+  appLogo(app: Pick<SoftwareApp, 'softwareAppId' | 'logoFileNameBase64'>): string {
+    // Purchased app responses omit image blobs; use the same product logo
+    // endpoint as the store without fetching the full product catalog.
+    const source = toImageDataUrl(app.logoFileNameBase64 || (app.softwareAppId > 0 ? `/api/products/${app.softwareAppId}/logo` : ''));
+    return this.failedLogoSources().has(source) ? '' : source;
+  }
+
+  onLogoError(source: string): void {
+    this.failedLogoSources.update(sources => new Set([...sources, source]));
   }
 }

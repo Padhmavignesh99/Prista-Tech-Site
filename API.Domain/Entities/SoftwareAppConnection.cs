@@ -11,6 +11,9 @@ public sealed class SoftwareAppConnection
     public string State { get; set; } = "not_connected";
     public string? ExternalUserId { get; set; }
     public string? ExternalTenantId { get; set; }
+    // Encrypted by ASP.NET Data Protection; never returned to browsers or agents.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ProtectedCredentials { get; set; }
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
