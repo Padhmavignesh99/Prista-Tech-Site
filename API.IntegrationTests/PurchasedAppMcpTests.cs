@@ -191,13 +191,14 @@ public sealed partial class ApplicationMcpTests
     {
         public Func<string, Task<AppTicketIdentity?>> Consume = _ => Task.FromResult<AppTicketIdentity?>(null);
         public int EnsureCalls;
+        public HttpStatusCode HealthStatus = HttpStatusCode.OK;
         public bool LoseEnsureResponse;
         public string Outcome = "connected";
         public string? LastTicket;
         private MaintenanceAccountReceipt? _receipt;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (request.RequestUri!.AbsolutePath == "/api/v1/integrations/prista/health") return new(HttpStatusCode.OK);
+            if (request.RequestUri!.AbsolutePath == "/api/v1/integrations/prista/health") return new(HealthStatus);
             if (request.RequestUri.AbsolutePath.EndsWith("ensure-account"))
             {
                 Interlocked.Increment(ref EnsureCalls);

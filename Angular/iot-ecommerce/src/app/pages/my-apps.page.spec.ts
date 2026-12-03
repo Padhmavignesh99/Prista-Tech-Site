@@ -58,6 +58,13 @@ describe('MyAppsPageComponent account access', () => {
     expect(fixture.nativeElement.textContent).toContain('Connected to Chat Brain');
     expect(page.connectionFor(app)).toEqual(connected);
     expect(page.connectionLabel({ ...connected, availability: 'connector_not_configured' })).toBe('Task connector not available');
+    expect(page.connectionLabel({ ...connected, availability: 'connector_disabled' })).toBe('Task connector disabled');
+    expect(page.connectionLabel({ ...connected, availability: 'adapter_not_registered' })).toBe('App integration required');
+    page.appConnections.set([{ ...connected, availability: 'adapter_not_registered', actions: [], integrationMessage: 'This app needs a task API adapter.' }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('This app needs a task API adapter.');
+    expect(fixture.nativeElement.querySelector('.task-connection a')).toBeNull();
+    page.appConnections.set([connected]);
     expect(page.connectionLabel({ ...connected, availability: 'app_unavailable' })).toBe('App service unavailable');
     expect(page.connectionLabel({ ...connected, availability: 'configuration_error' })).toBe('Connector setup required');
     expect(page.connectionLabel({ ...connected, connectionState: 'reauth_required' })).toBe('Reconnect your account');

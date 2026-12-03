@@ -109,6 +109,8 @@ export class MyAppsPageComponent implements OnInit {
   connectionLabel(connection?: PurchasedAppConnection): string {
     if (!connection) return this.connectionsLoading() ? 'Checking task connection...' : 'Task connection not checked';
     if (connection.availability === 'connector_not_configured') return 'Task connector not available';
+    if (connection.availability === 'connector_disabled') return 'Task connector disabled';
+    if (connection.availability === 'adapter_not_registered') return 'App integration required';
     if (connection.availability === 'configuration_error') return 'Connector setup required';
     if (connection.availability === 'app_unavailable') return 'App service unavailable';
     if (connection.connectionState === 'connected') return 'Connected to Chat Brain';

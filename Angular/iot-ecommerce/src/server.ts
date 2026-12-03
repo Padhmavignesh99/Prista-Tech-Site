@@ -48,7 +48,19 @@ app.use((req, res, next) => {
     .then((response) =>
       response ? writeResponseToNodeResponse(response, res) : next(),
     )
-    .catch(next);
+    .catch((error: unknown) => {
+      // Reloading or leaving a page can cancel an in-flight SSR request.
+      // There is no response to send once that client has disconnected.
+      if (
+        (req.aborted || res.destroyed) &&
+        error instanceof Error &&
+        error.name === 'AbortError'
+      ) {
+        return;
+      }
+
+      next(error);
+    });
 });
 
 /**

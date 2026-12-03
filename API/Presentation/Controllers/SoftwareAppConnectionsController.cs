@@ -61,6 +61,7 @@ public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, G
         Response.Headers.CacheControl = "no-store";
         try { return Ok(await apps.GetConnection(id, ct)); }
         catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException e) { return StatusCode(503, new { reasonCode = "configuration_error", message = e.Message }); }
     }
 
     [Authorize, HttpPost("{id:guid}/open")]

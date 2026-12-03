@@ -145,6 +145,8 @@ import {
 } from './api.mappers';
 
 export interface PurchasedAppConnection {
+  integrationMessage?: string;
+  authorizationRequired?: boolean;
   softwareAppId: number;
   groupId?: number | null;
   name: string;

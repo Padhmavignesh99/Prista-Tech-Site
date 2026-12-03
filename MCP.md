@@ -1,5 +1,56 @@
 # Application MCP and Chat Brain
 
+## Project-wide settings and task connections
+
+`API/appsettings.json` is the project configuration entry point. Keep `ApplicationMcp.Enabled` and `DeepSeekHarness.Enabled` enabled to connect Harness to the single PristaTech `/mcp` endpoint. `ApplicationMcp.InternalApiBaseUrl` must be the API's actual origin (default `http://127.0.0.1:5200`), not the Angular or Harness gateway address. Harness model-provider authentication is configured separately.
+
+The API validates enabled MCP settings at startup: an HTTPS origin or HTTP loopback origin without paths/credentials, `TimeoutSeconds` between 5 and 120, and `MaxResultBytes` between 1024 and 1048576. Disabled MCP settings do not require a valid endpoint. Purchased-app failures are isolated per licensed product rather than preventing discovery of other apps.
+
+The checked-in configuration provides a **disabled** Maintenance connector and empty Google Sheets OAuth settings. These are configuration templates, not live credentials or a claim that all products support tasks. Configure deployment environment variables or development user secrets; do not put passwords, OAuth client secrets or connector keys in tracked files. Environment variables use double underscores in place of colons.
+
+For each purchased product with a trusted app API adapter, add one `PurchasedApps:Connectors` entry using its actual catalog `SoftwareAppId`, the registered `Adapter`, and `Enabled`. Maintenance additionally requires `ApiOrigin`, `FrontendOrigin`, and `SecretReference` pointing to a configured credential of at least 32 characters. Its existing setup script configures both API projects together. Use a separate credential for each app connector. Duplicate mappings, including a disabled duplicate, produce `configuration_error` for that product; unknown adapter names produce `adapter_not_registered`. Adding a URL alone does not create an adapter or add business actions.
+
+Google Sheets uses the separate `GoogleSheets` section:
+
+```json
+{
+  "GoogleSheets": {
+    "SoftwareAppId": 0,
+    "ClientId": "",
+    "ClientSecret": "",
+    "RedirectUri": "http://localhost:4200/api/software-app-connections/google/callback"
+  }
+}
+```
+
+Set `SoftwareAppId` to the actual Google Sheets product ID; `0` preserves legacy matching of the names “Google Sheet” and “Google Sheets”. Supply `GoogleSheets__ClientId` and `GoogleSheets__ClientSecret` through deployment secrets, or their colon-separated user-secret equivalents. Register the exact redirect URI with the Google OAuth client and enable the Sheets and Drive APIs. The local URI above uses Angular's existing API proxy; deployment must route the callback to the API. Each user must then authorize their own Google account in **My Apps**. An explicit `google-sheets` connector mapping is optional; if present, it takes precedence over name matching and must agree with the provider's product identity. A disabled explicit mapping cannot be bypassed by automatic discovery.
+
+After changing settings, restart the API and use **Restart** in Chat Brain to launch a runtime with the new settings. The API generates the private tenant/user MCP overlay automatically; do not paste credentials into Harness chat or edit its saved profiles. No database migration is needed for these routing and diagnostic changes.
+
+### Licensed catalog and integration gaps
+
+`list_purchased_apps` and My Apps read actual current individual and group entitlements, not seed examples or a fixed app list. Each entry includes `availability`, `integrationMessage`, `authorizationRequired`, `connectionState`, and `actions`. Only available integrations advertise actions. `authorizationRequired` describes the stored user connection separately from API availability; revoked upstream access can still require reconnection when the next task runs.
+
+| Availability | Meaning and next step |
+| --- | --- |
+| `available` | Adapter settings/health are ready; check the user's connection and authorization before running tasks. |
+| `connector_not_configured` | Add this product's connector mapping and app adapter. |
+| `connector_disabled` | Enable its existing mapping after completing setup. |
+| `adapter_not_registered` | Implement and register the configured adapter against the app's supported task API. |
+| `configuration_error` | Correct duplicate mappings, origins, credential references, or provider settings as described by `integrationMessage`. |
+| `app_unavailable` | Start or reconnect the app's service. |
+
+Supported capabilities remain explicit:
+
+| Integration | Verified task capabilities |
+| --- | --- |
+| PristaTech | Reviewed commerce, organization, CMS and workspace actions discovered through `discover_actions`, subject to existing permissions. |
+| Maintenance | `ensure_account` and verified SSO/account linking. Maintenance record CRUD requires additional APIs and adapter actions. |
+| Google Sheets | `find_spreadsheets`, `read_sheet`, `append_rows`, with per-user OAuth and append verification. |
+| Other licensed products | Visible with an integration gap until their API adapter is implemented and configured. SPC, IoT Nexus and Edge Manager catalog entries do not by themselves provide task APIs. |
+
+Harness readiness, MCP tool synchronization and purchased-app availability are separate checks. Assign tasks in Chat Brain after connecting the relevant app. The model inspects action schemas, asks for missing targets or group context, and reports success only for `completed` results. On a partial or uncertain outcome, recover the original execution ID without automatically repeating a write.
+
 ## Purchased Maintenance account setup
 
 The first purchased-app adapter connects product **5 (Maintance)** to the separate Maintenance application. It supports `ensure_account` only; conversion and Maintenance CRUD operations are not advertised or executed.
@@ -71,6 +122,10 @@ Use the bearer token from an active application login session. Ambient browser c
 | `inspect_action` | Read an action's input schema and declared permissions. |
 | `list_attachments` | Find owned attachment references usable by uploads. |
 | `execute_action` | Execute an action with `actionName`, UUID `executionId`, and `input`. |
+| `list_purchased_apps` | List licensed app contexts, available actions, authorization state and integration gaps. |
+| `inspect_app_action` | Read an advertised app action's exact schema before execution. |
+| `execute_app_action` | Execute the app action with its product ID, optional group context, execution UUID and input. |
+| `get_app_execution` | Recover the original app execution without repeating its write. |
 
 For example, inspect `Cart.Upsert.put`, then execute:
 
@@ -98,6 +153,10 @@ JSON results are bounded and credentials/binary fields are redacted before stora
 
 ## Extending and verifying
 
+Purchased-app task routing uses `IPurchasedAppActions`, registered as a scoped service, and `PurchasedAppAdapterRegistry`. `MaintenanceAppActions` and `GoogleSheetsAppActions` wrap the existing app workflows. A new adapter supplies its action list, schema inspection, input validation, health/configuration diagnostics, execution and receipt recovery. Configure its stable adapter name in `PurchasedApps:Connectors`; the central router does not require app-specific branches. The low-level `IPurchasedAppConnector` remains the Maintenance SSO/backchannel contract.
+
+Adapters must use trusted origins, derive identity from the authenticated user, enforce app-side permissions and return sanitized bounded results. Reserve executions before writes and hash the action, context and canonical input. Use an unambiguous execution-name prefix in `OwnsExecution`; recovery must recheck entitlement and tenant context and read receipts without resending writes. Maintenance now hashes its canonical empty input and accepts the original empty-input hash for saved executions. Existing Sheets hashes and execution statuses remain compatible. The central router checks session, entitlement, advertised actions and nonempty UUIDs before dispatch; adapters remain responsible for business validation and execution persistence.
+
 `API/Presentation/Mcp/action-reviews.json` explicitly registers or excludes each controller action. Add a reviewed entry when adding an endpoint. Unregistered actions are unavailable, and the coverage test fails until each endpoint has a classification. Input schemas come from ASP.NET API Explorer and the application's serializer contracts; controller role/policy checks filter discovery, while all endpoint authorization and business checks are enforced during dispatch.
 
 Execution history is stored in `ApplicationActionExecutions`, keyed by tenant, user, and execution UUID. It records action name, input hash (not raw inputs), start/completion times, HTTP status, and sanitized result. Preserve these records for as long as execution UUIDs may be retried. A running record after a crash means the outcome is unconfirmed, not permission to repeat the action.
@@ -108,6 +167,7 @@ Run:
 dotnet test API.IntegrationTests/API.IntegrationTests.csproj
 cd Angular/iot-ecommerce
 npm test -- --watch=false --include=src/app/pages/chat-brain.page.spec.ts
+npm test -- --watch=false --include=src/app/pages/my-apps.page.spec.ts
 npm run build
 ```
 

@@ -262,7 +262,8 @@ public sealed partial class ApplicationMcpTests
         public string UserToken => userToken;
         public string DataRoot => app.Environment.ContentRootPath;
         public ConcurrentQueue<string> McpMethods { get; private set; } = new();
-        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null, HttpMessageHandler? googleHandler = null)
+        public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null, HttpMessageHandler? googleHandler = null,
+            Action<WebApplicationBuilder>? configure = null)
         {
             var port = FreePort();
             var contentRoot = Path.Combine(Path.GetTempPath(), "prista-mcp-test-" + Guid.NewGuid().ToString("N"));
@@ -284,6 +285,7 @@ public sealed partial class ApplicationMcpTests
             if (dispatchHandler is not null) builder.Services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => dispatchHandler);
             if (purchasedHandler is not null) builder.Services.AddHttpClient("PurchasedApps").ConfigurePrimaryHttpMessageHandler(() => purchasedHandler);
             if (googleHandler is not null) builder.Services.AddHttpClient("GoogleSheets").ConfigurePrimaryHttpMessageHandler(() => googleHandler);
+            configure?.Invoke(builder);
             builder.Services.RemoveAll<IHostedService>();
             var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).EnableSensitiveDataLogging(false).Options;
             builder.Services.AddScoped(_ => new AppDbContext(dbOptions));

@@ -128,7 +128,8 @@ public static class DependencyInjection
             options.JsonSerializerOptions.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
         });
         services.AddHttpContextAccessor();
-        services.Configure<PristaMcpOptions>(configuration.GetSection(PristaMcpOptions.SectionName));
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<PristaMcpOptions>, PristaMcpOptionsValidator>();
+        services.AddOptions<PristaMcpOptions>().Bind(configuration.GetSection(PristaMcpOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<McpRuntimeCredentials>();
         services.AddSingleton<ApplicationActionRegistry>();
         services.AddScoped<ApplicationActionExecutor>();
@@ -141,6 +142,10 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<SoftwareEntitlementService>();
         services.AddScoped<PurchasedAppService>();
+        services.AddScoped<MaintenanceAppService>();
+        services.AddScoped<PurchasedAppAdapterRegistry>();
+        services.AddScoped<IPurchasedAppActions, MaintenanceAppActions>();
+        services.AddScoped<IPurchasedAppActions, GoogleSheetsAppActions>();
         services.AddScoped<IPurchasedAppConnector, MaintenanceAppConnector>();
         services.AddScoped<McpConnectionProbe>();
         services.AddHttpClient("PurchasedApps", client => client.Timeout = TimeSpan.FromSeconds(35))

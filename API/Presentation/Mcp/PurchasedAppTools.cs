@@ -10,7 +10,7 @@ public sealed class PurchasedAppTools(PurchasedAppService apps)
     [McpServerTool(Name = "list_purchased_apps", ReadOnly = true), Description("List this user's licensed software contexts, availability, connection state and supported actions. Use these tools for tasks inside purchased apps; storefront launch is not task execution.")]
     public Task<object> ListPurchasedApps(CancellationToken cancellationToken) => apps.List(cancellationToken);
 
-    [McpServerTool(Name = "inspect_app_action", ReadOnly = true), Description("Inspect an advertised purchased-app action before execution. Google Sheets supports find_spreadsheets, read_sheet and append_rows; Maintenance supports ensure_account. Identity and credentials come from the signed-in user's connection.")]
+    [McpServerTool(Name = "inspect_app_action", ReadOnly = true), Description("Inspect an advertised purchased-app action and its exact input schema before execution. Actions come from registered app adapters. Identity and credentials come from the signed-in user's connection.")]
     public Task<object> InspectAppAction(int softwareAppId, string actionName, int? groupId = null, CancellationToken cancellationToken = default)
         => apps.Inspect(softwareAppId, groupId, actionName, cancellationToken);
 

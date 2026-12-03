@@ -122,7 +122,8 @@
                           {{ connectingAppId() === app.softwareAppId ? 'Connecting...' : connection.connectionState === 'connected' ? 'Reconnect Google Sheets' : 'Connect Google Sheets' }}
                         </button>
                       }
-                      @if (connection.availability === 'configuration_error') { <small>Ask your administrator to configure this connector.</small> }
+                      @if (connection.integrationMessage) { <small>{{ connection.integrationMessage }}</small> }
+                      @else if (connection.availability === 'configuration_error') { <small>Ask your administrator to configure this connector.</small> }
                       @if (connection.actions.length && connection.availability === 'available') { <a routerLink="/chat-brain">Assign a task</a> }
                     }
                   </div>
