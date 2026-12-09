@@ -17,12 +17,9 @@ public class SmtpEmailSender(IOptions<EmailSettingsOptions> options, ILogger<Smt
             throw new InvalidOperationException("Email recipient is missing.");
         }
 
-        if (string.IsNullOrWhiteSpace(_options.SmtpServer) ||
-            string.IsNullOrWhiteSpace(_options.From) ||
-            string.IsNullOrWhiteSpace(_options.Username) ||
-            string.IsNullOrWhiteSpace(_options.Password))
+        if (!_options.IsConfigured)
         {
-            throw new InvalidOperationException("EmailSettings is not configured (SmtpServer/From/Username/Password).");
+            throw new EmailNotConfiguredException();
         }
 
         var mime = new MimeMessage();

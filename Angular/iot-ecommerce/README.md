@@ -38,6 +38,18 @@ Once the server is running, open your browser and navigate to
 `http://localhost:4200/`. The application automatically reloads when source
 files change.
 
+The dev-server configuration disables Vite dependency prebundling (`prebundle:
+false`). Excluding only `@angular/ssr` was insufficient: the same `fetchModule`
+transport timeout also occurred for `deps_ssr/@angular_router.js`. Disabling
+prebundling avoids that dependency-cache loading path while keeping server
+rendering enabled. This setting affects the development server only; production
+build settings are unchanged. Development bundles may be larger as a result.
+After changing this setting, stop and restart the development server; an already
+failed SSR module runner needs a fresh process. If old cache errors persist, stop
+the server, run `npm run ng -- cache clean`, and then run `npm start`.
+Run one development server per checkout to avoid sharing and invalidating the
+same Angular cache across processes.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
@@ -83,3 +95,7 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Prista app single sign-on
+
+My Apps uses the shared PristaTech SSO ticket flow. See [app SSO setup and integration contract](../../docs/prista-app-sso.md) for Maintenance setup, per-app registration, session revocation, and rollout requirements.

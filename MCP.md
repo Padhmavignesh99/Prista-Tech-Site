@@ -1,5 +1,15 @@
 # Application MCP and Chat Brain
 
+## Assigning tasks
+
+Chat Brain uses one general workflow for assigned tasks: **user request → DeepSeek Harness agent → authenticated MCP actions → execution results → final answer**. It is not restricted to the Google Sheets example. The same agent discovers and inspects permitted actions for commerce, organization, CMS, workspace and connected purchased applications, then executes the steps needed for the requested outcome.
+
+The MCP server supplies workflow instructions to the model through the official Harness MCP client. The agent must finish dependent steps when prerequisites succeed, verify outcomes from tool results, and show readable results with relevant data, counts or record references. Multiple tasks require separate statuses; one successful action does not complete a larger assignment. Blocked steps must not prevent unrelated tasks from proceeding.
+
+Task execution still requires an advertised action, the signed-in user's permissions, and any required app connection. Unsupported operations and missing connectors must be reported explicitly. A model cannot create an integration merely by promising to perform a task. Failed or uncertain writes stop dependent steps; recovering the original execution UUID must not dispatch a duplicate write.
+
+`HarnessMcpPromptTests` exercises the installed official Harness agent loop, MCP authentication, real application endpoints and the final assistant message. It covers catalog reads, cart changes with read-back, and connected-app execution with verified or uncertain outcomes. Its deterministic model replaces the external provider, and its Google service is simulated; those tests prove the execution/result-delivery path rather than general natural-language reasoning quality.
+
 ## Project-wide settings and task connections
 
 `API/appsettings.json` is the project configuration entry point. Keep `ApplicationMcp.Enabled` and `DeepSeekHarness.Enabled` enabled to connect Harness to the single PristaTech `/mcp` endpoint. `ApplicationMcp.InternalApiBaseUrl` must be the API's actual origin (default `http://127.0.0.1:5200`), not the Angular or Harness gateway address. Harness model-provider authentication is configured separately.
@@ -50,6 +60,8 @@ Supported capabilities remain explicit:
 | Other licensed products | Visible with an integration gap until their API adapter is implemented and configured. SPC, IoT Nexus and Edge Manager catalog entries do not by themselves provide task APIs. |
 
 Harness readiness, MCP tool synchronization and purchased-app availability are separate checks. Assign tasks in Chat Brain after connecting the relevant app. The model inspects action schemas, asks for missing targets or group context, and reports success only for `completed` results. On a partial or uncertain outcome, recover the original execution ID without automatically repeating a write.
+
+The Harness gateway forwards WebSocket frames and HTTP streams without waiting for database checkpoints. The runtime saves workspace/session state periodically (every two seconds) and during an orderly stop; a checkpoint failure must not interrupt the chat transport. The official-runtime regression check opens the browser's `$events` stream and requires its `ready` frame, then loads the model catalog, each within three seconds. An MCP-connected badge alone does not establish that this separate chat connection is ready.
 
 ## Purchased Maintenance account setup
 

@@ -11,4 +11,9 @@ public class EmailSettingsOptions
     public string? Username { get; set; }
     public string? Password { get; set; }
     public string FromName { get; set; } = "Prista Tech";
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Username), nameof(Password))]
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(SmtpServer) &&
+        !string.IsNullOrWhiteSpace(From) && !string.IsNullOrWhiteSpace(Username) &&
+        !string.IsNullOrWhiteSpace(Password);
 }

@@ -36,6 +36,7 @@ finally { $random.Dispose() }
     'PurchasedApps:Connectors:0:FrontendOrigin' = $MaintenanceFrontendOrigin
     'PurchasedApps:Connectors:0:SecretReference' = 'PurchasedAppSecrets:Maintenance'
     'PurchasedApps:Connectors:0:Enabled' = 'true'
+    'PurchasedApps:Connectors:0:SsoEnabled' = 'true'
     'PurchasedAppSecrets:Maintenance' = $connectorSecret
 } | ConvertTo-Json | dotnet user-secrets set --project $apiProject
 if ($LASTEXITCODE -ne 0) { throw 'PristaTech connector configuration failed.' }

@@ -96,7 +96,7 @@ public sealed class HarnessGateway(
             else
             {
                 using var lease = runtimes.Touch(access.Owner);
-                await ProxyHttp(context, runtime, destination, mount, access.Owner);
+                await ProxyHttp(context, runtime, destination, mount);
             }
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
@@ -107,7 +107,7 @@ public sealed class HarnessGateway(
         }
     }
 
-    private async Task ProxyHttp(HttpContext context, HarnessRuntimeConnection runtime, Uri destination, string mount, HarnessOwner owner)
+    private async Task ProxyHttp(HttpContext context, HarnessRuntimeConnection runtime, Uri destination, string mount)
     {
         var brandPresentation = HarnessBranding.Applies(destination);
         using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), destination);
@@ -123,8 +123,6 @@ public sealed class HarnessGateway(
         }
         if (context.Request.Headers.ContainsKey("Origin")) request.Headers.TryAddWithoutValidation("Origin", runtime.Address.GetLeftPart(UriPartial.Authority));
         using var response = await runtime.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
-        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
-            await runtimes.PersistAsync(owner, context.RequestAborted);
         context.Response.StatusCode = (int)response.StatusCode;
         foreach (var header in response.Headers.Concat(response.Content.Headers))
             if (!HopHeaders.Contains(header.Key) && header.Key != "Location") context.Response.Headers[header.Key] = header.Value.ToArray();
@@ -144,19 +142,20 @@ public sealed class HarnessGateway(
                 context.Response.Headers.Remove(header);
             await context.Response.WriteAsync(content, context.RequestAborted);
         }
-        else if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+        else
         {
+            // Forward RPC and streaming responses immediately. The runtime's periodic
+            // checkpoint and shutdown save own persistence, never the transport pump.
+            context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
             await using var source = await response.Content.ReadAsStreamAsync(context.RequestAborted);
             var buffer = new byte[64 * 1024];
             int count;
             while ((count = await source.ReadAsync(buffer, context.RequestAborted)) > 0)
             {
-                await runtimes.PersistAsync(owner, context.RequestAborted);
                 await context.Response.Body.WriteAsync(buffer.AsMemory(0, count), context.RequestAborted);
+                await context.Response.Body.FlushAsync(context.RequestAborted);
             }
-            await runtimes.PersistAsync(owner, context.RequestAborted);
         }
-        else await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
     }
 
     private async Task ProxySocket(HttpContext context, HarnessRuntimeConnection runtime, Uri destination, HarnessAccess access)
@@ -169,8 +168,8 @@ public sealed class HarnessGateway(
         await upstream.ConnectAsync(wsUri, context.RequestAborted);
         using var downstream = await context.WebSockets.AcceptWebSocketAsync(upstream.SubProtocol);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-        var outgoing = CopySocket(downstream, upstream, access.Owner, lifetime.Token, persist: false);
-        var incoming = CopySocket(upstream, downstream, access.Owner, lifetime.Token, persist: true);
+        var outgoing = CopySocket(downstream, upstream, access.Owner, lifetime.Token);
+        var incoming = CopySocket(upstream, downstream, access.Owner, lifetime.Token);
         var authorization = MonitorAuthorization(access, lifetime.Token);
         await Task.WhenAny(outgoing, incoming, authorization);
         await lifetime.CancelAsync();
@@ -186,7 +185,7 @@ public sealed class HarnessGateway(
             if (!await IsAuthorizedAsync(access, cancellationToken)) return;
     }
 
-    private async Task CopySocket(WebSocket source, WebSocket target, HarnessOwner owner, CancellationToken cancellationToken, bool persist)
+    private async Task CopySocket(WebSocket source, WebSocket target, HarnessOwner owner, CancellationToken cancellationToken)
     {
         var buffer = new byte[64 * 1024];
         while (source.State == WebSocketState.Open && target.State == WebSocketState.Open)
@@ -194,7 +193,6 @@ public sealed class HarnessGateway(
             var result = await source.ReceiveAsync(buffer.AsMemory(), cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close) return;
             using var activity = runtimes.Touch(owner);
-            if (persist) await runtimes.PersistAsync(owner, cancellationToken);
             await target.SendAsync(buffer.AsMemory(0, result.Count), result.MessageType, result.EndOfMessage, cancellationToken);
         }
     }

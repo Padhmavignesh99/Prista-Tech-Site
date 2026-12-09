@@ -141,6 +141,7 @@ public static class DependencyInjection
         services.AddHttpClient("GoogleSheets", client => client.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<SoftwareEntitlementService>();
+        services.AddScoped<SoftwareSsoService>();
         services.AddScoped<PurchasedAppService>();
         services.AddScoped<MaintenanceAppService>();
         services.AddScoped<PurchasedAppAdapterRegistry>();

@@ -1,4 +1,5 @@
 using API.Presentation.Mcp;
+using API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -6,11 +7,12 @@ using Microsoft.Extensions.Options;
 namespace API.Controllers;
 
 public sealed record ConsumeAppTicketRequest(string Ticket, string Purpose);
+public sealed record ValidateAppSessionRequest(string Grant);
 public sealed record GoogleAppConnectRequest(int SoftwareAppId, int? GroupId);
 public sealed record CompleteGoogleAppRequest(string State, string Code);
 
 [ApiController, Route("api/software-app-connections")]
-public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, GoogleSheetsAppService sheets, IOptions<PurchasedAppOptions> options) : ControllerBase
+public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, GoogleSheetsAppService sheets, IOptions<PurchasedAppOptions> options, SoftwareSsoService sso) : ControllerBase
 {
     [Authorize, HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
@@ -77,9 +79,18 @@ public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, G
     public async Task<IActionResult> Consume(int softwareAppId, ConsumeAppTicketRequest request, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        if (!apps.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
+        if (!sso.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
         if (string.IsNullOrEmpty(request.Ticket) || string.IsNullOrEmpty(request.Purpose)) return BadRequest();
-        var identity = await apps.ConsumeTicket(softwareAppId, request.Ticket, request.Purpose, ct);
+        var identity = await sso.ConsumeTicket(softwareAppId, request.Ticket, request.Purpose, ct);
+        return identity is null ? Unauthorized() : Ok(identity);
+    }
+
+    [AllowAnonymous, HttpPost("{softwareAppId:int}/sessions/validate")]
+    public async Task<IActionResult> ValidateSession(int softwareAppId, ValidateAppSessionRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!sso.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
+        var identity = await sso.ValidateSession(softwareAppId, request.Grant, ct);
         return identity is null ? Unauthorized() : Ok(identity);
     }
 
@@ -87,9 +98,9 @@ public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, G
     public async Task<IActionResult> Inspect(int softwareAppId, ConsumeAppTicketRequest request, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        if (!apps.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
+        if (!sso.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
         if (request.Purpose != "link" || string.IsNullOrEmpty(request.Ticket)) return BadRequest();
-        var identity = await apps.ConsumeTicket(softwareAppId, request.Ticket, "link", ct, consume: false);
+        var identity = await sso.ConsumeTicket(softwareAppId, request.Ticket, "link", ct, consume: false);
         return identity is null ? Unauthorized() : Ok(identity);
     }
 }

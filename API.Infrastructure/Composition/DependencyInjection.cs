@@ -77,6 +77,11 @@ public static class DependencyInjection
                     },
                     OnTokenValidated = async context =>
                     {
+                        if (context.Principal?.FindFirstValue("purpose") is not null)
+                        {
+                            context.Fail("Launch credentials cannot authenticate application API requests.");
+                            return;
+                        }
                         var rawUserId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
                             ?? context.Principal?.FindFirstValue("sub");
                         if (!long.TryParse(rawUserId, out var userId) || userId <= 0)

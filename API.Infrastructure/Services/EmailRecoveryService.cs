@@ -49,10 +49,10 @@ public sealed class EmailRecoveryWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
-        if (string.IsNullOrWhiteSpace(settings.SmtpServer) || string.IsNullOrWhiteSpace(settings.From) ||
-            string.IsNullOrWhiteSpace(settings.Username) || string.IsNullOrWhiteSpace(settings.Password))
+        if (!settings.IsConfigured)
         {
-            logger.LogError("Email delivery is not configured. Set EmailSettings From, SmtpServer, Username and Password using local settings, user secrets or environment variables. Pending welcome and order emails will be retried.");
+            logger.LogWarning("Email delivery is not configured. Set EmailSettings From, SmtpServer, Username and Password using local settings, user secrets or environment variables, then restart the API. See API/EMAIL_SETUP.md. Pending welcome and order emails are retained; recovery is disabled until restart.");
+            return;
         }
 
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
@@ -62,6 +62,7 @@ public sealed class EmailRecoveryWorker(
             {
                 try { await RecoverAsync(stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
+                catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { return; }
                 catch (Exception exception) { logger.LogError(exception, "Email recovery failed; retrying on the next cycle."); }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -70,6 +71,7 @@ public sealed class EmailRecoveryWorker(
 
     private async Task RecoverAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var welcomeIds = await db.OutboxMessages.AsNoTracking()
@@ -78,6 +80,7 @@ public sealed class EmailRecoveryWorker(
             .ToListAsync(cancellationToken);
         foreach (var id in welcomeIds)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             await using var messageScope = scopeFactory.CreateAsyncScope();
             await messageScope.ServiceProvider.GetRequiredService<EmailRecoveryService>().SendWelcomeAsync(id, cancellationToken);
         }
@@ -88,6 +91,7 @@ public sealed class EmailRecoveryWorker(
             .OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
         foreach (var id in orderIds)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             await using var orderScope = scopeFactory.CreateAsyncScope();
             await orderScope.ServiceProvider.GetRequiredService<IOrderEmailService>().SendOrderConfirmationIfNeededAsync(id, cancellationToken);
         }

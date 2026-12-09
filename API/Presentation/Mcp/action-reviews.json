@@ -805,7 +805,7 @@
   },
   "SoftwareApps.GetLaunchUrl": {
     "module": "software",
-    "excludedReason": null
+    "excludedReason": "Browser-only SSO launch; tickets must never enter model or task results."
   },
   "SoftwareApps.GetMyApps": {
     "module": "software",
@@ -1333,4 +1333,5 @@
   "SoftwareAppConnections.Open": { "module": "software", "excludedReason": "Browser-only SSO ticket exchange; credentials must not enter MCP results." },
   "SoftwareAppConnections.Consume": { "module": "software", "excludedReason": "Authenticated connector backchannel and one-time credential consumption." }
   ,"SoftwareAppConnections.Inspect": { "module": "software", "excludedReason": "Authenticated connector backchannel for reviewing a user-approved account link." }
+  ,"SoftwareAppConnections.ValidateSession": { "module": "software", "excludedReason": "Connector-authenticated SSO session validation; grants must never enter model or task results." }
 }

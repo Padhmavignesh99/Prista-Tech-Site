@@ -13,14 +13,12 @@ namespace API.Presentation.Mcp;
 
 public sealed record PurchasedAppResult(Guid ExecutionId, int SoftwareAppId, int? GroupId, string Action,
     string Status, string ReasonCode, string Message, string? ConnectUrl = null, object? Result = null);
-public sealed record AppTicketIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId, int? GroupId,
-    string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose);
 public sealed record MaintenanceAccountReceipt(Guid ExecutionId, string State, string? UserId = null, string? TenantId = null,
     long PristaUserId = 0, string? ContextKey = null);
 
 public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementService entitlements,
     IOptions<PurchasedAppOptions> options, IConfiguration configuration, IHttpContextAccessor accessor, IHttpClientFactory clients,
-    IEnumerable<IPurchasedAppConnector> adapters)
+    IEnumerable<IPurchasedAppConnector> adapters, SoftwareSsoService sso)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private (long UserId, long SessionId) Caller()
@@ -48,19 +46,8 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
         adapters.SingleOrDefault(x => x.Adapter == connector.Adapter)
         ?? throw new InvalidOperationException("The configured app adapter is unsupported.");
     private string Secret(PurchasedAppConnectorOptions connector) => configuration[connector.SecretReference] ?? "";
-    public bool AuthenticateConnector(int appId, string provided)
-    {
-        try
-        {
-            var expected = Encoding.UTF8.GetBytes(Secret(Connector(appId)));
-            var actual = Encoding.UTF8.GetBytes(provided);
-            return expected.Length == actual.Length && CryptographicOperations.FixedTimeEquals(expected, actual);
-        }
-        catch (InvalidOperationException) { return false; }
-    }
-    private async Task<bool> ActiveSession(long userId, long sessionId, CancellationToken ct) =>
-        await db.LoginActivities.AnyAsync(x => x.LoginActivityId == sessionId && x.UserId == userId && !x.IsRevoked &&
-            x.User.IsActive == true && !x.User.IsBlocked && x.User.DeletedAtUtc == null, ct);
+    public bool AuthenticateConnector(int appId, string provided) => sso.AuthenticateConnector(appId, provided);
+    private Task<bool> ActiveSession(long userId, long sessionId, CancellationToken ct) => sso.ActiveSession(userId, sessionId, ct);
     private async Task<SoftwareEntitlement> RequireEntitlement(int appId, int? groupId, CancellationToken ct)
     {
         var caller = Caller();
@@ -68,51 +55,12 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
         return await entitlements.Resolve(caller.UserId, appId, groupId, ct)
             ?? throw new UnauthorizedAccessException("An active purchased or assigned license is required in this account context.");
     }
-    private async Task<SoftwareAppConnection> Connection(SoftwareEntitlement access, CancellationToken ct)
-    {
-        var row = await db.SoftwareAppConnections.SingleOrDefaultAsync(x => x.TenantId == access.TenantId &&
-            x.UserId == access.UserId && x.SoftwareAppId == access.SoftwareAppId && x.ContextKey == access.ContextKey, ct);
-        if (row is not null) return row;
-        row = new() { TenantId = access.TenantId, UserId = access.UserId, SoftwareAppId = access.SoftwareAppId,
-            GroupId = access.GroupId, ContextKey = access.ContextKey };
-        db.SoftwareAppConnections.Add(row);
-        try { await db.SaveChangesAsync(ct); return row; }
-        catch (DbUpdateException)
-        {
-            db.Entry(row).State = EntityState.Detached;
-            return await db.SoftwareAppConnections.SingleAsync(x => x.TenantId == access.TenantId && x.UserId == access.UserId &&
-                x.SoftwareAppId == access.SoftwareAppId && x.ContextKey == access.ContextKey, ct);
-        }
-    }
+    private Task<SoftwareAppConnection> Connection(SoftwareEntitlement access, CancellationToken ct) => sso.Connection(access, ct);
     private string ConnectUrl(Guid id) => new Uri(PurchasedAppOptions.Origin(options.Value.FrontendOrigin), $"software-connections/{id}").ToString();
-    private async Task<string> Ticket(SoftwareAppConnection row, Guid executionId, string purpose, CancellationToken ct)
-    {
-        var caller = Caller();
-        var raw = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        db.SoftwareAppConnectionTickets.Add(new() { TokenHash = Hash(raw), ConnectionId = row.Id, LoginSessionId = caller.SessionId,
-            ExecutionId = executionId, Purpose = purpose, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) });
-        await db.SaveChangesAsync(ct);
-        return raw;
-    }
-    public async Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true)
-    {
-        if (raw.Length != 64 || purpose is not ("ensure_account" or "link" or "sso" or "status")) return null;
-        var hash = Hash(raw);
-        var ticket = await db.SoftwareAppConnectionTickets.SingleOrDefaultAsync(x => x.TokenHash == hash && x.Purpose == purpose, ct);
-        if (ticket is null || ticket.ConsumedAtUtc is not null || ticket.ExpiresAtUtc <= DateTime.UtcNow) return null;
-        var row = await db.SoftwareAppConnections.SingleOrDefaultAsync(x => x.Id == ticket.ConnectionId && x.SoftwareAppId == appId, ct);
-        if (row is null || !await ActiveSession(row.UserId, ticket.LoginSessionId, ct)) return null;
-        var access = await entitlements.Resolve(row.UserId, appId, row.GroupId, ct);
-        if (access is null || access.TenantId != row.TenantId || access.ContextKey != row.ContextKey) return null;
-        if (consume)
-        {
-            ticket.ConsumedAtUtc = DateTime.UtcNow;
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateConcurrencyException) { return null; }
-        }
-        return new(options.Value.Issuer, access.UserId, access.TenantId, appId, row.GroupId, access.ContextKey,
-            access.Email, access.FullName, ticket.ExecutionId, ticket.Purpose);
-    }
+    private Task<string> Ticket(SoftwareAppConnection row, Guid executionId, string purpose, CancellationToken ct) =>
+        sso.Ticket(row, executionId, purpose, ct);
+    public Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true) =>
+        sso.ConsumeTicket(appId, raw, purpose, ct, consume);
     public async Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct)
     {
         _ = await RequireEntitlement(appId, groupId, ct);

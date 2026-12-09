@@ -20,12 +20,23 @@ public class AccountDeletionCleanupService(
             {
                 await FinalizeExpiredDeletionsAsync(stoppingToken);
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Account deletion cleanup failed.");
             }
 
-            await Task.Delay(CleanupInterval, stoppingToken);
+            try
+            {
+                await Task.Delay(CleanupInterval, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
     }
 

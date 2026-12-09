@@ -230,3 +230,40 @@ describe('MyAppsPageComponent account access', () => {
     expect(personalAccountText).not.toContain('Part of an enterprise group plan?');
   });
 });
+
+
+describe('My Apps SSO launch', () => {
+  it('opens the backend handoff once and closes the pending tab on a configuration failure', () => {
+    const result = new Subject<string>();
+    const replace = vi.fn();
+    const close = vi.fn();
+    const launchTab = { opener: {}, document: { title: '' }, location: { replace }, close };
+    const open = vi.spyOn(window, 'open').mockReturnValue(launchTab as unknown as Window);
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+    vi.stubGlobal('innerWidth', 1200);
+    const api = { getSoftwareAppLaunchUrl: vi.fn(() => result) };
+    const context = { isGroupAccount: signal(true), selectedGroupId: signal(100) };
+    const toast = { show: vi.fn() };
+    const page = new MyAppsPageComponent({} as SoftwareAppsService, api as unknown as ApiService,
+      {} as AuthService, {} as ActivatedRoute, context as unknown as AccountContextService, toast as unknown as ToastService);
+    try {
+      page.openApp(5);
+      page.openApp(5);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(api.getSoftwareAppLaunchUrl).toHaveBeenCalledExactlyOnceWith(5, 100);
+      expect(launchTab.opener).toBeNull();
+      const destination = 'https://maintenance.example/prista/connect#purpose=sso&ticket=single-use';
+      result.next(destination);
+      result.complete();
+      expect(replace).toHaveBeenCalledExactlyOnceWith(destination);
+      expect(page.launchingAppId()).toBe(0);
+      const failed = new Subject<string>();
+      api.getSoftwareAppLaunchUrl.mockReset().mockReturnValue(failed);
+      page.openApp(5);
+      failed.error({ error: { message: 'Single sign-on is not configured for this application.' } });
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(toast.show).toHaveBeenCalledWith('Single sign-on is not configured for this application.');
+      expect(page.launchingAppId()).toBe(0);
+    } finally { open.mockRestore(); vi.unstubAllGlobals(); }
+  });
+});

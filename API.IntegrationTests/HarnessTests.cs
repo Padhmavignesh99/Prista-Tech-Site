@@ -315,6 +315,7 @@ public class HarnessTests
             Assert.Contains("__DSH_BOOT__", html);
             Assert.DoesNotContain("?token=", html);
             Assert.Contains("<title>PristaTech Harness</title>", html);
+            Assert.Contains("<link rel=\"manifest\" crossorigin=\"use-credentials\"", html);
             Assert.DoesNotContain("<title>DeepSeek Harness</title>", html);
             foreach (var icon in new[] { "favicon.svg", "favicon-dark.svg" })
             {
@@ -363,6 +364,16 @@ public class HarnessTests
             // authenticated by Harness instead of rejected by its token fence.
             Assert.Equal(HttpStatusCode.OK, rpc.StatusCode);
             Assert.Contains("gateway/bad-request", await rpc.Content.ReadAsStringAsync());
+            using var modelRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(root, "api/session/modelCatalog"))
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new { type = "client-request", rpcId = "model-catalog-test", method = "session/modelCatalog", payload = new { args = new { } } })
+            };
+            modelRequest.Headers.Add("Origin", options.Value.GatewayUrl);
+            using var modelDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var models = await client.SendAsync(modelRequest, modelDeadline.Token);
+            models.EnsureSuccessStatusCode();
+            using var modelCatalog = JsonDocument.Parse(await models.Content.ReadAsStringAsync(modelDeadline.Token));
+            Assert.True(modelCatalog.RootElement.GetProperty("result").GetProperty("ok").GetBoolean());
             // Exercise the official multiplexed connection as well as HTTP RPC.
             // Reconnecting must reuse the application grant, not expose a dsh token.
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -374,13 +385,41 @@ public class HarnessTests
                 socket.Options.SetRequestHeader("Origin", options.Value.GatewayUrl);
                 await socket.ConnectAsync(socketUrl, timeout.Token);
                 Assert.Equal(WebSocketState.Open, socket.State);
+                // Opening a socket is insufficient: the browser cannot load models
+                // until the forwarded-event generation receives its ready frame.
+                var streamId = Guid.NewGuid().ToString();
+                var open = JsonSerializer.SerializeToUtf8Bytes(new { type = "open", streamId, endpoint = "$events", payload = new { args = new { } } });
+                using var readyDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await socket.SendAsync(open.AsMemory(), WebSocketMessageType.Text, true, readyDeadline.Token);
+                using var frame = new MemoryStream();
+                var buffer = new byte[8192];
+                ValueWebSocketReceiveResult received;
+                do
+                {
+                    received = await socket.ReceiveAsync(buffer.AsMemory(), readyDeadline.Token);
+                    Assert.Equal(WebSocketMessageType.Text, received.MessageType);
+                    frame.Write(buffer, 0, received.Count);
+                } while (!received.EndOfMessage);
+                using var ready = JsonDocument.Parse(frame.ToArray());
+                Assert.Equal("item", ready.RootElement.GetProperty("type").GetString());
+                Assert.Equal(streamId, ready.RootElement.GetProperty("streamId").GetString());
+                Assert.Equal("ready", ready.RootElement.GetProperty("value").GetProperty("type").GetString());
                 socket.Abort();
             }
         }
         finally { await gateway.StopAsync(default); }
     }
 
-    internal static string RepoRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
+    internal static string RepoRoot
+    {
+        get
+        {
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+                if (File.Exists(Path.Combine(directory.FullName, "tools", "deepseek-harness", "package.json")))
+                    return directory.FullName;
+            throw new DirectoryNotFoundException("Could not locate the repository's Harness runtime package.");
+        }
+    }
     private static ServiceProvider StorageServices()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase("harness-storage-" + Guid.NewGuid()).Options;

@@ -14,12 +14,15 @@ public class QueuedHostedService(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var workItem = await taskQueue.DequeueAsync(stoppingToken);
-
             try
             {
+                var workItem = await taskQueue.DequeueAsync(stoppingToken);
                 using var scope = scopeFactory.CreateScope();
                 await workItem(scope.ServiceProvider, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {

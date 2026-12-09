@@ -189,9 +189,9 @@ export class MyAppsPageComponent implements OnInit {
           window.location.assign(launchUrl);
         }
       },
-      error: () => {
+      error: error => {
         launchWindow?.close();
-        this.toast.show('Unable to open this application. Check your license and try again.');
+        this.toast.show(error.error?.message || 'Unable to open this application. Check your license and try again.');
       }
     });
   }

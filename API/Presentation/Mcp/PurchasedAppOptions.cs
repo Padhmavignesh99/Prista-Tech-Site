@@ -26,4 +26,6 @@ public sealed class PurchasedAppConnectorOptions
     // A configuration key such as PurchasedAppSecrets:Maintenance, never the secret itself.
     public string SecretReference { get; set; } = "PurchasedAppSecrets:Maintenance";
     public bool Enabled { get; set; }
+    // Enable only after the destination implements automatic exchange and session checks.
+    public bool SsoEnabled { get; set; }
 }

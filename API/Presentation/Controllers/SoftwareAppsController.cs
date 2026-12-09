@@ -12,7 +12,7 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SoftwareAppsController(AppDbContext db, ITokenService tokenService, SoftwareEntitlementService? entitlements = null) : ControllerBase
+public class SoftwareAppsController(AppDbContext db, ITokenService tokenService, SoftwareEntitlementService? entitlements = null, SoftwareSsoService? sso = null) : ControllerBase
 {
     private long? ResolveUserId()
     {
@@ -653,54 +653,25 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService,
 
         var entitlement = await (entitlements ?? new SoftwareEntitlementService(db)).Resolve(userId.Value, softwareAppId, groupId);
         if (entitlement is null) return Forbid();
-        var tenantUser = await db.TenantUsers.AsNoTracking().SingleAsync(x => x.UserId == userId.Value);
-        var normalizedEmail = entitlement.Email;
-        var requestedGroupId = entitlement.GroupId.GetValueOrDefault();
-        var app = await db.Products
-            .AsNoTracking()
-            .Where(p => p.ProductId == softwareAppId && p.IsActive != false)
-            .Select(p => new
-            {
-                LaunchUrl = p.SiteUrl ?? p.SoftwareDriveUrl
-            })
-            .FirstOrDefaultAsync();
-
-        if (app is null || string.IsNullOrWhiteSpace(app.LaunchUrl))
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (sso is null) return StatusCode(503, new { message = "Single sign-on is not configured for this application." });
+        try
         {
-            return NotFound("Launch URL is not configured for this app.");
+            var destination = await sso.Launch(softwareAppId, groupId, HttpContext.RequestAborted);
+            return Ok(new { launchUrl = destination, destination });
         }
-
-        var launchToken = tokenService.CreateSoftwareLaunchToken(
-            tenantUser,
-            softwareAppId,
-            app.LaunchUrl,
-            TimeSpan.FromMinutes(5),
-            requestedGroupId > 0 ? requestedGroupId : null);
-        var finalUrl = AppendLaunchIdentity(
-            app.LaunchUrl,
-            normalizedEmail,
-            launchToken,
-            requestedGroupId > 0 ? requestedGroupId : null);
-        return Ok(new { launchUrl = finalUrl });
-    }
-
-    private static string AppendLaunchIdentity(string rawLaunchUrl, string email, string token, int? groupId)
-    {
-        var fragmentIndex = rawLaunchUrl.IndexOf('#');
-        var baseUrl = fragmentIndex >= 0 ? rawLaunchUrl[..fragmentIndex] : rawLaunchUrl;
-        var fragment = fragmentIndex >= 0 ? rawLaunchUrl[fragmentIndex..] : string.Empty;
-        var separator = baseUrl.Contains('?') ? "&" : "?";
-        var launchGroupId = groupId.GetValueOrDefault();
-        var groupContext = launchGroupId > 0
-            ? $"&groupId={launchGroupId}"
-            : string.Empty;
-        return $"{baseUrl}{separator}email={Uri.EscapeDataString(email)}&ssoToken={Uri.EscapeDataString(token)}{groupContext}{fragment}";
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (InvalidOperationException e) { return StatusCode(503, new { message = e.Message }); }
     }
 
     [AllowAnonymous]
     [HttpPost("launch/validate")]
     public ActionResult<object> ValidateLaunchToken([FromBody] SoftwareLaunchTokenValidationRequest request)
     {
+        if (sso?.UsesSso(request.SoftwareAppId) == true)
+            return StatusCode(410, new { message = "Reopen this app from My Apps to use single sign-on." });
+
         if (request.SoftwareAppId <= 0 || string.IsNullOrWhiteSpace(request.SsoToken))
         {
             return BadRequest("A software app ID and SSO token are required.");

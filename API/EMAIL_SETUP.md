@@ -53,6 +53,8 @@ To prevent duplicates, `Order.OrderConfirmationEmailSentAtUtc` is set after a su
 
 Welcome emails are saved in `OutboxMessages` with type `email.welcome` before being queued. Failed sends remain pending with an attempt count and last error. A recovery worker runs at startup and every minute to retry pending welcome emails and paid orders without a sent timestamp, including orders that have already shipped or been delivered. Unpaid, cancelled, returned and refunded orders do not receive a purchase confirmation.
 
+If the SMTP host, sender, username or password is missing, the recovery worker logs one configuration warning and exits without querying or attempting delivery. Pending emails are retained. Configure all four values and restart the API to resume recovery. An explicit order email attempt returns `reason: "email_not_configured"`; it does not mark the order email as sent. Shutdown cancellation ends recovery and the local Harness timer normally.
+
 Transient SMTP connection failures and temporary SMTP responses are retried up to three times per send. Authentication and configuration errors require corrected credentials. Other user notifications use the background queue and these SMTP retries, but are not stored for recovery after a restart.
 
 Delivery is at least once: an API crash after the SMTP server accepts a message but before its database marker is saved can cause a duplicate on recovery. The sent markers prevent ordinary repeat requests from resending successful messages.

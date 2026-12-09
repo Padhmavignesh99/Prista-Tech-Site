@@ -244,17 +244,22 @@ public sealed partial class LocalHarnessRuntimeProvider(
     {
         StoppingToken = stoppingToken;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        try
         {
-            foreach (var (owner, runtime) in _runtimes)
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                if (runtime.Process is not { HasExited: false }) continue;
-                try { await PersistAsync(owner, stoppingToken); }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                { logger.LogError(exception, "Harness database persistence failed for tenant {TenantId}, user {UserId}.", owner.TenantId, owner.UserId); }
+                foreach (var (owner, runtime) in _runtimes)
+                {
+                    stoppingToken.ThrowIfCancellationRequested();
+                    if (runtime.Process is not { HasExited: false }) continue;
+                    try { await PersistAsync(owner, stoppingToken); }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    { logger.LogError(exception, "Harness database persistence failed for tenant {TenantId}, user {UserId}.", owner.TenantId, owner.UserId); }
+                }
+                await StopIdleAsync(stoppingToken);
             }
-            await StopIdleAsync(stoppingToken);
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
     public async Task StopIdleAsync(CancellationToken cancellationToken)

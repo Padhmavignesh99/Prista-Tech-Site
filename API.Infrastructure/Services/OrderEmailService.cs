@@ -75,6 +75,12 @@ public class OrderEmailService(AppDbContext dbContext, IEmailSender emailSender,
             await tx.CommitAsync(cancellationToken);
             return new OrderEmailSendResult(true, "sent");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (EmailNotConfiguredException ex)
+        {
+            logger.LogWarning("Order confirmation email for order {OrderId} remains pending: {Reason}", order.Id, ex.Message);
+            return new OrderEmailSendResult(false, "email_not_configured", ex.Message);
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed sending order confirmation email for order {OrderId}.", order.Id);
@@ -123,6 +129,12 @@ public class OrderEmailService(AppDbContext dbContext, IEmailSender emailSender,
                 cancellationToken);
 
             return new OrderEmailSendResult(true, "sent");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (EmailNotConfiguredException ex)
+        {
+            logger.LogWarning("Order status email for order {OrderId} could not be sent: {Reason}", order.Id, ex.Message);
+            return new OrderEmailSendResult(false, "email_not_configured", ex.Message);
         }
         catch (Exception ex)
         {

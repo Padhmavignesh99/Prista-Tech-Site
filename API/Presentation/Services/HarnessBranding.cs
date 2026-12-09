@@ -18,7 +18,10 @@ internal static partial class HarnessBranding
     public static string Transform(Uri destination, string content) => destination.AbsolutePath switch
     {
         "/favicon.svg" or "/favicon-dark.svg" => Logo,
-        "/" or "/index.html" => content.Replace("<title>DeepSeek Harness</title>", "<title>PristaTech Harness</title>", StringComparison.Ordinal),
+        "/" or "/index.html" => content.Replace("<title>DeepSeek Harness</title>", "<title>PristaTech Harness</title>", StringComparison.Ordinal)
+            // Manifests omit cookies by default, even on the same origin. This
+            // workspace's assets require its existing scoped gateway session.
+            .Replace("<link rel=\"manifest\"", "<link rel=\"manifest\" crossorigin=\"use-credentials\"", StringComparison.Ordinal),
         "/manifest.webmanifest" => content.Replace("\"DeepSeek Harness\"", "\"PristaTech Harness\"", StringComparison.Ordinal)
             .Replace("\"DSH\"", "\"PristaTech\"", StringComparison.Ordinal),
         "/plugins/" => OfficialBrandModule().Replace(content, _ => Client)

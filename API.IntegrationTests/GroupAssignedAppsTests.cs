@@ -1,4 +1,8 @@
 using API.Controllers;
+using API.Presentation.Mcp;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using API.Data;
 using API.Models;
 using API.Services;
@@ -31,6 +35,10 @@ public sealed class GroupAssignedAppsTests
 
         var launchResult = await controller.GetLaunchUrl(softwareAppId: 300, groupId: 100);
         Assert.IsType<OkObjectResult>(launchResult.Result);
+        var connection = Assert.Single(await db.SoftwareAppConnections.ToListAsync());
+        Assert.Equal(20, connection.UserId);
+        Assert.Equal(100, connection.GroupId);
+        Assert.Equal("group:1:100", connection.ContextKey);
     }
 
     [Fact]
@@ -83,16 +91,23 @@ public sealed class GroupAssignedAppsTests
 
     private static SoftwareAppsController CreateController(AppDbContext db, long userId)
     {
-        var controller = new SoftwareAppsController(db, new StubTokenService());
+        var http = new HttpContextAccessor();
+        var service = new SoftwareSsoService(db, new SoftwareEntitlementService(db), Options.Create(new PurchasedAppOptions {
+            Connectors = [new() { SoftwareAppId = 300, Enabled = true, SsoEnabled = true, FrontendOrigin = "https://apps.example.test" }]
+        }), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["PurchasedAppSecrets:Maintenance"] = "Group-Test-Connector-Key-1234567890"
+        }).Build(), http, new EphemeralDataProtectionProvider(), TimeProvider.System);
+        var controller = new SoftwareAppsController(db, new StubTokenService(), sso: service);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                [new Claim(ClaimTypes.NameIdentifier, userId.ToString()), new Claim("sessionId", "1")],
                 authenticationType: "test"))
             }
         };
+        http.HttpContext = controller.HttpContext;
         return controller;
     }
 
@@ -163,6 +178,7 @@ public sealed class GroupAssignedAppsTests
         };
 
         db.AddRange(owner, assignedMember, unassignedMember, group, category, product, productPlan, subscription);
+        db.LoginActivities.Add(new LoginActivity { LoginActivityId = 1, User = assignedMember });
         db.OrganizationGroupMembers.AddRange(
             Membership(group, assignedMember, owner),
             Membership(group, unassignedMember, owner));

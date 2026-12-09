@@ -4,6 +4,22 @@ Chat Brain uses the Prista MCP server to discover licensed apps, inspect action 
 
 Google Sheets supports `find_spreadsheets`, `read_sheet`, and `append_rows`. Maintenance continues to support `ensure_account`. Other licensed apps appear in discovery with `connector_not_configured` until an app-specific connector exists; a launch URL alone does not provide task access.
 
+## Assigned task flow
+
+The workflow is **Chat Brain task → DeepSeek Harness agent → authenticated Prista MCP tools → app execution and verification → answer in the Harness conversation**. Harness manages the conversation and agent loop; the MCP connector performs the app operations.
+
+For a Sheets task like the reference workflow:
+
+1. The user assigns the task in Chat Brain, including the file name, tab and requested change.
+2. Harness calls `list_purchased_apps` to identify the licensed app and its connection status, then `inspect_app_action` for each required action's inputs.
+3. It executes `find_spreadsheets` and `read_sheet` to resolve the file and read existing headers and rows.
+4. It executes `append_rows` using a fresh execution UUID. The connector appends the rows and reads Google's returned range back to verify the values.
+5. Harness reports the actual status, rows added and updated range from the tool result. It can recover a saved receipt with `get_app_execution` and the original UUID.
+
+Only a `completed` result supports a completion claim. If authorization is needed, the answer includes the connection link. If the write is `indeterminate`, the answer explains that verification is incomplete and the write must not be repeated automatically. A connection check or a proposed plan alone does not finish the assigned task.
+
+The integration tests `Harness_assigned_sheet_task_returns_verified_output_through_MCP` and `Harness_assigned_sheet_task_reports_indeterminate_without_repeating_write` exercise this path with the installed official Harness runtime, the real authenticated MCP endpoint and a simulated Google service. A deterministic model drives tool calls and echoes the resulting receipt; these tests verify execution and result delivery, not a live model's reasoning quality or a real Google account.
+
 ## Configure Google access
 
 1. In a Google Cloud project, enable the **Google Sheets API** and **Google Drive API**. Configure the OAuth consent screen and add your Google account as a test user while the app is in testing.

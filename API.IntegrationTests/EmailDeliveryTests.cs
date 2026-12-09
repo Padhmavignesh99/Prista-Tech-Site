@@ -11,6 +11,54 @@ namespace API.IntegrationTests;
 
 public sealed class EmailDeliveryTests
 {
+    [Fact]
+    public async Task Missing_smtp_configuration_keeps_order_pending_and_allows_retry()
+    {
+        await using var db = CreateDb();
+        var order = new Order
+        {
+            User = new TenantUser { UserName = "customer@example.test", FirstName = "Alice", DisplayName = "Alice" },
+            PaymentStatus = PaymentStatus.Paid, Status = OrderStatus.Confirmed
+        };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        var smtp = new SmtpEmailSender(Microsoft.Extensions.Options.Options.Create(new EmailSettingsOptions()),
+            NullLogger<SmtpEmailSender>.Instance);
+        var service = new OrderEmailService(db, smtp, NullLogger<OrderEmailService>.Instance);
+        var result = await service.SendOrderConfirmationIfNeededAsync(order.Id);
+        Assert.False(result.Sent);
+        Assert.Equal("email_not_configured", result.Reason);
+        Assert.Null(order.OrderConfirmationEmailSentAtUtc);
+        var sender = new Mock<IEmailSender>();
+        sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        var configured = new OrderEmailService(db, sender.Object, NullLogger<OrderEmailService>.Instance);
+        Assert.True((await configured.SendOrderConfirmationIfNeededAsync(order.Id)).Sent);
+    }
+
+    [Fact]
+    public async Task Shutdown_cancellation_is_not_reported_as_an_smtp_error()
+    {
+        await using var db = CreateDb();
+        var order = new Order
+        {
+            User = new TenantUser { UserName = "customer@example.test", FirstName = "Alice", DisplayName = "Alice" },
+            PaymentStatus = PaymentStatus.Paid, Status = OrderStatus.Confirmed
+        };
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+        using var cancellation = new CancellationTokenSource();
+        var sender = new Mock<IEmailSender>();
+        sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Returns<EmailMessage, CancellationToken>((_, token) =>
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled(token);
+            });
+        var service = new OrderEmailService(db, sender.Object, NullLogger<OrderEmailService>.Instance);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.SendOrderConfirmationIfNeededAsync(order.Id, cancellation.Token));
+        Assert.Null(order.OrderConfirmationEmailSentAtUtc);
+    }
+
     private static AppDbContext CreateDb() => new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
         .ConfigureWarnings(x => x.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);

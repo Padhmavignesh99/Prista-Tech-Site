@@ -1,0 +1,6 @@
+# Services retain their existing API.Services namespace after being moved into
+# the infrastructure assembly. Folder matching is not a convention here.
+[*.cs]
+dotnet_style_namespace_match_folder = false
+dotnet_diagnostic.IDE0130.severity = none
+resharper_check_namespace_highlighting = none
