@@ -2,7 +2,7 @@
 
 Chat Brain uses the Prista MCP server to discover licensed apps, inspect action inputs, execute actions, and retrieve saved execution results. My Apps shows account authorization separately from the connection to the MCP server.
 
-Google Sheets supports `find_spreadsheets`, `read_sheet`, and `append_rows`. Maintenance continues to support `ensure_account`. Other licensed apps appear in discovery with `connector_not_configured` until an app-specific connector exists; a launch URL alone does not provide task access.
+Google Sheets supports `find_spreadsheets`, `read_sheet`, and `append_rows`. Maintenance supports `ensure_account` and, with its deployed SSO integration enabled, client record listing, reading, creation, updates and deletion with read-back verification. See [purchased-app-task-execution.md](purchased-app-task-execution.md) for action schemas and coverage. Other licensed apps appear in discovery with `connector_not_configured` until an app-specific connector exists; a launch URL alone does not provide task access.
 
 ## Assigned task flow
 

@@ -27,10 +27,17 @@ public sealed partial class ApplicationMcpTests
     public async Task Harness_assigned_application_change_executes_and_returns_readback()
         => await RunAssignedTask(sheets: false, cart: true);
 
-    private static async Task RunAssignedTask(bool sheets, bool verificationMismatch = false, bool cart = false)
+    [HarnessInstalledFact]
+    public async Task Harness_assigned_maintenance_client_task_executes_and_returns_verified_result()
+        => await RunAssignedTask(sheets: false, maintenance: true);
+
+    private static async Task RunAssignedTask(bool sheets, bool verificationMismatch = false, bool cart = false,
+        bool maintenance = false, Func<Task<Host>>? createHost = null)
     {
         var google = new FakeGoogleHandler { VerificationMismatch = verificationMismatch };
-        await using var host = await Host.Start(googleHandler: sheets ? google : null);
+        var clientApp = new ClientAppHandler();
+        await using var host = createHost is not null ? await createHost() : maintenance ? await ClientHost(clientApp) : await Host.Start(googleHandler: sheets ? google : null);
+        if (maintenance && createHost is not null) await LicenseMaintenance(host);
         if (sheets)
         {
             await LicenseSheets(host);
@@ -38,7 +45,18 @@ public sealed partial class ApplicationMcpTests
             Assert.True(connected.IsSuccessStatusCode);
         }
         var executionId = Guid.NewGuid();
-        object[] steps = sheets
+        object[] steps = maintenance ? [
+            new object[] { "mcp__prista__list_purchased_apps", new { } },
+            new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 5, actionName = "create_client" } },
+            new object[] { "mcp__prista__execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId = Guid.NewGuid(), input = new { name = "Harness Client", contactPerson = "Test Contact", email = "client@example.test", phone = "1234567890", address = "Test Address" } } },
+            new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 5, actionName = "get_client" } },
+            new object[] { "mcp__prista__execute_app_action", new { softwareAppId = 5, actionName = "get_client", executionId = Guid.NewGuid(), input = new { id = "from-create-receipt" } } },
+            new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 5, actionName = "update_client" } },
+            new object[] { "mcp__prista__execute_app_action", new { softwareAppId = 5, actionName = "update_client", executionId = Guid.NewGuid(), input = new { id = "from-create-receipt", name = "Harness Updated Client", contactPerson = "Test Contact", email = "client@example.test", phone = "1234567890", address = "Test Address", isActive = false } } },
+            new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 5, actionName = "delete_client" } },
+            new object[] { "mcp__prista__execute_app_action", new { softwareAppId = 5, actionName = "delete_client", executionId, input = new { id = "from-create-receipt" } } },
+            new object[] { "mcp__prista__get_app_execution", new { executionId } }
+        ] : sheets
             ? [
                 new object[] { "mcp__prista__list_purchased_apps", new { } },
                 new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 6, actionName = "find_spreadsheets" } },
@@ -100,6 +118,12 @@ public sealed partial class ApplicationMcpTests
                   const next = steps[this.step];
                   if (receipt?.status && receipt.status !== 'completed' && next && next[0] !== 'mcp__prista__get_app_execution')
                     throw new Error('Workflow prerequisite did not complete: ' + JSON.stringify(receipt));
+                  if (steps[this.step - 1][0] === 'mcp__prista__execute_app_action' && steps[this.step - 1][1].actionName === 'create_client') {
+                    if (!receipt?.result?.verified || !receipt.result.clientId) throw new Error('Missing verified client receipt');
+                    for (const [, args] of steps) {
+                      if (args.input?.id === 'from-create-receipt') args.input.id = receipt.result.clientId;
+                    }
+                  }
                   if (steps[this.step - 1][0] === 'mcp__prista__execute_app_action' && steps[this.step - 1][1].actionName === 'find_spreadsheets') {
                     const files = receipt?.result?.files;
                     if (files?.length !== 1) throw new Error('Expected one unambiguous file');
@@ -191,7 +215,9 @@ public sealed partial class ApplicationMcpTests
         try
         {
             await Send(1, "initialize", new { cwd = root, provider = "mcp-prompt-test", model = "test-model" });
-            await Send(2, "session/prompt", new { sessionId = "mcp-read-test", contentBlocks = new[] { new { type = "text", text = sheets
+            await Send(2, "session/prompt", new { sessionId = "mcp-read-test", contentBlocks = new[] { new { type = "text", text = maintenance
+                ? "In my purchased Maintenance app create a test client, read it, update its name and active status, then delete it. Verify every operation and report the final result."
+                : sheets
                 ? "Find my Google Sheet named Your, read OTT, append two plans matching the existing columns, verify the outcome and report the updated range."
                 : cart ? "Set my cart to two units of product 1, then read it back and report the saved cart."
                 : "Use application tools to discover, inspect and read the product catalog, then report the returned products." } } });
@@ -214,7 +240,17 @@ public sealed partial class ApplicationMcpTests
                 "No final answer. Recent events: " + string.Join('\n', events.TakeLast(8)).Replace(credential, "[redacted]").Replace(host.UserToken, "[redacted]"));
             using var finalReceipt = JsonDocument.Parse(answer["Application result: ".Length..]);
             Assert.Equal(verificationMismatch ? "indeterminate" : "completed", finalReceipt.RootElement.GetProperty("status").GetString());
-            if (sheets)
+            if (maintenance)
+            {
+                var output = finalReceipt.RootElement.GetProperty("result");
+                Assert.True(output.GetProperty("verified").GetBoolean());
+                Assert.True(output.GetProperty("deleted").GetBoolean());
+                if (createHost is null) { Assert.Equal(3, clientApp.Writes); Assert.Null(clientApp.Record); }
+                await using var scope = host.App.Services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                Assert.Equal(4, await db.ApplicationActionExecutions.CountAsync(x => x.ActionName.StartsWith("maintenance:") && x.Status == "completed"));
+            }
+            else if (sheets)
             {
                 Assert.Equal(1, google.AppendCalls);
                 if (!verificationMismatch)

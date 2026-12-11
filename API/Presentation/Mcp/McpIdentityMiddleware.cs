@@ -30,9 +30,42 @@ public static class McpIdentityMiddleware
             context.Request.Headers.Authorization = "Bearer " + token;
             context.Request.Headers.Remove("Cookie");
         }
-        await next(context);
-        if (synchronizedToken is not null && context.Response.StatusCode == 200)
-            context.RequestServices.GetRequiredService<McpRuntimeCredentials>().MarkToolsSynchronized(synchronizedToken);
+        if (synchronizedToken is null) { await next(context); return; }
+        // HTTP 200 may carry a JSON-RPC error. Only a successful tool list proves synchronization.
+        context.RequestServices.GetRequiredService<McpRuntimeCredentials>().ClearToolsSynchronization(synchronizedToken);
+        var destination = context.Response.Body;
+        await using var response = new MemoryStream();
+        context.Response.Body = response;
+        try
+        {
+            await next(context);
+            var synchronized = context.Response.StatusCode == 200 && HasPurchasedAppTools(response);
+            response.Position = 0;
+            await response.CopyToAsync(destination, context.RequestAborted);
+            if (synchronized)
+                context.RequestServices.GetRequiredService<McpRuntimeCredentials>().MarkToolsSynchronized(synchronizedToken);
+        }
+        finally { context.Response.Body = destination; }
+    }
+
+    private static bool HasPurchasedAppTools(MemoryStream response)
+    {
+        var text = System.Text.Encoding.UTF8.GetString(response.ToArray());
+        var messages = text.TrimStart().StartsWith('{') ? new[] { text } : text.Split('\n')
+            .Where(line => line.StartsWith("data:", StringComparison.Ordinal)).Select(line => line[5..].Trim());
+        foreach (var message in messages)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(message);
+                if (!json.RootElement.TryGetProperty("result", out var result) || !result.TryGetProperty("tools", out var tools) || tools.ValueKind != JsonValueKind.Array) continue;
+                var names = tools.EnumerateArray().Where(tool => tool.ValueKind == JsonValueKind.Object && tool.TryGetProperty("name", out _))
+                    .Select(tool => tool.GetProperty("name").GetString()).ToHashSet();
+                if (new[] { "list_purchased_apps", "inspect_app_action", "execute_app_action", "get_app_execution" }.All(names.Contains)) return true;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        }
+        return false;
     }
 
     private static async Task<bool> IsToolsList(HttpRequest request)
@@ -49,7 +82,7 @@ public static class McpIdentityMiddleware
                 if (read == 0) break;
                 count += read;
                 var method = Method(buffer, count);
-                if (method is not null) return method is "tools/list" or "tools/call";
+                if (method is not null) return method == "tools/list";
             }
             return false;
         }

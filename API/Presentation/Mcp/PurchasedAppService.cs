@@ -65,7 +65,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
                 authorizationRequired = connectionState != "connected",
                 connectionState, connectionId = row?.Id,
                 connectUrl = diagnostic.State == "available" ? resolution.Adapter?.ConnectUrl(app.SoftwareAppId, group, row?.Id) : null,
-                actions = diagnostic.State == "available" ? resolution.Adapter!.Actions : Array.Empty<string>() });
+                actions = diagnostic.State == "available" ? resolution.Adapter!.ActionsFor(app.SoftwareAppId) : Array.Empty<string>() });
         }
         return new { apps };
     }
@@ -78,20 +78,20 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         { return new("app_unavailable", "The app service could not be reached. Reconnect it before assigning tasks."); }
     }
 
-    private static void RequireAction(IPurchasedAppActions adapter, string action)
+    private static void RequireAction(IPurchasedAppActions adapter, int appId, string action)
     {
-        if (!adapter.Actions.Contains(action)) throw new ArgumentException("This action is not advertised by the app adapter.");
+        if (!adapter.ActionsFor(appId).Contains(action)) throw new ArgumentException("This action is not advertised by the app adapter.");
     }
     public async Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct)
     {
         var adapter = await RequireAdapter(appId, groupId, ct);
-        RequireAction(adapter, action);
+        RequireAction(adapter, appId, action);
         return await adapter.Inspect(appId, groupId, action, ct);
     }
     public async Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
     {
         var adapter = await RequireAdapter(appId, groupId, ct);
-        RequireAction(adapter, action);
+        RequireAction(adapter, appId, action);
         if (executionId == Guid.Empty) throw new ArgumentException("A new execution UUID is required.");
         return await adapter.Execute(appId, groupId, action, executionId, input, ct);
     }

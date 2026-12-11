@@ -39,6 +39,7 @@ public sealed class McpRuntimeCredentials(TimeProvider clock)
     {
         if (Resolve(token) is not null) _synchronized[token] = clock.GetUtcNow().UtcDateTime;
     }
+    public void ClearToolsSynchronization(string token) => _synchronized.TryRemove(token, out _);
     public bool HasSynchronizedTools(HarnessOwner owner, long loginSessionId) => _grants.Any(x =>
         x.Value.Access.Owner == owner && x.Value.Access.LoginSessionId == loginSessionId &&
         x.Value.Access.ExpiresAtUtc > clock.GetUtcNow().UtcDateTime && _synchronized.ContainsKey(x.Key));

@@ -4,29 +4,39 @@ using Microsoft.Extensions.Options;
 
 namespace API.Presentation.Mcp;
 
-public sealed class MaintenanceAppActions(MaintenanceAppService service, IOptions<PurchasedAppOptions> options) : IPurchasedAppActions
+public sealed class MaintenanceAppActions(MaintenanceAppService service, MaintenanceClientActions clientActions, IOptions<PurchasedAppOptions> options) : IPurchasedAppActions
 {
     public string Adapter => "maintenance";
-    public IReadOnlyList<string> Actions { get; } = Array.AsReadOnly(new[] { "ensure_account" });
-    public bool OwnsExecution(string actionName) => actionName.StartsWith("purchased:", StringComparison.Ordinal) &&
-        actionName.EndsWith(":ensure_account", StringComparison.Ordinal);
+    public IReadOnlyList<string> Actions { get; } = Array.AsReadOnly(new[] { "ensure_account" }.Concat(MaintenanceClientActions.Actions).ToArray());
+    public IReadOnlyList<string> ActionsFor(int appId) => options.Value.Connectors.Any(x => x.SoftwareAppId == appId && x.Enabled && x.SsoEnabled)
+        ? Actions : Array.AsReadOnly(new[] { "ensure_account" });
+    public bool OwnsExecution(string actionName) => (actionName.StartsWith("purchased:", StringComparison.Ordinal) &&
+        actionName.EndsWith(":ensure_account", StringComparison.Ordinal)) || actionName.StartsWith("maintenance:", StringComparison.Ordinal);
     public async Task<AppIntegrationDiagnostic> Check(int appId, CancellationToken ct)
     {
         try
         {
             _ = PurchasedAppOptions.Origin(options.Value.FrontendOrigin);
             return await service.Available(service.Connector(appId), ct)
-                ? new("available", "Maintenance account setup is available. Business record operations require an additional app API and adapter actions.")
+                ? new("available", ActionsFor(appId).Count > 1
+                    ? "Maintenance account setup and client record operations are available. Client writes use app permissions and independent read-back verification."
+                    : "Maintenance account setup is available. Enable the deployed app's SSO integration to use client record operations.")
                 : new("app_unavailable", "Maintenance's API is unavailable. Start or reconnect the app before assigning tasks.");
         }
         catch (InvalidOperationException e) { return new("configuration_error", e.Message); }
     }
     public string? ConnectUrl(int appId, int? groupId, Guid? connectionId) => connectionId.HasValue
         ? new Uri(PurchasedAppOptions.Origin(options.Value.FrontendOrigin), $"software-connections/{connectionId}").ToString() : null;
-    public Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct) => service.Inspect(appId, groupId, action, ct);
+    public Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct) => action == "ensure_account"
+        ? service.Inspect(appId, groupId, action, ct) : clientActions.Inspect(appId, groupId, action, ct);
     public Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct) =>
-        service.Execute(appId, groupId, action, executionId, input, ct);
-    public Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct) => service.GetExecution(executionId, ct);
+        action == "ensure_account" ? service.Execute(appId, groupId, action, executionId, input, ct) : clientActions.Execute(appId, groupId, action, executionId, input, ct);
+    public async Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct)
+    {
+        // The caller's saved execution determines which Maintenance protocol owns recovery.
+        return await clientActions.OwnsExecution(executionId, ct)
+            ? await clientActions.GetExecution(executionId, ct) : await service.GetExecution(executionId, ct);
+    }
     public Task<object> ReadConnection(SoftwareAppConnection connection, CancellationToken ct) => service.GetConnection(connection.Id, ct);
     public Task<object> OpenConnection(Guid connectionId, CancellationToken ct) => service.Open(connectionId, ct);
 }
