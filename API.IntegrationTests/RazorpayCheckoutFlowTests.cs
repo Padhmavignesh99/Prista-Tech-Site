@@ -23,8 +23,10 @@ namespace API.IntegrationTests;
 
 public sealed class RazorpayCheckoutFlowTests
 {
-    [Fact]
-    public async Task Razorpay_order_and_valid_signature_confirm_the_paid_order()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Razorpay_order_and_valid_signature_confirm_the_paid_order(bool mixedSoftwarePlans)
     {
         const string keySecret = "test-secret-used-only-by-this-test";
         const string providerOrderId = "order_checkout_test_123";
@@ -47,6 +49,23 @@ public sealed class RazorpayCheckoutFlowTests
             PaymentStatus = PaymentStatus.Unpaid
         };
         db.Orders.Add(order);
+        if (mixedSoftwarePlans)
+        {
+            var product = new Product
+            {
+                ProductId = 5, Title = "Maintenance", IsApp = true, IsActive = true,
+                Whatisit = "Maintenance", KeyFeatures = "Maintenance", Whereisused = "Industry",
+                ProductCategory = new ProductCategory { Title = "Software", Type = "Software" }
+            };
+            db.Products.Add(product);
+            db.ProductPlans.AddRange(
+                new ProductPlan { ProductPlanId = 1, ProductId = 5, PlanType = "Individual", DurationInMonths = 3, Price = 300, NoOfLicensesAssigned = 1 },
+                new ProductPlan { ProductPlanId = 2, ProductId = 5, PlanType = "Group", DurationInMonths = 3, Price = 3000, NoOfLicensesAssigned = 10 });
+            order.Items.AddRange([
+                new OrderItem { ProductId = 5, ProductPlanId = 1, PlanType = "Individual Plan", UnitPrice = 300, Quantity = 1 },
+                new OrderItem { ProductId = 5, ProductPlanId = 2, PlanType = "Group Plan", UnitPrice = 3000, Quantity = 1 }
+            ]);
+        }
         await db.SaveChangesAsync();
 
         var handler = new Mock<HttpMessageHandler>();
@@ -103,6 +122,19 @@ public sealed class RazorpayCheckoutFlowTests
         var attempt = await db.PaymentAttempts.SingleAsync(item => item.OrderId == order.Id);
         Assert.Equal("captured", attempt.Status);
         Assert.Equal(providerPaymentId, attempt.ProviderPaymentId);
+        if (mixedSoftwarePlans)
+        {
+            var subscriptions = await db.Subscriptions.OrderBy(x => x.ProductPlanId).ToListAsync();
+            Assert.Equal(2, subscriptions.Count);
+            var individual = subscriptions[0];
+            var group = subscriptions[1];
+            Assert.Equal("Individual Plan", individual.PlanType);
+            Assert.Equal("Group Plan", group.PlanType);
+            Assert.Equal(individual.StartOn, group.StartOn);
+            Assert.True(group.StartOn <= DateTime.UtcNow);
+            Assert.Equal(group.StartOn.AddMonths(3), group.ExpiredOn);
+            Assert.Equal(10, group.NoOfLicenses);
+        }
 
         var sender = new Mock<IEmailSender>();
         sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);

@@ -240,9 +240,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService,
                     null,
                     null,
                     null,
-                    x.AssignedOn,
-                    x.AssignedOn.AddMonths(x.Subscription.DurationInMonths),
-                    x.AssignedOn.AddMonths(x.Subscription.DurationInMonths) <= now,
+                    x.Subscription.StartOn > x.AssignedOn ? x.Subscription.StartOn : x.AssignedOn,
+                    x.Subscription.ExpiredOn,
+                    x.Subscription.ExpiredOn <= now,
                     x.Subscription.Product.SiteUrl ?? x.Subscription.Product.SoftwareDriveUrl,
                     !string.IsNullOrWhiteSpace(x.Subscription.PlanType)
                         ? x.Subscription.PlanType
@@ -559,6 +559,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService,
                 x.Subscription.TenantId == group.TenantId &&
                 x.Subscription.IsActive != false &&
                 x.Subscription.IsExpired == false &&
+                x.Subscription.StartOn <= now &&
                 x.Subscription.ExpiredOn > now &&
                 x.Subscription.Product != null &&
                 x.Subscription.Product.IsActive != false &&
@@ -598,9 +599,9 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService,
                     null,
                     null,
                     null,
-                    latest.AssignedOn,
-                    latest.AssignedOn.AddMonths(subscription.DurationInMonths),
-                    latest.AssignedOn.AddMonths(subscription.DurationInMonths) <= now,
+                    subscription.StartOn > latest.AssignedOn ? subscription.StartOn : latest.AssignedOn,
+                    subscription.ExpiredOn,
+                    subscription.ExpiredOn <= now,
                     product.SiteUrl ?? product.SoftwareDriveUrl,
                     "Group Plan",
                     Math.Max(1, assignedCount)
@@ -658,7 +659,7 @@ public class SoftwareAppsController(AppDbContext db, ITokenService tokenService,
         if (sso is null) return StatusCode(503, new { message = "Single sign-on is not configured for this application." });
         try
         {
-            var destination = await sso.Launch(softwareAppId, groupId, HttpContext.RequestAborted);
+            var destination = await sso.Launch(softwareAppId, entitlement.GroupId, HttpContext.RequestAborted);
             return Ok(new { launchUrl = destination, destination });
         }
         catch (UnauthorizedAccessException) { return Forbid(); }

@@ -41,7 +41,19 @@ public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
             var installed = db.UserApplications.Where(x => x.UserId == userId && x.TenantId == user.TenantId &&
                 x.ProductId == softwareAppId && x.IsActive && x.Subscription != null &&
                 subscriptions.Any(s => s.SubscriptionId == x.SubscriptionId) && !(x.Subscription.PlanType ?? "").ToLower().Contains("group"));
-            if (assigned is null && !await owned.AnyAsync(ct) && !await installed.AnyAsync(ct)) return null;
+            if (assigned is null && !await owned.AnyAsync(ct) && !await installed.AnyAsync(ct))
+            {
+                // My Apps can launch an assignment without an explicit group.
+                // Recheck membership and the license in each candidate context.
+                var assignedGroupIds = await assignments.Where(x => x.GroupId != null)
+                    .Select(x => x.GroupId!.Value).Distinct().OrderBy(x => x).ToListAsync(ct);
+                foreach (var assignedGroupId in assignedGroupIds)
+                {
+                    var groupAccess = await Resolve(userId, softwareAppId, assignedGroupId, ct);
+                    if (groupAccess is not null) return groupAccess;
+                }
+                return null;
+            }
             licenseTenant = assigned ?? user.TenantId;
         }
         return new(softwareAppId, userId, user.TenantId, licenseTenant, groupId, user.UserName.Trim().ToLowerInvariant(), user.DisplayName);

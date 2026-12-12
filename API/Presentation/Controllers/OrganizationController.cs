@@ -3043,87 +3043,49 @@ public class OrganizationController(
             return BadRequest("Subscription not found.");
         }
 
-        var employeeIdsQuery = db.OrganizationGroupMembers.AsNoTracking()
-            .Where(member => member.OrganizationGroupId == request.GroupId && member.IsActive != false)
-            .Join(db.TenantUsers, member => member.TenantUserId, user => user.UserId, (member, user) => user.EmployeeId)
-            .Where(x => x.HasValue)
-            .Select(x => x!.Value);
-
-        var employeesQuery = db.Employees.Where(x => employeeIdsQuery.Contains(x.EmpId));
-        if (!request.IncludeInactiveEmployees)
-        {
-            employeesQuery = employeesQuery.Where(x => x.IsActive != false);
-        }
-
-        var employees = await employeesQuery
-            .OrderBy(x => x.EmpId)
+        // Assign directly to member accounts, including external members without
+        // an employee record in the purchaser's tenant.
+        var members = await db.TenantUsers
+            .Where(user => db.OrganizationGroupMembers.Any(x =>
+                x.OrganizationGroupId == group.OrganizationGroupId && x.IsActive != false && x.TenantUserId == user.UserId))
+            .Where(x => x.IsActive == true && !x.IsBlocked && x.DeletedAtUtc == null)
+            .Include(x => x.Employee)
+            .OrderBy(x => x.UserId)
             .ToListAsync();
-        if (employees.Count == 0)
-        {
-            return Ok(new GroupLicenseAssignResultDto(group.OrganizationGroupId, group.Name, subscription.SubscriptionId, 0, 0, 0, Math.Max(0, subscription.NoOfLicenses)));
-        }
-
-        var employeeIds = employees.Select(x => x.EmpId).ToList();
-        var tenantUsersByEmployeeId = await db.TenantUsers
-            .Where(x =>
-                x.TenantId == currentTenantUser.TenantId &&
-                x.EmployeeId.HasValue &&
-                employeeIds.Contains(x.EmployeeId.Value))
-            .GroupBy(x => x.EmployeeId!.Value)
-            .ToDictionaryAsync(x => x.Key, x => x.OrderBy(item => item.UserId).First());
-
-        foreach (var employee in employees)
-        {
-            if (tenantUsersByEmployeeId.TryGetValue(employee.EmpId, out var tenantUser))
-            {
-                await CanonicalizeEmployeeAssignmentsAsync(tenantUser, employee, currentTenantUser.TenantId);
-            }
-        }
-        await db.SaveChangesAsync();
+        members = members.DistinctBy(x => x.UserId)
+            .Where(x => request.IncludeInactiveEmployees || x.Employee == null || x.Employee.IsActive != false)
+            .ToList();
 
         var existingAssignments = await db.AssignLicenses
-            .AsNoTracking()
             .Where(x => x.SubscriptionId == subscription.SubscriptionId)
-            .Select(x => x.TenantUserId)
             .ToListAsync();
-        var existingSet = existingAssignments.ToHashSet();
-
         var assigned = 0;
         var skipped = 0;
         var newlyAssignedEmployeeIds = new List<long>();
-        foreach (var employee in employees)
+        foreach (var member in members)
         {
-            if (Math.Max(0, subscription.NoOfLicenses) <= 0)
+            var existing = existingAssignments.FirstOrDefault(x => x.TenantUserId == member.UserId);
+            if (existing is not null || Math.Max(0, subscription.NoOfLicenses) <= 0)
             {
                 skipped++;
                 continue;
             }
-
-            if (!tenantUsersByEmployeeId.TryGetValue(employee.EmpId, out var tenantUser))
+            db.AssignLicenses.Add(new AssignLicense
             {
-                skipped++;
-                continue;
-            }
-
-            if (existingSet.Contains(tenantUser.UserId))
-            {
-                skipped++;
-                continue;
-            }
-
-            var entity = new AssignLicense
-            {
-                TenantUserId = tenantUser.UserId,
+                TenantUserId = member.UserId,
                 SubscriptionId = subscription.SubscriptionId,
                 GroupId = group.OrganizationGroupId,
                 IsActive = request.IsActive ?? true,
-                AssignedOn = DateTime.UtcNow
-            };
-            db.AssignLicenses.Add(entity);
+                AssignedOn = now
+            });
             subscription.NoOfLicenses = Math.Max(0, subscription.NoOfLicenses - 1);
-            employee.IsAppUser = true;
+            if (member.Employee is not null)
+            {
+                member.Employee.IsAppUser = true;
+                if (member.TenantId == currentTenantUser.TenantId)
+                    newlyAssignedEmployeeIds.Add(member.Employee.EmpId);
+            }
             assigned++;
-            newlyAssignedEmployeeIds.Add(employee.EmpId);
         }
 
         await db.SaveChangesAsync();
@@ -3139,7 +3101,7 @@ public class OrganizationController(
         var assignedRecords = await db.AssignLicenses.AsNoTracking()
             .Where(x => x.SubscriptionId == subscription.SubscriptionId)
             .ToListAsync();
-        var groupTenantUserIds = tenantUsersByEmployeeId.Values.Select(x => x.UserId).ToHashSet();
+        var groupTenantUserIds = members.Select(x => x.UserId).ToHashSet();
         foreach (var row in assignedRecords.Where(x => groupTenantUserIds.Contains(x.TenantUserId)))
         {
             await SyncAssignedLicenseToUserApplicationAsync(row.TenantUserId, row.SubscriptionId, row.IsActive ?? true);
@@ -3150,7 +3112,7 @@ public class OrganizationController(
             group.OrganizationGroupId,
             group.Name,
             subscription.SubscriptionId,
-            employees.Count,
+            members.Count,
             assigned,
             skipped,
             Math.Max(0, subscription.NoOfLicenses)));

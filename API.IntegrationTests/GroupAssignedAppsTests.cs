@@ -18,6 +18,123 @@ namespace API.IntegrationTests;
 public sealed class GroupAssignedAppsTests
 {
     [Fact]
+    public async Task Legacy_mixed_plan_purchase_is_repaired_and_assigned_member_can_launch()
+    {
+        await using var db = CreateContext();
+        SeedGroupLicense(db);
+        await db.SaveChangesAsync();
+        var groupPlan = await db.Subscriptions.SingleAsync();
+        var purchasedOn = DateTime.UtcNow.AddMonths(-2);
+        groupPlan.PaymentId = 900;
+        groupPlan.DurationInMonths = 3;
+        groupPlan.StartOn = purchasedOn.AddMonths(3);
+        groupPlan.ExpiredOn = groupPlan.StartOn.AddMonths(3);
+        db.Subscriptions.Add(new Subscription
+        {
+            SubscriptionId = 901, TenantId = 1, CreatedBy = 10, ProductId = 300,
+            ProductPlanId = 500, PlanType = "Individual Plan", PaymentId = 900,
+            RazorPayPaymentId = "pay_test", DurationInMonths = 3,
+            StartOn = purchasedOn, ExpiredOn = groupPlan.StartOn, IsActive = true
+        });
+        db.Orders.Add(new Order
+        {
+            Id = 900, UserId = 10, PaymentStatus = PaymentStatus.Paid, Status = OrderStatus.Confirmed,
+            Items = [new OrderItem { ProductId = 300, PlanType = "Individual Plan" },
+                new OrderItem { ProductId = 300, PlanType = "Group Plan" }]
+        });
+        await db.SaveChangesAsync();
+        var controller = CreateController(db, 20);
+        Assert.Empty(ReadApps(await controller.GetGroupApps(100)));
+        Assert.IsType<ForbidResult>((await controller.GetLaunchUrl(300, 100)).Result);
+
+        var repair = new SubscriptionLicenseWindowRepair(db);
+        Assert.Equal(1, await repair.Repair());
+        Assert.Equal(purchasedOn, groupPlan.StartOn);
+        Assert.Equal(purchasedOn.AddMonths(3), groupPlan.ExpiredOn);
+        Assert.Equal(0, await repair.Repair());
+        var app = Assert.Single(ReadApps(await controller.GetGroupApps(100)));
+        Assert.Equal(groupPlan.ExpiredOn, app.LicenseEndOn);
+        Assert.IsType<OkObjectResult>((await controller.GetLaunchUrl(300, 100)).Result);
+    }
+
+    [Fact]
+    public async Task Scheduled_group_subscription_without_mixed_purchase_evidence_stays_unavailable()
+    {
+        await using var db = CreateContext();
+        SeedGroupLicense(db);
+        await db.SaveChangesAsync();
+        var subscription = await db.Subscriptions.SingleAsync();
+        subscription.StartOn = DateTime.UtcNow.AddDays(10);
+        subscription.ExpiredOn = subscription.StartOn.AddMonths(12);
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await new SubscriptionLicenseWindowRepair(db).Repair());
+        var controller = CreateController(db, 20);
+        Assert.Empty(ReadApps(await controller.GetGroupApps(100)));
+        Assert.IsType<ForbidResult>((await controller.GetLaunchUrl(300, 100)).Result);
+    }
+
+    [Fact]
+    public async Task Launch_without_group_uses_assigned_members_identity_and_rechecks_membership()
+    {
+        await using var db = CreateContext();
+        SeedGroupLicense(db);
+        await db.SaveChangesAsync();
+        var controller = CreateController(db, userId: 20);
+
+        var launch = await controller.GetLaunchUrl(300);
+        var ok = Assert.IsType<OkObjectResult>(launch.Result);
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(ok.Value);
+        var destination = new Uri(payload.GetProperty("launchUrl").GetString()!);
+        var ticket = destination.Fragment.Split("ticket=")[1];
+        var sso = CreateSso(db, new HttpContextAccessor());
+        var identity = await sso.ConsumeTicket(300, ticket, "sso", default);
+        Assert.NotNull(identity);
+        Assert.Equal(20, identity.UserId);
+        Assert.Equal("assigned@example.com", identity.Email);
+        Assert.Equal(100, identity.GroupId);
+        Assert.NotNull(await sso.ValidateSession(300, identity.SessionGrant!, default));
+        var connection = Assert.Single(await db.SoftwareAppConnections.ToListAsync());
+        Assert.Equal(20, connection.UserId);
+        Assert.Equal(2, connection.TenantId);
+        Assert.Equal(100, connection.GroupId);
+        var access = await new SoftwareEntitlementService(db).Resolve(20, 300, null);
+        Assert.NotNull(access);
+        Assert.Equal("assigned@example.com", access.Email);
+        Assert.Equal("group:1:100", access.ContextKey);
+
+        var membership = await db.OrganizationGroupMembers.SingleAsync(x => x.TenantUserId == 20);
+        membership.IsActive = false;
+        await db.SaveChangesAsync();
+        Assert.IsType<ForbidResult>((await controller.GetLaunchUrl(300)).Result);
+        Assert.Null(await sso.ValidateSession(300, identity.SessionGrant!, default));
+    }
+
+    [Fact]
+    public async Task Bulk_assignment_includes_external_member_without_employee_and_launches_as_that_member()
+    {
+        await using var db = CreateContext();
+        SeedGroupLicense(db);
+        await db.SaveChangesAsync();
+        db.AssignLicenses.RemoveRange(db.AssignLicenses);
+        await db.SaveChangesAsync();
+        var controller = new OrganizationController(db, Moq.Mock.Of<IUserEmailService>(),
+            Moq.Mock.Of<Microsoft.AspNetCore.SignalR.IHubContext<API.Hubs.WorkspaceChatHub>>());
+        controller.ControllerContext = CreateController(db, 10).ControllerContext;
+        var request = new API.DTOs.GroupLicenseAssignRequest { GroupId = 100, SubscriptionId = 400 };
+
+        Assert.IsType<OkObjectResult>((await controller.AssignLicenseToGroup(request)).Result);
+        var assignments = await db.AssignLicenses.OrderBy(x => x.TenantUserId).ToListAsync();
+        Assert.Equal(new long[] { 20, 30 }, assignments.Select(x => x.TenantUserId));
+        Assert.All(assignments, x => Assert.Equal(100, x.GroupId));
+        Assert.Equal(6, (await db.Subscriptions.SingleAsync()).NoOfLicenses);
+        Assert.IsType<OkObjectResult>((await CreateController(db, 20).GetLaunchUrl(300)).Result);
+
+        await controller.AssignLicenseToGroup(request);
+        Assert.Equal(2, await db.AssignLicenses.CountAsync());
+        Assert.Equal(6, (await db.Subscriptions.SingleAsync()).NoOfLicenses);
+    }
+
+    [Fact]
     public async Task Cross_tenant_assigned_member_can_list_and_launch_group_app()
     {
         await using var db = CreateContext();
@@ -92,11 +209,7 @@ public sealed class GroupAssignedAppsTests
     private static SoftwareAppsController CreateController(AppDbContext db, long userId)
     {
         var http = new HttpContextAccessor();
-        var service = new SoftwareSsoService(db, new SoftwareEntitlementService(db), Options.Create(new PurchasedAppOptions {
-            Connectors = [new() { SoftwareAppId = 300, Enabled = true, SsoEnabled = true, FrontendOrigin = "https://apps.example.test" }]
-        }), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
-            ["PurchasedAppSecrets:Maintenance"] = "Group-Test-Connector-Key-1234567890"
-        }).Build(), http, new EphemeralDataProtectionProvider(), TimeProvider.System);
+        var service = CreateSso(db, http);
         var controller = new SoftwareAppsController(db, new StubTokenService(), sso: service);
         controller.ControllerContext = new ControllerContext
         {
@@ -110,6 +223,13 @@ public sealed class GroupAssignedAppsTests
         http.HttpContext = controller.HttpContext;
         return controller;
     }
+
+    private static SoftwareSsoService CreateSso(AppDbContext db, IHttpContextAccessor http) =>
+        new SoftwareSsoService(db, new SoftwareEntitlementService(db), Options.Create(new PurchasedAppOptions {
+            Connectors = [new() { SoftwareAppId = 300, Enabled = true, SsoEnabled = true, FrontendOrigin = "https://apps.example.test" }]
+        }), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["PurchasedAppSecrets:Maintenance"] = "Group-Test-Connector-Key-1234567890"
+        }).Build(), http, new EphemeralDataProtectionProvider(), TimeProvider.System);
 
     private static void SeedGroupLicense(AppDbContext db, bool expired = false)
     {

@@ -19,6 +19,14 @@ builder.Services
     .AddPresentation(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+if (args.Contains("--repair-group-license-windows", StringComparer.OrdinalIgnoreCase))
+{
+    await using var repairScope = app.Services.CreateAsyncScope();
+    var count = await new API.Services.SubscriptionLicenseWindowRepair(
+        repairScope.ServiceProvider.GetRequiredService<AppDbContext>()).Repair();
+    app.Logger.LogInformation("Repaired {Count} legacy group subscription license windows.", count);
+    return;
+}
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
