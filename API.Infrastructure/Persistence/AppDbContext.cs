@@ -180,6 +180,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.HasKey(x => x.Id);
             entity.Property(x => x.TokenHash).HasMaxLength(64);
             entity.Property(x => x.Purpose).HasMaxLength(32);
+            entity.Property(x => x.CodeChallenge).HasMaxLength(43);
             entity.HasIndex(x => x.TokenHash).IsUnique();
             entity.HasIndex(x => x.ExpiresAtUtc);
             entity.HasOne<SoftwareAppConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Cascade);

@@ -9,7 +9,7 @@ namespace API.Presentation.Mcp;
 
 /// <summary>Entitlement-aware routing. App-specific schemas, writes and receipts belong to adapters.</summary>
 public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementService entitlements,
-    IHttpContextAccessor accessor, PurchasedAppAdapterRegistry registry, MaintenanceAppService maintenance)
+    IHttpContextAccessor accessor, PurchasedAppAdapterRegistry registry, SoftwareSsoService sso)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private (long UserId, long SessionId) Caller()
@@ -106,9 +106,9 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         return await owners[0].GetExecution(executionId, ct);
     }
     // Existing browser SSO and backchannel contracts remain compatible.
-    public bool AuthenticateConnector(int appId, string provided) => maintenance.AuthenticateConnector(appId, provided);
+    public bool AuthenticateConnector(int appId, string provided) => sso.AuthenticateConnector(appId, provided);
     public Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true) =>
-        maintenance.ConsumeTicket(appId, raw, purpose, ct, consume);
+        sso.ConsumeTicket(appId, raw, purpose, ct, consume);
     private async Task<(SoftwareAppConnection Connection, IPurchasedAppActions Adapter)> OwnedConnection(Guid id, CancellationToken ct)
     {
         var caller = Caller();

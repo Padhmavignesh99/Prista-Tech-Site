@@ -264,7 +264,7 @@ public sealed partial class ApplicationMcpTests
         public ConcurrentQueue<string> McpMethods { get; private set; } = new();
         public ConcurrentQueue<(string Method, int Status)> McpResponses { get; private set; } = new();
         public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null, HttpMessageHandler? googleHandler = null,
-            Action<WebApplicationBuilder>? configure = null)
+            Action<WebApplicationBuilder>? configure = null, string? postgresConnectionString = null)
         {
             var port = FreePort();
             var contentRoot = Path.Combine(Path.GetTempPath(), "prista-mcp-test-" + Guid.NewGuid().ToString("N"));
@@ -278,6 +278,8 @@ public sealed partial class ApplicationMcpTests
                 ["ConnectionStrings:PostgreSql"] = "Host=localhost;Database=unused;Username=test;Password=test",
                 ["ApplicationMcp:InternalApiBaseUrl"] = $"http://127.0.0.1:{port}", ["DeepSeekHarness:Enabled"] = "false", ["DeepSeekHarness:DataDirectory"] = "harness"
                 , ["PurchasedApps:Connectors:0:SoftwareAppId"] = "5", ["PurchasedApps:Connectors:0:Enabled"] = "true",
+                ["PurchasedApps:Connectors:0:Adapter"] = "maintenance", ["PurchasedApps:Connectors:0:ApiOrigin"] = "http://localhost:5000",
+                ["PurchasedApps:Connectors:0:FrontendOrigin"] = "http://localhost:4600", ["PurchasedApps:Connectors:0:SecretReference"] = "PurchasedAppSecrets:Maintenance",
                 ["PurchasedAppSecrets:Maintenance"] = "Test-Connector-Credential-Only-1234567890"
                 , ["GoogleSheets:ClientId"] = "google-test-client", ["GoogleSheets:ClientSecret"] = "google-test-secret"
             });
@@ -288,7 +290,16 @@ public sealed partial class ApplicationMcpTests
             if (googleHandler is not null) builder.Services.AddHttpClient("GoogleSheets").ConfigurePrimaryHttpMessageHandler(() => googleHandler);
             configure?.Invoke(builder);
             builder.Services.RemoveAll<IHostedService>();
-            var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).EnableSensitiveDataLogging(false).Options;
+            var options = new DbContextOptionsBuilder<AppDbContext>().EnableSensitiveDataLogging(false);
+            if (postgresConnectionString is null) options.UseInMemoryDatabase(Guid.NewGuid().ToString());
+            else
+            {
+                var settings = new Npgsql.NpgsqlConnectionStringBuilder(postgresConnectionString);
+                if (!System.Text.RegularExpressions.Regex.IsMatch(settings.Database ?? "", "^prista_sso_test_[a-f0-9]{32}$"))
+                    throw new InvalidOperationException("Relational contract tests require their own disposable database.");
+                options.UseNpgsql(postgresConnectionString);
+            }
+            var dbOptions = options.Options;
             builder.Services.AddScoped(_ => new AppDbContext(dbOptions));
             var app = builder.Build();
             if (purchasedHandler is not null) purchasedHandler.Consume = async raw =>
@@ -318,10 +329,23 @@ public sealed partial class ApplicationMcpTests
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.TenantUsers.AddRange(admin, user);
+                if (postgresConnectionString is null) db.TenantUsers.AddRange(admin, user);
+                else
+                {
+                    await db.Database.EnsureCreatedAsync();
+                    db.Tenants.Add(new Tenant { TenantId = 2, TenantTypeId = 1, CountryId = 1, TenantGuid = Guid.NewGuid(),
+                        ContactName = "Test", Email = "test@example.test", Name = "Test", Slug = "contract-test", IsActive = true,
+                        Dbserver = "test-only", Dbname = "test-only", Dbusername = "test-only", Dbpassword = "test-only" });
+                    admin.CreatedOn = DateTime.UtcNow; user.CreatedOn = DateTime.UtcNow;
+                    var storedAdmin = await db.TenantUsers.SingleAsync(x => x.UserId == admin.UserId);
+                    var storedUser = await db.TenantUsers.SingleAsync(x => x.UserId == user.UserId);
+                    db.Entry(storedAdmin).CurrentValues.SetValues(admin); db.Entry(storedUser).CurrentValues.SetValues(user);
+                    admin = storedAdmin; user = storedUser;
+                }
                 db.LoginActivities.AddRange(new LoginActivity { LoginActivityId = 11, User = admin }, new LoginActivity { LoginActivityId = 22, User = user });
-                var category = new ProductCategory { ProductCategoryId = 1, Title = "Sensors", IsActive = true };
-                db.ProductCategories.Add(category);
+                var category = postgresConnectionString is null ? new ProductCategory { ProductCategoryId = 1, Title = "Sensors", IsActive = true }
+                    : await db.ProductCategories.SingleAsync(x => x.ProductCategoryId == 1);
+                if (postgresConnectionString is null) db.ProductCategories.Add(category);
                 db.Products.Add(new Product { ProductId = 1, Title = "MCP Sensor", ProductCategory = category, Whatisit = "Sensor", Whereisused = "Testing", KeyFeatures = "Test", IsActive = true });
                 await db.SaveChangesAsync();
             }

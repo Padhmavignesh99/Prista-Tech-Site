@@ -395,7 +395,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.resetForm();
     const requestedReturnUrl = this.route.snapshot.queryParamMap.get('returnUrl')?.trim() ?? '';
-    this.returnUrl = requestedReturnUrl.startsWith('/') ? requestedReturnUrl : '/';
+    this.returnUrl = requestedReturnUrl.startsWith('/') && !requestedReturnUrl.startsWith('//') && !/[\\\x00-\x1f]/.test(requestedReturnUrl) ? requestedReturnUrl : '/';
   }
 
   ngAfterViewInit(): void { this.resetAutofilledValuesSoon(); }
@@ -439,7 +439,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
           if (result.status === 'approved' && result.auth) {
             this.qrMessage.set('Approved. Signing you in…');
             if (this.qrPollHandle) clearTimeout(this.qrPollHandle);
-            if (this.auth.isAdmin()) void this.router.navigate(['/admin']);
+            if (this.auth.isAdmin() && !this.returnUrl.startsWith('/sso/authorize?')) void this.router.navigate(['/admin']);
             else void this.router.navigateByUrl(this.returnUrl);
             return;
           }
@@ -480,7 +480,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
           this.focusTwoFactorInputSoon();
           return;
         }
-        if (this.auth.isAdmin()) {
+        if (this.auth.isAdmin() && !this.returnUrl.startsWith('/sso/authorize?')) {
           void this.router.navigate(['/admin']);
           return;
         }
@@ -516,7 +516,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
         this.awaitingTwoFactor.set(false);
         this.twoFactorToken = '';
         this.twoFactorCode = '';
-        if (this.auth.isAdmin()) {
+        if (this.auth.isAdmin() && !this.returnUrl.startsWith('/sso/authorize?')) {
           void this.router.navigate(['/admin']);
           return;
         }

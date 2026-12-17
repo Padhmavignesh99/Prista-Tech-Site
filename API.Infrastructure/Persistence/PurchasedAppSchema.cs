@@ -25,6 +25,7 @@ public static class PurchasedAppSchema
             "ExpiresAtUtc" timestamp with time zone NOT NULL, "ConsumedAtUtc" timestamp with time zone NULL
         );
         CREATE UNIQUE INDEX IF NOT EXISTS "IX_SoftwareAppConnectionTickets_TokenHash" ON "SoftwareAppConnectionTickets" ("TokenHash");
+        ALTER TABLE "SoftwareAppConnectionTickets" ADD COLUMN IF NOT EXISTS "CodeChallenge" character varying(43) NULL;
         CREATE INDEX IF NOT EXISTS "IX_SoftwareAppConnectionTickets_ExpiresAtUtc" ON "SoftwareAppConnectionTickets" ("ExpiresAtUtc");
         CREATE INDEX IF NOT EXISTS "IX_SoftwareAppConnectionTickets_ConnectionId" ON "SoftwareAppConnectionTickets" ("ConnectionId");
         """);

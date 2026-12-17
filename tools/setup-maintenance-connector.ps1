@@ -45,6 +45,8 @@ if ($LASTEXITCODE -ne 0) { throw 'PristaTech connector configuration failed.' }
     'PristaIntegration:SoftwareAppId' = '5'
     'PristaIntegration:Issuer' = 'PristaTech'
     'PristaIntegration:ApiOrigin' = $PristaApiOrigin
+    'PristaIntegration:FrontendOrigin' = $PristaFrontendOrigin
+    'PristaIntegration:PortalUrl' = "$PristaFrontendOrigin/my-apps"
     'PristaIntegration:ConnectorSecret' = $connectorSecret
 } | ConvertTo-Json | dotnet user-secrets set --project $maintenanceProject
 if ($LASTEXITCODE -ne 0) { throw 'Maintenance connector configuration failed.' }

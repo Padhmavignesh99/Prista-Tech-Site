@@ -226,7 +226,8 @@ public sealed class GroupAssignedAppsTests
 
     private static SoftwareSsoService CreateSso(AppDbContext db, IHttpContextAccessor http) =>
         new SoftwareSsoService(db, new SoftwareEntitlementService(db), Options.Create(new PurchasedAppOptions {
-            Connectors = [new() { SoftwareAppId = 300, Enabled = true, SsoEnabled = true, FrontendOrigin = "https://apps.example.test" }]
+            Connectors = [new() { SoftwareAppId = 300, Enabled = true, SsoEnabled = true, ApiOrigin = "https://api.example.test",
+                FrontendOrigin = "https://apps.example.test", SecretReference = "PurchasedAppSecrets:Maintenance" }]
         }), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
             ["PurchasedAppSecrets:Maintenance"] = "Group-Test-Connector-Key-1234567890"
         }).Build(), http, new EphemeralDataProtectionProvider(), TimeProvider.System);

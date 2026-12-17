@@ -147,6 +147,7 @@ public static class DependencyInjection
         services.AddScoped<MaintenanceClientActions>();
         services.AddScoped<PurchasedAppAdapterRegistry>();
         services.AddScoped<IPurchasedAppActions, MaintenanceAppActions>();
+        services.AddScoped<IPurchasedAppActions, BrowserSsoAppActions>();
         services.AddScoped<IPurchasedAppActions, GoogleSheetsAppActions>();
         services.AddScoped<IPurchasedAppConnector, MaintenanceAppConnector>();
         services.AddScoped<McpConnectionProbe>();

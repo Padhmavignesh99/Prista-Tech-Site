@@ -1,0 +1,7 @@
+pyproject.toml
+prista_sso/__init__.py
+prista_sso.egg-info/PKG-INFO
+prista_sso.egg-info/SOURCES.txt
+prista_sso.egg-info/dependency_links.txt
+prista_sso.egg-info/requires.txt
+prista_sso.egg-info/top_level.txt

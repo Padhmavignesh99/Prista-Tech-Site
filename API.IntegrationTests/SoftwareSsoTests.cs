@@ -15,6 +15,79 @@ namespace API.IntegrationTests;
 
 public sealed partial class ApplicationMcpTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Shared_connector_credentials_are_rejected_instead_of_allowing_cross_app_impersonation(bool otherSsoEnabled)
+    {
+        await using var host = await Host.Start(configure: builder => builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> {
+            ["PurchasedApps:Connectors:0:SsoEnabled"] = "true",
+            ["PurchasedApps:Connectors:1:SoftwareAppId"] = "7", ["PurchasedApps:Connectors:1:Enabled"] = "true",
+            ["PurchasedApps:Connectors:1:SsoEnabled"] = otherSsoEnabled.ToString(), ["PurchasedApps:Connectors:1:SecretReference"] = "PurchasedAppSecrets:Maintenance"
+        }));
+        await LicenseMaintenance(host);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/softwareapps/5/launch") { Content = JsonContent.Create(new { }) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", host.UserToken);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Test-Connector-Credential", body);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        Assert.Empty(await scope.ServiceProvider.GetRequiredService<AppDbContext>().SoftwareAppConnectionTickets.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Direct_entry_requires_authentication_entitlement_and_the_original_pkce_verifier()
+    {
+        await using var host = await Host.Start(configure: builder => builder.Configuration.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["PurchasedApps:Connectors:0:SsoEnabled"] = "true",
+                ["PurchasedApps:Connectors:0:FrontendOrigin"] = "https://maintenance.example" }));
+        var state = new string('s', 43);
+        var verifier = new string('v', 43);
+        var challenge = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        async Task<HttpResponseMessage> Authorize(bool authenticated, string suppliedState)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/sso/authorize") {
+                Content = JsonContent.Create(new { appId = 5, state = suppliedState, codeChallenge = challenge, groupId = (int?)null }) };
+            if (authenticated) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", host.UserToken);
+            return await host.Client.SendAsync(request);
+        }
+        using var anonymous = await Authorize(false, state);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var unlicensed = await Authorize(true, state);
+        Assert.Equal(HttpStatusCode.Forbidden, unlicensed.StatusCode);
+        await LicenseMaintenance(host);
+        using var malformed = await Authorize(true, "unsafe&state");
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+        using var authorized = await Authorize(true, state);
+        Assert.Equal(HttpStatusCode.OK, authorized.StatusCode);
+        var payload = await authorized.Content.ReadFromJsonAsync<JsonElement>();
+        var destination = new Uri(payload.GetProperty("destination").GetString()!);
+        Assert.Equal("https://maintenance.example", destination.GetLeftPart(UriPartial.Authority));
+        Assert.Equal("/prista/connect", destination.AbsolutePath);
+        Assert.Empty(destination.Query);
+        Assert.Contains("state=" + state, destination.Fragment);
+        var ticket = destination.Fragment.Split("ticket=")[1];
+        async Task<HttpResponseMessage> Consume(string? proof, int appId = 5)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/software-app-connections/{appId}/tickets/consume") {
+                Content = JsonContent.Create(new { ticket, purpose = "sso", codeVerifier = proof }) };
+            request.Headers.Add("X-Prista-Connector-Key", "Test-Connector-Credential-Only-1234567890");
+            return await host.Client.SendAsync(request);
+        }
+        using var missingProof = await Consume(null);
+        Assert.Equal(HttpStatusCode.Unauthorized, missingProof.StatusCode);
+        using var wrongProof = await Consume(new string('x', 43));
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongProof.StatusCode);
+        using var wrongApp = await Consume(verifier, 6);
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongApp.StatusCode);
+        using var valid = await Consume(verifier);
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        using var replay = await Consume(verifier);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+    }
+
     [Fact]
     public async Task My_apps_launch_uses_a_single_use_fragment_ticket_and_session_grant()
     {
@@ -139,7 +212,7 @@ public sealed partial class ApplicationMcpTests
             return await scope.ServiceProvider.GetRequiredService<SoftwareSsoService>().ConsumeTicket(5, fresh, "sso", default);
         }
         var attempts = await Task.WhenAll(Consume(), Consume());
-        var identity = Assert.Single(attempts.Where(x => x is not null))!;
+        var identity = Assert.Single(attempts, x => x is not null)!;
         var sso = first.ServiceProvider.GetRequiredService<SoftwareSsoService>();
         Assert.NotNull(await sso.ValidateSession(5, identity.SessionGrant!, default));
         clock.Now = clock.Now.AddHours(9);

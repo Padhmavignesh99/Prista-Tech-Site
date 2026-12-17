@@ -20,11 +20,11 @@ public sealed class PurchasedAppOptions
 public sealed class PurchasedAppConnectorOptions
 {
     public int SoftwareAppId { get; set; }
-    public string Adapter { get; set; } = "maintenance";
-    public string ApiOrigin { get; set; } = "http://localhost:5000";
-    public string FrontendOrigin { get; set; } = "http://localhost:4600";
+    public string Adapter { get; set; } = "prista-sso";
+    public string ApiOrigin { get; set; } = "";
+    public string FrontendOrigin { get; set; } = "";
     // A configuration key such as PurchasedAppSecrets:Maintenance, never the secret itself.
-    public string SecretReference { get; set; } = "PurchasedAppSecrets:Maintenance";
+    public string SecretReference { get; set; } = "";
     public bool Enabled { get; set; }
     // Enable only after the destination implements automatic exchange and session checks.
     public bool SsoEnabled { get; set; }

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace API.Controllers;
 
-public sealed record ConsumeAppTicketRequest(string Ticket, string Purpose);
+public sealed record ConsumeAppTicketRequest(string Ticket, string Purpose, string? CodeVerifier = null);
 public sealed record ValidateAppSessionRequest(string Grant);
 public sealed record GoogleAppConnectRequest(int SoftwareAppId, int? GroupId);
 public sealed record CompleteGoogleAppRequest(string State, string Code);
@@ -81,7 +81,7 @@ public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, G
         Response.Headers.CacheControl = "no-store";
         if (!sso.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
         if (string.IsNullOrEmpty(request.Ticket) || string.IsNullOrEmpty(request.Purpose)) return BadRequest();
-        var identity = await sso.ConsumeTicket(softwareAppId, request.Ticket, request.Purpose, ct);
+        var identity = await sso.ConsumeTicket(softwareAppId, request.Ticket, request.Purpose, ct, codeVerifier: request.CodeVerifier);
         return identity is null ? Unauthorized() : Ok(identity);
     }
 

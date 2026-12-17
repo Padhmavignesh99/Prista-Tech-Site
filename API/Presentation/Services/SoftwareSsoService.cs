@@ -32,6 +32,9 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
         _ = PurchasedAppOptions.Origin(connector.FrontendOrigin);
         if (string.IsNullOrWhiteSpace(options.Value.Issuer) || Secret(connector).Length < 32)
             throw new InvalidOperationException("The app connector credential or issuer is not configured.");
+        if (options.Value.Connectors.Any(other => other.SoftwareAppId != appId && other.Enabled &&
+            Secret(other) == Secret(connector)))
+            throw new InvalidOperationException("Each SSO app must have its own connector credential.");
         return connector;
     }
 
@@ -77,13 +80,13 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
         }
     }
 
-    public async Task<string> Ticket(SoftwareAppConnection row, Guid executionId, string purpose, CancellationToken ct)
+    public async Task<string> Ticket(SoftwareAppConnection row, Guid executionId, string purpose, CancellationToken ct, string? codeChallenge = null)
     {
         var caller = Caller();
         if (row.UserId != caller.UserId || !await ActiveSession(caller.UserId, caller.SessionId, ct)) throw new UnauthorizedAccessException();
         var raw = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         db.SoftwareAppConnectionTickets.Add(new() { TokenHash = Hash(raw), ConnectionId = row.Id,
-            LoginSessionId = caller.SessionId, ExecutionId = executionId, Purpose = purpose,
+            LoginSessionId = caller.SessionId, ExecutionId = executionId, Purpose = purpose, CodeChallenge = codeChallenge,
             ExpiresAtUtc = clock.GetUtcNow().UtcDateTime.AddMinutes(5) });
         await db.SaveChangesAsync(ct);
         return raw;
@@ -101,13 +104,52 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
             "#purpose=sso&ticket=" + Uri.EscapeDataString(ticket);
     }
 
-    public async Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true)
+    public async Task<IReadOnlyList<SsoWorkspace>> Workspaces(int appId, CancellationToken ct)
+    {
+        var caller = Caller();
+        _ = Connector(appId, requireSso: true);
+        if (!await ActiveSession(caller.UserId, caller.SessionId, ct)) throw new UnauthorizedAccessException();
+        var result = new List<SsoWorkspace>();
+        var personal = await entitlements.Resolve(caller.UserId, appId, null, ct);
+        if (personal is { GroupId: null }) result.Add(new(null, "Personal workspace"));
+        var groups = await db.OrganizationGroups.AsNoTracking().Where(g => g.IsActive != false &&
+            (g.CreatedByUserId == caller.UserId || g.OwnerUserId == caller.UserId ||
+             db.OrganizationGroupMembers.Any(m => m.OrganizationGroupId == g.OrganizationGroupId && m.TenantUserId == caller.UserId && m.IsActive != false)))
+            .OrderBy(g => g.Name).Select(g => new { g.OrganizationGroupId, g.Name }).ToListAsync(ct);
+        foreach (var group in groups)
+            if (await entitlements.Resolve(caller.UserId, appId, group.OrganizationGroupId, ct) is not null)
+                result.Add(new(group.OrganizationGroupId, group.Name));
+        return result;
+    }
+
+    public async Task<string> Authorize(int appId, string state, string challenge, int? groupId, CancellationToken ct)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(state, "^[A-Za-z0-9_-]{43,128}$") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(challenge, "^[A-Za-z0-9_-]{43}$"))
+            throw new ArgumentException("Invalid sign-in transaction. Start again from the app.");
+        var workspaces = await Workspaces(appId, ct);
+        if (!workspaces.Any(x => x.GroupId == groupId)) throw new UnauthorizedAccessException();
+        var caller = Caller();
+        var access = await entitlements.Resolve(caller.UserId, appId, groupId, ct) ?? throw new UnauthorizedAccessException();
+        var connector = Connector(appId, requireSso: true);
+        var ticket = await Ticket(await Connection(access, ct), Guid.NewGuid(), "sso", ct, challenge);
+        return new Uri(PurchasedAppOptions.Origin(connector.FrontendOrigin), "prista/connect") +
+            "#purpose=sso&state=" + Uri.EscapeDataString(state) + "&ticket=" + Uri.EscapeDataString(ticket);
+    }
+
+    public async Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true, string? codeVerifier = null)
     {
         if (raw.Length != 64 || purpose is not ("ensure_account" or "link" or "sso" or "status") || !consume && purpose != "link") return null;
         var hash = Hash(raw);
         var ticket = await db.SoftwareAppConnectionTickets.SingleOrDefaultAsync(x => x.TokenHash == hash && x.Purpose == purpose, ct);
         var now = clock.GetUtcNow();
         if (ticket is null || ticket.ConsumedAtUtc is not null || ticket.ExpiresAtUtc <= now.UtcDateTime) return null;
+        if (ticket.CodeChallenge is not null)
+        {
+            if (codeVerifier is null || !System.Text.RegularExpressions.Regex.IsMatch(codeVerifier, "^[A-Za-z0-9._~-]{43,128}$")) return null;
+            var challenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(challenge), Encoding.ASCII.GetBytes(ticket.CodeChallenge))) return null;
+        }
         var row = await db.SoftwareAppConnections.SingleOrDefaultAsync(x => x.Id == ticket.ConnectionId && x.SoftwareAppId == appId, ct);
         if (row is null || !await ActiveSession(row.UserId, ticket.LoginSessionId, ct)) return null;
         var access = await entitlements.Resolve(row.UserId, appId, row.GroupId, ct);
@@ -143,6 +185,8 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
 
 public sealed record AppSessionIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId,
     int? GroupId, string ContextKey, DateTimeOffset ExpiresAt);
+
+public sealed record SsoWorkspace(int? GroupId, string Name);
 
 public sealed record AppTicketIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId, int? GroupId,
     string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose, string? SessionGrant = null);

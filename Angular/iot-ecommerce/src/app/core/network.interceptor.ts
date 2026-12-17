@@ -85,7 +85,7 @@ export const networkInterceptor: HttpInterceptorFn = (req, next) => {
         requestUrl.includes('/auth/login') ||
         requestUrl.includes('/auth/register') ||
         requestUrl.includes('/auth/google');
-      if (error.status === 401 && !isAuthRoute && !isAccountSecurityRoute && !isTwoFactorExpectedValidationError(error) && auth.isAuthenticated()) {
+      if (error.status === 401 && !router.url.startsWith('/sso/authorize') && !isAuthRoute && !isAccountSecurityRoute && !isTwoFactorExpectedValidationError(error) && auth.isAuthenticated()) {
         const message = extractErrorMessage(error) || 'Session expired. Please login again.';
         auth.logout();
         showThrottledToast(toast, message);

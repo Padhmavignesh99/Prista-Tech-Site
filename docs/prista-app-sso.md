@@ -1,8 +1,50 @@
 # PristaTech app single sign-on
 
+The central protocol supports every registered app ID. Destination apps can use
+the shared backend, EF transaction store, and browser packages in
+[`integrations`](../integrations/README.md); they do not need Maintenance's source
+or task adapter. The cross-app contract suite exercises three independent app
+hosts and databases against the real Prista API. The runnable sample is an
+integration reference, not a replacement implementation of any catalog product.
+
 Sign in to PristaTech, then use **My Apps → Open App**. An integrated app signs
 the user in automatically, including on first use. App accounts are keyed by
 PristaTech issuer and user ID; no password is copied, generated, or passed in a URL.
+
+Maintenance also supports direct entry. Anonymous protected-page visits open
+`/prista/sign-in`; existing accounts can still use `/auth/login`. Central sign-in
+reuses a valid Prista session, or resumes `/sso/authorize` after login/MFA. Users
+with several eligible personal/group workspaces select one before continuing.
+The requested Maintenance page is restored after successful exchange.
+
+### Direct-entry contract
+
+1. Maintenance POSTs `{ returnUrl }` to its own
+   `/api/v1/integrations/prista/sign-in/start` with credentials enabled. The API
+   creates a five-minute transaction in its own `PristaLoginTransactions` table.
+   State and browser binding are hashed; the PKCE verifier and return path are
+   encrypted using app-scoped Data Protection. An app-specific HttpOnly cookie
+   contains only the browser binding. A newer start replaces the prior browser
+   binding; conditional SQL consumption permits one callback across replicas.
+2. The returned destination is Prista's registered frontend `/sso/authorize`,
+   with `appId`, `state`, and S256 `codeChallenge`. Only the challenge reaches
+   JavaScript; the verifier remains encrypted in the destination database.
+3. The Prista page validates the central session and calls authenticated
+   `GET /api/sso/{appId}/workspaces`, followed by `POST /api/sso/authorize` with
+   `{ appId, state, codeChallenge, groupId }`. Both endpoints are excluded from
+   MCP. Zero eligible workspaces denies access; one proceeds automatically.
+4. Prista sends a single-use ticket and the original state in the registered
+   `/prista/connect` fragment. Maintenance removes the fragment and POSTs
+   `{ ticket, state }` to its `/sign-in/complete` endpoint with credentials.
+5. Maintenance atomically validates/consumes browser binding, state, and expiry before exchanging
+   the ticket server-to-server with `codeVerifier`. Prista verifies the stored
+   S256 challenge before consuming the ticket. Maintenance clears the transaction,
+   issues its existing app session, and restores the local page.
+
+Existing My Apps tickets have no PKCE challenge and retain their existing exchange
+contract. A direct-entry ticket cannot be redeemed through that legacy exchange
+without its verifier. Failures offer an explicit retry and legacy login; revoked
+app sessions do not automatically loop through central login.
 
 ## Maintenance setup
 
@@ -19,10 +61,33 @@ deploying the updated destination. Ports remain PristaTech API 5200/frontend
 4200 and Maintenance API 5000/frontend 4600.
 
 Production must use HTTPS, deployment-managed secrets, and a persistent/shared
-ASP.NET Data Protection key ring across PristaTech API replicas. No new database
-tables are needed beyond the existing purchased-app connection/ticket migration.
+ASP.NET Data Protection key ring across PristaTech API replicas, and a persistent
+shared key ring across Maintenance replicas for pending login transactions.
+Apply the additive `AddSsoTicketPkce` SQL Server migration; PostgreSQL's existing
+schema initializer adds the nullable `CodeChallenge` column. No user IDs change.
+Maintenance has an additive `AddPristaSsoTransactions` migration for both SQL Server
+and PostgreSQL. It adds the transaction table and central tenant ID to external
+identity mappings. Existing SSO sessions without that tenant binding must reopen
+through Prista to refresh it. Legacy accounts and passwords remain unchanged.
 Losing the key ring invalidates outstanding SSO session grants; users reopen
 their apps to sign in again.
+
+Set Maintenance `PristaIntegration:FrontendOrigin` to the Prista frontend origin
+(development default `http://localhost:4200`) and `PristaIntegration:PortalUrl`
+to its `/my-apps` URL for the existing login-options UI. New-install setup writes
+both values. For existing installations, set these public configuration values
+without rerunning the credential-rotation script. Keep the configured API origin
+and shared connector credential unchanged.
+
+Maintenance's frontend and API must be on the same site (for example
+`maintenance.example.com` and `api.maintenance.example.com`), or use its same-origin
+API proxy. Use matching `localhost` hostnames in development. Allow only the
+Maintenance frontend origin in API CORS; credentialed requests are required for
+the transaction cookie. Production cookies require HTTPS.
+
+Deploy the compatible APIs/schema first, then both frontends. Validate direct
+entry, portal entry, MFA continuation, state/PKCE failures, deep-link restoration,
+and central revocation. Log aggregate status codes without callback credentials.
 
 ## Contract for every Prista app
 
@@ -79,6 +144,9 @@ SSO account with an internal unique email, while the signed-in profile displays
 the verified PristaTech email. The existing account, password, roles, and data
 remain intact. An already mapped identity is always reused; this flow does not
 move legacy data into the SSO account.
+After explicit linking, a session in the account's existing local tenant keeps
+its local roles. Access to a different group tenant uses the standard User role;
+an administrator role from the original tenant is never copied into that group.
 
 The Open button no longer issues the old reusable `email`/`ssoToken` query-string
 handoff. Unconfigured apps show an SSO setup error instead of falling back to an

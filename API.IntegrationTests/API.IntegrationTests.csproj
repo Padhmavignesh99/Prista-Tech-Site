@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.10" />
     <PackageReference Include="Moq" Version="4.20.72" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
@@ -19,6 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\API\API.csproj" />
     <ProjectReference Include="..\API.Infrastructure\API.Infrastructure.csproj" />
+    <ProjectReference Include="../integrations/Prista.Sso.EntityFrameworkCore/Prista.Sso.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../integrations/Prista.Sso.SampleApp/Prista.Sso.SampleApp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\API\SeedData\catalog\*.png" Link="SeedData\catalog\%(Filename)%(Extension)">

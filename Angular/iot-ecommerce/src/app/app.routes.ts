@@ -28,6 +28,7 @@ export const routes: Routes = [
   { path: 'shipping-address', loadComponent: () => import('./pages/shipping-address.page').then((m) => m.ShippingAddressPageComponent) },
   { path: 'shipping-address/:id', loadComponent: () => import('./pages/shipping-address.page').then((m) => m.ShippingAddressPageComponent) },
   { path: 'login', loadComponent: () => import('./pages/login.page').then((m) => m.LoginPageComponent) },
+  { path: 'sso/authorize', loadComponent: () => import('./pages/sso-authorize.page').then(m => m.SsoAuthorizePage) },
   { path: 'qr-login', loadComponent: () => import('./pages/qr-login-approval.page').then((m) => m.QrLoginApprovalPageComponent) },
   { path: 'reset-password', loadComponent: () => import('./pages/reset-password.page').then((m) => m.ResetPasswordPageComponent) },
   { path: 'register', loadComponent: () => import('./pages/register.page').then((m) => m.RegisterPageComponent) },

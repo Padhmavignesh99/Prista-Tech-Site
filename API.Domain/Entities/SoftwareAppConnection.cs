@@ -25,6 +25,7 @@ public sealed class SoftwareAppConnectionTicket
     public long LoginSessionId { get; set; }
     public Guid ExecutionId { get; set; }
     public string Purpose { get; set; } = "";
+    public string? CodeChallenge { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
     [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
     public DateTime? ConsumedAtUtc { get; set; }
