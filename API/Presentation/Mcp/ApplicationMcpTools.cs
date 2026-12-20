@@ -29,12 +29,18 @@ public sealed class ApplicationMcpTools(ApplicationActionRegistry registry, Appl
         "Use application tools for application work; do not use shell commands, direct database access or source editing to bypass them. " +
         "For tasks inside purchased software, use list_purchased_apps, inspect_app_action, execute_app_action and get_app_execution. " +
         "Check availability, integrationMessage and authorizationRequired for each purchased product. " +
+        "Actions are discovered dynamically for every app and workspace; inspect the current schema instead of assuming a fixed app-specific action list. " +
+        "For a running execution, retrieve get_app_execution with the same UUID at bounded intervals; never resubmit the action to poll it. " +
         "Explain disabled, missing or unavailable integrations; do not claim that MCP connectivity alone makes an app task executable. " +
         "For Google Sheets, find_spreadsheets resolves the exact file name, read_sheet reads the named tab and headers, then append_rows writes literal values matching those columns. " +
         "If the user delegates choosing values, choose reasonable values from the sheet context and complete the requested rows. Ask only for ambiguous files or missing required targets. " +
         "If Google authorization is required, present connectUrl. After connecting, rediscover the apps and resume the task. An app purchase or storefront sign-in alone does not grant Google access. " +
         "A storefront launch link does not execute an app task. Only advertised purchased-app actions are supported; do not fabricate additional capabilities. " +
         "For Maintenance client records, list_clients finds candidates, get_client reads a record, and create_client, update_client and delete_client perform verified changes. " +
+        "Maintenance create_client requires name, contactPerson, email, phone and address. agentId is not supported. " +
+        "For Maintenance departments, use list_departments, get_department, create_department, update_department and delete_department. " +
+        "Departments require an existing clientId UUID, name and description; departmentName and managerId are not supported. Resolve the client before creation. " +
+        "For invalid_input, use the returned field errors and inputSchema to correct the request; no execution was recorded and there is nothing to recover. Ask for missing business values rather than inventing them. " +
         "Resolve ambiguous clients before writing. Updates replace all fields; read the current record and retain fields the user did not ask to change. " +
         "Maintenance account setup uses PristaTech SSO. Never generate a password or call the storefront registration endpoint for this purpose. " +
         "Present a requires_user_action connection link to the user; existing accounts require authenticated link approval.";

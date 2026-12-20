@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Prista.Tasks;
 
 namespace Prista.Sso.SampleApp;
 
@@ -37,6 +38,14 @@ public static class DestinationApp
             };
         });
         builder.Services.AddAuthorization();
+        var tasksEnabled = builder.Configuration.GetValue<bool>("PristaTasks:Enabled");
+        if (tasksEnabled)
+        {
+            builder.Services.AddPristaTasks().AddPristaTaskStore<DestinationDatabase>();
+            builder.Services.AddScoped<IPristaTaskAuthorization, DestinationTaskAuthorization>();
+            builder.Services.AddScoped<IPristaTaskHandler, ReadNotesTask>();
+            builder.Services.AddScoped<IPristaTaskHandler, CreateNoteTask>();
+        }
         var app = builder.Build();
         using (var scope = app.Services.CreateScope())
             scope.ServiceProvider.GetRequiredService<DestinationDatabase>().Database.EnsureCreated();
@@ -44,11 +53,19 @@ public static class DestinationApp
         app.UsePristaSsoSessionValidation();
         app.UseAuthorization();
         app.MapPristaSso();
+        if (tasksEnabled) app.MapPristaTasks();
         app.MapGet("/api/me", async (HttpContext context, DestinationDatabase db) =>
         {
             var id = Guid.Parse(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var user = await db.Users.SingleAsync(x => x.Id == id);
             return new { localUserId = id, user.Subject, user.Email, context = (await db.Memberships.SingleAsync(x => x.Id == Guid.Parse(context.User.FindFirstValue("prista_membership")!))).ContextKey };
+        }).RequireAuthorization();
+        app.MapGet("/api/group", async (HttpContext context, DestinationSessions sessions, PristaSsoClient client, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var binding = await sessions.Resolve(context.User, ct);
+            var directory = binding is null ? null : await client.GroupDirectory(binding, ct);
+            return directory is null ? Results.NotFound() : Results.Ok(directory);
         }).RequireAuthorization();
         app.MapGet("/api/notes", async (HttpContext context, DestinationDatabase db) =>
         {

@@ -139,7 +139,7 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
 
     public async Task<AppTicketIdentity?> ConsumeTicket(int appId, string raw, string purpose, CancellationToken ct, bool consume = true, string? codeVerifier = null)
     {
-        if (raw.Length != 64 || purpose is not ("ensure_account" or "link" or "sso" or "status") || !consume && purpose != "link") return null;
+        if (raw.Length != 64 || purpose is not ("ensure_account" or "link" or "sso" or "status" or "task") || !consume && purpose != "link") return null;
         var hash = Hash(raw);
         var ticket = await db.SoftwareAppConnectionTickets.SingleOrDefaultAsync(x => x.TokenHash == hash && x.Purpose == purpose, ct);
         var now = clock.GetUtcNow();
@@ -164,7 +164,7 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
             ? grants.Protect(JsonSerializer.Serialize(new SessionGrant(appId, row.UserId, ticket.LoginSessionId,
                 access.TenantId, row.GroupId, access.ContextKey, now.AddHours(8)))) : null;
         return new(options.Value.Issuer, access.UserId, access.TenantId, appId, row.GroupId, access.ContextKey,
-            access.Email, access.FullName, ticket.ExecutionId, ticket.Purpose, grant);
+            access.Email, access.FullName, ticket.ExecutionId, ticket.Purpose, grant, access.OwnerId);
     }
 
     public async Task<AppSessionIdentity?> ValidateSession(int appId, string raw, CancellationToken ct)
@@ -177,16 +177,40 @@ public sealed class SoftwareSsoService(AppDbContext db, SoftwareEntitlementServi
             !await ActiveSession(grant.UserId, grant.SessionId, ct)) return null;
         var access = await entitlements.Resolve(grant.UserId, appId, grant.GroupId, ct);
         return access is null || access.TenantId != grant.TenantId || access.ContextKey != grant.ContextKey ? null
-            : new(options.Value.Issuer, access.UserId, access.TenantId, appId, access.GroupId, access.ContextKey, grant.ExpiresAt);
+            : new(options.Value.Issuer, access.UserId, access.TenantId, appId, access.GroupId, access.ContextKey, grant.ExpiresAt, access.OwnerId);
+    }
+
+    public async Task<AppGroupDirectory?> GroupDirectory(int appId, string grant, CancellationToken ct)
+    {
+        var session = await ValidateSession(appId, grant, ct);
+        if (session?.GroupId is not int groupId) return null;
+        var group = await db.OrganizationGroups.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false, ct);
+        if (group is null) return null;
+        var ownerId = group.OwnerUserId ?? group.CreatedByUserId;
+        var members = await db.TenantUsers.AsNoTracking()
+            .Where(u => u.IsActive != false && !u.IsBlocked && u.DeletedAtUtc == null &&
+                (u.UserId == ownerId || db.OrganizationGroupMembers.Any(m => m.OrganizationGroupId == groupId &&
+                    m.TenantUserId == u.UserId && m.IsActive != false)))
+            .OrderBy(u => u.DisplayName)
+            .Select(u => new AppGroupMember(u.UserId.ToString(),
+                u.DisplayName != "" ? u.DisplayName : (u.FirstName + " " + (u.LastName ?? "")).Trim(),
+                u.UserId == ownerId || db.OrganizationGroupMembers.Any(m => m.OrganizationGroupId == groupId &&
+                    m.TenantUserId == u.UserId && m.IsActive != false && (m.IsAdmin || m.Role == "admin" || m.Role == "owner"))))
+            .ToListAsync(ct);
+        return new(session.ContextKey, group.Name, members, groupId, ownerId);
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
 
 public sealed record AppSessionIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId,
-    int? GroupId, string ContextKey, DateTimeOffset ExpiresAt);
+    int? GroupId, string ContextKey, DateTimeOffset ExpiresAt, long? OwnerId = null);
 
 public sealed record SsoWorkspace(int? GroupId, string Name);
+public sealed record AppGroupMember(string Id, string Name, bool IsAdmin);
+public sealed record AppGroupDirectory(string ContextKey, string Name, IReadOnlyList<AppGroupMember> Members,
+    int GroupId, long OwnerId);
 
 public sealed record AppTicketIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId, int? GroupId,
-    string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose, string? SessionGrant = null);
+    string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose, string? SessionGrant = null, long? OwnerId = null);

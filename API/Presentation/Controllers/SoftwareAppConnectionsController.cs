@@ -103,4 +103,13 @@ public sealed class SoftwareAppConnectionsController(PurchasedAppService apps, G
         var identity = await sso.ConsumeTicket(softwareAppId, request.Ticket, "link", ct, consume: false);
         return identity is null ? Unauthorized() : Ok(identity);
     }
+
+    [AllowAnonymous, HttpPost("{softwareAppId:int}/sessions/group")]
+    public async Task<IActionResult> Group(int softwareAppId, ValidateAppSessionRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!sso.AuthenticateConnector(softwareAppId, Request.Headers["X-Prista-Connector-Key"].ToString())) return Unauthorized();
+        var identity = await sso.GroupDirectory(softwareAppId, request.Grant, ct);
+        return identity is null ? Unauthorized() : Ok(identity);
+    }
 }

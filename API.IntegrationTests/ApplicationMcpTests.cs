@@ -373,12 +373,12 @@ public sealed partial class ApplicationMcpTests
             var json = body.StartsWith("event:") || body.StartsWith("data:") ? string.Join('\n', body.Split('\n').Where(x => x.StartsWith("data:")).Select(x => x[5..].Trim())) : body;
             return JsonDocument.Parse(json).RootElement.Clone();
         }
-        public async Task<JsonObject> Tool(string name, object arguments, string? token = null)
+        public async Task<JsonObject> Tool(string name, object arguments, string? token = null, bool expectError = false)
         {
             var response = await Rpc(new { jsonrpc = "2.0", id = 3, method = "tools/call", @params = new { name, arguments } }, token ?? userToken);
             Assert.False(response.TryGetProperty("error", out _), response.ToString());
             var result = response.GetProperty("result");
-            Assert.False(result.TryGetProperty("isError", out var error) && error.GetBoolean(), result.ToString());
+            Assert.Equal(expectError, result.TryGetProperty("isError", out var error) && error.GetBoolean());
             return JsonNode.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!)!.AsObject();
         }
         public async Task<bool> ToolFailed(string name, object arguments)

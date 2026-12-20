@@ -32,11 +32,13 @@ public sealed partial class ApplicationMcpTests
         => await RunAssignedTask(sheets: false, maintenance: true);
 
     private static async Task RunAssignedTask(bool sheets, bool verificationMismatch = false, bool cart = false,
-        bool maintenance = false, Func<Task<Host>>? createHost = null)
+        bool maintenance = false, Func<Task<Host>>? createHost = null, Host? existingHost = null,
+        object[]? assignedSteps = null, string? assignedPrompt = null, Func<JsonElement, Task>? verifyAssigned = null)
     {
         var google = new FakeGoogleHandler { VerificationMismatch = verificationMismatch };
         var clientApp = new ClientAppHandler();
-        await using var host = createHost is not null ? await createHost() : maintenance ? await ClientHost(clientApp) : await Host.Start(googleHandler: sheets ? google : null);
+        await using var ownedHost = existingHost is not null ? null : createHost is not null ? await createHost() : maintenance ? await ClientHost(clientApp) : await Host.Start(googleHandler: sheets ? google : null);
+        var host = existingHost ?? ownedHost!;
         if (maintenance && createHost is not null) await LicenseMaintenance(host);
         if (sheets)
         {
@@ -45,7 +47,7 @@ public sealed partial class ApplicationMcpTests
             Assert.True(connected.IsSuccessStatusCode);
         }
         var executionId = Guid.NewGuid();
-        object[] steps = maintenance ? [
+        object[] steps = assignedSteps ?? (maintenance ? [
             new object[] { "mcp__prista__list_purchased_apps", new { } },
             new object[] { "mcp__prista__inspect_app_action", new { softwareAppId = 5, actionName = "create_client" } },
             new object[] { "mcp__prista__execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId = Guid.NewGuid(), input = new { name = "Harness Client", contactPerson = "Test Contact", email = "client@example.test", phone = "1234567890", address = "Test Address" } } },
@@ -77,7 +79,7 @@ public sealed partial class ApplicationMcpTests
                 new object[] { "mcp__prista__discover_actions", new { search = "Products.GetAll" } },
                 new object[] { "mcp__prista__inspect_action", new { actionName = "Products.GetAll.get" } },
                 new object[] { "mcp__prista__execute_action", new { actionName = "Products.GetAll.get", executionId, input = new { } } }
-            ];
+            ]);
         var root = Path.Combine(host.DataRoot, "prompt-runtime");
         Directory.CreateDirectory(root);
         var credentials = host.App.Services.GetRequiredService<McpRuntimeCredentials>();
@@ -215,12 +217,12 @@ public sealed partial class ApplicationMcpTests
         try
         {
             await Send(1, "initialize", new { cwd = root, provider = "mcp-prompt-test", model = "test-model" });
-            await Send(2, "session/prompt", new { sessionId = "mcp-read-test", contentBlocks = new[] { new { type = "text", text = maintenance
+            await Send(2, "session/prompt", new { sessionId = "mcp-read-test", contentBlocks = new[] { new { type = "text", text = assignedPrompt ?? (maintenance
                 ? "In my purchased Maintenance app create a test client, read it, update its name and active status, then delete it. Verify every operation and report the final result."
                 : sheets
                 ? "Find my Google Sheet named Your, read OTT, append two plans matching the existing columns, verify the outcome and report the updated range."
                 : cart ? "Set my cart to two units of product 1, then read it back and report the saved cart."
-                : "Use application tools to discover, inspect and read the product catalog, then report the returned products." } } });
+                : "Use application tools to discover, inspect and read the product catalog, then report the returned products.") } } });
             await Send(3, "session/wait", new { sessionId = "mcp-read-test" });
             var transcript = string.Join('\n', events);
             var replies = events.Select(line => JsonDocument.Parse(line)).ToArray();
@@ -240,7 +242,8 @@ public sealed partial class ApplicationMcpTests
                 "No final answer. Recent events: " + string.Join('\n', events.TakeLast(8)).Replace(credential, "[redacted]").Replace(host.UserToken, "[redacted]"));
             using var finalReceipt = JsonDocument.Parse(answer["Application result: ".Length..]);
             Assert.Equal(verificationMismatch ? "indeterminate" : "completed", finalReceipt.RootElement.GetProperty("status").GetString());
-            if (maintenance)
+            if (verifyAssigned is not null) await verifyAssigned(finalReceipt.RootElement);
+            else if (maintenance)
             {
                 var output = finalReceipt.RootElement.GetProperty("result");
                 Assert.True(output.GetProperty("verified").GetBoolean());

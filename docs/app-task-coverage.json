@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "notes": "Product IDs must be reconciled with the actual catalog. No production app has passed live all-operation acceptance in this change. Reference apps do not count.",
+  "apps": [
+    {
+      "name": "Maintenance",
+      "softwareAppId": 5,
+      "operationInventoryReviewed": false,
+      "status": "partial_legacy_adapter",
+      "blocker": "Existing adapter covers account setup and client CRUD. Departments, devices, contracts, visits, payments, spare parts and dashboard operations need handlers and acceptance. Keep legacy mapping until migration is verified.",
+      "operations": [
+        { "operation": "Account setup", "action": "ensure_account", "acceptance": null },
+        { "operation": "List clients", "action": "list_clients", "acceptance": null },
+        { "operation": "Read client", "action": "get_client", "acceptance": null },
+        { "operation": "Create client", "action": "create_client", "acceptance": null },
+        { "operation": "Update client", "action": "update_client", "acceptance": null },
+        { "operation": "Delete client", "action": "delete_client", "acceptance": null }
+      ]
+    },
+    { "name": "Google Sheets", "softwareAppId": null, "operationInventoryReviewed": false, "status": "partial_provider_connector", "blocker": "Map the real product ID, configure OAuth, review the app operation inventory and verify against an authorized test sheet.", "operations": [
+      { "operation": "Find spreadsheet", "action": "find_spreadsheets", "acceptance": null },
+      { "operation": "Read tab", "action": "read_sheet", "acceptance": null },
+      { "operation": "Append rows", "action": "append_rows", "acceptance": null }
+    ] },
+    { "name": "Calculator", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available source is an Angular frontend. Extract and expose calculation operations through an authenticated backend implementing the shared contract.", "operations": [] },
+    { "name": "Sheet", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available Go services are service scaffolding; gateway contract currently exposes health and service discovery. Implement sheet business services, identity mapping and task handlers.", "operations": [] },
+    { "name": "Shop", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available Python shop requires destination identity/workspace integration and reviewed handlers for its actual business operations.", "operations": [] },
+    { "name": "Group Sample", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available source is an Angular frontend; no destination business API was located.", "operations": [] },
+    { "name": "Billing Software", "softwareAppId": null, "operationInventoryReviewed": false, "status": "pending_destination_implementation", "blocker": "Source located at D:/AI/Antigravity/Billing Software/API. Integrate app identity/permissions, register shared-contract handlers for its real business APIs, migrate execution storage and run deployment acceptance.", "operations": [] },
+    { "name": "Prista Word", "softwareAppId": null, "operationInventoryReviewed": false, "status": "pending_destination_implementation", "blocker": "FastAPI source located at D:/AI/DeepSeek/Prista Word/backend. Integrate app identity/provider authorization and implement the shared HTTP contract for document CRUD/import/export with durable verified receipts.", "operations": [] },
+    { "name": "SPC", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] },
+    { "name": "IoT Nexus", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] },
+    { "name": "Edge Manager", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] }
+  ]
+}

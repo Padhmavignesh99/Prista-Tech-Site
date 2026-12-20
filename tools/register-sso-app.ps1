@@ -10,9 +10,11 @@ param(
     [ValidateSet('PristaSso', 'PristaIntegration')][string]$DestinationSection = 'PristaSso',
     [int]$ConnectorIndex = -1,
     [switch]$EnableSso,
+    [switch]$EnableTasks,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+if ($EnableTasks -and -not $EnableSso) { throw 'EnableTasks requires EnableSso and a deployed, tested task API v1.' }
 $apiProject = Join-Path (Split-Path -Parent $PSScriptRoot) 'API/API.csproj'
 $destinationPath = (Resolve-Path -LiteralPath $DestinationProject).Path
 foreach ($value in @($PristaApiOrigin, $PristaFrontendOrigin, $AppApiOrigin, $AppFrontendOrigin)) {
@@ -86,6 +88,7 @@ elseif ($existing.Count -eq 1) {
     }
 }
 $secretReference = "PurchasedAppSecrets:$AppKey"
+if ($EnableTasks) { $adapter = 'prista-tasks-v1' }
 if ($central.ContainsKey($prefix + 'SecretReference') -and $central[$prefix + 'SecretReference'] -ne $secretReference) {
     throw 'The existing registration uses another AppKey. Keep its original AppKey to preserve credentials.'
 }
@@ -124,6 +127,7 @@ $destinationUpdate = @{
     ("${DestinationSection}:FrontendOrigin") = $PristaFrontendOrigin.TrimEnd('/'); ("${DestinationSection}:ConnectorSecret") = $credential
 }
 if ($DestinationSection -eq 'PristaIntegration') { $destinationUpdate['PristaIntegration:PortalUrl'] = $PristaFrontendOrigin.TrimEnd('/') + '/my-apps' }
+if ($EnableTasks) { $destinationUpdate['PristaTasks:Enabled'] = 'true' }
 # Send credentials over stdin, never through process arguments, files, or console output.
 $destinationUpdate | ConvertTo-Json | & dotnet user-secrets set --project $destinationPath
 if ($LASTEXITCODE -ne 0) { throw 'Destination configuration failed. Central enablement was not changed.' }

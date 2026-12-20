@@ -54,8 +54,9 @@ public sealed partial class ApplicationMcpTests
         Assert.Equal(1, google.AppendCalls);
         Assert.True(await host.ToolFailed("execute_app_action", new { softwareAppId = 6, actionName = "append_rows", executionId, input = new { spreadsheetId = "your-doc", sheetName = "Other", rows } }));
         Assert.True(await host.ToolFailed("execute_app_action", new { softwareAppId = 6, actionName = "append_rows", executionId = Guid.NewGuid(), input = new { spreadsheetId = "your-doc", sheetName = "OTT", rows, endpoint = "https://evil.test" } }));
-        var wrongShape = await host.Tool("execute_app_action", new { softwareAppId = 6, actionName = "append_rows", executionId = Guid.NewGuid(), input = new { spreadsheetId = "your-doc", sheetName = "OTT", rows = new[] { new[] { "one column" } } } });
+        var wrongShape = await host.Tool("execute_app_action", new { softwareAppId = 6, actionName = "append_rows", executionId = Guid.NewGuid(), input = new { spreadsheetId = "your-doc", sheetName = "OTT", rows = new[] { new[] { "one column" } } } }, expectError: true);
         Assert.Equal("failed", wrongShape["status"]!.GetValue<string>());
+        Assert.Equal("invalid_input", wrongShape["reasonCode"]!.GetValue<string>());
         Assert.Equal(1, google.AppendCalls);
         Assert.DoesNotContain("google-access-token", first.ToJsonString());
         await using var scope = host.App.Services.CreateAsyncScope();

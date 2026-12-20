@@ -56,16 +56,26 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
             var diagnostic = resolution.Adapter is null
                 ? new AppIntegrationDiagnostic(resolution.State, resolution.Message)
                 : await Check(resolution.Adapter, app.SoftwareAppId, ct);
+            IReadOnlyList<string> actions = Array.Empty<string>();
+            if (diagnostic.State == "available")
+            {
+                try { actions = await resolution.Adapter!.Discover(app.SoftwareAppId, group, ct); }
+                catch (UnauthorizedAccessException) { diagnostic = new("authorization_required", "The app denied this workspace. Check the destination account and permissions."); }
+                catch (Exception e) when (e is HttpRequestException or IOException or System.Text.Json.JsonException or InvalidOperationException || e is OperationCanceledException && !ct.IsCancellationRequested)
+                { diagnostic = new("app_unavailable", "The app's task capabilities could not be loaded. Check its task API and deployment."); }
+            }
             var row = await db.SoftwareAppConnections.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId &&
                 x.SoftwareAppId == app.SoftwareAppId && x.ContextKey == access.ContextKey && x.TenantId == access.TenantId, ct);
             var groupName = group.HasValue ? await db.OrganizationGroups.Where(x => x.OrganizationGroupId == group).Select(x => x.Name).SingleAsync(ct) : null;
             var connectionState = row?.State ?? "not_connected";
             apps.Add(new { softwareAppId = app.SoftwareAppId, groupId = group, groupName, name = app.Name,
+                adapter = resolution.Adapter?.Adapter,
                 availability = diagnostic.State, integrationMessage = diagnostic.Message,
                 authorizationRequired = connectionState != "connected",
+                taskState = diagnostic.State != "available" ? diagnostic.State : actions.Count == 0 ? "no_task_actions" : connectionState != "connected" ? "authorization_required" : "ready",
                 connectionState, connectionId = row?.Id,
                 connectUrl = diagnostic.State == "available" ? resolution.Adapter?.ConnectUrl(app.SoftwareAppId, group, row?.Id) : null,
-                actions = diagnostic.State == "available" ? resolution.Adapter!.ActionsFor(app.SoftwareAppId) : Array.Empty<string>() });
+                actions });
         }
         return new { apps };
     }
@@ -74,33 +84,54 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
     {
         try { return await adapter.Check(appId, ct); }
         catch (InvalidOperationException) { return new("configuration_error", "The app adapter needs configuration. Check its origins and credential references."); }
+        catch (JsonException) { return new("configuration_error", "The app returned an invalid task capability response."); }
         catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested)
         { return new("app_unavailable", "The app service could not be reached. Reconnect it before assigning tasks."); }
     }
 
-    private static void RequireAction(IPurchasedAppActions adapter, int appId, string action)
+    public sealed record UnsupportedAction(int SoftwareAppId, int? GroupId, string ActionName, string Adapter,
+        IReadOnlyList<string> SupportedActions)
     {
-        if (!adapter.ActionsFor(appId).Contains(action)) throw new ArgumentException("This action is not advertised by the app adapter.");
+        public string Status => "failed";
+        public string ReasonCode => "action_not_advertised";
+        public string Message => SupportedActions.Count == 0
+            ? "This app advertises no task actions in this workspace. Check its task integration and your app permissions, then call list_purchased_apps again."
+            : "The requested action is not advertised in this workspace. Use an exact action name from supportedActions and inspect its schema before execution.";
+    }
+    private static async Task<UnsupportedAction?> ValidateAction(IPurchasedAppActions adapter, int appId, int? groupId, string action, CancellationToken ct)
+    {
+        var actions = await adapter.Discover(appId, groupId, ct);
+        return actions.Contains(action, StringComparer.Ordinal) ? null : new(appId, groupId, action, adapter.Adapter, actions);
     }
     public async Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct)
     {
         var adapter = await RequireAdapter(appId, groupId, ct);
-        RequireAction(adapter, appId, action);
+        var error = await ValidateAction(adapter, appId, groupId, action, ct);
+        if (error is not null) return error;
         return await adapter.Inspect(appId, groupId, action, ct);
     }
     public async Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
     {
         var adapter = await RequireAdapter(appId, groupId, ct);
-        RequireAction(adapter, appId, action);
-        if (executionId == Guid.Empty) throw new ArgumentException("A new execution UUID is required.");
+        var error = await ValidateAction(adapter, appId, groupId, action, ct);
+        if (error is not null)
+            return new(executionId, appId, groupId, action, error.Status, error.ReasonCode, error.Message, Result: error);
+        if (executionId == Guid.Empty)
+            return new(executionId, appId, groupId, action, "failed", "invalid_input", "executionId must be a new, non-empty UUID. No execution was recorded or write dispatched.");
         return await adapter.Execute(appId, groupId, action, executionId, input, ct);
     }
-    public async Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct)
+    public sealed record MissingExecution(Guid ExecutionId)
+    {
+        public string Status => "failed";
+        public string ReasonCode => "execution_not_found";
+        public string Message => "No execution is recorded for this UUID in your account. Input validation rejections are not recorded. Check the original tool result; do not assume a timed-out write failed or repeat it automatically.";
+    }
+    public async Task<object> GetExecution(Guid executionId, CancellationToken ct)
     {
         var caller = Caller();
         await RequireSession(caller.UserId, caller.SessionId, ct);
-        var row = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct)
-            ?? throw new ArgumentException("Execution not found for this account.");
+        var row = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct);
+        if (row is null) return new MissingExecution(executionId);
         var owners = registry.Adapters.Where(x => x.OwnsExecution(row.ActionName)).ToArray();
         if (owners.Length != 1) throw new InvalidOperationException("The adapter for this execution is missing or ambiguous.");
         return await owners[0].GetExecution(executionId, ct);

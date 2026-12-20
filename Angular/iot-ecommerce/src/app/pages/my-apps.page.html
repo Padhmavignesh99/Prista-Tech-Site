@@ -46,7 +46,7 @@
       <div><strong>Run tasks with Chat Brain</strong><p>Connect your app account, then describe your task in Chat Brain. Results are confirmed by the app.</p></div>
       <a routerLink="/chat-brain">Open Chat Brain</a>
       @if (suggestedConnection(); as connection) {
-        @if (connection.actions.includes('append_rows') && connection.connectionState !== 'connected') {
+        @if (isGoogleConnection(connection) && connection.connectionState !== 'connected') {
           <button type="button" (click)="connectGoogleConnection(connection)" [disabled]="connectingAppId() > 0 || connection.availability === 'configuration_error'">Connect {{ connection.name }}{{ connection.groupId ? ' for group ' + connection.groupId : '' }}</button>
         }
       }
@@ -101,7 +101,7 @@
                       <p>{{ app.subtitle }}</p>
                       <div class="app-meta">
                         <span class="plan-pill" [class.group]="isGroupPlan(app)">{{ resolvePlanType(app) }}</span>
-                        <span class="status-pill" [class.expired]="app.isLicenseExpired"><em></em>{{ app.isLicenseExpired ? 'Expired' : 'Active' }}</span>
+                        <span class="status-pill" [class.expired]="isExpired(app)"><em></em>{{ isExpired(app) ? 'Expired' : 'Active' }}</span>
                         @if (isGroupPlan(app) && app.licenseCount) { <span class="seat-count"><i>group</i>{{ app.licenseCount }} seats</span> }
                       </div>
                     </div>
@@ -111,13 +111,13 @@
                     <strong>{{ isGroupPlan(app) ? (app.licenseCount || 1) + ' seats' : 'Licensed' }}</strong>
                   </div>
                   <div class="license-details">
-                    @if (app.licenseStartOn) { <span>Activated <b>{{ formatDate(app.licenseStartOn) }}</b></span> }
-                    @if (app.licenseEndOn) { <span>Renews <b>{{ formatDate(app.licenseEndOn) }}</b></span> }
+                    @if (app.licenseStartOn) { <span>License Start Date <b>{{ formatDate(app.licenseStartOn) }}</b></span> }
+                    @if (app.licenseEndOn) { <span>License End Date <b>{{ formatDate(app.licenseEndOn) }}</b></span> }
                   </div>
                   <div class="task-connection" [class.suggested]="suggestedConnectAppId() === app.softwareAppId">
                     <span role="status">{{ connectionLabel(connectionFor(app)) }}</span>
                     @if (connectionFor(app); as connection) {
-                      @if (connection.actions.includes('append_rows')) {
+                      @if (isGoogleConnection(connection)) {
                         <button type="button" (click)="connectGoogleApp(app)" [disabled]="connectingAppId() > 0 || connection.availability === 'configuration_error'">
                           {{ connectingAppId() === app.softwareAppId ? 'Connecting...' : connection.connectionState === 'connected' ? 'Reconnect Google Sheets' : 'Connect Google Sheets' }}
                         </button>
@@ -127,9 +127,13 @@
                       @if (connection.actions.length && connection.availability === 'available') { <a routerLink="/chat-brain">Assign a task</a> }
                     }
                   </div>
-                  @if (canOpenApp(app)) {
+                  @if (app.softwareAppId > 0 && isExpired(app)) {
+                    <a class="open-button" [routerLink]="['/products', app.softwareAppId]" [queryParams]="{ from: 'software' }">
+                      Buy Plan<i aria-hidden="true">arrow_forward</i>
+                    </a>
+                  } @else if (canOpenApp(app)) {
                     <button type="button" class="open-button" [disabled]="launchingAppId() === app.softwareAppId" (click)="openApp(app.softwareAppId)">
-                      {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open App' }}<i>open_in_new</i>
+                      {{ launchingAppId() === app.softwareAppId ? 'Opening...' : 'Open App' }}<i aria-hidden="true">open_in_new</i>
                     </button>
                   }
                 </div>

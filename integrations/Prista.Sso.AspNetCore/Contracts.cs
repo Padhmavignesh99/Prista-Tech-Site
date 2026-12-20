@@ -3,9 +3,12 @@ using System.Security.Claims;
 namespace Prista.Sso;
 
 public sealed record PristaTicketIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId,
-    int? GroupId, string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose, string? SessionGrant = null);
+    int? GroupId, string ContextKey, string Email, string FullName, Guid ExecutionId, string Purpose, string? SessionGrant = null, long? OwnerId = null);
 public sealed record PristaSessionIdentity(string Issuer, long UserId, int TenantId, int SoftwareAppId,
-    int? GroupId, string ContextKey, DateTimeOffset ExpiresAt);
+    int? GroupId, string ContextKey, DateTimeOffset ExpiresAt, long? OwnerId = null);
+public sealed record PristaGroupMember(string Id, string Name, bool IsAdmin);
+public sealed record PristaGroupDirectory(string ContextKey, string Name, IReadOnlyList<PristaGroupMember> Members,
+    int GroupId, long OwnerId);
 public sealed record PristaSessionBinding(string Issuer, long UserId, int TenantId, int SoftwareAppId,
     int? GroupId, string ContextKey, string Grant);
 public sealed record PristaLoginTransaction(int SoftwareAppId, string StateHash, string BrowserHash,

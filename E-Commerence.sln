@@ -21,6 +21,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prista.Sso.EntityFrameworkC
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prista.Sso.SampleApp", "integrations\Prista.Sso.SampleApp\Prista.Sso.SampleApp.csproj", "{254CE604-DD39-4988-B992-3B57AC964008}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prista.Tasks.AspNetCore", "integrations\Prista.Tasks.AspNetCore\Prista.Tasks.AspNetCore.csproj", "{4DA9CCD1-D4AF-496A-A209-E09C20801574}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Prista.Tasks.EntityFrameworkCore", "integrations\Prista.Tasks.EntityFrameworkCore\Prista.Tasks.EntityFrameworkCore.csproj", "{693CD243-F2C9-4943-A97A-17C808AF8E70}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -127,6 +131,30 @@ Global
 		{254CE604-DD39-4988-B992-3B57AC964008}.Release|x64.Build.0 = Release|Any CPU
 		{254CE604-DD39-4988-B992-3B57AC964008}.Release|x86.ActiveCfg = Release|Any CPU
 		{254CE604-DD39-4988-B992-3B57AC964008}.Release|x86.Build.0 = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|x64.Build.0 = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Debug|x86.Build.0 = Debug|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|x64.ActiveCfg = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|x64.Build.0 = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|x86.ActiveCfg = Release|Any CPU
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574}.Release|x86.Build.0 = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|x64.Build.0 = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Debug|x86.Build.0 = Debug|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|Any CPU.Build.0 = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|x64.ActiveCfg = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|x64.Build.0 = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|x86.ActiveCfg = Release|Any CPU
+		{693CD243-F2C9-4943-A97A-17C808AF8E70}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -135,6 +163,8 @@ Global
 		{570CB612-CD1E-4CF2-8119-24909312D2E6} = {4958D7D8-4791-2CCE-6FFA-082B65933577}
 		{2CB9D1C0-3F7F-4243-A460-49F74CA8331A} = {4958D7D8-4791-2CCE-6FFA-082B65933577}
 		{254CE604-DD39-4988-B992-3B57AC964008} = {4958D7D8-4791-2CCE-6FFA-082B65933577}
+		{4DA9CCD1-D4AF-496A-A209-E09C20801574} = {4958D7D8-4791-2CCE-6FFA-082B65933577}
+		{693CD243-F2C9-4943-A97A-17C808AF8E70} = {4958D7D8-4791-2CCE-6FFA-082B65933577}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {6CEA8E77-D803-4F50-A3C2-8832B6782FB2}

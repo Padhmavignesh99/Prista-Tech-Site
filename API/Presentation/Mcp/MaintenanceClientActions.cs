@@ -17,7 +17,8 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
     SoftwareSsoService sso, IHttpClientFactory clients)
 {
     public static readonly IReadOnlyList<string> Actions = Array.AsReadOnly(new[]
-        { "list_clients", "get_client", "create_client", "update_client", "delete_client" });
+        { "list_clients", "get_client", "create_client", "update_client", "delete_client",
+          "list_departments", "get_department", "create_department", "update_department", "delete_department" });
 
     public Task<bool> OwnsExecution(Guid executionId, CancellationToken ct)
     {
@@ -26,28 +27,73 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
             x.ActionName.StartsWith("maintenance:"), ct);
     }
 
+    private static bool IsDepartment(string action) => action.EndsWith("_department", StringComparison.Ordinal) || action == "list_departments";
+    private static string Resource(string action) => IsDepartment(action) ? "department" : "client";
+    private static string Operation(string action) => action.Split('_')[0];
+    private static JsonObject GuidSchema() => new() { ["type"] = "string", ["pattern"] = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" };
+
     private static JsonObject Schema(string action)
     {
+        var operation = Operation(action);
         var properties = new JsonObject();
         var required = new JsonArray();
         void Field(string name, JsonObject schema, bool mandatory = true)
         { properties[name] = schema; if (mandatory) required.Add(name); }
-        if (action is "get_client" or "update_client" or "delete_client")
-            Field("id", new() { ["type"] = "string", ["pattern"] = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" });
-        if (action == "list_clients")
+        if (operation is "get" or "update" or "delete")
+            Field("id", GuidSchema());
+        if (operation == "list")
         {
             Field("page", new() { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 100000 }, false);
             Field("pageSize", new() { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 100 }, false);
             Field("search", new() { ["type"] = "string", ["maxLength"] = 200 }, false);
             Field("isActive", new() { ["type"] = "boolean" }, false);
         }
-        if (action is "create_client" or "update_client")
+        if (operation is "create" or "update")
         {
-            foreach (var (name, length) in new[] { ("name", 200), ("contactPerson", 200), ("email", 256), ("phone", 50), ("address", 500) })
+            if (IsDepartment(action)) Field("clientId", GuidSchema());
+            foreach (var (name, length) in IsDepartment(action) ? new[] { ("name", 200), ("description", 500) } : new[] { ("name", 200), ("contactPerson", 200), ("email", 256), ("phone", 50), ("address", 500) })
                 Field(name, new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = length });
-            Field("isActive", new() { ["type"] = "boolean" }, action == "update_client");
+            Field("isActive", new() { ["type"] = "boolean" }, operation == "update");
         }
+        if (IsDepartment(action) && operation == "list") Field("clientId", GuidSchema(), false);
         return new() { ["type"] = "object", ["properties"] = properties, ["required"] = required, ["additionalProperties"] = false };
+    }
+
+    private static List<string> ValidateInput(JsonObject schema, Guid executionId, JsonElement input)
+    {
+        var errors = new List<string>();
+        if (executionId == Guid.Empty) errors.Add("executionId must be a non-empty UUID.");
+        if (input.ValueKind != JsonValueKind.Object)
+        {
+            errors.Add("input must be a JSON object matching inputSchema.");
+            return errors;
+        }
+        if (input.GetRawText().Length > 8192)
+        {
+            errors.Add("input must not exceed 8192 characters.");
+            return errors;
+        }
+        var properties = schema["properties"]!.AsObject();
+        foreach (var required in schema["required"]!.AsArray())
+        {
+            var field = required!.GetValue<string>();
+            if (!input.TryGetProperty(field, out _)) errors.Add($"Missing required field '{field}'.");
+        }
+        foreach (var field in input.EnumerateObject())
+        {
+            if (!properties.TryGetPropertyValue(field.Name, out var fieldSchema))
+            {
+                errors.Add($"Unsupported field '{field.Name}'. Use only fields declared in inputSchema.");
+                continue;
+            }
+            if (!JsonSchema.FromText(fieldSchema!.ToJsonString()).Evaluate(field.Value).IsValid)
+                errors.Add($"Field '{field.Name}' does not match its declared type, length or format in inputSchema.");
+            else if (field.Name != "search" && field.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(field.Value.GetString()))
+                errors.Add($"Field '{field.Name}' cannot be blank.");
+            else if (field.Name is "id" or "clientId" && Guid.TryParse(field.Value.GetString(), out var id) && id == Guid.Empty)
+                errors.Add($"Field '{field.Name}' must be a non-empty UUID.");
+        }
+        return errors;
     }
 
     private async Task<SoftwareEntitlement> Access(int appId, int? groupId, CancellationToken ct)
@@ -64,18 +110,25 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         if (!Actions.Contains(action)) throw new ArgumentException("Unsupported Maintenance action.");
         return new { softwareAppId = appId, groupId, actionName = action, inputSchema = Schema(action),
             description = "Execute in Maintenance using the signed-in user's SSO identity and app permissions. " +
-                "Client writes are completed only after independent API read-back. Updates replace all client fields; read the client first. " +
+                "Writes are completed only after independent API read-back. Updates replace all record fields; read the record first. " +
                 "Use get_app_execution to recover an uncertain result without repeating a write." };
     }
 
     public async Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
     {
         var access = await Access(appId, groupId, ct);
-        if (!Actions.Contains(action) || executionId == Guid.Empty || input.GetRawText().Length > 8192 ||
-            !JsonSchema.FromText(Schema(action).ToJsonString()).Evaluate(input).IsValid)
-            throw new ArgumentException("Use the inspected Maintenance action schema and a non-empty execution UUID.");
-        if (input.TryGetProperty("id", out var id) && Guid.Parse(id.GetString()!) == Guid.Empty)
-            throw new ArgumentException("Provide a non-empty client ID.");
+        var operation = Operation(action);
+        var resource = Resource(action);
+        var basePath = "api/v1/" + resource + "s";
+        if (!Actions.Contains(action)) throw new ArgumentException("Unsupported Maintenance action.");
+        var schema = Schema(action);
+        var errors = ValidateInput(schema, executionId, input);
+        if (errors.Count > 0)
+            return new(executionId, appId, groupId, action, "failed", "invalid_input",
+                "Maintenance rejected the input before recording an execution or dispatching a write. " + string.Join(" ", errors),
+                Result: new { errors, inputSchema = schema, executionRecorded = false, writeDispatched = false,
+                    nextStep = "Use inspect_app_action and correct the fields to match inputSchema. Do not invent fields or missing values. This validation rejection has no execution to recover." });
+        JsonElement id;
         var name = $"maintenance:{appId}:{access.ContextKey}:{action}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name + "\n" + Canonical(input))));
         var previous = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x =>
@@ -101,62 +154,63 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(TimeSpan.FromSeconds(55));
             var token = await SignIn(access, deadline.Token);
-            var clientId = input.TryGetProperty("id", out id) ? Guid.Parse(id.GetString()!).ToString() : null;
-            if (action is "list_clients" or "get_client")
+            var recordId = input.TryGetProperty("id", out id) ? Guid.Parse(id.GetString()!).ToString() : null;
+            if (operation is "list" or "get")
             {
-                var path = action == "list_clients" ? "api/v1/clients" + Query(input) : "api/v1/clients/" + clientId;
+                var path = operation == "list" ? basePath + Query(input) : basePath + "/" + recordId;
                 var data = await Send(appId, token, HttpMethod.Get, path, null, executionId, deadline.Token);
-                result = Result("completed", "confirmed", "Maintenance returned the requested client data.", data);
+                result = Result("completed", "confirmed", "Maintenance returned the requested record data.", data);
             }
             else
             {
-                JsonObject? expected = action == "delete_client" ? null : JsonNode.Parse(input.GetRawText())!.AsObject();
+                JsonObject? expected = operation == "delete" ? null : JsonNode.Parse(input.GetRawText())!.AsObject();
                 if (expected is not null)
                 {
-                    if (clientId is not null) expected["id"] = clientId;
-                    foreach (var field in new[] { "name", "contactPerson", "email", "phone", "address" })
+                    if (recordId is not null) expected["id"] = recordId;
+                    foreach (var field in IsDepartment(action) ? new[] { "name", "description" } : new[] { "name", "contactPerson", "email", "phone", "address" })
                     {
                         var value = expected[field]!.GetValue<string>().Trim();
-                        if (value.Length == 0) throw new ArgumentException("Client fields cannot be blank.");
+                        if (value.Length == 0) throw new ArgumentException("Record fields cannot be blank.");
                         expected[field] = value;
                     }
+                    if (IsDepartment(action)) expected["clientId"] = Guid.Parse(expected["clientId"]!.GetValue<string>()).ToString();
                     expected["isActive"] ??= true;
                 }
                 // Establish the requested record exists in this user's app context before a delete.
-                if (action == "delete_client")
-                    await Send(appId, token, HttpMethod.Get, "api/v1/clients/" + clientId, null, executionId, deadline.Token);
+                if (operation == "delete")
+                    await Send(appId, token, HttpMethod.Get, basePath + "/" + recordId, null, executionId, deadline.Token);
                 // Preserve a bounded recovery target before dispatch; create needs its returned ID first.
-                receipt = new() { ["clientId"] = clientId, ["expectedClient"] = expected?.DeepClone(), ["verified"] = false };
+                receipt = new() { [resource + "Id"] = recordId, ["expected" + (IsDepartment(action) ? "Department" : "Client")] = expected?.DeepClone(), ["verified"] = false };
                 deadline.Token.ThrowIfCancellationRequested();
                 writeDispatched = true;
-                var response = await Send(appId, token, action == "create_client" ? HttpMethod.Post : action == "update_client" ? HttpMethod.Put : HttpMethod.Delete,
-                    "api/v1/clients" + (clientId is null ? "" : "/" + clientId), expected, executionId, deadline.Token);
-                if (action == "create_client")
+                var response = await Send(appId, token, operation == "create" ? HttpMethod.Post : operation == "update" ? HttpMethod.Put : HttpMethod.Delete,
+                    basePath + (recordId is null ? "" : "/" + recordId), expected, executionId, deadline.Token);
+                if (operation == "create")
                 {
                     if (!Guid.TryParse(response?["id"]?.GetValue<string>(), out var createdId) || createdId == Guid.Empty)
-                        throw new IOException("Maintenance did not return the created client ID.");
-                    receipt["clientId"] = createdId.ToString();
+                        throw new IOException("Maintenance did not return the created record ID.");
+                    receipt[resource + "Id"] = createdId.ToString();
                 }
                 // Save the acknowledged write before read-back, so cancellation/crash recovery never resends it.
                 row.Status = "indeterminate";
-                row.ResultJson = JsonSerializer.Serialize(Result("indeterminate", "verification_pending", "Client write is awaiting read-back.", receipt), PurchasedAppService.Json);
+                row.ResultJson = JsonSerializer.Serialize(Result("indeterminate", "verification_pending", "Record write is awaiting read-back.", receipt), PurchasedAppService.Json);
                 await Save();
                 var verified = await Verify(appId, token, action, receipt, executionId, deadline.Token);
-                result = Result("completed", "confirmed", "Maintenance confirmed and verified the client operation.", verified);
+                result = Result("completed", "confirmed", "Maintenance confirmed and verified the record operation.", verified);
             }
         }
         catch (AppRequestException e)
         {
             var uncertain = writeDispatched && (e.IsReadback || (int)e.Status >= 500 || e.Status == HttpStatusCode.RequestTimeout);
             result = Result(uncertain ? "indeterminate" : "failed", uncertain ? "no_confirmed_result" : "app_rejected",
-                uncertain ? "The client write has no verified outcome. Recover this execution; do not repeat the write." :
+                uncertain ? "The record write has no verified outcome. Recover this execution; do not repeat the write." :
                 $"Maintenance rejected the request (HTTP {(int)e.Status}). Check app permissions and inputs.", uncertain ? receipt : null);
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException or ArgumentException)
         {
             result = Result(writeDispatched ? "indeterminate" : "failed", "no_confirmed_result",
-                writeDispatched ? "The client write has no verified outcome. Recover this execution; do not repeat the write." :
-                "Maintenance could not execute this operation. No client write was dispatched.", receipt);
+                writeDispatched ? "The record write has no verified outcome. Recover this execution; do not repeat the write." :
+                "Maintenance could not execute this operation. No record write was dispatched.", receipt);
         }
         row.Status = result.Status; row.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); row.CompletedAtUtc = DateTime.UtcNow;
         await Save();
@@ -172,20 +226,20 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         var row = await db.ApplicationActionExecutions.SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct)
             ?? throw new ArgumentException("Execution not found.");
         var parts = row.ActionName.Split(':');
-        if (parts.Length != 6 || parts[0] != "maintenance" || !Actions.Contains(parts[^1])) throw new ArgumentException("Not a Maintenance client execution.");
+        if (parts.Length != 6 || parts[0] != "maintenance" || !Actions.Contains(parts[^1])) throw new ArgumentException("Not a Maintenance record execution.");
         var appId = int.Parse(parts[1]); var groupId = parts[2] == "group" ? (int?)int.Parse(parts[4]) : null;
         var access = await Access(appId, groupId, ct);
         if (access.TenantId != row.TenantId || row.ActionName != $"maintenance:{appId}:{access.ContextKey}:{parts[^1]}") throw new UnauthorizedAccessException();
         var result = Replay(row, row.InputHash, appId, groupId, parts[^1]);
         if (result.Status != "indeterminate" || result.Result is null) return result;
         var receipt = JsonSerializer.SerializeToNode(result.Result)!.AsObject();
-        if (!Guid.TryParse(receipt["clientId"]?.GetValue<string>(), out _)) return result;
+        if (!Guid.TryParse(receipt[Resource(parts[^1]) + "Id"]?.GetValue<string>(), out _)) return result;
         try
         {
             var token = await SignIn(access, ct);
             var verified = await Verify(appId, token, parts[^1], receipt, executionId, ct);
             result = new(executionId, appId, groupId, parts[^1], "completed", "confirmed",
-                "Maintenance verified the original client operation without repeating the write.", Result: verified);
+                "Maintenance verified the original record operation without repeating the write.", Result: verified);
             row.Status = result.Status; row.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); row.CompletedAtUtc = DateTime.UtcNow;
             await Save();
         }
@@ -213,17 +267,19 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
 
     private async Task<JsonObject> Verify(int appId, string token, string action, JsonObject receipt, Guid executionId, CancellationToken ct)
     {
-        if (!Guid.TryParse(receipt["clientId"]?.GetValue<string>(), out var id) || id == Guid.Empty) throw new IOException("Missing recovery target.");
+        var resource = Resource(action);
+        var operation = Operation(action);
+        if (!Guid.TryParse(receipt[resource + "Id"]?.GetValue<string>(), out var id) || id == Guid.Empty) throw new IOException("Missing recovery target.");
         JsonNode? actual;
-        try { actual = await Send(appId, token, HttpMethod.Get, "api/v1/clients/" + id, null, executionId, ct); }
-        catch (AppRequestException e) when (action == "delete_client" && e.Status == HttpStatusCode.NotFound)
-        { return new() { ["clientId"] = id.ToString(), ["deleted"] = true, ["verified"] = true }; }
+        try { actual = await Send(appId, token, HttpMethod.Get, "api/v1/" + resource + "s/" + id, null, executionId, ct); }
+        catch (AppRequestException e) when (operation == "delete" && e.Status == HttpStatusCode.NotFound)
+        { return new() { [resource + "Id"] = id.ToString(), ["deleted"] = true, ["verified"] = true }; }
         catch (AppRequestException e) { throw new AppRequestException(e.Status, isReadback: true); }
-        if (action == "delete_client" || actual is not JsonObject record || receipt["expectedClient"] is not JsonObject expected ||
+        if (operation == "delete" || actual is not JsonObject record || receipt["expected" + (IsDepartment(action) ? "Department" : "Client")] is not JsonObject expected ||
             !Guid.TryParse(record["id"]?.GetValue<string>(), out var actualId) || actualId != id ||
             expected.Any(field => !JsonNode.DeepEquals(field.Value, record[field.Key])))
-            throw new IOException("Client read-back did not match the requested operation.");
-        return new() { ["clientId"] = id.ToString(), ["client"] = record.DeepClone(), ["verified"] = true };
+            throw new IOException("Record read-back did not match the requested operation.");
+        return new() { [resource + "Id"] = id.ToString(), [resource] = record.DeepClone(), ["verified"] = true };
     }
 
     private async Task<JsonNode?> Send(int appId, string token, HttpMethod method, string path, JsonNode? body, Guid executionId, CancellationToken ct)

@@ -92,6 +92,7 @@ public sealed class GroupAssignedAppsTests
         Assert.Equal(20, identity.UserId);
         Assert.Equal("assigned@example.com", identity.Email);
         Assert.Equal(100, identity.GroupId);
+        Assert.Equal(10L, identity.OwnerId);
         Assert.NotNull(await sso.ValidateSession(300, identity.SessionGrant!, default));
         var connection = Assert.Single(await db.SoftwareAppConnections.ToListAsync());
         Assert.Equal(20, connection.UserId);
@@ -101,6 +102,7 @@ public sealed class GroupAssignedAppsTests
         Assert.NotNull(access);
         Assert.Equal("assigned@example.com", access.Email);
         Assert.Equal("group:1:100", access.ContextKey);
+        Assert.Equal(10L, access.OwnerId);
 
         var membership = await db.OrganizationGroupMembers.SingleAsync(x => x.TenantUserId == 20);
         membership.IsActive = false;

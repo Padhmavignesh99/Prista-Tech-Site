@@ -137,6 +137,18 @@ public sealed partial class ApplicationMcpTests
                 Assert.Equal(2, workspaces.GetArrayLength());
                 var personalSession = await environment.Direct(destination, personal, null, "/api/me");
                 var groupSession = await environment.Direct(destination, group, 700, "/api/me");
+                using var directoryResponse = await group.GetAsync("/api/group");
+                Assert.Equal(HttpStatusCode.OK, directoryResponse.StatusCode);
+                var directory = await directoryResponse.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(700, directory.GetProperty("groupId").GetInt32());
+                Assert.Equal(1L, directory.GetProperty("ownerId").GetInt64());
+                Assert.Equal("group:1:700", directory.GetProperty("contextKey").GetString());
+                var members = directory.GetProperty("members").EnumerateArray().ToArray();
+                Assert.Equal(2, members.Length);
+                Assert.True(Assert.Single(members, x => x.GetProperty("id").GetString() == "1").GetProperty("isAdmin").GetBoolean());
+                Assert.False(Assert.Single(members, x => x.GetProperty("id").GetString() == "2").GetProperty("isAdmin").GetBoolean());
+                using var personalDirectory = await personal.GetAsync("/api/group");
+                Assert.Equal(HttpStatusCode.NotFound, personalDirectory.StatusCode);
                 Assert.Equal(personalSession.GetProperty("auth").GetProperty("localUserId").GetGuid(), groupSession.GetProperty("auth").GetProperty("localUserId").GetGuid());
                 Assert.NotEqual(personalSession.GetProperty("auth").GetProperty("membershipId").GetGuid(), groupSession.GetProperty("auth").GetProperty("membershipId").GetGuid());
                 await using (var localScope = destination.App.Services.CreateAsyncScope())
@@ -177,7 +189,8 @@ public sealed partial class ApplicationMcpTests
     {
         public Host Central => central;
         public DestinationHarness[] Destinations => destinations;
-        public static async Task<MultiAppEnvironment> Start(string? postgresConnectionString = null)
+        public static async Task<MultiAppEnvironment> Start(string? postgresConnectionString = null, bool tasks = false,
+            Action<WebApplicationBuilder>? configureDestination = null)
         {
             var destinations = new[] { 101, 202, 303 }.Select(id => new DestinationHarness(id, FreeDestinationPort())).ToArray();
             var central = await Host.Start(configure: builder =>
@@ -186,7 +199,7 @@ public sealed partial class ApplicationMcpTests
                 for (var index = 0; index < destinations.Length; index++)
                 {
                     var app = destinations[index]; var prefix = $"PurchasedApps:Connectors:{index}:";
-                    settings[prefix + "SoftwareAppId"] = app.AppId.ToString(); settings[prefix + "Adapter"] = "prista-sso";
+                    settings[prefix + "SoftwareAppId"] = app.AppId.ToString(); settings[prefix + "Adapter"] = tasks ? "prista-tasks-v1" : "prista-sso";
                     settings[prefix + "ApiOrigin"] = app.Origin; settings[prefix + "FrontendOrigin"] = app.Origin;
                     settings[prefix + "Enabled"] = "true"; settings[prefix + "SsoEnabled"] = "true";
                     settings[prefix + "SecretReference"] = "TestApps:" + app.AppId; settings["TestApps:" + app.AppId] = app.Secret;
@@ -212,10 +225,12 @@ public sealed partial class ApplicationMcpTests
                     builder.Logging.ClearProviders(); builder.WebHost.UseUrls(destination.Origin);
                     builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> {
                         ["ConnectionStrings:App"] = "Data Source=" + destination.DatabasePath,
+                        ["PristaTasks:Enabled"] = tasks.ToString(),
                         ["PristaSso:Enabled"] = "true", ["PristaSso:SoftwareAppId"] = destination.AppId.ToString(),
                         ["PristaSso:Issuer"] = "PristaTech", ["PristaSso:ApiOrigin"] = central.Client.BaseAddress!.GetLeftPart(UriPartial.Authority),
                         ["PristaSso:FrontendOrigin"] = "http://localhost:4200", ["PristaSso:ConnectorSecret"] = destination.Secret });
                     builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                    configureDestination?.Invoke(builder);
                 });
                 await destination.App.StartAsync();
                 await using var scope = destination.App.Services.CreateAsyncScope();

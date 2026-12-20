@@ -13,6 +13,7 @@
     <EmbeddedResource Include="Presentation\Mcp\action-reviews.json" LogicalName="PristaMcpActions.json" />
     <ProjectReference Include="..\API.Application\API.Application.csproj" />
     <ProjectReference Include="..\API.Infrastructure\API.Infrastructure.csproj" />
+    <ProjectReference Include="../integrations/Prista.Tasks.AspNetCore/Prista.Tasks.AspNetCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>

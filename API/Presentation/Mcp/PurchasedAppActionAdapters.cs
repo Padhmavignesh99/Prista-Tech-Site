@@ -19,8 +19,8 @@ public sealed class MaintenanceAppActions(MaintenanceAppService service, Mainten
             _ = PurchasedAppOptions.Origin(options.Value.FrontendOrigin);
             return await service.Available(service.Connector(appId), ct)
                 ? new("available", ActionsFor(appId).Count > 1
-                    ? "Maintenance account setup and client record operations are available. Client writes use app permissions and independent read-back verification."
-                    : "Maintenance account setup is available. Enable the deployed app's SSO integration to use client record operations.")
+                    ? "Maintenance account setup, client and department record operations are available. Writes use app permissions and independent read-back verification."
+                    : "Maintenance account setup is available. Enable the deployed app's SSO integration to use client and department record operations.")
                 : new("app_unavailable", "Maintenance's API is unavailable. Start or reconnect the app before assigning tasks.");
         }
         catch (InvalidOperationException e) { return new("configuration_error", e.Message); }

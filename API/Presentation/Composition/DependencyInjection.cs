@@ -149,9 +149,11 @@ public static class DependencyInjection
         services.AddScoped<IPurchasedAppActions, MaintenanceAppActions>();
         services.AddScoped<IPurchasedAppActions, BrowserSsoAppActions>();
         services.AddScoped<IPurchasedAppActions, GoogleSheetsAppActions>();
+        services.AddScoped<IPurchasedAppActions, SharedTaskAppActions>();
         services.AddScoped<IPurchasedAppConnector, MaintenanceAppConnector>();
         services.AddScoped<McpConnectionProbe>();
         services.AddHttpClient("PurchasedApps", client => client.Timeout = TimeSpan.FromSeconds(35))
+            .RedactLoggedHeaders(_ => true)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
         services.AddHttpClient("ApplicationMcp").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });

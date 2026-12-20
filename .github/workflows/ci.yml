@@ -17,6 +17,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix tools/deepseek-harness
+      - run: node --test tools/audit-app-task-coverage.test.mjs
       - run: dotnet restore E-Commerence.sln
       - run: dotnet build E-Commerence.sln -c Release --no-restore --warnaserror
       - run: dotnet test E-Commerence.sln -c Release --no-build

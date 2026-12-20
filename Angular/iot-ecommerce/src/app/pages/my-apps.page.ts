@@ -113,6 +113,9 @@ export class MyAppsPageComponent implements OnInit {
     if (connection.availability === 'adapter_not_registered') return 'App integration required';
     if (connection.availability === 'configuration_error') return 'Connector setup required';
     if (connection.availability === 'app_unavailable') return 'App service unavailable';
+    if (connection.availability === 'authorization_required') return 'App permission required';
+    if (connection.taskState === 'no_task_actions') return 'Sign-in available; task actions unavailable';
+    if (connection.taskState === 'ready' && connection.connectionState === 'connected') return `${connection.actions.length} task actions available`;
     if (connection.connectionState === 'connected') return 'Connected to Chat Brain';
     if (connection.connectionState === 'reauth_required') return 'Reconnect your account';
     return 'Connect your account for tasks';
@@ -121,6 +124,10 @@ export class MyAppsPageComponent implements OnInit {
   connectGoogleApp(app: SoftwareApp): void {
     const connection = this.connectionFor(app);
     if (connection) this.connectGoogleConnection(connection);
+  }
+
+  isGoogleConnection(connection: PurchasedAppConnection): boolean {
+    return connection.adapter === 'google-sheets' || (!connection.adapter && connection.actions.includes('append_rows'));
   }
 
   connectGoogleConnection(connection: PurchasedAppConnection): void {
@@ -211,11 +218,16 @@ export class MyAppsPageComponent implements OnInit {
     return this.resolvePlanType(app).toLowerCase().includes('group');
   }
 
-  canOpenApp(app: Pick<SoftwareApp, 'softwareAppId' | 'isLicenseExpired' | 'siteUrl' | 'launchUrl' | 'planType' | 'licenseCount'>): boolean {
+  isExpired(app: Pick<SoftwareApp, 'isLicenseExpired' | 'licenseEndOn'>): boolean {
+    const end = app.licenseEndOn ? Date.parse(app.licenseEndOn) : NaN;
+    return app.isLicenseExpired === true || (Number.isFinite(end) && end <= Date.now());
+  }
+
+  canOpenApp(app: Pick<SoftwareApp, 'softwareAppId' | 'isLicenseExpired' | 'licenseEndOn' | 'siteUrl' | 'launchUrl' | 'planType' | 'licenseCount'>): boolean {
     const softwareAppId = Number(app.softwareAppId || 0);
     if (softwareAppId <= 0) return false;
     if (this.isGroupPlan(app) && !this.accountContext.isGroupAccount()) return false;
-    return Boolean(this.apps.getActiveSubscriptionForProduct(softwareAppId)) || app.isLicenseExpired !== true;
+    return !this.isExpired(app);
   }
 
   appLogo(app: Pick<SoftwareApp, 'softwareAppId' | 'logoFileNameBase64'>): string {

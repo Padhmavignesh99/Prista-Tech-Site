@@ -76,6 +76,49 @@ public sealed partial class ApplicationMcpTests
     }
 
     [Fact]
+    public async Task Unsupported_app_actions_return_recoverable_errors_without_dispatching_or_losing_the_connection()
+    {
+        var adapter = new TestBusinessAdapter();
+        await using var host = await Host.Start(configure: builder =>
+        {
+            builder.Services.AddScoped<IPurchasedAppActions>(_ => adapter);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["PurchasedApps:Connectors:0:Adapter"] = adapter.Adapter });
+        });
+        await LicenseMaintenance(host);
+        foreach (var action in new[] { "unadvertised", "READ_RECORDS", " read_records " })
+        {
+            var inspected = await host.Tool("inspect_app_action", new { softwareAppId = 5, actionName = action }, expectError: true);
+            Assert.Equal("action_not_advertised", inspected["reasonCode"]!.GetValue<string>());
+            Assert.Equal("read_records", inspected["supportedActions"]![0]!.GetValue<string>());
+            var execution = Guid.NewGuid();
+            var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = action, executionId = execution, input = new { } }, expectError: true);
+            Assert.Equal(execution, rejected["executionId"]!.GetValue<Guid>());
+            Assert.Equal("failed", rejected["status"]!.GetValue<string>());
+            Assert.Equal("action_not_advertised", rejected["reasonCode"]!.GetValue<string>());
+            Assert.Equal(adapter.Adapter, rejected["result"]!["adapter"]!.GetValue<string>());
+            Assert.Equal("read_records", rejected["result"]!["supportedActions"]![0]!.GetValue<string>());
+        }
+        Assert.Equal(0, adapter.Calls);
+        await using (var scope = host.App.Services.CreateAsyncScope())
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<AppDbContext>().ApplicationActionExecutions.ToListAsync());
+        var valid = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "read_records", executionId = Guid.NewGuid(), input = new { } });
+        Assert.Equal("completed", valid["status"]!.GetValue<string>());
+        Assert.Equal(1, adapter.Calls);
+    }
+
+    [Fact]
+    public async Task Browser_only_apps_explain_that_no_task_actions_are_available()
+    {
+        await using var host = await Host.Start(configure: builder =>
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["PurchasedApps:Connectors:0:Adapter"] = "prista-sso" }));
+        await LicenseMaintenance(host);
+        var result = await host.Tool("inspect_app_action", new { softwareAppId = 5, actionName = "ensure_account" }, expectError: true);
+        Assert.Equal("action_not_advertised", result["reasonCode"]!.GetValue<string>());
+        Assert.Empty(result["supportedActions"]!.AsArray());
+        Assert.Contains("no task actions", result["message"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Legacy_account_execution_hash_is_replayed_without_dispatching_again()
     {
         var handler = new FakeMaintenanceHandler();

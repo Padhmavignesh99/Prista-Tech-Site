@@ -35,6 +35,7 @@ public sealed class DestinationDatabase(DbContextOptions<DestinationDatabase> op
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.AddPristaLoginTransactions();
+        Prista.Tasks.PristaTaskPersistence.AddPristaTaskExecutions(model);
         model.Entity<DestinationUser>().HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
         model.Entity<DestinationMembership>().HasIndex(x => new { x.UserId, x.SoftwareAppId, x.ContextKey }).IsUnique();
         model.Entity<DestinationMembership>().HasOne<DestinationUser>().WithMany().HasForeignKey(x => x.UserId);

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace API.Services;
 
 public sealed record SoftwareEntitlement(int SoftwareAppId, long UserId, int TenantId, int LicenseTenantId,
-    int? GroupId, string Email, string FullName)
+    int? GroupId, string Email, string FullName, long? OwnerId = null)
 {
     public string ContextKey => GroupId.HasValue ? $"group:{LicenseTenantId}:{GroupId}" : $"personal:{TenantId}:{UserId}";
 }
@@ -25,6 +25,7 @@ public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
         var assignments = db.AssignLicenses.Where(x => x.IsActive != false && x.TenantUserId == userId &&
             subscriptions.Any(s => s.SubscriptionId == x.SubscriptionId));
         int licenseTenant;
+        long? ownerId = null;
         if (groupId.HasValue)
         {
             var group = await db.OrganizationGroups.AsNoTracking().SingleOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.IsActive != false, ct);
@@ -33,6 +34,7 @@ public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
                 !await db.OrganizationGroupMembers.AnyAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == userId && x.IsActive != false, ct)) return null;
             if (!await assignments.AnyAsync(x => x.GroupId == groupId && x.Subscription.TenantId == group.TenantId, ct)) return null;
             licenseTenant = group.TenantId;
+            ownerId = group.OwnerUserId ?? group.CreatedByUserId;
         }
         else
         {
@@ -56,6 +58,6 @@ public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
             }
             licenseTenant = assigned ?? user.TenantId;
         }
-        return new(softwareAppId, userId, user.TenantId, licenseTenant, groupId, user.UserName.Trim().ToLowerInvariant(), user.DisplayName);
+        return new(softwareAppId, userId, user.TenantId, licenseTenant, groupId, user.UserName.Trim().ToLowerInvariant(), user.DisplayName, ownerId);
     }
 }

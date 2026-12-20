@@ -164,6 +164,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.ActionName).HasMaxLength(200);
             entity.Property(x => x.InputHash).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.ResultJson).IsConcurrencyToken();
             entity.HasIndex(x => x.StartedAtUtc);
         });
         builder.Entity<SoftwareAppConnection>(entity =>

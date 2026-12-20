@@ -1,5 +1,10 @@
 # Purchased app task execution
 
+All-app integration now has a reusable `prista-tasks-v1` adapter and destination
+SDKs. See [shared app task contract](shared-app-task-contract.md) for endpoints,
+registration, durability requirements, multi-app Harness tests and the real-product
+coverage gate. Existing Maintenance and Google Sheets adapters remain supported.
+
 Harness receives a task, discovers the licensed app with `list_purchased_apps`, inspects each advertised action, executes it through `execute_app_action`, and returns its verified result. `get_app_execution` recovers the same execution without dispatching another write. MCP transport readiness and destination app capability/authorization are separate checks.
 
 ## Implementation and coverage
@@ -8,7 +13,7 @@ The original gap was missing destination task capabilities. The authenticated Ha
 
 | App | Implemented operations | Prerequisites / remaining work |
 | --- | --- | --- |
-| Maintenance | `ensure_account`, `list_clients`, `get_client`, `create_client`, `update_client`, `delete_client` | Deploy the existing Maintenance API with Prista SSO enabled. Other Maintenance entities need separately implemented and verified actions. |
+| Maintenance | `ensure_account`, `list_clients`, `get_client`, `create_client`, `update_client`, `delete_client`, `list_departments`, `get_department`, `create_department`, `update_department`, `delete_department` | Deploy the existing Maintenance API with Prista SSO enabled. Other Maintenance entities need separately implemented and verified actions. |
 | Google Sheets | `find_spreadsheets`, `read_sheet`, `append_rows` | Configure Google OAuth and connect an account with access to the target sheet. |
 | SPC, IoT Nexus, Edge Manager, other catalog products | No destination task operations implemented | Supply the actual backend repository/API contract, deployed origin, authorization flow, and representative tasks. Catalog launch URLs do not supply these capabilities. |
 
@@ -21,6 +26,12 @@ Keep the existing `PurchasedApps:Connectors` Maintenance mapping and shared serv
 The connector exchanges a single-use SSO ticket on the server, keeps the returned app access token in memory for the operation, and calls Maintenance's normal client endpoints. Destination tenant filters and permissions still apply. Neither the ticket nor the access token is returned to the model or saved in the execution result.
 
 Client action input is the flat schema returned by `inspect_app_action`; the model cannot select URLs, identity headers, or tenants. `list_clients` accepts optional `page`, `pageSize`, `search`, and `isActive`. `get_client` and `delete_client` require a client UUID. `create_client` requires `name`, `contactPerson`, `email`, `phone`, and `address`; `isActive` defaults to true. `update_client` requires the UUID and all six client fields. Read the existing client before updates and retain fields the user did not ask to change. Ask the user to resolve ambiguous client matches.
+
+Department actions use the same SSO identity, app permissions, execution reservation and independent read-back as client actions. Create requires an existing client UUID in `clientId`, `name` (up to 200 characters) and `description` (up to 500); `isActive` defaults to true. Update also requires the department `id` and explicit `isActive`. List accepts client filters and pagination; get/delete require the department UUID. Recover uncertain writes with the original execution UUID instead of creating another execution. Restart the central API and refresh MCP discovery after deploying the adapter update.
+
+Schema rejections return MCP `isError=true` with `reasonCode=invalid_input`, field errors and the exact `inputSchema`. They do not reserve or dispatch the request. In particular, `create_client` requires `contactPerson` and does not accept `agentId`; `create_department` accepts `clientId`, `name`, `description` and optional `isActive`, not `departmentName` or `managerId`. Do not invent missing business values. Recovery of an unrecorded UUID returns `execution_not_found` rather than a generic invocation exception. A missing receipt alone does not authorize repeating a write that timed out.
+
+
 
 Every write is reserved under its execution UUID before dispatch. Reusing that UUID with different inputs or context is rejected. Creates and updates are completed only after reading the returned client ID and comparing every requested field. Deletes first confirm the client exists, then confirm its absence after deletion. A successful receipt includes `verified=true` and `clientId`.
 

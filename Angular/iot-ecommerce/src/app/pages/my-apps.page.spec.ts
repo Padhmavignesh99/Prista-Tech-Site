@@ -67,6 +67,11 @@ describe('MyAppsPageComponent account access', () => {
     page.appConnections.set([connected]);
     expect(page.connectionLabel({ ...connected, availability: 'app_unavailable' })).toBe('App service unavailable');
     expect(page.connectionLabel({ ...connected, availability: 'configuration_error' })).toBe('Connector setup required');
+    expect(page.connectionLabel({ ...connected, taskState: 'no_task_actions', actions: [] })).toBe('Sign-in available; task actions unavailable');
+    expect(page.connectionLabel({ ...connected, taskState: 'ready' })).toBe('3 task actions available');
+    expect(page.connectionLabel({ ...connected, availability: 'authorization_required' })).toBe('App permission required');
+    expect(page.isGoogleConnection({ ...connected, adapter: 'prista-tasks-v1' })).toBe(false);
+    expect(page.isGoogleConnection({ ...connected, adapter: 'google-sheets' })).toBe(true);
     expect(page.connectionLabel({ ...connected, connectionState: 'reauth_required' })).toBe('Reconnect your account');
     page.connectGoogleApp(app);
     expect(api.authorizeGoogleApp).toHaveBeenCalledWith(6, undefined);
@@ -139,7 +144,7 @@ describe('MyAppsPageComponent account access', () => {
       .toContain('my-apps-office-background.jpeg');
   });
 
-  it('only renders the Open App button for a group plan in the group account', async () => {
+  it('opens active plans and links only expired plans to software details in group and personal accounts', async () => {
     const queryParamMap = new BehaviorSubject(convertToParamMap({}));
     const app = {
       softwareAppId: 300,
@@ -154,7 +159,8 @@ describe('MyAppsPageComponent account access', () => {
       planType: 'Group Plan',
       licenseCount: 1,
       isLicenseExpired: false,
-      licenseEndOn: '2027-02-24T00:00:00Z'
+      licenseStartOn: '2026-09-21T00:00:00Z',
+      licenseEndOn: '2999-02-24T00:00:00Z'
     };
     const apps = {
       groupSubscribedApps: signal([app]),
@@ -203,7 +209,16 @@ describe('MyAppsPageComponent account access', () => {
     const text = element.textContent ?? '';
     expect(text).toContain('Developer Team Applications');
     expect(text).toContain('SPC');
+    expect(text).not.toContain('Buy Plan');
     expect(text).toContain('Open App');
+    expect(element.querySelector('a.open-button')).toBeNull();
+    const openApp = vi.spyOn(fixture.componentInstance, 'openApp').mockImplementation(() => {});
+    element.querySelector<HTMLButtonElement>('button.open-button')!.click();
+    expect(openApp).toHaveBeenCalledExactlyOnceWith(300);
+    apps.groupSubscribedApps.set([{ ...app, isLicenseExpired: true }]);
+    fixture.detectChanges();
+    expect(element.querySelector('a.open-button')?.getAttribute('href')).toBe('/products/300?from=software');
+    expect(element.querySelector('button.open-button')).toBeNull();
     expect(fixture.nativeElement.querySelector('.breadcrumb')).toBeNull();
 
     const planFilter = element.querySelector<HTMLSelectElement>('.plan-filter select');
@@ -226,6 +241,30 @@ describe('MyAppsPageComponent account access', () => {
     expect(personalAccountText).toContain('My Applications');
     expect(personalAccountText).toContain('SPC');
     expect(personalAccountText).not.toContain('Open App');
+    expect(personalAccountText).not.toContain('Buy Plan');
+    fixture.componentInstance.setPlanFilter('all');
+    apps.subscribedApps.set([{ ...app, planType: 'Individual Plan' }]);
+    fixture.detectChanges();
+    expect(element.querySelector('button.open-button')?.textContent).toContain('Open App');
+    expect(element.querySelector('a.open-button')).toBeNull();
+    apps.subscribedApps.set([{ ...app, planType: 'Individual Plan', isLicenseExpired: true }]);
+    fixture.detectChanges();
+    expect(element.querySelector('a.open-button')?.getAttribute('href')).toBe('/products/300?from=software');
+    expect(element.querySelector('button.open-button')).toBeNull();
+    // The end date must also prevent launching when the API expiry flag is stale.
+    apps.subscribedApps.set([{ ...app, planType: 'Individual Plan', licenseEndOn: '2026-12-10T00:00:00Z' }]);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T00:00:00Z'));
+    try {
+      fixture.detectChanges();
+      expect(element.querySelector('.status-pill')?.textContent).toContain('Expired');
+      expect(element.querySelector('a.open-button')?.getAttribute('href')).toBe('/products/300?from=software');
+      expect(element.querySelector('button.open-button')).toBeNull();
+      const dates = element.querySelector('.license-details')?.textContent;
+      expect(dates).toContain('License Start Date');
+      expect(dates).toContain('21 Sept 2026');
+      expect(dates).toContain('License End Date');
+      expect(dates).toContain('10 Dec 2026');
+    } finally { now.mockRestore(); }
     expect(personalAccountText).not.toContain('All your licensed apps and active subscriptions in one place.');
     expect(personalAccountText).not.toContain('Part of an enterprise group plan?');
   });

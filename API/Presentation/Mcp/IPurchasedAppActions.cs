@@ -14,6 +14,7 @@ public interface IPurchasedAppActions
     string Adapter { get; }
     IReadOnlyList<string> Actions { get; }
     IReadOnlyList<string> ActionsFor(int appId) => Actions;
+    Task<IReadOnlyList<string>> Discover(int appId, int? groupId, CancellationToken ct) => Task.FromResult(ActionsFor(appId));
     // Legacy provider matching is used only when there is no explicit connector mapping.
     bool MatchesProduct(int appId, string name) => false;
     bool OwnsExecution(string actionName);

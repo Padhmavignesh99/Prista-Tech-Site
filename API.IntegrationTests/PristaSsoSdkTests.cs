@@ -20,6 +20,38 @@ public sealed class PristaSsoSdkTests
         FrontendOrigin = "https://portal.example.test", ConnectorSecret = "Test-Only-Unique-Connector-Credential-101" };
 
     [Theory]
+    [InlineData("valid")]
+    [InlineData("group")]
+    [InlineData("context")]
+    [InlineData("owner")]
+    public async Task Group_directory_uses_verified_binding_and_supports_large_member_lists(string scenario)
+    {
+        var binding = new PristaSessionBinding("PristaTech", 2, 2, 101, 700, "group:1:700", "opaque-test-grant");
+        var directory = new PristaGroupDirectory(binding.ContextKey, "Factory",
+            Enumerable.Range(1, 500).Select(id => new PristaGroupMember(id.ToString(), "Member " + id, id == 1)).ToArray(), 700, 1);
+        directory = scenario switch {
+            "group" => directory with { GroupId = 800 },
+            "context" => directory with { ContextKey = "group:1:800" },
+            "owner" => directory with { OwnerId = 0 }, _ => directory };
+        using var factory = new TestClientFactory(request => {
+            Assert.Equal(OptionsFor().ConnectorSecret, request.Headers.GetValues("X-Prista-Connector-Key").Single());
+            return new(HttpStatusCode.OK) { Content = request.RequestUri!.AbsolutePath.EndsWith("/sessions/validate")
+                ? JsonContent.Create(new PristaSessionIdentity(binding.Issuer, binding.UserId, binding.TenantId,
+                    binding.SoftwareAppId, binding.GroupId, binding.ContextKey, DateTimeOffset.UtcNow.AddHours(1), 1))
+                : JsonContent.Create(directory) };
+        });
+        var result = await new PristaSsoClient(factory, Options.Create(OptionsFor()), TimeProvider.System).GroupDirectory(binding, default);
+        if (scenario == "valid")
+        {
+            Assert.NotNull(result);
+            Assert.Equal(500, result.Members.Count);
+            Assert.Equal(1L, result.OwnerId);
+            Assert.Equal(700, result.GroupId);
+        }
+        else Assert.Null(result);
+    }
+
+    [Theory]
     [InlineData("issuer")]
     [InlineData("user")]
     [InlineData("tenant")]

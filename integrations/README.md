@@ -1,5 +1,10 @@
 # Integrating any app with Prista SSO
 
+For Harness/MCP business operations across apps, implement the
+[shared task API contract](../docs/shared-app-task-contract.md) in addition to SSO.
+The `Prista.Tasks.AspNetCore` and `Prista.Tasks.EntityFrameworkCore` packages supply
+versioned endpoints, schema validation, execution reservations and recovery.
+
 These packages implement the destination side of Prista SSO independently of
 Maintenance. Every app keeps its own database, local IDs, business permissions,
 and signed session. Prista owns central credentials, MFA, sessions, and licenses.
@@ -106,6 +111,25 @@ configuration through environment variables or user secrets. Use a different
 SQLite path, product ID, origins, and credential for every instance. Its
 `EnsureCreated` initialization is for this new sample database; use migrations
 for existing application databases.
+
+## Group plan member list
+
+Group ticket exchange and session validation include `groupId` and `ownerId`.
+`userId` remains the signed-in member's ID; `ownerId` is the group's current
+owner, falling back to its creator for older groups. Personal identities have
+null group and owner IDs. These values come from the central database.
+
+From each app backend, resolve its verified `PristaSessionBinding` and call
+`PristaSsoClient.GroupDirectory(binding, cancellationToken)`. This returns
+`{ contextKey, groupId, ownerId, name, members: [{ id, name, isAdmin }] }` for
+display. The sample exposes this through authenticated `GET /api/group`.
+The shared central endpoint is
+`POST /api/software-app-connections/{appId}/sessions/group` with `{ grant }`
+and the app's server-only connector key. The grant selects the group; never
+use browser-supplied owner or group IDs to authorize a member-list request.
+Each read checks the current session, license, and membership and returns the
+current owner and active members. Keep responses uncached (`Cache-Control:
+no-store`); directory roles are display information, not local admin grants.
 
 ## Frontend setup
 
