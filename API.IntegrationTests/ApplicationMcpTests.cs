@@ -262,6 +262,7 @@ public sealed partial class ApplicationMcpTests
         public string UserToken => userToken;
         public string DataRoot => app.Environment.ContentRootPath;
         public ConcurrentQueue<string> McpMethods { get; private set; } = new();
+        public ConcurrentQueue<string> McpToolCalls { get; private set; } = new();
         public ConcurrentQueue<(string Method, int Status)> McpResponses { get; private set; } = new();
         public static async Task<Host> Start(HttpMessageHandler? dispatchHandler = null, FakeMaintenanceHandler? purchasedHandler = null, HttpMessageHandler? googleHandler = null,
             Action<WebApplicationBuilder>? configure = null, string? postgresConnectionString = null)
@@ -309,6 +310,7 @@ public sealed partial class ApplicationMcpTests
                 return await service.ConsumeTicket(5, raw, "ensure_account", default) ?? await service.ConsumeTicket(5, raw, "status", default);
             };
             var methods = new ConcurrentQueue<string>();
+            var toolCalls = new ConcurrentQueue<string>();
             var responses = new ConcurrentQueue<(string Method, int Status)>();
             app.Use(async (context, next) =>
             {
@@ -318,7 +320,9 @@ public sealed partial class ApplicationMcpTests
                     context.Request.EnableBuffering();
                     using var reader = new StreamReader(context.Request.Body, leaveOpen: true);
                     var body = await reader.ReadToEndAsync(); context.Request.Body.Position = 0;
-                    try { using var doc = JsonDocument.Parse(body); if (doc.RootElement.TryGetProperty("method", out var method)) { methodName = method.GetString(); methods.Enqueue(methodName!); } } catch (JsonException) { }
+                    try { using var doc = JsonDocument.Parse(body); if (doc.RootElement.TryGetProperty("method", out var method)) { methodName = method.GetString(); methods.Enqueue(methodName!);
+                        if (methodName == "tools/call" && doc.RootElement.TryGetProperty("params", out var parameters)) toolCalls.Enqueue(parameters.GetRawText());
+                    } } catch (JsonException) { }
                 }
                 await next();
                 if (methodName is not null) responses.Enqueue((methodName, context.Response.StatusCode));
@@ -354,6 +358,7 @@ public sealed partial class ApplicationMcpTests
             await app.StartAsync();
             var host = new Host(app, new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(60) }, tokens.CreateToken(admin, ["Admin"], 11), tokens.CreateToken(user, ["User"], 22));
             host.McpMethods = methods;
+            host.McpToolCalls = toolCalls;
             host.McpResponses = responses;
             return host;
         }

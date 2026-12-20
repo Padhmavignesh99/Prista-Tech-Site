@@ -143,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<SoftwareEntitlementService>();
         services.AddScoped<SoftwareSsoService>();
         services.AddScoped<PurchasedAppService>();
+        services.AddSingleton<McpTaskActivityStore>();
         services.AddScoped<MaintenanceAppService>();
         services.AddScoped<MaintenanceClientActions>();
         services.AddScoped<PurchasedAppAdapterRegistry>();

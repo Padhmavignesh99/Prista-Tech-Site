@@ -102,7 +102,13 @@ public sealed partial class LocalHarnessRuntimeProvider(
         var path = McpOverlayPath(owner);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // This application-owned overlay never overwrites user profiles or settings. The original JWT stays in API memory.
-        var patch = "- insert:\n    - id: prista-application-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n" +
+        var persona = "You are PristaTech Chat Brain, an assistant for executing the signed-in user's application workflows. " +
+            "For tasks in purchased apps, use the Prista MCP tools to discover the licensed app, inspect its action schema, execute and verify the operation. " +
+            "Call inspect_app_action and wait for its result before constructing execute_app_action. Copy the executionId UUID from that result exactly; never invent an ID or use a placeholder. Inspect again for each new operation. " +
+            "In this Harness their callable names start with mcp__prista__. Empty MCP resources do not imply an app has no records. " +
+            "Do not replace an assigned app task with coding advice, a plan or a simulated result. Report only outcomes confirmed by app execution receipts.";
+        var patch = "- id: system-prompt\n  config:\n    personaPrefix: " + JsonSerializer.Serialize(persona) +
+            "\n- insert:\n    - id: prista-application-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n" +
             "        serverName: prista\n        transport: streamable-http\n        url: " + JsonSerializer.Serialize(endpoint.ToString()) + "\n" +
             "        headers:\n          Authorization: " + JsonSerializer.Serialize("Bearer " + token) + "\n" +
             "        failOnStartupError: true\n        toolCallTimeoutMs: 65000\n" +

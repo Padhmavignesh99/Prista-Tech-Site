@@ -87,4 +87,70 @@ describe('Chat Brain official Harness host', () => {
       vi.useRealTimers();
     }
   });
+
+  it('opens and closes only on button clicks, even when polling returns new outcomes or an in-flight response', async () => {
+    vi.useFakeTimers();
+    const { fixture, http } = create();
+    try {
+      http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/status/' });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-controls="app-execution-status"]');
+      const expectOpen = (open: boolean) => {
+        fixture.detectChanges();
+        expect(button.getAttribute('aria-expanded')).toBe(String(open));
+        expect(!!fixture.nativeElement.querySelector('.execution-panel')).toBe(open);
+      };
+      const flushStatus = (status: string) => {
+        http.expectOne('/api/chat-brain/runtime/executions').flush({ activities: [
+          { id: 'new-operation', actionName: 'create_client', status, message: status, startedAtUtc: '2026-12-20T12:00:00Z' }
+        ], receipts: [] });
+      };
+      expectOpen(false);
+      await vi.advanceTimersByTimeAsync(3000);
+      flushStatus('running');
+      expectOpen(false);
+      button.click();
+      expectOpen(true);
+      flushStatus('failed');
+      expectOpen(true);
+      expect(fixture.nativeElement.querySelector('.execution-panel').textContent).toContain('failed');
+      await vi.advanceTimersByTimeAsync(3000);
+      button.click();
+      expectOpen(false);
+      flushStatus('completed');
+      expectOpen(false);
+      await vi.advanceTimersByTimeAsync(3000);
+      flushStatus('running');
+      expectOpen(false);
+      button.click();
+      flushStatus('completed');
+      expectOpen(true);
+      button.click();
+      expectOpen(false);
+    } finally {
+      fixture.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows recorded execution outcomes and validation errors without treating a response as app completion', async () => {
+    const { fixture, http } = create();
+    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/status/' });
+    await fixture.whenStable();
+    fixture.componentInstance.toggleOperations();
+    http.expectOne('/api/chat-brain/runtime/executions').flush({ activities: [
+      { id: 'validation', executionId: 'rejected', actionName: 'create_client', status: 'failed', message: 'Missing contactPerson', startedAtUtc: '2026-12-20T12:00:00Z', outcome: { reasonCode: 'invalid_input' } }
+    ], receipts: [
+      { executionId: 'uncertain', actionName: 'create_department', status: 'indeterminate', message: 'Read-back pending', startedAtUtc: '2026-12-20T11:59:00Z', result: { verified: false } },
+      { executionId: 'verified', actionName: 'get_client', status: 'completed', message: 'Maintenance returned data', startedAtUtc: '2026-12-20T11:58:00Z', result: { name: 'Verified Client' } }
+    ] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.execution-panel article')).toHaveLength(3);
+    expect(fixture.nativeElement.querySelector('[data-status="failed"]').textContent).toContain('Missing contactPerson');
+    expect(fixture.nativeElement.querySelector('[data-status="indeterminate"]').textContent).toContain('Read-back pending');
+    expect(fixture.nativeElement.querySelector('[data-status="completed"]').textContent).toContain('Verified Client');
+    expect(fixture.nativeElement.textContent).toContain('A finished chat response does not prove an app task succeeded');
+    fixture.destroy();
+  });
 });

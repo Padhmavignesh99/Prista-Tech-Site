@@ -7,6 +7,7 @@ namespace API.Presentation.Mcp;
 public sealed class MaintenanceAppActions(MaintenanceAppService service, MaintenanceClientActions clientActions, IOptions<PurchasedAppOptions> options) : IPurchasedAppActions
 {
     public string Adapter => "maintenance";
+    public bool ConnectsDuringExecution => true;
     public IReadOnlyList<string> Actions { get; } = Array.AsReadOnly(new[] { "ensure_account" }.Concat(MaintenanceClientActions.Actions).ToArray());
     public IReadOnlyList<string> ActionsFor(int appId) => options.Value.Connectors.Any(x => x.SoftwareAppId == appId && x.Enabled && x.SsoEnabled)
         ? Actions : Array.AsReadOnly(new[] { "ensure_account" });

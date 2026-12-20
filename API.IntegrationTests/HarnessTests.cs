@@ -6,6 +6,7 @@ using System.Text.Json;
 using API.Controllers;
 using API.Data;
 using API.Models;
+using API.Presentation.Mcp;
 using API.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -38,7 +39,7 @@ public class HarnessTests
         await gateway.StartAsync(default);
         try
         {
-            var controller = new HarnessController(provider, access, gateway, db, options)
+            var controller = new HarnessController(provider, access, gateway, db, options, new McpTaskActivityStore())
             {
                 ControllerContext = new() { HttpContext = new DefaultHttpContext() }
             };
@@ -350,6 +351,11 @@ public class HarnessTests
                     Assert.Contains("const productTitle = \"PristaTech Harness\";", plugin);
                     Assert.DoesNotContain("const productTitle = \"DeepSeek Harness\";", plugin);
                     titleSeen = true;
+                }
+                if (pluginUrl.Contains("dsh-client-ui-chat/client.js"))
+                {
+                    Assert.Contains("\"message.turnProcess.took\": \"Response finished in \"", plugin);
+                    Assert.DoesNotContain("\"message.turnProcess.took\": \"Completed in \"", plugin);
                 }
             }
             Assert.True(brandSeen, "The real client boot graph must load the Prista brand module.");

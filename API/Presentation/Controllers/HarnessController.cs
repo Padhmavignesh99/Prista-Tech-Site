@@ -6,13 +6,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace API.Controllers;
 
 [ApiController, Authorize, Route("api/chat-brain/runtime")]
 public sealed class HarnessController(
     IHarnessRuntimeProvider provider, HarnessAccessStore accessStore, HarnessGateway gateway,
-    AppDbContext db, IOptions<HarnessOptions> options, McpConnectionProbe? probe = null, McpRuntimeCredentials? credentials = null) : ControllerBase
+    AppDbContext db, IOptions<HarnessOptions> options, McpTaskActivityStore activity,
+    McpConnectionProbe? probe = null, McpRuntimeCredentials? credentials = null) : ControllerBase
 {
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken cancellationToken)
@@ -41,6 +44,28 @@ public sealed class HarnessController(
         var token = AccessToken();
         await provider.ConfigureApplicationMcpAsync(identity.Value.Owner, identity.Value.SessionId, identity.Value.Expires, token, ct);
         return Ok(await ConnectionStatus(identity.Value.Owner, identity.Value.SessionId, token, ct));
+    }
+
+    [HttpGet("executions")]
+    public async Task<IActionResult> Executions(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var identity = await Identity(ct);
+        if (identity is null) return Unauthorized();
+        var rows = await db.ApplicationActionExecutions.AsNoTracking()
+            .Where(x => x.UserId == identity.Value.Owner.UserId).OrderByDescending(x => x.StartedAtUtc).Take(30).ToListAsync(ct);
+        var receipts = rows.Select(row =>
+        {
+            JsonNode? receipt;
+            try { receipt = JsonNode.Parse(row.ResultJson, new JsonNodeOptions { PropertyNameCaseInsensitive = true }); }
+            catch (JsonException) { receipt = null; }
+            return new { row.ExecutionId, actionName = row.ActionName.Split(':')[^1],
+                status = receipt?["status"]?.GetValue<string>() ?? (row.Status == "completed" ? "indeterminate" : row.Status),
+                message = receipt?["message"]?.GetValue<string>() ?? "No confirmed app result is recorded. Recover this execution before requesting another write.",
+                reasonCode = receipt?["reasonCode"]?.GetValue<string>(), result = receipt?["result"],
+                row.StartedAtUtc, row.CompletedAtUtc };
+        }).ToArray();
+        return Ok(new { activities = activity.Read(identity.Value.Owner.UserId, identity.Value.SessionId), receipts });
     }
 
     private string AccessToken()

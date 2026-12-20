@@ -14,6 +14,13 @@
 .harness-shell button:hover { background: #eee !important; }
 .harness-shell button:disabled { opacity: .5; cursor: wait; }
 iframe { display: block; width: 100%; flex: 1 1 0; min-height: 0; border: 0; background: #fff; }
+.execution-panel { max-height: 40vh; overflow: auto; padding: 12px 20px; border-bottom: 1px solid #ddd; background: #fff; font-size: 13px; }
+.execution-panel article { border-left: 3px solid #777; padding: 8px 12px; margin-top: 8px; background: #fafafa; }
+.execution-panel article[data-status="completed"] { border-color: #166534; }
+.execution-panel article[data-status="failed"], .execution-panel article[data-status="indeterminate"] { border-color: #b45309; }
+.execution-panel small { display: block; color: #666; overflow-wrap: anywhere; }
+.execution-panel p { margin: 6px 0; }
+.execution-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 .harness-state { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
 .harness-state h1 { margin: 18px 0 8px; font-size: 22px; }
 .harness-state p { max-width: 520px; color: #666; font-size: 14px; }

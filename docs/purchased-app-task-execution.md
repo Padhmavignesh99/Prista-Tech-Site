@@ -7,6 +7,16 @@ coverage gate. Existing Maintenance and Google Sheets adapters remain supported.
 
 Harness receives a task, discovers the licensed app with `list_purchased_apps`, inspects each advertised action, executes it through `execute_app_action`, and returns its verified result. `get_app_execution` recovers the same execution without dispatching another write. MCP transport readiness and destination app capability/authorization are separate checks.
 
+Chat Brain exposes **App execution status**, populated from the signed-in account's MCP call outcomes and durable application receipts. It refreshes every three seconds while the page is visible. The panel starts closed and only opens or closes when its toolbar button is clicked; new operations and outcomes do not open it automatically. Validation errors, running operations, failed app responses and indeterminate writes retain their actual statuses and error details. Inspection is labeled `inspected`, never completed. Historical receipts survive API restarts; live call activity is limited to the current login and API process. The embedded conversation indicator says **Response finished**; finishing a model response is not proof that an application task succeeded.
+
+Maintenance's client-facing 4xx rejection messages and validation errors are preserved in the recorded outcome shown by Chat Brain, with bounded content. HTTP status and indeterminate-write handling remain intact; response headers and server exception/debug payloads are not copied into chat receipts.
+
+`discover_actions` searches storefront endpoints, not Maintenance records. An empty search now includes licensed purchased-app capabilities and the next tool to call. Empty MCP resources likewise do not imply that a destination has no records. Maintenance uses automatic SSO during execution, so its inventory does not incorrectly require a separate interactive authorization step; destination permissions still apply.
+
+Action inspection now returns a fresh `executionId` UUID for the next operation. Wait for the inspection result before constructing the execution call; these calls must run sequentially. Copy the UUID exactly; placeholders such as `uuid-1` are not valid IDs. Invalid execution IDs return an actionable MCP error and appear in Chat Brain without dispatching a write. Every new operation needs a fresh ID; reusing an ID with different inputs returns `execution_id_conflict`. Recover an already dispatched operation using its original UUID instead of repeating the write.
+
+The managed web runtime also sets an application-workflow persona in its application-owned overlay. This replaces the upstream web profile's generic coding-agent prefix without changing the user's profiles or settings. The MCP tools retain their `mcp__prista__` callable names in Harness.
+
 ## Implementation and coverage
 
 The original gap was missing destination task capabilities. The authenticated Harness/MCP path already existed. Maintenance's connector implemented account setup but no business operations. Other catalog entries had no destination task adapters. A second issue allowed any HTTP 200 tool call, including a protocol-level error, to mark Harness tools synchronized. Synchronization now requires a successful tool-list response containing all four purchased-app tools.
@@ -55,5 +65,15 @@ dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQual
 ```
 
 This test performs real destination operations. Its model is a deterministic tool-call driver, so it verifies wiring, identity exchange, execution, read-back, and result delivery, rather than live DeepSeek reasoning. A final deployment acceptance check must use a configured live model and a test account through Chat Brain. Example task: create a fully specified test client, read it, update its name, delete it, and report the verified results. Check matching record IDs and execution receipts. Google Sheets also needs acceptance against a real authorized test sheet; simulated Google responses do not prove account access.
+
+For an opt-in run using the model provider already configured in a local Harness profile, set `PRISTA_HARNESS_MODEL_PATCH` to that profile's `cordis.patch.yml` and run the same live Maintenance test. The test uses its configured provider/model without printing provider credentials. It assigns the full create/list/read/update/delete task to the actual model, checks every requested operation's recorded receipt, reads the created client from Maintenance's list API, and independently checks the real destination database. The model and app run against a new disposable database, never the user's existing client records. The destination build uses `.codex-build/maintenance-live-destination` to avoid replacing a running development API.
+
+The separate `Chat_Brain_web_gateway_executes_real_Maintenance_read_and_displays_receipts` gate verifies the reported client-list scenario through the actual **web** profile, including the screenshot's `cordis` Creator-mode preset. With the same live-test environment variables configured, run:
+
+```powershell
+dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQualifiedName~Chat_Brain_web_gateway_executes_real_Maintenance' --blame-hang-timeout 300s
+```
+
+This creates a client through MCP in the disposable real Maintenance database, launches the Chat Brain runtime through its authenticated controller, exchanges the real gateway bootstrap cookie, loads the served chat module, submits the natural-language task over the browser's HTTP RPC endpoint and reads the result from its multiplexed WebSocket event stream. It checks every returned client field and ID, the completed receipt exposed to Chat Brain, and the independently persisted database row. Neither a mocked model nor a fabricated app response can satisfy this gate. Normal local use still requires the Prista and destination APIs to be running.
 
 Do not mark all catalog apps integrated until each has a real destination adapter and has passed its own live acceptance workflow.

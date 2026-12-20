@@ -7,12 +7,31 @@
     </div>
     <span class="application-connection" role="status" [attr.data-state]="applicationConnection().state">{{ applicationConnection().message }}</span>
     <a routerLink="/my-apps" class="account-link" title="Connect purchased app accounts and check task availability">My Apps</a>
+    <button type="button" (click)="toggleOperations()" [attr.aria-expanded]="showOperations()" aria-controls="app-execution-status">App execution status</button>
     @if (frameUrl() && applicationConnection().state !== 'connected') {
       <button type="button" (click)="checkConnection()" [disabled]="launching()">Check connection</button>
       <button type="button" (click)="launch(true)" [disabled]="launching()" title="Reconnect application tools while preserving saved sessions">Reconnect apps</button>
     }
     <button type="button" (click)="launch(true)" [disabled]="launching()" title="Restart Harness without deleting your sessions">Restart</button>
   </header>
+  @if (showOperations()) {
+    <aside id="app-execution-status" class="execution-panel" aria-label="Application execution status">
+      <p>A finished chat response does not prove an app task succeeded. The outcomes below come from MCP calls and saved application receipts.</p>
+      @if (operationsError()) { <p role="alert">{{ operationsError() }}</p> }
+      @if (!operationsLoaded() && !operationsError()) { <p>Loading application execution status…</p> }
+      @if (operationsLoaded() && !operations().length && !operationsError()) { <p>No app execution is recorded for this account yet.</p> }
+      @for (operation of operations(); track operation.id || operation.executionId) {
+        <article [attr.data-status]="operation.status">
+          <strong>{{ operation.actionName || operation.tool || 'App operation' }} — {{ operation.status }}</strong>
+          <small>{{ operation.startedAtUtc | date:'short' }} @if (operation.executionId) { · {{ operation.executionId }} }</small>
+          <p>{{ operation.message }}</p>
+          @if (operation.outcome || operation.result) {
+            <details><summary>App result and error details</summary><pre>{{ (operation.outcome || operation.result) | json }}</pre></details>
+          }
+        </article>
+      }
+    </aside>
+  }
   @if (frameUrl(); as url) {
     <iframe [src]="url" title="PristaTech Harness workspace" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>
   } @else {

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using API.Data;
 using API.Models;
 using API.Services;
@@ -68,11 +69,13 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
                 x.SoftwareAppId == app.SoftwareAppId && x.ContextKey == access.ContextKey && x.TenantId == access.TenantId, ct);
             var groupName = group.HasValue ? await db.OrganizationGroups.Where(x => x.OrganizationGroupId == group).Select(x => x.Name).SingleAsync(ct) : null;
             var connectionState = row?.State ?? "not_connected";
+            var authorizationRequired = connectionState != "connected" && resolution.Adapter?.ConnectsDuringExecution != true;
             apps.Add(new { softwareAppId = app.SoftwareAppId, groupId = group, groupName, name = app.Name,
                 adapter = resolution.Adapter?.Adapter,
                 availability = diagnostic.State, integrationMessage = diagnostic.Message,
-                authorizationRequired = connectionState != "connected",
-                taskState = diagnostic.State != "available" ? diagnostic.State : actions.Count == 0 ? "no_task_actions" : connectionState != "connected" ? "authorization_required" : "ready",
+                authorizationRequired,
+                connectionMode = resolution.Adapter?.ConnectsDuringExecution == true ? "automatic_sso" : "user_authorization",
+                taskState = diagnostic.State != "available" ? diagnostic.State : actions.Count == 0 ? "no_task_actions" : authorizationRequired ? "authorization_required" : "ready",
                 connectionState, connectionId = row?.Id,
                 connectUrl = diagnostic.State == "available" ? resolution.Adapter?.ConnectUrl(app.SoftwareAppId, group, row?.Id) : null,
                 actions });
@@ -108,7 +111,11 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         var adapter = await RequireAdapter(appId, groupId, ct);
         var error = await ValidateAction(adapter, appId, groupId, action, ct);
         if (error is not null) return error;
-        return await adapter.Inspect(appId, groupId, action, ct);
+        var inspection = JsonSerializer.SerializeToNode(await adapter.Inspect(appId, groupId, action, ct), Json) as JsonObject
+            ?? throw new InvalidOperationException("The adapter did not return an action inspection object.");
+        inspection["executionId"] = Guid.NewGuid().ToString("D");
+        inspection["executionIdUsage"] = "Copy this exact UUID into execute_app_action for this action. It is not reserved until execution. Inspect again for each new operation to obtain a fresh UUID. Never use placeholders such as uuid-1. Recover a dispatched operation using its original UUID.";
+        return inspection;
     }
     public async Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
     {

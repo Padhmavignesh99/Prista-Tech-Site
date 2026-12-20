@@ -12,6 +12,7 @@ public sealed record AppAdapterResolution(IPurchasedAppActions? Adapter, string 
 public interface IPurchasedAppActions
 {
     string Adapter { get; }
+    bool ConnectsDuringExecution => false;
     IReadOnlyList<string> Actions { get; }
     IReadOnlyList<string> ActionsFor(int appId) => Actions;
     Task<IReadOnlyList<string>> Discover(int appId, int? groupId, CancellationToken ct) => Task.FromResult(ActionsFor(appId));

@@ -203,8 +203,9 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         {
             var uncertain = writeDispatched && (e.IsReadback || (int)e.Status >= 500 || e.Status == HttpStatusCode.RequestTimeout);
             result = Result(uncertain ? "indeterminate" : "failed", uncertain ? "no_confirmed_result" : "app_rejected",
-                uncertain ? "The record write has no verified outcome. Recover this execution; do not repeat the write." :
-                $"Maintenance rejected the request (HTTP {(int)e.Status}). Check app permissions and inputs.", uncertain ? receipt : null);
+                (uncertain ? "The record write has no verified outcome. Recover this execution; do not repeat the write." :
+                $"Maintenance rejected the request (HTTP {(int)e.Status}). Check app permissions and inputs.") +
+                (e.AppMessage is null ? "" : " App reported: " + e.AppMessage), uncertain ? receipt : null);
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException or ArgumentException)
         {
@@ -255,7 +256,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(PurchasedAppOptions.Origin(connector.ApiOrigin), "api/v1/integrations/prista/exchange"));
         request.Content = JsonContent.Create(new { ticket });
         using var response = await clients.CreateClient("PurchasedApps").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode) throw new AppRequestException(response.StatusCode);
+        if (!response.IsSuccessStatusCode) throw new AppRequestException(response.StatusCode, appMessage: await ReadFailure(response, ct));
         var body = await Read(response, ct);
         var token = body?["accessToken"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(token)) throw new IOException("Maintenance did not return an app session.");
@@ -274,7 +275,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         try { actual = await Send(appId, token, HttpMethod.Get, "api/v1/" + resource + "s/" + id, null, executionId, ct); }
         catch (AppRequestException e) when (operation == "delete" && e.Status == HttpStatusCode.NotFound)
         { return new() { [resource + "Id"] = id.ToString(), ["deleted"] = true, ["verified"] = true }; }
-        catch (AppRequestException e) { throw new AppRequestException(e.Status, isReadback: true); }
+        catch (AppRequestException e) { throw new AppRequestException(e.Status, isReadback: true, appMessage: e.AppMessage); }
         if (operation == "delete" || actual is not JsonObject record || receipt["expected" + (IsDepartment(action) ? "Department" : "Client")] is not JsonObject expected ||
             !Guid.TryParse(record["id"]?.GetValue<string>(), out var actualId) || actualId != id ||
             expected.Any(field => !JsonNode.DeepEquals(field.Value, record[field.Key])))
@@ -290,7 +291,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         request.Headers.Add("X-Correlation-ID", executionId.ToString());
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await clients.CreateClient("PurchasedApps").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode) throw new AppRequestException(response.StatusCode);
+        if (!response.IsSuccessStatusCode) throw new AppRequestException(response.StatusCode, appMessage: await ReadFailure(response, ct));
         var envelope = await Read(response, ct);
         if (envelope?["success"]?.GetValue<bool>() != true) throw new IOException("Maintenance did not confirm success.");
         // Keep pagination metadata for list results.
@@ -302,17 +303,39 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         await response.Content.LoadIntoBufferAsync(262144, ct);
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct));
     }
+    private static async Task<string?> ReadFailure(HttpResponseMessage response, CancellationToken ct)
+    {
+        // Surface bounded client-facing errors, not headers or server exception/debug payloads.
+        if ((int)response.StatusCode is < 400 or >= 500) return null;
+        try
+        {
+            if (await Read(response, ct) is not JsonObject body) return null;
+            var parts = new List<string>();
+            if (body["message"] is JsonValue message && message.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text))
+                parts.Add(text[..Math.Min(text.Length, 1000)]);
+            if (body["errors"] is { } errors)
+            {
+                var detail = errors.ToJsonString();
+                parts.Add(detail[..Math.Min(detail.Length, 1500)]);
+            }
+            return parts.Count == 0 ? null : string.Join(" ", parts);
+        }
+        catch (Exception error) when (error is IOException or HttpRequestException or JsonException or OperationCanceledException or InvalidOperationException)
+        { return null; }
+    }
     private async Task Save()
     { using var persist = new CancellationTokenSource(TimeSpan.FromSeconds(10)); await db.SaveChangesAsync(persist.Token); }
-    private sealed class AppRequestException(HttpStatusCode status, bool isReadback = false) : Exception
-    { public HttpStatusCode Status => status; public bool IsReadback => isReadback; }
+    private sealed class AppRequestException(HttpStatusCode status, bool isReadback = false, string? appMessage = null) : Exception
+    { public HttpStatusCode Status => status; public bool IsReadback => isReadback; public string? AppMessage => appMessage; }
     private static string Query(JsonElement input) => input.EnumerateObject().Any() ? "?" + string.Join('&', input.EnumerateObject().Select(p =>
         Uri.EscapeDataString(p.Name) + "=" + Uri.EscapeDataString(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText()))) : "";
     private static string Canonical(JsonElement input) => "{" + string.Join(',', input.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal)
         .Select(p => JsonSerializer.Serialize(p.Name) + ":" + p.Value.GetRawText())) + "}";
     private static PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId, string action)
     {
-        if (row.InputHash != hash) throw new ArgumentException("This execution ID belongs to different input, app or context.");
+        if (row.InputHash != hash) return new(row.ExecutionId, appId, groupId, action, "failed", "execution_id_conflict",
+            "This execution UUID already identifies a different operation. Each new action, including list/get/update/delete, requires a new UUID. " +
+            "Use get_app_execution with this UUID only to recover its original operation. No new operation was dispatched.");
         return row.Status == "running" ? new(row.ExecutionId, appId, groupId, action, "indeterminate", "execution_reserved",
             "This execution is reserved and will not dispatch again. Inspect application state before another write.") :
             JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, PurchasedAppService.Json)!;

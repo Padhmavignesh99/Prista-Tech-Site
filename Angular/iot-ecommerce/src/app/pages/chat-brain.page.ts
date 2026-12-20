@@ -1,4 +1,4 @@
-import { isPlatformBrowser } from '@angular/common';
+import { DatePipe, JsonPipe, isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, HostListener, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,10 +7,15 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom, retry, throwError, timer } from 'rxjs';
 import { appConfigValues } from '../core/config';
 
+interface AppOperation {
+  id?: string; executionId?: string; actionName?: string; tool?: string; status: string; message: string;
+  startedAtUtc: string; outcome?: unknown; result?: unknown; reasonCode?: string;
+}
+
 @Component({
   selector: 'app-chat-brain-page',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DatePipe, JsonPipe],
   templateUrl: './chat-brain.page.html',
   styleUrl: './chat-brain.page.css'
 })
@@ -23,6 +28,11 @@ export class ChatBrainPageComponent implements OnInit {
   readonly launching = signal(false);
   readonly error = signal('');
   readonly needsLogin = signal(false);
+  readonly operations = signal<AppOperation[]>([]);
+  readonly operationsError = signal('');
+  readonly operationsLoaded = signal(false);
+  readonly showOperations = signal(false);
+  private checkingOperations = false;
   readonly applicationConnection = signal({ state: 'checking', message: 'Checking application connection…' });
 
   ngOnInit(): void {
@@ -30,7 +40,37 @@ export class ChatBrainPageComponent implements OnInit {
       void this.launch();
       const poll = window.setInterval(() => { if (this.frameUrl() && document.visibilityState !== 'hidden') this.checkConnection(); }, 30000);
       this.destroyRef.onDestroy(() => window.clearInterval(poll));
+      const operationsPoll = window.setInterval(() => {
+        if (this.frameUrl() && document.visibilityState !== 'hidden') this.checkOperations();
+      }, 3000);
+      this.destroyRef.onDestroy(() => window.clearInterval(operationsPoll));
     }
+  }
+
+  checkOperations(): void {
+    if (this.checkingOperations) return;
+    this.checkingOperations = true;
+    this.http.get<{ activities: AppOperation[]; receipts: AppOperation[] }>(`${appConfigValues.apiBaseUrl}/chat-brain/runtime/executions`)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: result => {
+          // Current MCP outcomes include validation errors; saved receipts survive API restarts.
+          const executed = new Set(result.activities.filter(x => x.executionId).map(x => x.executionId));
+          this.operations.set([...result.activities, ...result.receipts.filter(x => !executed.has(x.executionId))]
+            .sort((a, b) => b.startedAtUtc.localeCompare(a.startedAtUtc)).slice(0, 30));
+          this.operationsError.set('');
+          this.operationsLoaded.set(true);
+          this.checkingOperations = false;
+        },
+        error: () => {
+          this.operationsError.set('Execution status could not be refreshed. Previously displayed results may be out of date.');
+          this.checkingOperations = false;
+        }
+      });
+  }
+
+  toggleOperations(): void {
+    this.showOperations.update(value => !value);
+    if (this.showOperations()) this.checkOperations();
   }
 
   checkConnection(): void {

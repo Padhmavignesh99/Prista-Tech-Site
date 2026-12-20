@@ -110,6 +110,9 @@ public sealed partial class ApplicationMcpTests
         var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId, input = ClientInput() });
         Assert.Equal("failed", rejected["status"]!.GetValue<string>());
         Assert.Equal("app_rejected", rejected["reasonCode"]!.GetValue<string>());
+        Assert.Contains("The destination denied client changes.", rejected["message"]!.GetValue<string>());
+        var displayed = await ReadExecutionStatus(host, host.UserToken);
+        Assert.Contains("The destination denied client changes.", Assert.Single(displayed["receipts"]!.AsArray())!["message"]!.GetValue<string>());
         Assert.Equal(0, app.Writes); Assert.Null(app.Record);
         await using (var scope = host.App.Services.CreateAsyncScope())
         {
@@ -168,14 +171,16 @@ public sealed partial class ApplicationMcpTests
             {
                 if (path == "/api/v1/clients")
                 {
-                    Assert.Contains("search=Test%20Client", request.RequestUri.Query);
+                    Assert.True(request.RequestUri.Query.Contains("search=Test%20Client", StringComparison.Ordinal)
+                        || request.RequestUri.Query.Contains("search=Harness%20Client", StringComparison.Ordinal));
                     return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data = new JsonArray(Record?.DeepClone()),
                         meta = new { page = 1, pageSize = 20, totalCount = Record is null ? 0 : 1, totalPages = 1 } }) };
                 }
                 if (FailReadback) return new(DeniedReadback ? HttpStatusCode.Forbidden : HttpStatusCode.ServiceUnavailable);
                 return Record is null ? new(HttpStatusCode.NotFound) : Envelope(Record.DeepClone());
             }
-            if (DenyWrites) return new(HttpStatusCode.Forbidden);
+            if (DenyWrites) return new(HttpStatusCode.Forbidden)
+                { Content = JsonContent.Create(new { success = false, message = "The destination denied client changes." }) };
             Writes++;
             if (request.Method == HttpMethod.Delete) { Record = null; return Envelope(null); }
             Record = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();

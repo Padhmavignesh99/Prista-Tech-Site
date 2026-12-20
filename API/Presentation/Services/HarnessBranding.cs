@@ -13,7 +13,8 @@ internal static partial class HarnessBranding
         or "/favicon.svg" or "/favicon-dark.svg" or "/manifest.webmanifest"
         || (destination.AbsolutePath == "/plugins/" && !destination.Query.Contains(".map", StringComparison.Ordinal)
             && (destination.Query.Contains("@deepseek-ai/dsh-client-ui-brand-official/client.js", StringComparison.Ordinal)
-                || destination.Query.Contains("@deepseek-ai/dsh-client-ui-layout/client.js", StringComparison.Ordinal)));
+                || destination.Query.Contains("@deepseek-ai/dsh-client-ui-layout/client.js", StringComparison.Ordinal)
+                || destination.Query.Contains("@deepseek-ai/dsh-client-ui-chat/client.js", StringComparison.Ordinal)));
 
     public static string Transform(Uri destination, string content) => destination.AbsolutePath switch
     {
@@ -25,7 +26,9 @@ internal static partial class HarnessBranding
         "/manifest.webmanifest" => content.Replace("\"DeepSeek Harness\"", "\"PristaTech Harness\"", StringComparison.Ordinal)
             .Replace("\"DSH\"", "\"PristaTech\"", StringComparison.Ordinal),
         "/plugins/" => OfficialBrandModule().Replace(content, _ => Client)
-            .Replace("const productTitle = \"DeepSeek Harness\";", "const productTitle = \"PristaTech Harness\";", StringComparison.Ordinal),
+            .Replace("const productTitle = \"DeepSeek Harness\";", "const productTitle = \"PristaTech Harness\";", StringComparison.Ordinal)
+            .Replace("\"message.turnProcess.worked\": \"Completed\"", "\"message.turnProcess.worked\": \"Response finished\"", StringComparison.Ordinal)
+            .Replace("\"message.turnProcess.took\": \"Completed in \"", "\"message.turnProcess.took\": \"Response finished in \"", StringComparison.Ordinal),
         _ => content
     };
 
