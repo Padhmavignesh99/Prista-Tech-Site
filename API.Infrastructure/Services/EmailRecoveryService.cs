@@ -32,8 +32,8 @@ public sealed class EmailRecoveryService(AppDbContext db, IEmailSender sender, I
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            pending.LastError = exception.Message.Length > 1000 ? exception.Message[..1000] : exception.Message;
-            logger.LogWarning(exception, "Welcome email {MessageId} failed; it remains pending for retry.", id);
+            pending.LastError = exception.GetType().Name;
+            logger.LogWarning("Welcome email {MessageId} failed; it remains pending for retry. Failure type {ErrorType}", id, exception.GetType().Name);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -63,7 +63,7 @@ public sealed class EmailRecoveryWorker(
                 try { await RecoverAsync(stoppingToken); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                 catch (ObjectDisposedException) when (stoppingToken.IsCancellationRequested) { return; }
-                catch (Exception exception) { logger.LogError(exception, "Email recovery failed; retrying on the next cycle."); }
+                catch (Exception exception) { logger.LogError("Email recovery failed; retrying on the next cycle. Failure type {ErrorType}", exception.GetType().Name); }
             } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

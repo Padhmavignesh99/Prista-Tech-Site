@@ -1,23 +1,28 @@
 {
   "version": 1,
-  "notes": "Product IDs must be reconciled with the actual catalog. No production app has passed live all-operation acceptance in this change. Reference apps do not count.",
+  "notes": "Local catalog IDs reconciled on 2026-12-21: SPC=1, Word=2, Maintance=5, Google Sheet=6. Other named products remain unmapped and require catalog reconciliation if purchased. No production app has passed live all-operation acceptance in this change. Reference apps do not count.",
   "apps": [
     {
       "name": "Maintenance",
       "softwareAppId": 5,
       "operationInventoryReviewed": false,
       "status": "partial_legacy_adapter",
-      "blocker": "Existing adapter covers account setup and client CRUD. Departments, devices, contracts, visits, payments, spare parts and dashboard operations need handlers and acceptance. Keep legacy mapping until migration is verified.",
+      "blocker": "Existing adapter covers account setup, client CRUD and department CRUD. Devices, contracts, visits, payments, spare parts and dashboard operations need handlers and acceptance. Keep legacy mapping until migration is verified. Real client and department CRUD passed on local disposable databases. Duplicate creation, license removal, receipt denial and restored department access were checked with the real API. Target-deployment acceptance remains open.",
       "operations": [
         { "operation": "Account setup", "action": "ensure_account", "acceptance": null },
         { "operation": "List clients", "action": "list_clients", "acceptance": null },
         { "operation": "Read client", "action": "get_client", "acceptance": null },
         { "operation": "Create client", "action": "create_client", "acceptance": null },
         { "operation": "Update client", "action": "update_client", "acceptance": null },
-        { "operation": "Delete client", "action": "delete_client", "acceptance": null }
+        { "operation": "Delete client", "action": "delete_client", "acceptance": null },
+        { "operation": "List departments", "action": "list_departments", "acceptance": null },
+        { "operation": "Read department", "action": "get_department", "acceptance": null },
+        { "operation": "Create department", "action": "create_department", "acceptance": null },
+        { "operation": "Update department", "action": "update_department", "acceptance": null },
+        { "operation": "Delete department", "action": "delete_department", "acceptance": null }
       ]
     },
-    { "name": "Google Sheets", "softwareAppId": null, "operationInventoryReviewed": false, "status": "partial_provider_connector", "blocker": "Map the real product ID, configure OAuth, review the app operation inventory and verify against an authorized test sheet.", "operations": [
+    { "name": "Google Sheets", "softwareAppId": 6, "operationInventoryReviewed": false, "status": "partial_provider_connector", "blocker": "Configure OAuth, review the app operation inventory and verify against an authorized test sheet. Product ID 6 matches the local Google Sheet catalog entry.", "operations": [
       { "operation": "Find spreadsheet", "action": "find_spreadsheets", "acceptance": null },
       { "operation": "Read tab", "action": "read_sheet", "acceptance": null },
       { "operation": "Append rows", "action": "append_rows", "acceptance": null }
@@ -27,8 +32,16 @@
     { "name": "Shop", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available Python shop requires destination identity/workspace integration and reviewed handlers for its actual business operations.", "operations": [] },
     { "name": "Group Sample", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Available source is an Angular frontend; no destination business API was located.", "operations": [] },
     { "name": "Billing Software", "softwareAppId": null, "operationInventoryReviewed": false, "status": "pending_destination_implementation", "blocker": "Source located at D:/AI/Antigravity/Billing Software/API. Integrate app identity/permissions, register shared-contract handlers for its real business APIs, migrate execution storage and run deployment acceptance.", "operations": [] },
-    { "name": "Prista Word", "softwareAppId": null, "operationInventoryReviewed": false, "status": "pending_destination_implementation", "blocker": "FastAPI source located at D:/AI/DeepSeek/Prista Word/backend. Integrate app identity/provider authorization and implement the shared HTTP contract for document CRUD/import/export with durable verified receipts.", "operations": [] },
-    { "name": "SPC", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] },
+    { "name": "Prista Word", "softwareAppId": 2, "operationInventoryReviewed": true, "status": "partial_shared_task_api", "blocker": "Actual FastAPI document CRUD is integrated through prista-tasks-v1 with Prista-authenticated personal/group SQLite workspaces, durable replay-safe receipts and read-back verification. Real MCP/API/browser-API/database acceptance passed in a disposable database. Local connector configuration is installed; restart services to apply it. Existing provider and legacy documents are deliberately not auto-linked. Real MCP DOCX import/export, owned attachment transport, authenticated artifact download and independent integrity verification passed. Live-model target-deployment acceptance remains open.", "operations": [
+      { "operation": "List documents", "action": "list_documents", "acceptance": null },
+      { "operation": "Read document", "action": "get_document", "acceptance": null },
+      { "operation": "Create document", "action": "create_document", "acceptance": null },
+      { "operation": "Update document", "action": "update_document", "acceptance": null },
+      { "operation": "Delete document", "action": "delete_document", "acceptance": null },
+      { "operation": "Import DOCX attachment", "action": "import_document", "acceptance": null },
+      { "operation": "Export DOCX attachment", "action": "export_document", "acceptance": null }
+    ] },
+    { "name": "SPC", "softwareAppId": 1, "operationInventoryReviewed": false, "status": "blocked", "blocker": "The local catalog points to https://spc.com, which does not supply an API contract. Actual backend source/API contract, controlled deployment origin and authorization flow have not been located in the inspected workspace.", "operations": [] },
     { "name": "IoT Nexus", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] },
     { "name": "Edge Manager", "softwareAppId": null, "operationInventoryReviewed": false, "status": "blocked", "blocker": "Real backend source/API contract, deployment origin and authorization flow not available in the inspected workspace.", "operations": [] }
   ]

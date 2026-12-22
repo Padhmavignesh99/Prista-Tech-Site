@@ -114,7 +114,8 @@ public sealed class ImplementLoginSecurity : Migration
             {
                 table.PrimaryKey("PK_UserRefreshTokens", x => x.UserRefreshTokenId);
                 table.ForeignKey("FK_UserRefreshTokens_LoginActivities_SessionId", x => x.SessionId, "LoginActivities", "LoginActivityId", onDelete: ReferentialAction.Cascade);
-                table.ForeignKey("FK_UserRefreshTokens_TenantUsers_UserId", x => x.UserId, "TenantUsers", "UserId", onDelete: ReferentialAction.Cascade);
+                // The session already cascades from TenantUsers. SQL Server disallows a second cascade path.
+                table.ForeignKey("FK_UserRefreshTokens_TenantUsers_UserId", x => x.UserId, "TenantUsers", "UserId", onDelete: ReferentialAction.NoAction);
             });
 
         migrationBuilder.CreateIndex("IX_SecurityAuditLogs_TenantId_OccurredAtUtc", "SecurityAuditLogs", new[] { "TenantId", "OccurredAtUtc" });

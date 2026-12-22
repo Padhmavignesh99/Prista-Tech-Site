@@ -80,7 +80,8 @@ public sealed class EmailDeliveryTests
         await recovery.SendWelcomeAsync(pending.Id, default);
         Assert.Null(pending.ProcessedAtUtc);
         Assert.Equal(1, pending.AttemptCount);
-        Assert.Contains("Temporary outage", pending.LastError);
+        Assert.Equal(nameof(IOException), pending.LastError);
+        Assert.DoesNotContain("Temporary outage", pending.LastError);
 
         sender.Setup(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         // Use a fresh context to simulate a restart rather than running the queued delegate.

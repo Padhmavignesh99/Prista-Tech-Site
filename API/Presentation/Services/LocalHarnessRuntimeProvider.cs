@@ -73,7 +73,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
 
     public async Task ConfigureApplicationMcpAsync(HarnessOwner owner, long loginSessionId, DateTime expiresAtUtc, string accessToken, CancellationToken cancellationToken)
     {
-        if (mcpCredentials is null || mcpOptions?.Value.Enabled != true) return;
+        if (!_options.Enabled || mcpCredentials is null || mcpOptions?.Value.Enabled != true) return;
         if (string.IsNullOrWhiteSpace(accessToken)) throw new InvalidOperationException("Sign in again to connect application actions.");
         var runtime = _runtimes.GetOrAdd(owner, _ => new Runtime());
         await runtime.Gate.WaitAsync(cancellationToken);
@@ -102,21 +102,24 @@ public sealed partial class LocalHarnessRuntimeProvider(
         var path = McpOverlayPath(owner);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // This application-owned overlay never overwrites user profiles or settings. The original JWT stays in API memory.
-        var persona = "You are PristaTech Chat Brain, an assistant for executing the signed-in user's application workflows. " +
-            "For tasks in purchased apps, use the Prista MCP tools to discover the licensed app, inspect its action schema, execute and verify the operation. " +
-            "Call inspect_app_action and wait for its result before constructing execute_app_action. Copy the executionId UUID from that result exactly; never invent an ID or use a placeholder. Inspect again for each new operation. " +
-            "In this Harness their callable names start with mcp__prista__. Empty MCP resources do not imply an app has no records. " +
-            "Do not replace an assigned app task with coding advice, a plan or a simulated result. Report only outcomes confirmed by app execution receipts.";
+        var persona = ApplicationMcpTools.Persona;
         var patch = "- id: system-prompt\n  config:\n    personaPrefix: " + JsonSerializer.Serialize(persona) +
             "\n- insert:\n    - id: prista-application-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n" +
             "        serverName: prista\n        transport: streamable-http\n        url: " + JsonSerializer.Serialize(endpoint.ToString()) + "\n" +
             "        headers:\n          Authorization: " + JsonSerializer.Serialize("Bearer " + token) + "\n" +
             "        failOnStartupError: true\n        toolCallTimeoutMs: 65000\n" +
             "        reconnect:\n          enabled: true\n          initialDelayMs: 500\n          maxDelayMs: 30000\n          maxAttempts: 10\n";
-        var temporary = path + ".tmp";
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         if (File.Exists(path) && await File.ReadAllTextAsync(path, cancellationToken) == patch) return;
-        await File.WriteAllTextAsync(temporary, patch, cancellationToken);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            var mode = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows()) mode.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            await using (var output = new FileStream(temporary, mode))
+                await output.WriteAsync(System.Text.Encoding.UTF8.GetBytes(patch), cancellationToken);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { File.Delete(temporary); }
     }
 
     public async Task<HarnessRuntimeConnection> StartAsync(HarnessOwner owner, CancellationToken cancellationToken)
@@ -155,7 +158,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
                 ? "Harness startup was cancelled or timed out. Retry the launch."
                 : exception is System.ComponentModel.Win32Exception
                     ? "Node.js could not start. Install Node.js 24.9 or newer and run tools/setup-harness.ps1."
-                    : exception.Message;
+                    : "Harness startup failed. Check its local configuration, permissions and process limit.";
             throw new InvalidOperationException(runtime.Error);
         }
         finally { runtime.Gate.Release(); }
@@ -260,7 +263,7 @@ public sealed partial class LocalHarnessRuntimeProvider(
                     if (runtime.Process is not { HasExited: false }) continue;
                     try { await PersistAsync(owner, stoppingToken); }
                     catch (Exception exception) when (exception is not OperationCanceledException)
-                    { logger.LogError(exception, "Harness database persistence failed for tenant {TenantId}, user {UserId}.", owner.TenantId, owner.UserId); }
+                    { logger.LogError("Harness database persistence failed for tenant {TenantId}, user {UserId}. Failure type {ErrorType}", owner.TenantId, owner.UserId, exception.GetType().Name); }
                 }
                 await StopIdleAsync(stoppingToken);
             }

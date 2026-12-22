@@ -146,6 +146,12 @@ public class HarnessTests
             var access = new HarnessAccess(new(1, 1), 1, DateTime.UtcNow.AddMinutes(10), runtimeA.Id);
             var ticket = store.Issue(access);
             var bootstrap = $"{url}/s/{runtimeA.Id}/?ticket={ticket}";
+            using var badHost = new HttpRequestMessage(HttpMethod.Get, bootstrap);
+            badHost.Headers.Host = $"untrusted.example:{new Uri(url).Port}";
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(badHost)).StatusCode);
+            using var badOrigin = new HttpRequestMessage(HttpMethod.Get, bootstrap);
+            badOrigin.Headers.Add("Origin", "https://untrusted.example");
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(badOrigin)).StatusCode);
             Assert.Equal(HttpStatusCode.Found, (await client.GetAsync(bootstrap)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(bootstrap)).StatusCode);
             cookies.Add(new Uri(url), new Cookie("prista_access", "do-not-forward", "/"));
@@ -429,7 +435,9 @@ public class HarnessTests
     private static ServiceProvider StorageServices()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase("harness-storage-" + Guid.NewGuid()).Options;
-        return new ServiceCollection().AddScoped(_ => new AppDbContext(options)).AddScoped<DatabaseObjectStore>().BuildServiceProvider();
+        return new ServiceCollection()
+            .AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider())
+            .AddScoped(_ => new AppDbContext(options)).AddScoped<DatabaseObjectStore>().BuildServiceProvider();
     }
     private static HarnessStateStore StateStore(IServiceProvider services) => new(services.GetRequiredService<IServiceScopeFactory>());
     private static IWebHostEnvironment Environment() => new TestEnvironment { ContentRootPath = RepoRoot };

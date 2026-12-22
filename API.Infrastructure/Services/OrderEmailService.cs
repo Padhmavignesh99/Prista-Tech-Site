@@ -83,9 +83,9 @@ public class OrderEmailService(AppDbContext dbContext, IEmailSender emailSender,
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed sending order confirmation email for order {OrderId}.", order.Id);
+            logger.LogError("Failed sending order confirmation email for order {OrderId}. Failure type {ErrorType}", order.Id, ex.GetType().Name);
             await tx.RollbackAsync(cancellationToken);
-            return new OrderEmailSendResult(false, "smtp_error", ex.Message);
+            return new OrderEmailSendResult(false, "smtp_error", "Email delivery failed.");
         }
     }
 
@@ -138,8 +138,8 @@ public class OrderEmailService(AppDbContext dbContext, IEmailSender emailSender,
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed sending order status email for order {OrderId}.", order.Id);
-            return new OrderEmailSendResult(false, "smtp_error", ex.Message);
+            logger.LogError("Failed sending order status email for order {OrderId}. Failure type {ErrorType}", order.Id, ex.GetType().Name);
+            return new OrderEmailSendResult(false, "smtp_error", "Email delivery failed.");
         }
     }
 

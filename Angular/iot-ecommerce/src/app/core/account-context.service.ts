@@ -10,7 +10,8 @@ export class AccountContextService {
   readonly selectedGroup = this.selectedGroupSignal.asReadonly();
   readonly selectedGroupId = computed(() => this.selectedGroupSignal()?.groupId ?? 0);
   readonly isGroupAccount = computed(() => this.selectedGroupId() > 0);
-  constructor() { applicationStorage.onRestore(() => this.selectedGroupSignal.set(this.readStoredGroup())); }
+  private readonly stopRestore = applicationStorage.onRestore(() => this.selectedGroupSignal.set(this.readStoredGroup()));
+  ngOnDestroy(): void { this.stopRestore(); }
 
   selectGroup(group: GroupItem): void {
     if (!isOrganizationGroup(group)) {

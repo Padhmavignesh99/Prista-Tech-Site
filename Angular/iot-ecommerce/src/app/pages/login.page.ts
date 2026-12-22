@@ -62,7 +62,13 @@ import { appConfigValues } from '../core/config';
           <section class="identity-card" role="dialog" aria-modal="true" aria-labelledby="identity-title" (click)="$event.stopPropagation()">
             <button type="button" class="identity-close" aria-label="Close verification" (click)="cancelTwoFactor()">x</button>
             <h2 id="identity-title">Verify your identity</h2>
-            <p class="identity-copy">{{ twoFactorInstruction() }}</p>
+            @if (adminSetup(); as setup) {
+              <p class="identity-copy">Add this administrator account to your authenticator app. Scan the QR code or enter the setup key, then enter the six-digit code below.</p>
+              <img class="setup-image" [src]="setup.image" alt="Authenticator setup QR code" />
+              <details class="setup-key"><summary>Show manual setup key</summary><code>{{ setup.key }}</code></details>
+            } @else {
+              <p class="identity-copy">{{ twoFactorInstruction() }}</p>
+            }
             <label class="code-field">
               <span>One-time code</span>
               <input
@@ -186,7 +192,9 @@ import { appConfigValues } from '../core/config';
     .identity-card {
       position: relative;
       width: min(92vw, 470px);
-      min-height: 470px;
+      min-height: min(470px, 88dvh);
+      max-height: 88dvh;
+      overflow-y: auto;
       background: #fff;
       color: #111;
       border: 1px solid rgba(17, 17, 17, .08);
@@ -197,6 +205,9 @@ import { appConfigValues } from '../core/config';
       flex-direction: column;
       align-items: center;
     }
+    .setup-image { width: min(200px, 65vw); flex-shrink: 0; }
+    .setup-key { margin: .5rem 0; max-width: 100%; text-align: center; }
+    .setup-key code { display: block; overflow-wrap: anywhere; padding: .5rem; }
     .identity-close {
       position: absolute;
       top: .85rem;
@@ -375,6 +386,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
   readonly forgotLoading = signal(false);
   readonly forgotMessage = signal('');
   readonly awaitingTwoFactor = signal(false);
+  readonly adminSetup = signal<{image: string; key: string} | null>(null);
   readonly qrLoading = signal(false);
   readonly qrCodeDataUrl = signal('');
   readonly qrMessage = signal('Waiting for approval…');
@@ -400,7 +412,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
 
   ngAfterViewInit(): void { this.resetAutofilledValuesSoon(); }
 
-  ngOnDestroy(): void { this.cancelQrLogin(); }
+  ngOnDestroy(): void { this.cancelQrLogin(); this.cancelTwoFactor(); }
 
   startQrLogin(): void {
     this.cancelQrLogin();
@@ -437,6 +449,19 @@ export class LoginPageComponent implements OnInit, OnDestroy {
       this.auth.pollQrLogin(this.qrChallengeId, this.qrSecret).subscribe({
         next: (result) => {
           if (result.status === 'approved' && result.auth) {
+            this.cancelQrLogin();
+            if (result.auth.requiresTwoFactor) {
+              if (!result.auth.twoFactorToken) {
+                this.message.set('Verification could not start. Try signing in again.');
+                return;
+              }
+              this.awaitingTwoFactor.set(true);
+              this.twoFactorToken = result.auth.twoFactorToken;
+              this.twoFactorMethodLabel.set(this.formatTwoFactorMethod(result.auth.twoFactorMethod));
+              this.message.set('');
+              this.focusTwoFactorInputSoon();
+              return;
+            }
             this.qrMessage.set('Approved. Signing you in…');
             if (this.qrPollHandle) clearTimeout(this.qrPollHandle);
             if (this.auth.isAdmin() && !this.returnUrl.startsWith('/sso/authorize?')) void this.router.navigate(['/admin']);
@@ -504,15 +529,33 @@ export class LoginPageComponent implements OnInit, OnDestroy {
 
   verifyTwoFactor(): void {
     const code = this.twoFactorCode.trim();
+    if (this.loading()) return;
     if (!this.twoFactorToken || !code) {
       this.message.set('Enter the two-step verification code.');
       return;
     }
 
     this.loading.set(true);
-    this.auth.verifyTwoFactor(this.twoFactorToken, code).subscribe({
-      next: () => {
+    const submittedToken = this.twoFactorToken;
+    this.auth.verifyTwoFactor(submittedToken, code).subscribe({
+      next: result => {
+        if (this.twoFactorToken !== submittedToken) return;
         this.loading.set(false);
+        if (result.requiresTwoFactor) {
+          this.twoFactorCode = '';
+          if (result.twoFactorMethod !== 'admin_setup' || !result.twoFactorToken ||
+              !result.setupQrCodeDataUrl?.startsWith('data:image/png;base64,') || !result.setupManualKey) {
+            this.cancelTwoFactor();
+            this.message.set('Authenticator setup could not start. Please sign in again.');
+            return;
+          }
+          this.twoFactorToken = result.twoFactorToken;
+          this.adminSetup.set({ image: result.setupQrCodeDataUrl, key: result.setupManualKey });
+          this.message.set('');
+          this.focusTwoFactorInputSoon();
+          return;
+        }
+        this.adminSetup.set(null);
         this.awaitingTwoFactor.set(false);
         this.twoFactorToken = '';
         this.twoFactorCode = '';
@@ -530,6 +573,7 @@ export class LoginPageComponent implements OnInit, OnDestroy {
   }
 
   cancelTwoFactor(): void {
+    this.adminSetup.set(null);
     this.awaitingTwoFactor.set(false);
     this.twoFactorToken = '';
     this.twoFactorCode = '';

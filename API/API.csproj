@@ -1,13 +1,20 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <!-- Runtime workspaces may contain JSON, keys and user uploads, including
+         files with source-code extensions. Exclude them before SDK item discovery. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**;**/App_Data/**;**/.env;**/.env.*;**/*.key;**/*.pem;**/*.p12;**/*.pfx</DefaultItemExcludes>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>8a324b98-0d5a-466c-b010-bb7928987569</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The Web SDK otherwise copies arbitrary local JSON and configuration
+         into build, test and publish output. Keep the public data list explicit. -->
+    <Content Remove="**/*.json;**/*.config;**/*.xml" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Presentation\Services\prista-harness-brand.js" LogicalName="PristaHarnessBrand.js" />
     <EmbeddedResource Include="..\Angular\iot-ecommerce\public\nav-logo.svg" LogicalName="PristaHarnessLogo.svg" />
     <EmbeddedResource Include="Presentation\Mcp\action-reviews.json" LogicalName="PristaMcpActions.json" />
@@ -17,13 +24,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
     <PackageReference Include="JsonSchema.Net" Version="9.6.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.10">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.10" />
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.3.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.17.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.17.0" />
@@ -33,7 +40,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Update="SeedData\countries+states.json">
+    <Content Include="SeedData\countries+states.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

@@ -1,3 +1,4 @@
+import { appHandoff } from '../core/handoff-url';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
@@ -43,8 +44,8 @@ export class SoftwareConnectionPage {
     this.busy.set(true);
     this.http.post<{ destination: string }>(this.base + '/open', {}).subscribe({
       next: result => {
-        const destination = new URL(result.destination);
-        if (destination.protocol !== 'https:' && destination.protocol !== 'http:') {
+        const destination = appHandoff(result.destination, undefined, true);
+        if (!destination) {
           this.busy.set(false); this.message.set('The app connection address is invalid.'); return;
         }
         window.location.assign(destination.toString());

@@ -13,7 +13,7 @@ namespace API.Controllers;
 [Authorize]
 public class EmailController(AppDbContext dbContext, IEmailSender emailSender, IOrderEmailService orderEmailService) : ControllerBase
 {
-    [HttpPost("test")]
+    [HttpPost("test"), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("authentication")]
     public async Task<IActionResult> SendTestEmail(CancellationToken cancellationToken)
     {
         var toEmail =
@@ -37,9 +37,9 @@ public class EmailController(AppDbContext dbContext, IEmailSender emailSender, I
 
             return Ok(new { message = "Test email sent." });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return BadRequest(new { message = ex.Message });
+            return BadRequest(new { message = "The test email could not be delivered." });
         }
     }
 

@@ -22,7 +22,7 @@ public sealed class WorkspaceScheduledCallExpiryService(IServiceScopeFactory sco
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    logger.LogError(exception, "Scheduled workspace call expiry failed.");
+                    logger.LogError("Scheduled workspace call expiry failed. Failure type {ErrorType}", exception.GetType().Name);
                 }
             }
         }

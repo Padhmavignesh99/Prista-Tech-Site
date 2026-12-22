@@ -1,5 +1,9 @@
 # Application MCP and Chat Brain
 
+See [MCP error investigation and acceptance](docs/mcp-error-investigation.md) for
+the concrete protocol/diagnostic fixes, verification evidence and the criteria
+required before claiming all purchased apps work end to end.
+
 ## Assigning tasks
 
 Chat Brain uses one general workflow for assigned tasks: **user request → DeepSeek Harness agent → authenticated MCP actions → execution results → final answer**. It is not restricted to the Google Sheets example. The same agent discovers and inspects permitted actions for commerce, organization, CMS, workspace and connected purchased applications, then executes the steps needed for the requested outcome.
@@ -12,7 +16,9 @@ Task execution still requires an advertised action, the signed-in user's permiss
 
 ## Project-wide settings and task connections
 
-`API/appsettings.json` is the project configuration entry point. Keep `ApplicationMcp.Enabled` and `DeepSeekHarness.Enabled` enabled to connect Harness to the single PristaTech `/mcp` endpoint. `ApplicationMcp.InternalApiBaseUrl` must be the API's actual origin (default `http://127.0.0.1:5200`), not the Angular or Harness gateway address. Harness model-provider authentication is configured separately.
+`API/appsettings.json` is the project configuration entry point. The local Harness is enabled by default only in Development. Before enabling it elsewhere, meet the [isolation and credential requirements](docs/security.md), then set `DeepSeekHarness__Enabled=true` and `ApplicationMcp__Enabled=true`. Configure `ApplicationMcp__InternalApiBaseUrl` with the actual HTTPS API origin in production. The loopback HTTP example below is for development. Harness model-provider authentication is separate.
+
+The API protects stored execution results and database copies of managed Harness files with the application key ring. Follow [the offline rollout](docs/security.md#offline-rollout) before switching versions. Purchased app history is checked against current entitlements, workspace and action permissions. A revoked or unreachable destination can therefore make earlier results unavailable.
 
 The API validates enabled MCP settings at startup: an HTTPS origin or HTTP loopback origin without paths/credentials, `TimeoutSeconds` between 5 and 120, and `MaxResultBytes` between 1024 and 1048576. Disabled MCP settings do not require a valid endpoint. Purchased-app failures are isolated per licensed product rather than preventing discovery of other apps.
 
@@ -57,6 +63,7 @@ Supported capabilities remain explicit:
 | PristaTech | Reviewed commerce, organization, CMS and workspace actions discovered through `discover_actions`, subject to existing permissions. |
 | Maintenance | `ensure_account` and verified SSO/account linking. Maintenance record CRUD requires additional APIs and adapter actions. |
 | Google Sheets | `find_spreadsheets`, `read_sheet`, `append_rows`, with per-user OAuth and append verification. |
+| Word | `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`, `import_document`, `export_document` through the shared task API; owned DOCX references, authenticated downloads and verified personal/group changes. See [real Word setup and acceptance](docs/purchased-app-task-execution.md#real-word-api-acceptance). |
 | Other licensed products | Visible with an integration gap until their API adapter is implemented and configured. SPC, IoT Nexus and Edge Manager catalog entries do not by themselves provide task APIs. |
 
 Harness readiness, MCP tool synchronization and purchased-app availability are separate checks. Assign tasks in Chat Brain after connecting the relevant app. The model inspects action schemas, asks for missing targets or group context, and reports success only for `completed` results. On a partial or uncertain outcome, recover the original execution ID without automatically repeating a write.

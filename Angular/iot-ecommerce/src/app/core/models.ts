@@ -9,6 +9,8 @@ export interface AuthResponse {
   requiresTwoFactor?: boolean;
   twoFactorToken?: string;
   twoFactorMethod?: string;
+  setupQrCodeDataUrl?: string;
+  setupManualKey?: string;
 }
 
 export interface TwoFactorSecurityStatus {

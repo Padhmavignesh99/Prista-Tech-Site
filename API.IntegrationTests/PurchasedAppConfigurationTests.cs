@@ -118,8 +118,10 @@ public sealed partial class ApplicationMcpTests
         Assert.Contains("no task actions", result["message"]!.GetValue<string>());
     }
 
-    [Fact]
-    public async Task Legacy_account_execution_hash_is_replayed_without_dispatching_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Legacy_account_execution_hash_is_replayed_without_dispatching_again(bool migrated)
     {
         var handler = new FakeMaintenanceHandler();
         await using var host = await Host.Start(purchasedHandler: handler);
@@ -132,7 +134,12 @@ public sealed partial class ApplicationMcpTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var row = await db.ApplicationActionExecutions.SingleAsync();
             Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.ActionName + "\n{}"))), row.InputHash);
+            // Pre-upgrade rows used the old hash and plaintext JSON. Simulate both
+            // that original row and the same row after the offline encryption job.
+            var protector = scope.ServiceProvider.GetRequiredService<ExecutionReceiptProtection>();
+            var legacy = protector.Read(row);
             row.InputHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(row.ActionName)));
+            row.ResultJson = migrated ? protector.Seal(row, legacy) : legacy;
             await db.SaveChangesAsync();
         }
         Assert.Equal(first.ToJsonString(), (await host.Tool("execute_app_action", args)).ToJsonString());
@@ -167,18 +174,87 @@ public sealed partial class ApplicationMcpTests
         Assert.True(validator.Validate(null, new PristaMcpOptions()).Succeeded);
     }
 
+    [Fact]
+    public async Task One_apps_health_authorization_failure_does_not_hide_other_purchased_apps()
+    {
+        var adapter = new TestBusinessAdapter { HealthDenied = true };
+        await using var host = await Host.Start(configure: builder =>
+        {
+            builder.Services.AddScoped<IPurchasedAppActions>(_ => adapter);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["PurchasedApps:Connectors:0:Adapter"] = adapter.Adapter });
+        });
+        await LicenseMaintenance(host);
+        await LicenseSheets(host);
+        await using (var scope = host.App.Services.CreateAsyncScope())
+        {
+            var access = (await scope.ServiceProvider.GetRequiredService<API.Services.SoftwareEntitlementService>().Resolve(2, 5, null))!;
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.SoftwareAppConnections.Add(new SoftwareAppConnection { TenantId = access.TenantId, UserId = 2,
+                SoftwareAppId = 5, ContextKey = access.ContextKey, State = "connected" });
+            await db.SaveChangesAsync();
+        }
+        var apps = (await host.Tool("list_purchased_apps", new { }))["apps"]!.AsArray();
+        var denied = apps.Single(x => x!["softwareAppId"]!.GetValue<int>() == 5)!;
+        Assert.Equal("authorization_required", denied["availability"]!.GetValue<string>());
+        Assert.True(denied["authorizationRequired"]!.GetValue<bool>());
+        Assert.Empty(denied["actions"]!.AsArray());
+        Assert.Equal("available", apps.Single(x => x!["softwareAppId"]!.GetValue<int>() == 6)!["availability"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("http", "destination_api_error", "indeterminate")]
+    [InlineData("auth", "access_denied", "failed")]
+    [InlineData("input", "invalid_input", "failed")]
+    [InlineData("json", "invalid_destination_response", "indeterminate")]
+    [InlineData("unexpected", "unexpected_app_error", "indeterminate")]
+    public async Task Adapter_failures_preserve_safe_diagnostics_and_execution_identity_in_chat_status(string failure, string code, string status)
+    {
+        var adapter = new TestBusinessAdapter { Failure = failure };
+        await using var host = await Host.Start(configure: builder =>
+        {
+            builder.Services.AddScoped<IPurchasedAppActions>(_ => adapter);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["PurchasedApps:Connectors:0:Adapter"] = adapter.Adapter });
+        });
+        await LicenseMaintenance(host);
+        var executionId = Guid.NewGuid();
+        var result = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "read_records", executionId, input = new { } }, expectError: true);
+        Assert.Equal(code, result["reasonCode"]!.GetValue<string>());
+        Assert.Equal(status, result["status"]!.GetValue<string>());
+        Assert.Equal(executionId, result["executionId"]!.GetValue<Guid>());
+        Assert.Equal(5, result["softwareAppId"]!.GetValue<int>());
+        Assert.NotEmpty(result["diagnosticId"]!.GetValue<string>());
+        Assert.DoesNotContain("private-destination-detail", result.ToJsonString());
+        if (failure == "http") Assert.Equal(503, result["httpStatus"]!.GetValue<int>());
+        var activity = host.App.Services.GetRequiredService<McpTaskActivityStore>().Read(2, 22);
+        Assert.Contains(activity, x => x.ExecutionId == executionId && x.Status == status &&
+            x.Outcome!.Value.GetProperty("diagnosticId").GetString() == result["diagnosticId"]!.GetValue<string>());
+        Assert.Equal(1, adapter.Calls);
+    }
+
     private sealed class TestBusinessAdapter : IPurchasedAppActions
     {
         public string Adapter => "test-business";
         public IReadOnlyList<string> Actions => new[] { "read_records" };
         public int Calls;
+        public string? Failure;
+        public bool HealthDenied;
         public bool OwnsExecution(string actionName) => actionName.StartsWith("test-business:", StringComparison.Ordinal);
-        public Task<AppIntegrationDiagnostic> Check(int appId, CancellationToken ct) => Task.FromResult(new AppIntegrationDiagnostic("available", "Test API is available."));
+        public Task<AppIntegrationDiagnostic> Check(int appId, CancellationToken ct) => HealthDenied
+            ? throw new UnauthorizedAccessException("private-destination-detail")
+            : Task.FromResult(new AppIntegrationDiagnostic("available", "Test API is available."));
         public string? ConnectUrl(int appId, int? groupId, Guid? connectionId) => null;
         public Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct) => Task.FromResult<object>(new { inputSchema = new { type = "object" } });
         public Task<PurchasedAppResult> Execute(int appId, int? groupId, string action, Guid executionId, JsonElement input, CancellationToken ct)
         {
             Calls++;
+            if (Failure is not null) throw Failure switch
+            {
+                "http" => new HttpRequestException("private-destination-detail", null, HttpStatusCode.ServiceUnavailable),
+                "auth" => new UnauthorizedAccessException("private-destination-detail"),
+                "input" => new ArgumentException("private-destination-detail"),
+                "unexpected" => new NullReferenceException("private-destination-detail"),
+                _ => new JsonException("private-destination-detail")
+            };
             return Task.FromResult(new PurchasedAppResult(executionId, appId, groupId, action, "completed", "confirmed", "Records read."));
         }
         public Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct) => throw new NotSupportedException();

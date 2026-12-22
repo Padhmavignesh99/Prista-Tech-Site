@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
+using API.Presentation.Mcp;
 
 namespace API.Controllers;
 
@@ -27,13 +27,13 @@ public class AuthController(
     IUserEmailService userEmailService,
     IOptions<GoogleAuthOptions> googleAuthOptions,
     IOptions<JwtOptions> jwtOptions,
-    IHttpClientFactory httpClientFactory,
     IAntiforgery antiforgery,
     IWebHostEnvironment environment) : ControllerBase
 {
     private readonly GoogleAuthOptions _googleAuth = googleAuthOptions.Value;
     private string? _pendingRefreshToken;
-    private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
+    private SecondFactor Factors => HttpContext.RequestServices.GetRequiredService<SecondFactor>();
+    private Uri Storefront => PurchasedAppOptions.Origin(HttpContext.RequestServices.GetRequiredService<IOptions<PurchasedAppOptions>>().Value.FrontendOrigin);
     private const string RegisterTenantTypeUserCode = "USER";
     private const string AccountBlockedFallbackReason = "Account blocked by PristaTech admin.";
     private const string AccountBlockedContactMessage = "Please contact the PristaTech admin.";
@@ -58,7 +58,7 @@ public class AuthController(
             return BadRequest(new { message = "Email and alternate email id cannot be the same." });
         }
         var existingUser = await dbContext.TenantUsers
-            .OrderBy(u => u.UserId)
+            .OrderBy(u => u.DeletedAtUtc != null).ThenBy(u => u.UserId)
             .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
         if (existingUser is not null && existingUser.DeletedAtUtc == null)
         {
@@ -76,6 +76,33 @@ public class AuthController(
 
         if (existingUser is not null)
         {
+            // Require ownership of the original mailbox before restoring any account history.
+            if (string.IsNullOrEmpty(request.RecoveryChallenge))
+            {
+                var recovery = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+                dbContext.UserTwoFactorCodes.Add(new UserTwoFactorCode
+                {
+                    UserId = existingUser.UserId, Method = "restore",
+                    ChallengeToken = SecondFactor.Digest("restore", recovery), Code = SecondFactor.Verifier(recovery, code),
+                    CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10)
+                });
+                await dbContext.SaveChangesAsync();
+                userEmailService.QueueTwoFactorCodeEmail(normalizedEmail, code, existingUser.DisplayName);
+                return Accepted(new AuthResponse("", normalizedEmail, "", [], null, true, recovery, "email"));
+            }
+            var digest = SecondFactor.Digest("restore", request.RecoveryChallenge);
+            var proof = await dbContext.UserTwoFactorCodes.SingleOrDefaultAsync(c => c.UserId == existingUser.UserId &&
+                c.Method == "restore" && c.ChallengeToken == digest && !c.IsUsed);
+            if (proof is null || proof.ExpiresAtUtc <= DateTime.UtcNow)
+                return BadRequest("The recovery code expired. Start registration again.");
+            if (!SecondFactor.Matches(proof, request.RecoveryChallenge, request.RecoveryCode ?? ""))
+            {
+                SecondFactor.Fail(proof);
+                await dbContext.SaveChangesAsync();
+                return BadRequest("The recovery code is invalid.");
+            }
+            proof.IsUsed = true;
             existingUser.FirstName = ExtractFirstName(request.FullName);
             existingUser.LastName = ExtractLastName(request.FullName);
             existingUser.DisplayName = request.FullName.Trim();
@@ -119,12 +146,12 @@ public class AuthController(
             DisplayName = request.FullName.Trim(),
             UserName = normalizedEmail,
             AlternateEmailId = normalizedAlternateEmail,
-            EmployeeId = employeeId,
+            EmployeeId = null,
             Password = PasswordSecurity.Hash(request.Password),
             Photo = registerPhotoBytes,
             IsAdmin = false,
             IsActive = true,
-            IsEmailVerified = true,
+            IsEmailVerified = false,
             CreatedOn = DateTime.UtcNow
         };
 
@@ -145,7 +172,7 @@ public class AuthController(
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var matchingUsers = await dbContext.TenantUsers
-            .Where(u => u.UserName == normalizedEmail)
+            .Where(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null)
             .OrderBy(u => u.UserId)
             .ToListAsync();
         if (matchingUsers.Count == 0)
@@ -218,17 +245,12 @@ public class AuthController(
             await dbContext.SaveChangesAsync();
         }
 
-        if (ShouldForceStandardUser(normalizedEmail) && user.IsAdmin)
+        var roles = ResolveRoles(user);
+        if (RequiredFactor(user) is { } method)
         {
-            user.IsAdmin = false;
-            await dbContext.SaveChangesAsync();
-        }
-
-        var roles = ResolveRoles(user, normalizedEmail);
-        if (user.TwoFactorEnabled && !string.IsNullOrWhiteSpace(user.TwoFactorMethod))
-        {
-            var challengeToken = await CreateTwoFactorChallengeAsync(user, user.TwoFactorMethod!, normalizedEmail);
-            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, user.TwoFactorMethod));
+            if (method.Length == 0) return Unauthorized("Account verification is unavailable.");
+            var challengeToken = await CreateTwoFactorChallengeAsync(user, method, normalizedEmail);
+            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), true, challengeToken, method));
         }
 
         var sessionId = await StampSuccessfulLoginAsync(user, "Password", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
@@ -237,6 +259,7 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("qr/start")]
     public async Task<IActionResult> StartQrLogin(StartQrLoginRequest request)
     {
@@ -325,7 +348,14 @@ public class AuthController(
             return Conflict(new { message = "This QR sign-in was already used." });
         }
 
-        var roles = ResolveRoles(user, normalizedEmail);
+        var roles = ResolveRoles(user);
+        if (RequiredFactor(user) is { } method)
+        {
+            if (method.Length == 0) return Unauthorized("Account verification is unavailable.");
+            var proof = await CreateTwoFactorChallengeAsync(user, method, normalizedEmail);
+            return Ok(new { status = "approved", auth = new AuthResponse(string.Empty, normalizedEmail,
+                user.DisplayName, roles, null, true, proof, method) });
+        }
         var sessionId = await StampSuccessfulLoginAsync(user, "QrCode", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var token = tokenService.CreateToken(user, roles, sessionId);
         var qrAuth = PrepareBrowserSession(new AuthResponse(token, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
@@ -344,13 +374,13 @@ public class AuthController(
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await dbContext.TenantUsers
             .OrderBy(u => u.UserId)
-            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
+            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null);
         if (user is null)
         {
             return Ok(new { message = "If an account exists, a reset link has been sent." });
         }
 
-        var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var rawToken = ToBase64Url(RandomNumberGenerator.GetBytes(32));
         dbContext.PasswordResets.Add(new PasswordReset
         {
             UserId = user.UserId,
@@ -360,9 +390,8 @@ public class AuthController(
         });
         await dbContext.SaveChangesAsync();
 
-        var origin = Request.Headers["Origin"].FirstOrDefault();
-        var baseUrl = string.IsNullOrWhiteSpace(origin) ? $"{Request.Scheme}://{Request.Host}" : origin;
-        var resetLink = $"{baseUrl.TrimEnd('/')}/reset-password?email={Uri.EscapeDataString(normalizedEmail)}&token={Uri.EscapeDataString(rawToken)}";
+        var baseUrl = Storefront.GetLeftPart(UriPartial.Authority);
+        var resetLink = $"{baseUrl.TrimEnd('/')}/reset-password#email={Uri.EscapeDataString(normalizedEmail)}&token={Uri.EscapeDataString(rawToken)}";
         userEmailService.QueuePasswordResetEmail(normalizedEmail, resetLink, user.DisplayName);
 
         return Ok(new { message = "If an account exists, a reset link has been sent." });
@@ -376,7 +405,7 @@ public class AuthController(
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
         var user = await dbContext.TenantUsers
             .OrderBy(u => u.UserId)
-            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
+            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail && u.DeletedAtUtc == null);
         if (user is null) return BadRequest("Invalid token or email.");
 
         var tokenHash = HashOpaqueToken(request.Token);
@@ -389,8 +418,14 @@ public class AuthController(
             return BadRequest("Invalid token or email.");
         }
 
+        await dbContext.AuthQrLoginChallenges.Where(x => x.ApprovedByUserId == user.UserId && x.ClaimedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ClaimedAtUtc, DateTime.UtcNow));
         user.Password = PasswordSecurity.Hash(request.NewPassword);
         reset.IsUsed = true;
+        await dbContext.UserTwoFactorCodes.Where(x => x.UserId == user.UserId && !x.IsUsed)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsUsed, true));
+        await dbContext.PasswordResets.Where(x => x.UserId == user.UserId && !x.IsUsed && x.PasswordResetId != reset.PasswordResetId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsUsed, true));
         var sessions = await dbContext.LoginActivities.Where(x => x.UserId == user.UserId && !x.IsRevoked).ToListAsync();
         foreach (var session in sessions)
         {
@@ -442,7 +477,7 @@ public class AuthController(
             userId,
             email = normalizedEmail,
             fullName = user.DisplayName,
-            roles = ResolveRoles(user, normalizedEmail),
+            roles = ResolveRoles(user),
             isBlocked = false
         });
     }
@@ -513,7 +548,12 @@ public class AuthController(
     public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest? request)
     {
         var rawToken = request?.RefreshToken;
-        if (string.IsNullOrWhiteSpace(rawToken)) Request.Cookies.TryGetValue("prista_refresh", out rawToken);
+        if (string.IsNullOrWhiteSpace(rawToken) && Request.Cookies.TryGetValue("prista_refresh", out rawToken))
+        {
+            // A cookie must never be exchanged for readable native credentials.
+            if (Request.Headers.ContainsKey("X-Prista-Client") || Request.Headers["X-Prista-Refresh"] != "1")
+                return StatusCode(StatusCodes.Status403Forbidden);
+        }
         if (string.IsNullOrWhiteSpace(rawToken)) return Unauthorized("Refresh token is required.");
 
         var tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
@@ -536,7 +576,9 @@ public class AuthController(
             return Unauthorized("This session has been revoked.");
         }
 
-        if (stored.ExpiresAtUtc <= now || stored.Session.IsRevoked || stored.User.IsActive != true || stored.User.IsBlocked || stored.User.DeletedAtUtc != null)
+        if ((stored.User.IsAdmin && RequireAdminProof && (stored.Session.LoginMethod != "TwoFactor" ||
+             !SecondFactor.HasAuthenticator(stored.User.TwoFactorEnabled, stored.User.TwoFactorMethod))) ||
+            stored.Session.UserId != stored.UserId || stored.ExpiresAtUtc <= now || stored.Session.IsRevoked || stored.User.IsActive != true || stored.User.IsBlocked || stored.User.DeletedAtUtc != null)
         {
             stored.RevokedAtUtc = now;
             stored.RevokedReason = "ExpiredOrInactive";
@@ -552,12 +594,13 @@ public class AuthController(
         stored.Session.LastSeenAtUtc = now;
         await dbContext.SaveChangesAsync();
 
-        var roles = ResolveRoles(stored.User, stored.User.UserName.Trim().ToLowerInvariant());
+        var roles = ResolveRoles(stored.User);
         var accessToken = tokenService.CreateToken(stored.User, roles, stored.SessionId);
         return AuthSuccess(new AuthResponse(accessToken, stored.User.UserName, stored.User.DisplayName, roles, ToImageDataUrl(stored.User.Photo), false, null, null, stored.UserId, rawReplacement));
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("google")]
     public async Task<IActionResult> GoogleLogin(GoogleAuthRequest request)
     {
@@ -634,17 +677,12 @@ public class AuthController(
             return Unauthorized("Your account is inactive. Contact admin.");
         }
 
-        if (ShouldForceStandardUser(normalizedEmail) && user.IsAdmin)
+        var roles = ResolveRoles(user);
+        if (RequiredFactor(user) is { } method)
         {
-            user.IsAdmin = false;
-            await dbContext.SaveChangesAsync();
-        }
-
-        var roles = ResolveRoles(user, normalizedEmail);
-        if (user.TwoFactorEnabled && !string.IsNullOrWhiteSpace(user.TwoFactorMethod))
-        {
-            var challengeToken = await CreateTwoFactorChallengeAsync(user, user.TwoFactorMethod!, normalizedEmail);
-            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, user.TwoFactorMethod));
+            if (method.Length == 0) return Unauthorized("Account verification is unavailable.");
+            var challengeToken = await CreateTwoFactorChallengeAsync(user, method, normalizedEmail);
+            return AuthSuccess(new AuthResponse(string.Empty, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo) ?? tokenInfo.Picture, true, challengeToken, method));
         }
 
         var sessionId = await StampSuccessfulLoginAsync(user, "Google", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
@@ -653,6 +691,7 @@ public class AuthController(
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("twofactor/verify")]
     public async Task<IActionResult> VerifyTwoFactor(TwoFactorVerifyRequest request)
     {
@@ -663,15 +702,19 @@ public class AuthController(
             return BadRequest("Code is required.");
         }
 
+        var digest = SecondFactor.Digest("login", token);
         var challenge = await dbContext.UserTwoFactorCodes
-            .FirstOrDefaultAsync(x => x.ChallengeToken == token && !x.IsUsed);
+            .FirstOrDefaultAsync(x => x.ChallengeToken == digest && !x.IsUsed);
         if (challenge is null || challenge.ExpiresAtUtc <= DateTime.UtcNow)
         {
             return Unauthorized("Two-factor session expired. Please login again.");
         }
 
         var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == challenge.UserId);
-        if (user is null)
+        var enrollment = challenge.Method == "admin_setup";
+        if (user is null || user.DeletedAtUtc != null ||
+            (enrollment ? !user.IsAdmin || !RequireAdminProof || RequiredFactor(user) != "email"
+                        : RequiredFactor(user) != challenge.Method))
         {
             return Unauthorized("User is inactive.");
         }
@@ -691,31 +734,57 @@ public class AuthController(
 
         var method = (challenge.Method ?? string.Empty).Trim().ToLowerInvariant();
         var isValid = false;
-        if (method == "email")
+        if (enrollment)
         {
-            isValid = string.Equals((challenge.Code ?? string.Empty).Trim(), code, StringComparison.Ordinal);
+            isValid = await Factors.EnrollAdminAsync(dbContext, user, token, code);
+        }
+        else if (method == "email")
+        {
+            isValid = SecondFactor.Matches(challenge, token, code);
         }
         else if (method is "google_authenticator" or "third_party_app")
         {
-            isValid = TotpUtility.ValidateCode(user.TwoFactorSecret ?? string.Empty, code);
+            isValid = await Factors.VerifyAuthenticatorAsync(dbContext, user, code);
         }
 
         if (!isValid)
         {
+            SecondFactor.Fail(challenge);
+            AddSecurityAudit("SecondFactorRejected", user.UserId, user.TenantId, "Failed", "InvalidCode");
+            await dbContext.SaveChangesAsync();
             return Unauthorized("Invalid two-factor code.");
         }
 
         challenge.IsUsed = true;
-        await dbContext.SaveChangesAsync();
+        if (user.IsAdmin && RequireAdminProof && method == "email")
+        {
+            if (string.IsNullOrWhiteSpace(user.UserName)) return Unauthorized("Account verification is unavailable.");
+            // Mailbox ownership permits initial setup only. No login session or refresh token exists yet.
+            var key = TotpUtility.GenerateBase32Secret();
+            var proof = Factors.CreateAdminSetup(user.UserId, key);
+            var now = DateTime.UtcNow;
+            dbContext.UserTwoFactorCodes.Add(new UserTwoFactorCode
+            {
+                UserId = user.UserId, Method = "admin_setup", Code = "0",
+                ChallengeToken = SecondFactor.Digest("login", proof), CreatedAtUtc = now, ExpiresAtUtc = now.AddMinutes(10)
+            });
+            await dbContext.SaveChangesAsync();
+            var uri = TotpUtility.BuildOtpAuthUri("PristaTech", user.UserName, key);
+            return AuthSuccess(new AuthResponse(string.Empty, user.UserName, user.DisplayName, [], null, true, proof,
+                "admin_setup", SetupQrCodeDataUrl: TotpUtility.BuildQrCodeDataUrl(uri), SetupManualKey: key));
+        }
+        if (enrollment) await FactorChanges.SaveAsync(dbContext, HttpContext, user, 0);
+        else await dbContext.SaveChangesAsync();
 
         var normalizedEmail = (user.UserName ?? string.Empty).Trim().ToLowerInvariant();
-        var roles = ResolveRoles(user, normalizedEmail);
+        var roles = ResolveRoles(user);
         var sessionId = await StampSuccessfulLoginAsync(user, "TwoFactor", request.DeviceName, request.Latitude, request.Longitude, request.LocationAccuracyMeters, request.TimeZone);
         var accessToken = tokenService.CreateToken(user, roles, sessionId);
         return AuthSuccess(new AuthResponse(accessToken, normalizedEmail, user.DisplayName, roles, ToImageDataUrl(user.Photo), false, null, null));
     }
 
     [Authorize]
+    [EnableRateLimiting("authentication")]
     [HttpGet("generate-2fa")]
     public async Task<IActionResult> Generate2FA([FromQuery] string? email)
     {
@@ -726,15 +795,17 @@ public class AuthController(
             return BadRequest("Email is required.");
         }
 
-        var user = await dbContext.TenantUsers
-            .OrderBy(u => u.UserId)
-            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var owner)) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == owner && u.UserName == normalizedEmail);
         if (user is null)
         {
             return NotFound("User not found.");
         }
 
+        if (!long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
+        if (user.TwoFactorEnabled) return BadRequest("Verify and remove the active factor first.");
         var secretKey = TotpUtility.GenerateBase32Secret();
+        await SecondFactor.IssueEnrollment(dbContext, owner, session, secretKey);
         var issuer = "MySoftware";
         var otpUri = TotpUtility.BuildOtpAuthUri(issuer, normalizedEmail, secretKey);
         var qrCodeDataUrl = TotpUtility.BuildQrCodeDataUrl(otpUri, pixelsPerModule: 20);
@@ -751,6 +822,7 @@ public class AuthController(
     }
 
     [Authorize]
+    [EnableRateLimiting("authentication")]
     [HttpPost("verify-2fa")]
     public async Task<IActionResult> Verify2FA([FromBody] VerifyOtpDto dto)
     {
@@ -762,23 +834,21 @@ public class AuthController(
 
         var secretKey = (dto.SecretKey ?? string.Empty).Trim();
         var code = (dto.Code ?? string.Empty).Trim();
-        if (!TotpUtility.ValidateCode(secretKey, code))
-        {
-            return BadRequest("Invalid Code");
-        }
-
-        var user = await dbContext.TenantUsers
-            .OrderBy(u => u.UserId)
-            .FirstOrDefaultAsync(u => u.UserName == normalizedEmail);
+        if (!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var owner) ||
+            !long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
+        var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == owner && u.UserName == normalizedEmail);
         if (user is null)
         {
             return NotFound("User not found.");
         }
 
+        if (user.TwoFactorEnabled) return BadRequest("Verify and remove the active factor first.");
+        if (!await SecondFactor.ConfirmEnrollment(dbContext, owner, session, secretKey, code))
+            return BadRequest("Invalid or expired setup code.");
         user.TwoFactorEnabled = true;
         user.TwoFactorMethod = "google_authenticator";
-        user.TwoFactorSecret = secretKey;
-        await dbContext.SaveChangesAsync();
+        user.TwoFactorSecret = Factors.Protect(user.UserId, secretKey);
+        await FactorChanges.SaveAsync(dbContext, HttpContext, user, session);
 
         return Ok(new { message = "2FA Verified" });
     }
@@ -796,23 +866,12 @@ public class AuthController(
         if (string.IsNullOrWhiteSpace(idToken)) return null;
         try
         {
-            var client = httpClientFactory.CreateClient();
-            var url = $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(idToken)}";
-            using var response = await client.GetAsync(url);
-            if (!response.IsSuccessStatusCode) return null;
-            var payload = await response.Content.ReadAsStringAsync();
-            using var json = JsonDocument.Parse(payload);
-            var root = json.RootElement;
-            var emailVerifiedRaw = root.TryGetProperty("email_verified", out var emailVerifiedElement) ? emailVerifiedElement.GetString() : "false";
-            return new GoogleTokenInfo(
-                root.TryGetProperty("aud", out var audElement) ? audElement.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("sub", out var subElement) ? subElement.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("email", out var emailElement) ? emailElement.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? string.Empty : string.Empty,
-                root.TryGetProperty("picture", out var pictureElement) ? pictureElement.GetString() : null,
-                string.Equals(emailVerifiedRaw, "true", StringComparison.OrdinalIgnoreCase));
+            var identity = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(idToken,
+                new Google.Apis.Auth.GoogleJsonWebSignature.ValidationSettings { Audience = [_googleAuth.ClientId] });
+            return new GoogleTokenInfo(identity.Audience?.ToString() ?? "", identity.Subject, identity.Email,
+                identity.Name ?? "", identity.Picture, identity.EmailVerified);
         }
-        catch { return null; }
+        catch (Google.Apis.Auth.InvalidJwtException) { return null; }
     }
 
     private static string ExtractFirstName(string? fullName)
@@ -888,7 +947,7 @@ public class AuthController(
             Dbserver = "localhost",
             Dbname = "ECOM",
             Dbusername = "sa",
-            Dbpassword = PasswordSecurity.Hash("change-me"),
+            Dbpassword = PasswordSecurity.Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
             IsActive = true,
             Name = displayName,
             Slug = slug,
@@ -953,6 +1012,21 @@ public class AuthController(
 
     private sealed record GoogleTokenInfo(string Audience, string Subject, string Email, string Name, string? Picture, bool EmailVerified);
 
+    private bool RequireAdminProof => SecondFactor.RequireAdminProof(environment,
+        HttpContext.RequestServices.GetRequiredService<IConfiguration>());
+
+    // Missing or inconsistent enrollment data must never fall back to password-only access.
+    private string? RequiredFactor(TenantUser user)
+    {
+        if (user.IsAdmin && RequireAdminProof && !user.IsEmailVerified &&
+            !SecondFactor.HasAuthenticator(user.TwoFactorEnabled, user.TwoFactorMethod)) return string.Empty;
+        if (user.TwoFactorEnabled)
+            return user.TwoFactorMethod is "email" or "google_authenticator" or "third_party_app"
+                ? user.TwoFactorMethod : string.Empty;
+        if (user.IsAdmin && RequireAdminProof) return user.IsEmailVerified ? "email" : string.Empty;
+        return null;
+    }
+
     private async Task<string> CreateTwoFactorChallengeAsync(TenantUser user, string method, string normalizedEmail)
     {
         var normalizedMethod = method.Trim().ToLowerInvariant();
@@ -967,9 +1041,9 @@ public class AuthController(
         dbContext.UserTwoFactorCodes.Add(new UserTwoFactorCode
         {
             UserId = user.UserId,
-            ChallengeToken = challengeToken,
+            ChallengeToken = SecondFactor.Digest("login", challengeToken),
             Method = normalizedMethod,
-            Code = code,
+            Code = SecondFactor.Verifier(challengeToken, code),
             ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
             IsUsed = false,
             CreatedAtUtc = DateTime.UtcNow
@@ -1013,6 +1087,8 @@ public class AuthController(
     {
         baseUrl = string.Empty;
         if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var requested)) return false;
+        if (requested.GetLeftPart(UriPartial.Authority) != Storefront.GetLeftPart(UriPartial.Authority) ||
+            requested.UserInfo.Length != 0 || requested.AbsolutePath != "/" || requested.Query.Length != 0 || requested.Fragment.Length != 0) return false;
         var isLocal = requested.IsLoopback || string.Equals(requested.Host, "localhost", StringComparison.OrdinalIgnoreCase);
         if (!string.Equals(requested.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !isLocal) return false;
 
@@ -1283,12 +1359,9 @@ public class AuthController(
         {
             UserId = user?.UserId,
             TenantId = user?.TenantId,
-            LoginIdentifier = NormalizeOptional(identifier?.Trim().ToLowerInvariant(), 256),
             LoginStatus = status,
             FailureReasonCode = NormalizeOptional(failureReason, 50),
             LoginMethod = NormalizeOptional(method, 40) ?? "Unknown",
-            IpAddress = ResolveClientIpAddress(),
-            UserAgent = userAgent,
             BrowserName = browser,
             OperatingSystem = operatingSystem,
             DeviceType = deviceType,
@@ -1309,8 +1382,6 @@ public class AuthController(
             FailureReasonCode = reason,
             ResourceType = resourceType,
             ResourceId = resourceId,
-            IpAddress = ResolveClientIpAddress(),
-            UserAgent = NormalizeOptional(Request.Headers.UserAgent.ToString(), 1000),
             RequestId = NormalizeOptional(HttpContext.TraceIdentifier, 100),
             OccurredAtUtc = DateTime.UtcNow,
             RetentionUntilUtc = DateTime.UtcNow.AddDays(180)
@@ -1363,15 +1434,9 @@ public class AuthController(
         return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
-    private static bool ShouldForceStandardUser(string email) =>
-        string.Equals(email.Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
 
-    private static string[] ResolveRoles(TenantUser user, string normalizedEmail)
+    private static string[] ResolveRoles(TenantUser user)
     {
-        if (ShouldForceStandardUser(normalizedEmail))
-        {
-            return ["User"];
-        }
         return [user.IsAdmin ? "Admin" : "User"];
     }
 }

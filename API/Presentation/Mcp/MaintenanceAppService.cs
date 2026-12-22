@@ -18,7 +18,7 @@ public sealed record MaintenanceAccountReceipt(Guid ExecutionId, string State, s
 
 public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementService entitlements,
     IOptions<PurchasedAppOptions> options, IConfiguration configuration, IHttpContextAccessor accessor, IHttpClientFactory clients,
-    IEnumerable<IPurchasedAppConnector> adapters, SoftwareSsoService sso)
+    IEnumerable<IPurchasedAppConnector> adapters, SoftwareSsoService sso, ExecutionReceiptProtection receipts)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private (long UserId, long SessionId) Caller()
@@ -52,7 +52,7 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
     {
         var caller = Caller();
         if (!await ActiveSession(caller.UserId, caller.SessionId, ct)) throw new UnauthorizedAccessException("Sign in again to connect the app.");
-        return await entitlements.Resolve(caller.UserId, appId, groupId, ct)
+        return await entitlements.Resolve(caller.UserId, appId, groupId, ct, allowGroupFallback: false)
             ?? throw new UnauthorizedAccessException("An active purchased or assigned license is required in this account context.");
     }
     private Task<SoftwareAppConnection> Connection(SoftwareEntitlement access, CancellationToken ct) => sso.Connection(access, ct);
@@ -147,20 +147,20 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
                 dispatched ? "Account setup has no confirmed outcome. Retrieve this execution; do not automatically repeat the write." : "No account request was dispatched.");
         }
         row.Status = result.Status;
-        row.ResultJson = JsonSerializer.Serialize(result, Json);
+        row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(result, Json));
         row.CompletedAtUtc = DateTime.UtcNow;
         connection.UpdatedAtUtc = DateTime.UtcNow;
         using var persist = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await db.SaveChangesAsync(persist.Token);
         return result;
     }
-    private static PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId)
+    private PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId)
     {
         var legacyEmptyInput = row.ActionName.EndsWith(":ensure_account", StringComparison.Ordinal) &&
             row.InputHash == Hash(row.ActionName) && hash == Hash(row.ActionName + "\n{}");
         if (row.InputHash != hash && !legacyEmptyInput) throw new ArgumentException("This execution ID belongs to a different app action, input or context.");
         return row.Status == "running" ? new(row.ExecutionId, appId, groupId, "ensure_account", "indeterminate", "execution_reserved",
-            "This execution is already reserved. It will not be dispatched again; inspect its result.") : JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, Json)!;
+            "This execution is already reserved. It will not be dispatched again; inspect its result.") : JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(row), Json)!;
     }
     public async Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct)
     {
@@ -172,7 +172,7 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
         var appId = int.Parse(parts[1]);
         var groupId = parts[2] == "group" ? (int?)int.Parse(parts[4]) : null;
         var currentAccess = await RequireEntitlement(appId, groupId, ct);
-        if (currentAccess.TenantId != row.TenantId) throw new UnauthorizedAccessException("This execution belongs to a different tenant context.");
+        if (currentAccess.TenantId != row.TenantId || row.ActionName != $"purchased:{appId}:{currentAccess.ContextKey}:{parts[^1]}") throw new UnauthorizedAccessException("This execution belongs to a different tenant context.");
         var result = Replay(row, row.InputHash, appId, groupId);
         if (result.Status is not ("running" or "indeterminate" or "requires_user_action")) return result;
         var connector = Connector(appId);
@@ -198,7 +198,7 @@ public sealed class MaintenanceAppService(AppDbContext db, SoftwareEntitlementSe
             }
             else return result;
             var tracked = await db.ApplicationActionExecutions.SingleAsync(x => x.TenantId == row.TenantId && x.UserId == row.UserId && x.ExecutionId == executionId, ct);
-            tracked.Status = result.Status; tracked.ResultJson = JsonSerializer.Serialize(result, Json); tracked.CompletedAtUtc = DateTime.UtcNow;
+            tracked.Status = result.Status; tracked.ResultJson = receipts.Seal(tracked, JsonSerializer.Serialize(result, Json)); tracked.CompletedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException) { }

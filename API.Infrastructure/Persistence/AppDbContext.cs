@@ -899,9 +899,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(x => x.DeleteConfirm).HasDefaultValue(false);
             entity.Property(x => x.DeactivationReason).HasMaxLength(120);
             entity.Property(x => x.IsEmailVerified).HasDefaultValue(false);
-            entity.Property(x => x.TwoFactorEnabled).HasDefaultValue(false);
+            entity.Property(x => x.TwoFactorEnabled).HasDefaultValue(false).IsConcurrencyToken();
             entity.Property(x => x.TwoFactorMethod).HasMaxLength(32);
-            entity.Property(x => x.TwoFactorSecret).HasMaxLength(128);
+            entity.Property(x => x.TwoFactorSecret).HasMaxLength(512).IsConcurrencyToken();
+            entity.Property(x => x.DeletedAtUtc).IsConcurrencyToken();
             entity.Property(x => x.CreatedOn).HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(x => new { x.TenantId, x.UserName }).IsUnique();
             entity.HasIndex(x => x.EmployeeId);
@@ -936,13 +937,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     FirstName = "Prista",
                     LastName = "Admin",
                     DisplayName = "Prista Admin",
-                    UserName = "admin@pristatech.com",
-                    Password = "AQAAAAIAAYagAAAAENTQdzfDD01yAcWMuaBAC57WUkvCfmGhGUwOlwO5GUNcVvYjDAvfGd8PLuN3w+FcwA==",
+                    UserName = "reserved-1@example.invalid",
+                    Password = null,
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,
-                    IsAdmin = true,
-                    IsActive = true,
+                    IsAdmin = false,
+                    IsActive = false,
                     IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
@@ -954,13 +955,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     FirstName = "Prista",
                     LastName = "Admin Two",
                     DisplayName = "Prista Admin Two",
-                    UserName = "admin2@pristatech.com",
-                    Password = "AQAAAAIAAYagAAAAEK8TwY8HfCPZwnwiiOkWtcrGIn/lxk5iTx6IWnXHrCvr2DFqUZQV7nNzFYgJ8+0cmw==",
+                    UserName = "reserved-2@example.invalid",
+                    Password = null,
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,
-                    IsAdmin = true,
-                    IsActive = true,
+                    IsAdmin = false,
+                    IsActive = false,
                     IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
@@ -972,13 +973,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                     FirstName = "Prista",
                     LastName = "Admin Three",
                     DisplayName = "Prista Admin Three",
-                    UserName = "admin3@pristatech.com",
-                    Password = "AQAAAAIAAYagAAAAEKHcBp5p61Ml4rFSlmsX6hPONgDUJdEOxlMrkIQflVv9Xdp9UNcu8a96DKgD5jwYsw==",
+                    UserName = "reserved-3@example.invalid",
+                    Password = null,
                     Phone = null,
                     CountryId = null,
                     TimeZoneId = null,
-                    IsAdmin = true,
-                    IsActive = true,
+                    IsAdmin = false,
+                    IsActive = false,
                     IsBlocked = false,
                     IsEmailVerified = true,
                     CreatedOn = DateTime.UnixEpoch
@@ -1298,12 +1299,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<UserRefreshToken>(entity =>
         {
             entity.HasKey(x => x.UserRefreshTokenId);
+            entity.Property(x => x.UsedAtUtc).IsConcurrencyToken();
+            entity.Property(x => x.RevokedAtUtc).IsConcurrencyToken();
             entity.Property(x => x.TokenHash).HasMaxLength(32).IsRequired();
             entity.Property(x => x.RevokedReason).HasMaxLength(80);
             entity.HasIndex(x => x.TokenHash).IsUnique();
             entity.HasIndex(x => new { x.UserId, x.ExpiresAtUtc });
             entity.HasIndex(x => new { x.FamilyId, x.RevokedAtUtc });
-            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
             entity.HasOne(x => x.Session).WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -1334,6 +1337,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<PasswordReset>(entity =>
         {
             entity.HasKey(x => x.PasswordResetId);
+            entity.Property(x => x.IsUsed).IsConcurrencyToken();
             entity.Property(x => x.Token).HasMaxLength(500).IsRequired();
             entity.Property(x => x.ExpiresAtUtc).IsRequired();
             entity.Property(x => x.IsUsed).HasDefaultValue(false);
@@ -1361,6 +1365,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<UserTwoFactorCode>(entity =>
         {
             entity.HasKey(x => x.UserTwoFactorCodeId);
+            entity.Property(x => x.IsUsed).IsConcurrencyToken();
+            entity.Property(x => x.Code).IsConcurrencyToken();
             entity.Property(x => x.ChallengeToken).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Method).HasMaxLength(32).IsRequired();
             entity.Property(x => x.Code).HasMaxLength(12);

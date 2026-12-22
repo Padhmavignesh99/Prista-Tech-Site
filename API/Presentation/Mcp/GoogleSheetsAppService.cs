@@ -17,7 +17,7 @@ namespace API.Presentation.Mcp;
 /// <summary>User-authorized Sheets actions. Endpoints and identity never come from model input.</summary>
 public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementService entitlements,
     IHttpContextAccessor accessor, IOptions<GoogleSheetsOptions> options, IOptions<PurchasedAppOptions> purchasedOptions,
-    IDataProtectionProvider protection, IHttpClientFactory clients)
+    IDataProtectionProvider protection, IHttpClientFactory clients, ExecutionReceiptProtection receipts)
 {
     public static readonly string[] Actions = ["find_spreadsheets", "read_sheet", "append_rows"];
     private const string Scopes = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly";
@@ -46,7 +46,7 @@ public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementS
         if (!await db.LoginActivities.AnyAsync(x => x.LoginActivityId == caller.Session && x.UserId == caller.User && !x.IsRevoked, ct))
             throw new UnauthorizedAccessException("Sign in again to connect your app.");
         if (!await Handles(appId, ct)) throw new ArgumentException("This is not a Google Sheets app.");
-        return await entitlements.Resolve(caller.User, appId, groupId, ct) ?? throw new UnauthorizedAccessException("An active license is required in this account context.");
+        return await entitlements.Resolve(caller.User, appId, groupId, ct, allowGroupFallback: false) ?? throw new UnauthorizedAccessException("An active license is required in this account context.");
     }
     private async Task<SoftwareAppConnection?> Connection(SoftwareEntitlement access, CancellationToken ct) =>
         await db.SoftwareAppConnections.SingleOrDefaultAsync(x => x.UserId == access.UserId && x.TenantId == access.TenantId &&
@@ -139,8 +139,8 @@ public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementS
         var name = $"sheets:{appId}:{access.ContextKey}:{action}";
         var hash = Hash(name + "\n" + Canonical(input));
         var old = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == access.TenantId && x.UserId == access.UserId && x.ExecutionId == executionId, ct);
-        if (old is not null) return Replay(old, hash, appId, groupId, action);
         var connection = await Connection(access, ct);
+        if (old is not null) return Visible(Replay(old, hash, appId, groupId, action), connection);
         if (!config.Configured) return new(executionId, appId, groupId, action, "failed", "configuration_error", "Google Sheets OAuth is not configured on the API.");
         if (connection?.State != "connected" || connection.ProtectedCredentials is null)
             return new(executionId, appId, groupId, action, "requires_user_action", "google_authorization_required", "Connect Google Sheets in My Apps, then run this task again.", ConnectUrl(appId, groupId));
@@ -150,7 +150,7 @@ public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementS
         var row = new ApplicationActionExecution { TenantId = access.TenantId, UserId = access.UserId, ExecutionId = executionId, ActionName = name, InputHash = hash, StartedAtUtc = DateTime.UtcNow };
         db.ApplicationActionExecutions.Add(row);
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException) { db.Entry(row).State = EntityState.Detached; return Replay(await db.ApplicationActionExecutions.AsNoTracking().SingleAsync(x => x.TenantId == access.TenantId && x.UserId == access.UserId && x.ExecutionId == executionId, ct), hash, appId, groupId, action); }
+        catch (DbUpdateException) { db.Entry(row).State = EntityState.Detached; return Visible(Replay(await db.ApplicationActionExecutions.AsNoTracking().SingleAsync(x => x.TenantId == access.TenantId && x.UserId == access.UserId && x.ExecutionId == executionId, ct), hash, appId, groupId, action), connection); }
         var dispatched = false;
         var appendAcknowledged = false;
         JsonObject? verificationReceipt = null;
@@ -217,11 +217,22 @@ public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementS
             result = new(executionId, appId, groupId, action, dispatched ? "indeterminate" : "failed", "no_confirmed_result", dispatched ?
                 "The append has no verified outcome. Inspect the sheet before another write. This execution will never dispatch again." : "Google Sheets could not return the requested data. No append was dispatched.", Result: verificationReceipt);
         }
-        row.Status = result.Status; row.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); row.CompletedAtUtc = DateTime.UtcNow;
+        row.Status = result.Status; row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(result, PurchasedAppService.Json)); row.CompletedAtUtc = DateTime.UtcNow;
         using var persist = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await db.SaveChangesAsync(persist.Token);
+        return Visible(result, connection);
+    }
+
+    private PurchasedAppResult Visible(PurchasedAppResult result, SoftwareAppConnection? connection)
+    {
+        // Expected rows are an internal verification aid. Never return them in chat or saved activity.
+        if (result.Status == "indeterminate")
+            return result with { Result = result.Result is null ? null : new { verified = false } };
+        if (result.Status == "completed" && (!config.Configured || connection?.State != "connected" || connection.ProtectedCredentials is null))
+            throw new UnauthorizedAccessException();
         return result;
     }
+
     public async Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct)
     {
         var caller = Caller();
@@ -230,36 +241,36 @@ public sealed class GoogleSheetsAppService(AppDbContext db, SoftwareEntitlementS
         if (parts.Length != 6 || parts[0] != "sheets") throw new ArgumentException("This is not a Google Sheets execution.");
         var appId = int.Parse(parts[1]); var groupId = parts[2] == "group" ? (int?)int.Parse(parts[4]) : null;
         var access = await Access(appId, groupId, ct);
-        if (access.TenantId != row.TenantId) throw new UnauthorizedAccessException();
+        if (access.TenantId != row.TenantId || row.ActionName != $"sheets:{appId}:{access.ContextKey}:{parts[^1]}") throw new UnauthorizedAccessException();
         var result = Replay(row, row.InputHash, appId, groupId, parts[^1]);
-        if (result.Status != "indeterminate" || parts[^1] != "append_rows" || result.Result is null) return result;
+        var connection = await Connection(access, ct);
+        if (result.Status != "indeterminate" || parts[^1] != "append_rows" || result.Result is null) return Visible(result, connection);
         // A confirmed append range can be verified again without ever sending another append.
         var receipt = JsonSerializer.SerializeToNode(result.Result) as JsonObject;
-        if (receipt?["spreadsheetId"] is not JsonValue idValue || receipt["updatedRange"] is not JsonValue rangeValue || receipt["expectedRows"] is not JsonArray expectedRows) return result;
-        var connection = await Connection(access, ct);
-        if (!config.Configured || connection?.State != "connected" || connection.ProtectedCredentials is null) return result;
+        if (receipt?["spreadsheetId"] is not JsonValue idValue || receipt["updatedRange"] is not JsonValue rangeValue || receipt["expectedRows"] is not JsonArray expectedRows) return Visible(result, connection);
+        if (!config.Configured || connection?.State != "connected" || connection.ProtectedCredentials is null) return Visible(result, connection);
         try
         {
             var token = await AccessToken(connection, ct);
             var id = idValue.GetValue<string>();
             var range = rangeValue.GetValue<string>();
             var verified = await Send(HttpMethod.Get, "https://sheets.googleapis.com/v4/spreadsheets/" + Uri.EscapeDataString(id) + "/values/" + Uri.EscapeDataString(range) + "?valueRenderOption=UNFORMATTED_VALUE", token, null, ct);
-            if (!RowsEqual(expectedRows, verified["values"])) return result;
+            if (!RowsEqual(expectedRows, verified["values"])) return Visible(result, connection);
             receipt.Remove("expectedRows"); receipt["verified"] = true;
             receipt["url"] = "https://docs.google.com/spreadsheets/d/" + Uri.EscapeDataString(id) + "/edit";
             result = new(executionId, appId, groupId, "append_rows", "completed", "confirmed", "Google Sheets verified the original appended rows without repeating the append.", Result: receipt);
             var tracked = await db.ApplicationActionExecutions.SingleAsync(x => x.UserId == caller.User && x.TenantId == access.TenantId && x.ExecutionId == executionId, ct);
-            tracked.Status = result.Status; tracked.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); tracked.CompletedAtUtc = DateTime.UtcNow;
+            tracked.Status = result.Status; tracked.ResultJson = receipts.Seal(tracked, JsonSerializer.Serialize(result, PurchasedAppService.Json)); tracked.CompletedAtUtc = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
         }
         catch (GoogleRequestException e) when (e.Status == HttpStatusCode.Unauthorized) { connection.State = "reauth_required"; await db.SaveChangesAsync(ct); }
         catch (Exception e) when (e is GoogleRequestException or HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException or ArgumentException) { }
-        return result;
+        return Visible(result, connection);
     }
-    private static PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId, string action)
+    private PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId, string action)
     {
         if (row.InputHash != hash) throw new ArgumentException("This UUID belongs to different input, app or context.");
-        return row.Status == "running" ? new(row.ExecutionId, appId, groupId, action, "indeterminate", "execution_reserved", "This execution is reserved and will not be dispatched again. Inspect the sheet before another write.") : JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, PurchasedAppService.Json)!;
+        return row.Status == "running" ? new(row.ExecutionId, appId, groupId, action, "indeterminate", "execution_reserved", "This execution is reserved and will not be dispatched again. Inspect the sheet before another write.") : JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(row), PurchasedAppService.Json)!;
     }
     private sealed class GoogleRequestException(HttpStatusCode status) : Exception { public HttpStatusCode Status => status; }
     private async Task<JsonNode> Send(HttpMethod method, string url, string token, object? body, CancellationToken ct)

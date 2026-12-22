@@ -11,6 +11,11 @@ function resolveApiBaseUrl(): string {
   const runtime = (globalThis as any).__APP_CONFIG__ as { apiBaseUrl?: string } | undefined;
   const runtimeUrl = normalize(runtime?.apiBaseUrl || '');
   if (runtimeUrl) {
+    const target = new URL(runtimeUrl, typeof window === 'undefined' ? 'http://localhost' : window.location.origin);
+    if (target.username || target.password || target.search || target.hash ||
+        (target.protocol !== 'https:' && !(target.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)))) {
+      throw new Error('An HTTPS API origin is required.');
+    }
     return runtimeUrl;
   }
 
@@ -35,21 +40,6 @@ function resolveApiBaseUrl(): string {
     return '/api';
   }
 
-  try {
-    const localOverride = normalize(typeof localStorage === 'undefined' ? '' : localStorage.getItem('apiBaseUrl') || '');
-    if (localOverride) {
-      return localOverride;
-    }
-  } catch {
-    // ignore
-  }
-
-  /*
-   * Default to same-origin `/api` so:
-   * - Dev server + proxy (Angular port 4200/4300/etc.) forwards to backend without CORS issues.
-   * - Deployed SPA served by the API or a reverse proxy keeps using the same origin.
-   * Custom domains or ports can still override via runtime config or localStorage.
-   */
   const portSegment = port ? `:${port}` : '';
   return `${protocol}//${host}${portSegment}/api`;
 }

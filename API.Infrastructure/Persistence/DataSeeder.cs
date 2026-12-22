@@ -1,4 +1,5 @@
 using API.Models;
+using Microsoft.Extensions.Configuration;
 using API.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,13 +18,6 @@ public static class DataSeeder
         (3, "BUSINESS", "Business")
     ];
 
-    private static readonly string[] AdminEmails =
-    [
-        "admin@pristatech.com",
-        "admin2@pristatech.com",
-        "admin3@pristatech.com"
-    ];
-    private const string AdminPassword = "Admin@12345";
     private static readonly string[] SoftwareProductCategoryTitles = ["Manufacturing", "Healthcare"];
 
     public static async Task SeedRolesAndAdminAsync(IServiceProvider serviceProvider)
@@ -86,80 +80,22 @@ public static class DataSeeder
             throw new InvalidOperationException("ADMIN tenant type was not created.");
         }
 
-        var normalizedPrimaryAdminEmail = AdminEmails[0].ToLowerInvariant();
-        var primaryTenant = await db.Tenants.FirstOrDefaultAsync(t =>
-            t.Email.ToLower() == normalizedPrimaryAdminEmail);
-        if (primaryTenant is null)
+        // Explicit, single-account bootstrap. A later seed must never promote, reset or unblock a user.
+        var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var email = configuration["BootstrapAdmin:Email"]?.Trim().ToLowerInvariant();
+        var password = configuration["BootstrapAdmin:Password"];
+        if (string.IsNullOrEmpty(email) && string.IsNullOrEmpty(password)) return;
+        if (email is null || !System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email ||
+            string.IsNullOrWhiteSpace(password) || password.Length < 16)
+            throw new InvalidOperationException("BootstrapAdmin requires an email and a unique password of at least 16 characters.");
+        if (await db.TenantUsers.AnyAsync(u => u.UserName == email)) return;
+        var bootstrapTenant = await db.Tenants.SingleAsync(t => t.Slug == "pristatech" && t.TenantTypeId == adminTenantType.TenantTypeId);
+        db.TenantUsers.Add(new TenantUser
         {
-            primaryTenant = new Tenant
-            {
-                TenantTypeId = adminTenantType.TenantTypeId,
-                TenantGuid = Guid.NewGuid(),
-                Organization = "PristaTech",
-                ContactName = "Prista Tech Admin",
-                Email = normalizedPrimaryAdminEmail,
-                CountryId = 1,
-                Dbserver = "localhost",
-                Dbname = "ECOM",
-                Dbusername = "sa",
-                Dbpassword = PasswordSecurity.Hash("change-me"),
-                IsActive = true,
-                Name = "PristaTech",
-                Slug = "pristatech",
-                CreatedAtUtc = DateTime.UtcNow
-            };
-            db.Tenants.Add(primaryTenant);
-            await db.SaveChangesAsync();
-        }
-        else if (primaryTenant.TenantTypeId != adminTenantType.TenantTypeId)
-        {
-            primaryTenant.TenantTypeId = adminTenantType.TenantTypeId;
-        }
-
-        for (var index = 0; index < AdminEmails.Length; index++)
-        {
-            var email = AdminEmails[index];
-            var adminUser = await db.TenantUsers.FirstOrDefaultAsync(u => u.TenantId == primaryTenant.TenantId && u.UserName == email);
-            var displayName = index switch
-            {
-                0 => "Prista Admin",
-                1 => "Prista Admin Two",
-                _ => "Prista Admin Three"
-            };
-            var lastName = index switch
-            {
-                0 => "Admin",
-                1 => "Admin Two",
-                _ => "Admin Three"
-            };
-
-            if (adminUser is null)
-            {
-                db.TenantUsers.Add(new TenantUser
-                {
-                    TenantId = primaryTenant.TenantId,
-                    FirstName = "Prista",
-                    LastName = lastName,
-                    DisplayName = displayName,
-                    UserName = email,
-                    AlternateEmailId = null,
-                    Password = PasswordSecurity.Hash(AdminPassword),
-                    IsAdmin = true,
-                    IsActive = true,
-                    IsEmailVerified = true,
-                    CreatedOn = DateTime.UtcNow
-                });
-            }
-            else
-            {
-                adminUser.IsAdmin = true;
-                adminUser.IsActive = true;
-                adminUser.IsEmailVerified = true;
-                adminUser.AlternateEmailId = null;
-                adminUser.Password = PasswordSecurity.Hash(AdminPassword);
-            }
-        }
-
+            TenantId = bootstrapTenant.TenantId, FirstName = "Prista", LastName = "Admin", DisplayName = "Prista Admin",
+            UserName = email, Password = PasswordSecurity.Hash(password), IsAdmin = true, IsActive = true,
+            IsEmailVerified = true, CreatedOn = DateTime.UtcNow
+        });
         await db.SaveChangesAsync();
     }
 

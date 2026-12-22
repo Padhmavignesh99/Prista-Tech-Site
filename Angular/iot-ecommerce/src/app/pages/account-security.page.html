@@ -55,7 +55,7 @@
               </div>
               <div class="secret desktop">
                 <div>
-                  <span>Secret:</span><code>{{ manualSecret() || 'PRIS-8942-TECH-991A' }}</code
+                  <span>Secret:</span><code>{{ manualSecret() || 'Loading…' }}</code
                   ><button (click)="copySecret()">Copy</button>
                 </div>
                 <p>Can't scan with your camera device?</p>
@@ -65,7 +65,7 @@
             <div class="manual mobile">
               <span
                 ><small>MANUAL SETUP KEY</small
-                ><code>{{ manualSecret() || 'PRIS-8942-TECH-991A' }}</code></span
+                ><code>{{ manualSecret() || 'Loading…' }}</code></span
               ><button (click)="copySecret()">
                 <span class="material-symbols-outlined">content_copy</span>Copy
               </button>
@@ -117,7 +117,18 @@
           <h2>Two-step authentication is enabled</h2>
           <p>Method: {{ friendlyMethod(currentStatus.twoFactorMethod) }}</p>
         </div>
-        <button (click)="disableTwoFactor()">Disable 2FA</button>
+        <form class="remove-factor" (ngSubmit)="disableTwoFactor()">
+          @if (currentStatus.twoFactorMethod === 'email') {
+            <button type="button" [disabled]="loading()" (click)="sendRemovalCode()">
+              Send code to {{ currentStatus.maskedEmail }}
+            </button>
+          }
+          <label for="removal-code">Enter the current six-digit code to disable two-step authentication.</label>
+          <input id="removal-code" name="removalCode" inputmode="numeric" autocomplete="one-time-code"
+            maxlength="6" pattern="[0-9]{6}" [(ngModel)]="verificationCode" required />
+          <small>This signs out your other devices.</small>
+          <button class="verify" type="submit" [disabled]="loading() || !canDisable()">Disable 2FA</button>
+        </form>
       </article>
     }
   }
@@ -126,8 +137,8 @@
       <div>
         <h2>
           <span class="desktop">Devices and sessions</span
-          ><span class="mobile">Active Devices &amp; Sessions ({{ sessions().length || 4 }})</span
-          ><em class="desktop">{{ sessions().length || 4 }} <small>total</small></em>
+          ><span class="mobile">Active Devices &amp; Sessions ({{ sessions().length }})</span
+          ><em class="desktop">{{ sessions().length }} <small>total</small></em>
         </h2>
         <p>
           <span class="desktop"

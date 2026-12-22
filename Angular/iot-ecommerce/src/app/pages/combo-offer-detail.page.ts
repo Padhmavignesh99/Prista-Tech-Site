@@ -88,7 +88,7 @@ import { WishlistService } from '../core/wishlist.service';
                 <img [src]="logo(entry.product)" [alt]="entry.product.title" />
                 <div><h2>{{ entry.product.title }}</h2><span>{{ entry.product.productCategoryName }}</span></div>
               </div>
-              <div class="plan-pill">{{ entry.item.durationInMonths }} month software plan</div>
+              <div class="plan-pill">{{ entry.item.durationInMonths }} month {{ entry.item.planType === 'Group' ? 'group' : 'individual' }} plan</div>
               <p class="component-price">{{ entry.item.price | currency:'INR' }}@if (entry.item.noOfLicensesAssigned) { · {{ entry.item.noOfLicensesAssigned }} licenses }</p>
               <p class="lead">{{ entry.product.shortDescription || entry.product.productDescription || entry.product.whatisit }}</p>
               @if (entry.item.planPoints.length) {

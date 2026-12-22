@@ -113,6 +113,15 @@ public class TwoFactorSetupRequest
     public string Method { get; set; } = "google_authenticator";
 }
 
+public sealed class DisableTwoFactorRequest
+{
+    [Required, RegularExpression("^[0-9]{6}$")]
+    public string Code { get; set; } = string.Empty;
+
+    [StringLength(120)]
+    public string? ChallengeToken { get; set; }
+}
+
 public class TwoFactorVerifySetupRequest
 {
     [Required, RegularExpression("^(google_authenticator|third_party_app|email)$")]

@@ -1,3 +1,4 @@
+import { appHandoff } from '../core/handoff-url';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -187,13 +188,14 @@ export class MyAppsPageComponent implements OnInit {
     this.launchingAppId.set(softwareAppId);
     this.api.getSoftwareAppLaunchUrl(softwareAppId, groupId).pipe(finalize(() => this.launchingAppId.set(0))).subscribe({
       next: launchUrl => {
-        if (!launchUrl) {
+        const destination = appHandoff(launchUrl);
+        if (!destination) {
           launchWindow?.close();
           this.toast.show('This application does not have a launch URL configured.');
         } else if (launchWindow) {
-          launchWindow.location.replace(launchUrl);
+          launchWindow.location.replace(destination.toString());
         } else {
-          window.location.assign(launchUrl);
+          window.location.assign(destination.toString());
         }
       },
       error: error => {

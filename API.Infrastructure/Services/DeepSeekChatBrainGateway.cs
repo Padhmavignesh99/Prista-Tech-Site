@@ -28,7 +28,7 @@ public sealed class DeepSeekChatBrainGateway(
     {
         if (!IsEnabled) throw new InvalidOperationException("DeepSeek Harness is not configured.");
 
-        using var client = httpClientFactory.CreateClient();
+        using var client = httpClientFactory.CreateClient("SecureGateway");
         client.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/");
         client.Timeout = TimeSpan.FromSeconds(Math.Clamp(_options.TimeoutSeconds, 15, 600));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
@@ -66,9 +66,8 @@ public sealed class DeepSeekChatBrainGateway(
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(stream);
-        while (!reader.EndOfStream && !cancellationToken.IsCancellationRequested)
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
-            var line = await reader.ReadLineAsync(cancellationToken);
             if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal)) continue;
             var json = line[5..].Trim();
             if (json == "[DONE]") break;

@@ -43,7 +43,7 @@ public sealed class WorkspaceMeetingGateway(IHttpClientFactory httpClientFactory
 
     private HttpClient CreateClient()
     {
-        var client = httpClientFactory.CreateClient();
+        var client = httpClientFactory.CreateClient("SecureGateway");
         client.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
         return client;

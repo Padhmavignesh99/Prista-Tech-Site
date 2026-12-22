@@ -54,12 +54,12 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         try
         {
             var generated = await imageGenerationGateway.GenerateAsync(new(prompt, size), cancellationToken);
-            await RecordAudit(user, request.GroupId, "ai.image_generated", null, prompt[..Math.Min(prompt.Length, 240)], cancellationToken);
+            await RecordAudit(user, request.GroupId, "ai.image_generated", null, cancellationToken);
             return File(generated.Content, generated.ContentType, generated.FileName);
         }
         catch (FormatException) { return StatusCode(StatusCodes.Status502BadGateway, "The image provider returned invalid image data."); }
         catch (HttpRequestException) { return StatusCode(StatusCodes.Status502BadGateway, "The image provider could not generate this image."); }
-        catch (InvalidOperationException ex) { return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message); }
+        catch (InvalidOperationException) { return StatusCode(StatusCodes.Status503ServiceUnavailable, "The meeting service is unavailable."); }
     }
 
     [HttpPost("translation")]
@@ -116,7 +116,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             foreach (var epoch in affectedEpochs) epoch.RetiredAtUtc = now;
             if (affectedEpochs.Count > 0) await db.SaveChangesAsync(cancellationToken);
         }
-        await RecordAudit(user, null, "encryption.device_registered", null, deviceName, cancellationToken);
+        await RecordAudit(user, null, "encryption.device_registered", null, cancellationToken);
         foreach (var groupId in affectedEpochs.Select(x => x.OrganizationGroupId).Distinct())
             await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("EncryptionEpochChanged", new { groupId, requiresKeyRotation = true, reason = "device-registered" }, cancellationToken);
         return Ok(new WorkspaceChatDeviceEncryptionKeyDto(user.UserId, user.DisplayName, key.DeviceKeyId, key.PublicKeyJwk, key.DeviceName));
@@ -135,7 +135,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             .ToListAsync(cancellationToken);
         foreach (var epoch in affectedEpochs) epoch.RetiredAtUtc = now;
         await db.SaveChangesAsync(cancellationToken);
-        await RecordAudit(user, null, "encryption.device_revoked", null, key.DeviceName, cancellationToken);
+        await RecordAudit(user, null, "encryption.device_revoked", null, cancellationToken);
         foreach (var groupId in affectedEpochs.Select(x => x.OrganizationGroupId).Distinct())
             await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("EncryptionEpochChanged", new { groupId, requiresKeyRotation = true, reason = "device-revoked" }, cancellationToken);
         return NoContent();
@@ -373,7 +373,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (!await CanManageGroup(user, groupId, cancellationToken)) return Forbid();
         var events = await db.WorkspaceChatAuditEvents.AsNoTracking().Where(x => x.OrganizationGroupId == groupId)
             .OrderByDescending(x => x.CreatedAtUtc).Take(Math.Clamp(take, 1, 1000))
-            .Select(x => new WorkspaceChatAuditEventDto(x.WorkspaceChatAuditEventId, x.OrganizationGroupId, x.ActorUserId, x.WorkspaceChatMessageId, x.Action, x.Details, x.CreatedAtUtc)).ToListAsync(cancellationToken);
+            .Select(x => new WorkspaceChatAuditEventDto(x.WorkspaceChatAuditEventId, x.OrganizationGroupId, x.ActorUserId, x.WorkspaceChatMessageId, x.Action, null, x.CreatedAtUtc)).ToListAsync(cancellationToken);
         return Ok(events);
     }
 
@@ -412,7 +412,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             page = new WorkspaceChatWikiPage { TenantId = user.TenantId, OrganizationGroupId = request.GroupId, Title = title, Body = body, Version = 1, UpdatedByUserId = user.UserId, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow };
             db.WorkspaceChatWikiPages.Add(page);
         }
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, request.Id.HasValue ? "wiki.updated" : "wiki.created", null, title, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, request.Id.HasValue ? "wiki.updated" : "wiki.created", null, cancellationToken);
         return Ok(new WorkspaceChatWikiPageDto(page.WorkspaceChatWikiPageId, page.OrganizationGroupId, page.Title, page.Body, page.Version, user.UserId, user.DisplayName, page.CreatedAtUtc, page.UpdatedAtUtc));
     }
 
@@ -422,7 +422,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var page = await db.WorkspaceChatWikiPages.FirstOrDefaultAsync(x => x.WorkspaceChatWikiPageId == pageId && x.TenantId == user.TenantId, cancellationToken); if (page is null) return NotFound();
         if (!await CanManageGroup(user, page.OrganizationGroupId, cancellationToken)) return Forbid();
-        db.WorkspaceChatWikiPages.Remove(page); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, page.OrganizationGroupId, "wiki.deleted", null, page.Title, cancellationToken); return NoContent();
+        db.WorkspaceChatWikiPages.Remove(page); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, page.OrganizationGroupId, "wiki.deleted", null, cancellationToken); return NoContent();
     }
 
     [HttpPost("automations")]
@@ -437,7 +437,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         var automation = new WorkspaceChatAutomation { TenantId = user.TenantId, OrganizationGroupId = request.GroupId, CreatedByUserId = user.UserId, Name = name, SecretHash = HashSecret(secret), IsActive = true, CreatedAtUtc = DateTime.UtcNow };
         db.WorkspaceChatAutomations.Add(automation); await db.SaveChangesAsync(cancellationToken);
-        await RecordAudit(user, request.GroupId, "automation.created", null, name, cancellationToken);
+        await RecordAudit(user, request.GroupId, "automation.created", null, cancellationToken);
         var webhookUrl = $"{Request.Scheme}://{Request.Host}/api/workspace-chat/webhooks/{automation.WorkspaceChatAutomationId}/{secret}";
         return Ok(new WorkspaceChatAutomationDto(automation.WorkspaceChatAutomationId, request.GroupId, name, true, automation.CreatedAtUtc, webhookUrl));
     }
@@ -450,7 +450,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (automation is null) return NotFound();
         if (!await CanManageGroup(user, automation.OrganizationGroupId, cancellationToken)) return Forbid();
         db.WorkspaceChatAutomations.Remove(automation); await db.SaveChangesAsync(cancellationToken);
-        await RecordAudit(user, automation.OrganizationGroupId, "automation.deleted", null, automation.Name, cancellationToken);
+        await RecordAudit(user, automation.OrganizationGroupId, "automation.deleted", null, cancellationToken);
         return NoContent();
     }
 
@@ -703,7 +703,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         }
         message.EditedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
-        await RecordAudit(user, message.OrganizationGroupId, "message.edited", message.WorkspaceChatMessageId, null, cancellationToken);
+        await RecordAudit(user, message.OrganizationGroupId, "message.edited", message.WorkspaceChatMessageId, cancellationToken);
         var dto = ToDto(message, user.UserId);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(message.OrganizationGroupId))
             .SendAsync("MessageUpdated", dto, cancellationToken);
@@ -723,7 +723,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         message.Body = "This message was deleted"; message.EncryptedPayload = null; message.EncryptionNonce = null; message.EncryptedAttachmentMetadata = null; message.AttachmentName = null;
         db.WorkspaceChatEncryptedEnvelopes.RemoveRange(message.EncryptedEnvelopes);
         await db.SaveChangesAsync(cancellationToken);
-        await RecordAudit(user, message.OrganizationGroupId, "message.tombstoned", messageId, message.MessageType, cancellationToken);
+        await RecordAudit(user, message.OrganizationGroupId, "message.tombstoned", messageId, cancellationToken);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(message.OrganizationGroupId))
             .SendAsync("MessageUpdated", ToDto(message, user.UserId), cancellationToken);
         return NoContent();
@@ -938,7 +938,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var profile = await db.WorkspaceChatBusinessProfiles.FirstOrDefaultAsync(x => x.OrganizationGroupId == request.GroupId, cancellationToken);
         if (profile is null) { profile = new WorkspaceChatBusinessProfile { TenantId = user.TenantId, OrganizationGroupId = request.GroupId }; db.WorkspaceChatBusinessProfiles.Add(profile); }
         profile.UpdatedByUserId = user.UserId; profile.BusinessName = name; profile.Category = category; profile.Description = description; profile.Email = email; profile.Website = website; profile.Address = address; profile.GreetingEnabled = request.GreetingEnabled; profile.GreetingMessage = greeting; profile.AwayEnabled = request.AwayEnabled; profile.AwayMessage = away; profile.UpdatedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "business.profile_updated", null, name, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "business.profile_updated", null, cancellationToken);
         return Ok(ToBusinessProfileDto(profile));
     }
 
@@ -1025,7 +1025,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             db.WorkspaceChatCloudBackups.Add(backup);
         }
         backup.EncryptedPayload = request.EncryptedPayload; backup.Salt = request.Salt; backup.Iv = request.Iv; backup.UpdatedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "backup.saved", null, "Client-side encrypted cloud backup", cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "backup.saved", null, cancellationToken);
         return Ok(new WorkspaceChatCloudBackupDto(request.GroupId, backup.EncryptedPayload, backup.Salt, backup.Iv, backup.UpdatedAtUtc));
     }
 
@@ -1044,7 +1044,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var backup = await db.WorkspaceChatCloudBackups.FirstOrDefaultAsync(x => x.TenantId == user.TenantId && x.OrganizationGroupId == groupId && x.UserId == user.UserId, cancellationToken);
         if (backup is null) return NoContent();
-        db.WorkspaceChatCloudBackups.Remove(backup); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "backup.deleted", null, null, cancellationToken);
+        db.WorkspaceChatCloudBackups.Remove(backup); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "backup.deleted", null, cancellationToken);
         return NoContent();
     }
 
@@ -1087,11 +1087,11 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             if (string.IsNullOrWhiteSpace(result.PhoneNumber) || result.PhoneNumber.Length > 40 || string.IsNullOrWhiteSpace(result.AccessCode) || result.AccessCode.Length > 40 || string.IsNullOrWhiteSpace(result.ProviderConferenceId) || result.ProviderConferenceId.Length > 160)
                 return StatusCode(StatusCodes.Status502BadGateway, "The meeting gateway returned invalid dial-in details.");
             session.DialInPhoneNumber = result.PhoneNumber.Trim(); session.DialInAccessCode = result.AccessCode.Trim(); session.TelephonyConferenceId = result.ProviderConferenceId.Trim();
-            await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "meeting.dial_in_enabled", null, session.DialInPhoneNumber, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "meeting.dial_in_enabled", null, cancellationToken);
             return Ok(ToMeetingIntegration(session));
         }
         catch (HttpRequestException) { return StatusCode(StatusCodes.Status502BadGateway, "The telephony provider could not create the dial-in conference."); }
-        catch (InvalidOperationException ex) { return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message); }
+        catch (InvalidOperationException) { return StatusCode(StatusCodes.Status503ServiceUnavailable, "The meeting service is unavailable."); }
     }
 
     [HttpPost("calls/live-stream")]
@@ -1113,11 +1113,11 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             if (string.IsNullOrWhiteSpace(result.ProviderBroadcastId) || result.ProviderBroadcastId.Length > 160 || !Uri.TryCreate(result.PlaybackUrl, UriKind.Absolute, out var playbackUri) || playbackUri.Scheme != Uri.UriSchemeHttps)
             { session.LiveStreamStatus = "failed"; await db.SaveChangesAsync(cancellationToken); return StatusCode(StatusCodes.Status502BadGateway, "The meeting gateway returned invalid broadcast details."); }
             session.LiveStreamProviderId = result.ProviderBroadcastId.Trim(); session.LiveStreamPlaybackUrl = playbackUri.ToString(); session.LiveStreamStatus = result.Status is "starting" or "live" ? result.Status : "live";
-            await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "meeting.live_stream_started", null, platform, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, request.GroupId, "meeting.live_stream_started", null, cancellationToken);
             return Ok(ToMeetingIntegration(session));
         }
         catch (HttpRequestException) { session.LiveStreamStatus = "failed"; await db.SaveChangesAsync(cancellationToken); return StatusCode(StatusCodes.Status502BadGateway, "The streaming provider could not start the broadcast."); }
-        catch (InvalidOperationException ex) { session.LiveStreamStatus = "failed"; await db.SaveChangesAsync(cancellationToken); return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message); }
+        catch (InvalidOperationException) { session.LiveStreamStatus = "failed"; await db.SaveChangesAsync(cancellationToken); return StatusCode(StatusCodes.Status503ServiceUnavailable, "The meeting service is unavailable."); }
     }
 
     [HttpDelete("calls/live-stream")]
@@ -1130,8 +1130,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (session.LiveStreamStatus is not ("starting" or "live") || string.IsNullOrWhiteSpace(session.LiveStreamProviderId)) return Ok(ToMeetingIntegration(session));
         try { await meetingGateway.StopLiveStreamAsync(session.LiveStreamProviderId, cancellationToken); }
         catch (HttpRequestException) { return StatusCode(StatusCodes.Status502BadGateway, "The streaming provider could not stop the broadcast."); }
-        catch (InvalidOperationException ex) { return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message); }
-        session.LiveStreamStatus = "stopped"; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "meeting.live_stream_stopped", null, session.LiveStreamPlatform, cancellationToken);
+        catch (InvalidOperationException) { return StatusCode(StatusCodes.Status503ServiceUnavailable, "The meeting service is unavailable."); }
+        session.LiveStreamStatus = "stopped"; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "meeting.live_stream_stopped", null, cancellationToken);
         return Ok(ToMeetingIntegration(session));
     }
 
@@ -1334,7 +1334,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         message.IsTombstoned = true; message.TombstonedAtUtc = DateTime.UtcNow; message.TombstonedByUserId = user.UserId; message.TombstoneReason = message.SenderUserId == user.UserId ? "deleted-by-author" : "removed-by-admin";
         message.Body = "This message was deleted"; message.EncryptedPayload = null; message.EncryptionNonce = null; message.EncryptedAttachmentMetadata = null;
         db.WorkspaceChatEncryptedEnvelopes.RemoveRange(message.EncryptedEnvelopes); message.AttachmentName = null;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, message.OrganizationGroupId, "message.tombstoned", messageId, message.TombstoneReason, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, message.OrganizationGroupId, "message.tombstoned", messageId, cancellationToken);
         var dto = ToDto(message, user.UserId); await hub.Clients.Group(WorkspaceChatHub.GroupName(message.OrganizationGroupId)).SendAsync("MessageUpdated", dto, cancellationToken); return Ok(dto);
     }
 
@@ -1388,7 +1388,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var values = new[] { request.SendMessages, request.SendMedia, request.EditInfo, request.AddMembers, request.PinMessages, request.CreatePolls, request.MentionEveryone, request.RemoveMessages };
         if (values.Any(x => x is not ("all-members" or "admins-only"))) return BadRequest("Permissions must be all-members or admins-only.");
         group.SendMessagesPermission = request.SendMessages; group.MessagePermission = request.SendMessages; group.SendMediaPermission = request.SendMedia; group.EditInfoPermission = request.EditInfo; group.AddMembersPermission = request.AddMembers; group.PinMessagesPermission = request.PinMessages; group.CreatePollsPermission = request.CreatePolls; group.MentionEveryonePermission = request.MentionEveryone; group.RemoveMessagesPermission = request.RemoveMessages;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "group.permissions_updated", null, null, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "group.permissions_updated", null, cancellationToken);
         var dto = ToPermissionsDto(group); await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupPermissionsChanged", dto, cancellationToken); return Ok(dto);
     }
 
@@ -1400,7 +1400,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if (request.ExpiresInHours is < 1 or > 8760) return BadRequest("Invite expiry must be between 1 hour and 1 year.");
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(); var now = DateTime.UtcNow;
         var invite = new WorkspaceChatConversationInvite { OrganizationGroupId = groupId, CreatedByUserId = user.UserId, TokenHash = HashSecret(token), CreatedAtUtc = now, ExpiresAtUtc = now.AddHours(request.ExpiresInHours) };
-        db.WorkspaceChatConversationInvites.Add(invite); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "invite.created", null, $"Expires {invite.ExpiresAtUtc:O}", cancellationToken);
+        db.WorkspaceChatConversationInvites.Add(invite); await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "invite.created", null, cancellationToken);
         return Ok(ToInviteDto(invite, token));
     }
 
@@ -1422,7 +1422,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound();
         var role = request.Role?.Trim().ToLowerInvariant(); if (role is not ("admin" or "member")) return BadRequest("Role must be admin or member.");
         if ((group.OwnerUserId ?? group.CreatedByUserId) == memberUserId) return Conflict("Transfer ownership before changing the owner's role.");
-        member.Role = role; member.IsAdmin = role == "admin"; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, role == "admin" ? "member.promoted" : "member.demoted", null, memberUserId.ToString(), cancellationToken);
+        member.Role = role; member.IsAdmin = role == "admin"; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, role == "admin" ? "member.promoted" : "member.demoted", null, cancellationToken);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, userId = memberUserId, action = role }, cancellationToken); return NoContent();
     }
 
@@ -1435,7 +1435,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         if ((group.OwnerUserId ?? group.CreatedByUserId) != user.UserId) return Forbid();
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound();
         var previous = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == user.UserId, cancellationToken); if (previous is not null) { previous.Role = "admin"; previous.IsAdmin = true; }
-        group.OwnerUserId = memberUserId; member.Role = "owner"; member.IsAdmin = true; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "ownership.transferred", null, memberUserId.ToString(), cancellationToken);
+        group.OwnerUserId = memberUserId; member.Role = "owner"; member.IsAdmin = true; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "ownership.transferred", null, cancellationToken);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, userId = memberUserId, action = "owner" }, cancellationToken); return NoContent();
     }
 
@@ -1446,7 +1446,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         var group = await db.OrganizationGroups.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId, cancellationToken); if (group is null) return NotFound(); if (group.Privacy == "self") return BadRequest("Members cannot be removed from the Message yourself conversation."); if ((group.OwnerUserId ?? group.CreatedByUserId) == memberUserId) return Conflict("Transfer ownership before removing the owner.");
         var member = await db.OrganizationGroupMembers.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.TenantUserId == memberUserId && x.IsActive != false, cancellationToken); if (member is null) return NotFound(); member.IsActive = false;
         var epoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == groupId && x.RetiredAtUtc == null, cancellationToken); if (epoch is not null) epoch.RetiredAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "member.removed", null, memberUserId.ToString(), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, groupId, "member.removed", null, cancellationToken);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(groupId)).SendAsync("GroupMembershipChanged", new { groupId, userId = memberUserId, action = "removed", requiresKeyRotation = true }, cancellationToken); return NoContent();
     }
 
@@ -1463,7 +1463,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
     {
         var user = await CurrentUser(cancellationToken); if (user is null) return Unauthorized();
         var invite = await db.WorkspaceChatConversationInvites.FirstOrDefaultAsync(x => x.WorkspaceChatConversationInviteId == inviteId, cancellationToken); if (invite is null) return NotFound(); if (!await CanManageGroup(user, invite.OrganizationGroupId, cancellationToken)) return Forbid();
-        invite.RevokedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, invite.OrganizationGroupId, "invite.revoked", null, null, cancellationToken); return NoContent();
+        invite.RevokedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, invite.OrganizationGroupId, "invite.revoked", null, cancellationToken); return NoContent();
     }
 
     [HttpPost("invites/{token}/join")]
@@ -1478,7 +1478,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         else { existing.IsActive = true; existing.ChatHistoryVisibleFromUtc = now; existing.IsExternal = user.TenantId != invite.Group.TenantId; }
         var activeEpoch = await db.WorkspaceChatEncryptionEpochs.FirstOrDefaultAsync(x => x.OrganizationGroupId == invite.OrganizationGroupId && x.RetiredAtUtc == null, cancellationToken);
         if (activeEpoch is not null) activeEpoch.RetiredAtUtc = now;
-        invite.UseCount++; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, invite.OrganizationGroupId, "member.joined_by_link", null, null, cancellationToken);
+        invite.UseCount++; await db.SaveChangesAsync(cancellationToken); await RecordAudit(user, invite.OrganizationGroupId, "member.joined_by_link", null, cancellationToken);
         await hub.Clients.Group(WorkspaceChatHub.GroupName(invite.OrganizationGroupId)).SendAsync("GroupMembershipChanged", new { groupId = invite.OrganizationGroupId, userId = user.UserId, action = "joined", requiresKeyRotation = true }, cancellationToken); return NoContent();
     }
 
@@ -1497,7 +1497,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         db.WorkspaceChatEncryptionEpochs.Add(epoch);
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException) { return Conflict("Another participant rotated the conversation key. Retrieve the current epoch and retry."); }
-        await RecordAudit(user, request.GroupId, "encryption.epoch_rotated", null, epoch.Reason, cancellationToken);
+        await RecordAudit(user, request.GroupId, "encryption.epoch_rotated", null, cancellationToken);
         var dto = ToEpochDto(epoch, user.UserId); await hub.Clients.Group(WorkspaceChatHub.GroupName(request.GroupId)).SendAsync("EncryptionEpochChanged", new { groupId = request.GroupId, epochId = epoch.WorkspaceChatEncryptionEpochId, epochNumber = epoch.EpochNumber }, cancellationToken); return Ok(dto);
     }
 
@@ -1672,12 +1672,12 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         // saved message into an HTTP failure (which makes the client incorrectly show Send failed).
         try
         {
-            await RecordAudit(user, request.GroupId, isScheduledCallInvitation ? "call.scheduled" : scheduledForUtc.HasValue ? "message.scheduled" : "message.sent", message.WorkspaceChatMessageId, messageType, cancellationToken);
+            await RecordAudit(user, request.GroupId, isScheduledCallInvitation ? "call.scheduled" : scheduledForUtc.HasValue ? "message.scheduled" : "message.sent", message.WorkspaceChatMessageId, cancellationToken);
             if ((!scheduledForUtc.HasValue || isScheduledCallInvitation) && !message.IsSilent) await CreateChatNotifications(message, user, cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "Workspace chat message {MessageId} was saved but its delivery extras failed.", message.WorkspaceChatMessageId);
+            logger.LogError("Workspace chat message {MessageId} was saved but its delivery extras failed. Failure type {ErrorType}", message.WorkspaceChatMessageId, exception.GetType().Name);
         }
         var dto = ToDto(message, user.UserId, user.DisplayName, user.FirstName, user.LastName);
         if (!scheduledForUtc.HasValue || isScheduledCallInvitation)
@@ -1689,7 +1689,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                logger.LogError(exception, "Workspace chat message {MessageId} was saved but real-time delivery failed.", message.WorkspaceChatMessageId);
+                logger.LogError("Workspace chat message {MessageId} was saved but real-time delivery failed. Failure type {ErrorType}", message.WorkspaceChatMessageId, exception.GetType().Name);
             }
         }
         return Ok(dto);
@@ -2134,7 +2134,7 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
         catch (FormatException) { return false; }
     }
 
-    private async Task RecordAudit(TenantUser actor, int? groupId, string action, long? messageId, string? details, CancellationToken cancellationToken)
+    private async Task RecordAudit(TenantUser actor, int? groupId, string action, long? messageId, CancellationToken cancellationToken)
     {
         var auditTenantId = groupId.HasValue
             ? await db.OrganizationGroups.AsNoTracking().Where(x => x.OrganizationGroupId == groupId.Value).Select(x => (int?)x.TenantId).FirstOrDefaultAsync(cancellationToken) ?? actor.TenantId
@@ -2146,7 +2146,8 @@ public sealed class WorkspaceChatController(AppDbContext db, IHubContext<Workspa
             ActorUserId = actor.UserId,
             WorkspaceChatMessageId = messageId,
             Action = action[..Math.Min(action.Length, 80)],
-            Details = string.IsNullOrWhiteSpace(details) ? null : details.Trim()[..Math.Min(details.Trim().Length, 1000)],
+            // User-controlled titles, prompts, phone numbers and moderation text stay out of audit storage.
+            Details = null,
             CreatedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync(cancellationToken);

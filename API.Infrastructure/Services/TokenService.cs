@@ -98,6 +98,7 @@ public class TokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
             var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
             var principal = handler.ValidateToken(token, new TokenValidationParameters
             {
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                 ValidateIssuer = true,
                 ValidIssuer = _jwt.Issuer,
                 ValidateAudience = true,

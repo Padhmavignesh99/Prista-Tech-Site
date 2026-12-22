@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using API.Data;
+using API.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -19,6 +21,35 @@ public sealed class LocalPostgresSsoFactAttribute : FactAttribute
 
 public sealed partial class ApplicationMcpTests
 {
+    [LocalPostgresSsoFact]
+    public async Task Real_postgres_accepts_a_totp_step_only_once_across_two_API_instances()
+    {
+        await using var database = await PostgresTestDatabase.Create(Environment.GetEnvironmentVariable("PRISTA_TEST_POSTGRES")!);
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(database.ConnectionString).Options;
+        await using var first = new AppDbContext(options);
+        await using var second = new AppDbContext(options);
+        await first.Database.EnsureCreatedAsync();
+        var factors = new SecondFactor(new EphemeralDataProtectionProvider());
+        var secret = TotpUtility.GenerateBase32Secret();
+        var owner = await first.TenantUsers.SingleAsync(x => x.UserId == 1);
+        owner.TwoFactorSecret = factors.Protect(owner.UserId, secret);
+        owner.TwoFactorEnabled = true;
+        owner.TwoFactorMethod = "google_authenticator";
+        await first.SaveChangesAsync();
+        var other = await second.TenantUsers.SingleAsync(x => x.UserId == owner.UserId);
+        var code = new OtpNet.Totp(OtpNet.Base32Encoding.ToBytes(secret)).ComputeTotp();
+        // Both validators read before either API instance commits its successful request.
+        Assert.True(await factors.VerifyAuthenticatorAsync(first, owner, code));
+        Assert.True(await factors.VerifyAuthenticatorAsync(second, other, code));
+        await first.SaveChangesAsync();
+        var rejected = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(rejected.InnerException).SqlState);
+        Assert.Contains(rejected.Entries, entry => entry.Entity is API.Models.UserTwoFactorCode { Method: "totp_used" });
+        second.ChangeTracker.Clear();
+        Assert.False(await factors.VerifyAuthenticatorAsync(second, other, code));
+        Assert.Equal(1, await second.UserTwoFactorCodes.CountAsync(x => x.Method == "totp_used" && x.IsUsed));
+    }
+
     [LocalPostgresSsoFact]
     public async Task Real_postgres_central_logout_endpoint_revokes_all_independent_app_sessions()
     {

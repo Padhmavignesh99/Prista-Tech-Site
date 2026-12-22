@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,28 +31,17 @@ public static class DependencyInjection
     {
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
-        services.AddCors(options =>
-        {
-            options.AddPolicy("AngularClient", policy =>
-            {
-                if (environment.IsDevelopment())
-                {
-                    policy
-                        .SetIsOriginAllowed(_ => true)
-                        .AllowAnyHeader()
-                        .AllowAnyMethod()
-                        .AllowCredentials();
-                }
-                else
-                {
-                    policy.WithOrigins(allowedOrigins)
-                        .AllowAnyHeader()
-                        .AllowAnyMethod()
-                        .AllowCredentials();
-                }
-            });
-        });
+        var origins = allowedOrigins.Append(configuration["PurchasedApps:FrontendOrigin"])
+            .Where(o => !string.IsNullOrWhiteSpace(o)).Select(o => o!.TrimEnd('/'))
+            .Where(o => environment.IsDevelopment() || o.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || o == "capacitor://localhost")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        services.AddSingleton(new RequestSecurity(origins));
+        services.AddCors(options => options.AddPolicy("AngularClient", policy =>
+            policy.WithOrigins(origins.ToArray()).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
+        var ipLimit = Math.Clamp(configuration.GetValue("Security:RequestsPerMinute", 300), 1, 100000);
+        var authLimit = Math.Clamp(configuration.GetValue("Security:AuthRequestsPerMinute", 10), 1, 1000);
+        var mcpLimit = Math.Clamp(configuration.GetValue("Security:McpRequestsPerMinute", 120), 1, 10000);
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -65,13 +55,16 @@ public static class DependencyInjection
                     partitionKey: partitionKey,
                     factory: _ => new TokenBucketRateLimiterOptions
                     {
-                        TokenLimit = 300,
-                        TokensPerPeriod = 300,
+                        TokenLimit = ipLimit,
+                        TokensPerPeriod = ipLimit,
                         ReplenishmentPeriod = TimeSpan.FromMinutes(1),
                         AutoReplenishment = true,
                         QueueLimit = 0
                     });
             });
+            options.AddPolicy("mcp", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = mcpLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             options.AddPolicy("checkout", httpContext => RateLimitPartition.GetFixedWindowLimiter(
                 httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -82,7 +75,7 @@ public static class DependencyInjection
                 httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 10,
+                    PermitLimit = authLimit,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -102,7 +95,7 @@ public static class DependencyInjection
             options.Cookie.Name = "prista_antiforgery";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SecurePolicy = environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             // Keep the private antiforgery cookie off Angular/Vite document,
             // asset, and HMR requests. All protected API routes live below /api.
             options.Cookie.Path = "/api";
@@ -116,10 +109,17 @@ public static class DependencyInjection
         // endpoint cannot fail the request pipeline in the same way.
         services.AddResponseCaching();
         services.AddOutputCache(options => options.AddPolicy("public-catalog", policy => policy.Expire(TimeSpan.FromSeconds(30)).SetVaryByQuery("*")));
-        services.AddOpenTelemetry()
-            .ConfigureResource(resource => resource.AddService("prista-tech-api"))
-            .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddOtlpExporter())
-            .WithMetrics(metrics => metrics.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddRuntimeInstrumentation().AddOtlpExporter());
+        var telemetry = services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService("prista-tech-api"));
+        var export = !string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+        telemetry.WithMetrics(metrics =>
+        {
+            metrics.AddMeter(SecurityEvents.MeterName).AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddRuntimeInstrumentation();
+            if (export) metrics.AddOtlpExporter();
+        });
+        if (export)
+            telemetry.WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation()
+                .AddProcessor(new SafeHttpTraceProcessor()).AddOtlpExporter());
 
         services.AddControllers().AddJsonOptions(options =>
         {
@@ -143,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<SoftwareEntitlementService>();
         services.AddScoped<SoftwareSsoService>();
         services.AddScoped<PurchasedAppService>();
+        services.AddSingleton<ExecutionReceiptProtection>();
         services.AddSingleton<McpTaskActivityStore>();
         services.AddScoped<MaintenanceAppService>();
         services.AddScoped<MaintenanceClientActions>();
@@ -162,9 +163,12 @@ public static class DependencyInjection
             services.AddMcpServer(options => options.ServerInstructions = ApplicationMcpTools.Instructions)
                 .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
                 .WithTools<ApplicationMcpTools>().WithTools<PurchasedAppTools>();
-        services.AddSignalR();
+        services.AddSignalR(options => options.AddFilter<ActiveSessionFilter>());
+        // Local command execution must be explicitly enabled on a production worker.
+        services.Configure<HarnessOptions>(options => options.Enabled = environment.IsDevelopment());
         services.Configure<HarnessOptions>(configuration.GetSection(HarnessOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<WorkspaceTurn>();
         services.AddSingleton<HarnessAccessStore>();
         services.AddSingleton<HarnessStateStore>();
         services.AddScoped<LegacyObjectImporter>();
@@ -210,11 +214,12 @@ public static class DependencyInjection
 
     public static WebApplication UsePresentation(this WebApplication app)
     {
+        app.UseMiddleware<SecurityEvents>();
         app.UseExceptionHandler();
         app.Use(async (context, next) =>
         {
             var incoming = context.Request.Headers["X-Correlation-ID"].ToString();
-            var correlationId = Guid.TryParse(incoming, out _) ? incoming : Guid.NewGuid().ToString("D");
+            var correlationId = Guid.TryParse(incoming, out var parsed) ? parsed.ToString("D") : Guid.NewGuid().ToString("D");
             context.TraceIdentifier = correlationId;
             context.Response.Headers["X-Correlation-ID"] = correlationId;
             await next();
@@ -245,10 +250,9 @@ public static class DependencyInjection
             await next();
         });
 
+        app.Use(app.Services.GetRequiredService<RequestSecurity>().Validate);
         app.UseCors("AngularClient");
         app.UseRateLimiter();
-        app.UseResponseCaching();
-        app.UseOutputCache();
         app.Use(McpIdentityMiddleware.ResolveCredential);
         app.UseAuthentication();
         app.Use(McpIdentityMiddleware.ValidateSession);
@@ -295,13 +299,15 @@ public static class DependencyInjection
             await next();
         });
         app.UseAuthorization();
+        app.UseResponseCaching();
+        app.UseOutputCache();
 
         app.MapControllers();
         if (app.Configuration.GetValue("ApplicationMcp:Enabled", true))
-            app.MapMcp("/mcp").RequireAuthorization();
-        app.MapHub<WorkspaceChatHub>("/api/hubs/workspace-chat");
-        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-        app.MapHealthChecks("/health/ready");
+            app.MapMcp("/mcp").RequireAuthorization().RequireRateLimiting("mcp");
+        app.MapHub<WorkspaceChatHub>("/api/hubs/workspace-chat", options => options.CloseOnAuthenticationExpiration = true);
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+        app.MapHealthChecks("/health/ready").AllowAnonymous();
 
         return app;
     }
@@ -311,6 +317,31 @@ public sealed class CommerceExceptionHandler(ILogger<CommerceExceptionHandler> l
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException ||
+            exception is Microsoft.EntityFrameworkCore.DbUpdateException duplicate &&
+            duplicate.InnerException is (Npgsql.PostgresException { SqlState: "23505" } or
+                Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 }) &&
+            duplicate.Entries.Any(entry => entry.Entity is API.Models.UserTwoFactorCode { Method: "totp_used" }))
+        {
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            await Results.Problem(statusCode: 409, title: "The request has already been used or changed.").ExecuteAsync(context);
+            return true;
+        }
+        if (exception is BadHttpRequestException invalidRequest)
+        {
+            logger.LogWarning("Invalid HTTP request. Status: {StatusCode}; TraceId: {TraceId}", invalidRequest.StatusCode, context.TraceIdentifier);
+            if (context.Response.HasStarted) return false;
+            context.Response.StatusCode = invalidRequest.StatusCode;
+            if (context.RequestAborted.IsCancellationRequested) return true;
+            try
+            {
+                await Results.Problem(statusCode: invalidRequest.StatusCode, title: "The HTTP request is invalid or incomplete.",
+                    type: "https://pristatech.example/problems/invalid-http-request",
+                    extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }).ExecuteAsync(context);
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+            return true;
+        }
         if (exception is AntiforgeryValidationException)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -320,7 +351,7 @@ public sealed class CommerceExceptionHandler(ILogger<CommerceExceptionHandler> l
                 .ExecuteAsync(context);
             return true;
         }
-        logger.LogError(exception, "Unhandled request failure. TraceId: {TraceId}", context.TraceIdentifier);
+        logger.LogError("Unhandled {ErrorType}. TraceId {TraceId}", exception.GetType().Name, context.TraceIdentifier);
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         await Results.Problem(statusCode: 500, title: "An unexpected error occurred.", type: "https://pristatech.example/problems/internal-error",
             extensions: new Dictionary<string, object?> { ["traceId"] = context.TraceIdentifier }).ExecuteAsync(context);

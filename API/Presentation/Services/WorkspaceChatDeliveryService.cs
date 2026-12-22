@@ -24,7 +24,7 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    logger.LogError(exception, "Scheduled workspace chat delivery failed.");
+                    logger.LogError("Scheduled workspace chat delivery failed. Failure type {ErrorType}", exception.GetType().Name);
                 }
             }
         }
@@ -98,7 +98,7 @@ public sealed class WorkspaceChatDeliveryService(IServiceScopeFactory scopeFacto
                 catch (CryptographicException) { }
             }
             try { await pushGateway.SendAsync(deliveries, cancellationToken); }
-            catch (HttpRequestException exception) { logger.LogWarning(exception, "Scheduled chat push delivery failed."); }
+            catch (HttpRequestException exception) { logger.LogWarning("Scheduled chat push delivery failed. Failure type {ErrorType}", exception.GetType().Name); }
             catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { logger.LogWarning("Scheduled chat push delivery timed out."); }
         }
         foreach (var groupId in due.Select(x => x.OrganizationGroupId).Distinct())

@@ -16,7 +16,7 @@ public sealed class WorkspaceChatRetentionService(IServiceScopeFactory scopeFact
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try { await ExpireMessages(stoppingToken); }
-                catch (Exception exception) when (exception is not OperationCanceledException) { logger.LogError(exception, "Encrypted chat retention processing failed."); }
+                catch (Exception exception) when (exception is not OperationCanceledException) { logger.LogError("Encrypted chat retention processing failed. Failure type {ErrorType}", exception.GetType().Name); }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }

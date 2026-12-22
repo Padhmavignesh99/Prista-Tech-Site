@@ -332,7 +332,7 @@ public class SubscriptionsController(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Tenant DB provisioning failed for tenant {TenantId} after subscription {SubscriptionId}.", context.TenantId, sub.SubscriptionId);
+            logger.LogError("Tenant DB provisioning failed for tenant {TenantId} after subscription {SubscriptionId}. Failure type {ErrorType}", context.TenantId, sub.SubscriptionId, ex.GetType().Name);
             return StatusCode(500, "Subscription created, but tenant database provisioning failed.");
         }
 

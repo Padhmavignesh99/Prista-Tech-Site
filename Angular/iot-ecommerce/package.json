@@ -5,7 +5,7 @@
     "ng": "ng",
     "start": "node --max-http-header-size=65536 ./node_modules/@angular/cli/bin/ng.js serve --proxy-config proxy.conf.json",
     "build": "ng build",
-    "mobile:sync": "ng build --configuration production --output-mode=static && node tools/configure-mobile.mjs && cap sync",
+    "mobile:sync": "ng build --configuration mobile && node tools/configure-mobile.mjs && cap sync",
     "mobile:android": "npm run mobile:sync && cap open android",
     "mobile:ios": "npm run mobile:sync && cap open ios",
     "watch": "ng build --watch --configuration development",
@@ -27,10 +27,12 @@
   "private": true,
   "packageManager": "npm@11.12.1",
   "overrides": {
+    "glob": "15.0.9",
     "nanoid": "3.3.18",
     "@capacitor/cli": {
       "tar": "^8.0.5"
-    }
+    },
+    "plist": "$plist"
   },
   "dependencies": {
     "@angular/animations": "^22.3.2",
@@ -57,14 +59,15 @@
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
     "@tensorflow/tfjs-converter": "^4.22.0",
     "@tensorflow/tfjs-core": "^4.22.0",
+    "capacitor-secure-storage-plugin": "0.12.0",
     "emoji-picker-element": "^1.29.1",
-    "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
     "marked": "^16.4.2",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "write-excel-file": "4.1.21"
   },
   "devDependencies": {
     "@angular/build": "^22.3.0",
@@ -74,8 +77,10 @@
     "@types/express": "^5.0.1",
     "@types/node": "^20.17.19",
     "fake-indexeddb": "^6.2.4",
+    "fflate": "^0.8.3",
     "jsdom": "^27.1.0",
     "typescript": "~6.0.3",
-    "vitest": "^4.0.8"
+    "vitest": "^4.0.8",
+    "plist": "file:tools/native-plist"
   }
 }

@@ -25,6 +25,7 @@ The original gap was missing destination task capabilities. The authenticated Ha
 | --- | --- | --- |
 | Maintenance | `ensure_account`, `list_clients`, `get_client`, `create_client`, `update_client`, `delete_client`, `list_departments`, `get_department`, `create_department`, `update_department`, `delete_department` | Deploy the existing Maintenance API with Prista SSO enabled. Other Maintenance entities need separately implemented and verified actions. |
 | Google Sheets | `find_spreadsheets`, `read_sheet`, `append_rows` | Configure Google OAuth and connect an account with access to the target sheet. |
+| Word | `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document` through `prista-tasks-v1` | The actual Word backend and frontend now support Prista sign-in and isolated personal/group document workspaces. Run `tools/setup-word-connector.ps1 -SoftwareAppId <actual-id> -WordRoot <checkout>`, start Word using `tools/start-word-api.ps1`, and restart the central API. Existing cloud/legacy files are not automatically linked. MCP file-transfer actions remain to be implemented. |
 | SPC, IoT Nexus, Edge Manager, other catalog products | No destination task operations implemented | Supply the actual backend repository/API contract, deployed origin, authorization flow, and representative tasks. Catalog launch URLs do not supply these capabilities. |
 
 Unsupported products remain visible with an explicit integration diagnostic and no executable actions. Do not map an unrelated product to the Maintenance adapter to hide a missing integration.
@@ -55,13 +56,15 @@ Run the authentication, discovery, action, and Harness regression checks:
 dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQualifiedName~ApplicationMcpTests|FullyQualifiedName~McpToolSynchronizationTests|FullyQualifiedName~HarnessTests' --blame-hang-timeout 240s
 ```
 
-The opt-in test `Harness_executes_real_Maintenance_client_CRUD_and_verifies_persisted_changes` launches the actual Maintenance API, applies its real migrations to a new disposable PostgreSQL database, and drives create/read/update/delete through the installed official Harness runtime and authenticated Prista MCP endpoint. It independently checks the persisted destination record before dropping only its generated test database. It requires a PostgreSQL account allowed to create/drop databases:
+The opt-in test `Harness_executes_real_Maintenance_client_CRUD_and_verifies_persisted_changes` launches the actual Maintenance API, applies its real migrations to a new disposable PostgreSQL database, and drives create/read/update/delete through the installed official Harness runtime and authenticated Prista MCP endpoint. It independently checks the persisted destination record before dropping only its generated test database. The separate `Real_Maintenance_departments_recheck_entitlements_and_persist_only_verified_operations` test uses MCP directly for department CRUD. It replays a creation request and checks the record count in PostgreSQL. It also removes the purchase entitlement and checks both receipt denial and the absence of a deletion before restoring access. Both tests require an isolated loopback PostgreSQL instance with permission to create and drop disposable databases.
+
+Use the .NET 10 SDK for the central project and the shared integration projects. If the Maintenance runtime is in a different installation, set `PRISTA_MAINTENANCE_DOTNET_ROOT` to the absolute directory containing its dotnet executable. The test isolates the child environment and provides a generated connector secret.
 
 ```powershell
 $env:PRISTA_MAINTENANCE_PROJECT = '<absolute path to MMS.API.csproj>'
 # Set PRISTA_MAINTENANCE_TEST_CONNECTION through your private local environment;
 # do not put connection credentials in scripts or commit them.
-dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQualifiedName~Harness_executes_real_Maintenance' --blame-hang-timeout 240s
+dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQualifiedName~Harness_executes_real_Maintenance|FullyQualifiedName~Real_Maintenance_departments' --blame-hang-timeout 240s
 ```
 
 This test performs real destination operations. Its model is a deterministic tool-call driver, so it verifies wiring, identity exchange, execution, read-back, and result delivery, rather than live DeepSeek reasoning. A final deployment acceptance check must use a configured live model and a test account through Chat Brain. Example task: create a fully specified test client, read it, update its name, delete it, and report the verified results. Check matching record IDs and execution receipts. Google Sheets also needs acceptance against a real authorized test sheet; simulated Google responses do not prove account access.
@@ -77,3 +80,41 @@ dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQual
 This creates a client through MCP in the disposable real Maintenance database, launches the Chat Brain runtime through its authenticated controller, exchanges the real gateway bootstrap cookie, loads the served chat module, submits the natural-language task over the browser's HTTP RPC endpoint and reads the result from its multiplexed WebSocket event stream. It checks every returned client field and ID, the completed receipt exposed to Chat Brain, and the independently persisted database row. Neither a mocked model nor a fabricated app response can satisfy this gate. Normal local use still requires the Prista and destination APIs to be running.
 
 Do not mark all catalog apps integrated until each has a real destination adapter and has passed its own live acceptance workflow.
+
+## Real Word API acceptance
+
+Set `PRISTA_WORD_ROOT` to the Word checkout and `PRISTA_WORD_PYTHON` to its Python
+executable, with `backend/requirements.txt` installed. Run:
+
+```powershell
+dotnet test API.IntegrationTests/API.IntegrationTests.csproj --filter 'FullyQualifiedName~Real_Word_API_executes_MCP'
+```
+
+The opt-in test launches Word's actual FastAPI server on a server-reserved port
+with a disposable SQLite database. It dynamically discovers and inspects Word
+tools through the central MCP server, executes document CRUD, verifies the same
+records through real authenticated browser API sessions and an independent
+SQLite connection, and checks real MCP DOCX upload/import/export/download,
+file ownership and integrity, group sharing/isolation, UUID replay,
+browser-bound sign-in and central logout revocation. It uses no fabricated Word
+API responses. To include a real Harness agent task, also set
+`PRISTA_WORD_HARNESS=1` and `PRISTA_HARNESS_MODEL_PATCH` to a configured private
+Harness web-profile patch. The test uses its actual model and private credential
+store, requires a new completed Word execution receipt and verifies the final
+answer contains the real persisted document. With no provider patch, the opt-in
+Harness step uses the deterministic model driver; that mode proves wiring only.
+A local live Chat Brain request with the configured model retrieved records from both Word and Maintenance and verified their separate receipts. Target-deployment acceptance remains open.
+
+For a task spanning two real applications, also set `PRISTA_WORD_MULTI_APP=1`,
+`PRISTA_MAINTENANCE_PROJECT`, `PRISTA_MAINTENANCE_TEST_CONNECTION` and
+`PRISTA_HARNESS_MODEL_PATCH`, then run the same Word test. It launches both
+actual APIs with separate disposable databases, submits one task through the
+real Chat Brain web RPC/WebSocket gateway, and requires new completed receipts
+and independent persisted data for both Word and Maintenance. No destination
+or model responses are mocked in this mode.
+This mixed-app live-model check passed locally on 2026-12-21, including fresh
+completed receipts for both APIs and independent database assertions.
+
+Chat Brain execution status now retains app IDs/names and group IDs/names for
+both live activity and durable receipts. A failed recovery lookup is displayed
+separately and cannot hide the original operation's completed receipt.

@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repositoryPath = Split-Path -Parent $PSScriptRoot
-$outputPath = [System.IO.Path]::GetFullPath((Join-Path $repositoryPath "API/bin/$Configuration/net9.0"))
+$outputPath = [System.IO.Path]::GetFullPath((Join-Path $repositoryPath "API/bin/$Configuration/net10.0"))
 $executablePath = Join-Path $outputPath 'API.exe'
 $assemblyPath = Join-Path $outputPath 'API.dll'
 

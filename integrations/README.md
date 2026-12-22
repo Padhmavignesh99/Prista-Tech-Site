@@ -16,7 +16,7 @@ product ID, credential, API origin, and frontend origin for each deployment.
 | Package | Purpose |
 | --- | --- |
 | `Prista.Sso.AspNetCore` | Ticket exchange, identity validation, PKCE/state, safe return paths, sign-in endpoints, and per-request grant validation |
-| `Prista.Sso.EntityFrameworkCore` | Persistent five-minute transactions with atomic SQL consumption across API replicas; builds for EF Core 8/.NET 8 and EF Core 9/.NET 9 |
+| `Prista.Sso.EntityFrameworkCore` | Persistent five-minute transactions with atomic SQL consumption across API replicas. Targets matching .NET and EF Core versions 8, 9 and 10. Use 10 for new deployments. |
 | `@prista/sso-browser` | Framework-independent fragment capture, direct/portal exchange, and safe return paths; no credential storage |
 | `Prista.Sso.SampleApp` | Runnable reference with its own SQLite users, memberships, and business data; not a replacement for a catalog product |
 

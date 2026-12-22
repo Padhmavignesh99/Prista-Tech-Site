@@ -12,7 +12,7 @@ public sealed class WorkspaceTranslationGateway(IHttpClientFactory httpClientFac
     public async Task<WorkspaceTranslationResult> TranslateAsync(WorkspaceTranslationRequest request, CancellationToken cancellationToken = default)
     {
         if (!IsEnabled) throw new InvalidOperationException("Translation is not configured.");
-        using var client = httpClientFactory.CreateClient();
+        using var client = httpClientFactory.CreateClient("SecureGateway");
         client.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
         using var response = await client.PostAsJsonAsync("v1/translate", request, cancellationToken);

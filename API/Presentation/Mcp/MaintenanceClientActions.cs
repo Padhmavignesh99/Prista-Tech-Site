@@ -14,7 +14,7 @@ namespace API.Presentation.Mcp;
 
 /// <summary>Calls Maintenance's normal API as the SSO user; its permissions and tenant filters still apply.</summary>
 public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlementService entitlements,
-    SoftwareSsoService sso, IHttpClientFactory clients)
+    SoftwareSsoService sso, IHttpClientFactory clients, ExecutionReceiptProtection receipts)
 {
     public static readonly IReadOnlyList<string> Actions = Array.AsReadOnly(new[]
         { "list_clients", "get_client", "create_client", "update_client", "delete_client",
@@ -100,7 +100,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
     {
         var caller = sso.Caller();
         if (!await sso.ActiveSession(caller.UserId, caller.SessionId, ct)) throw new UnauthorizedAccessException();
-        return await entitlements.Resolve(caller.UserId, appId, groupId, ct)
+        return await entitlements.Resolve(caller.UserId, appId, groupId, ct, allowGroupFallback: false)
             ?? throw new UnauthorizedAccessException("An active app license is required in this account context.");
     }
 
@@ -193,7 +193,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
                 }
                 // Save the acknowledged write before read-back, so cancellation/crash recovery never resends it.
                 row.Status = "indeterminate";
-                row.ResultJson = JsonSerializer.Serialize(Result("indeterminate", "verification_pending", "Record write is awaiting read-back.", receipt), PurchasedAppService.Json);
+                row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(Result("indeterminate", "verification_pending", "Record write is awaiting read-back.", receipt), PurchasedAppService.Json));
                 await Save();
                 var verified = await Verify(appId, token, action, receipt, executionId, deadline.Token);
                 result = Result("completed", "confirmed", "Maintenance confirmed and verified the record operation.", verified);
@@ -213,7 +213,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
                 writeDispatched ? "The record write has no verified outcome. Recover this execution; do not repeat the write." :
                 "Maintenance could not execute this operation. No record write was dispatched.", receipt);
         }
-        row.Status = result.Status; row.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); row.CompletedAtUtc = DateTime.UtcNow;
+        row.Status = result.Status; row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(result, PurchasedAppService.Json)); row.CompletedAtUtc = DateTime.UtcNow;
         await Save();
         return result;
 
@@ -241,7 +241,7 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
             var verified = await Verify(appId, token, parts[^1], receipt, executionId, ct);
             result = new(executionId, appId, groupId, parts[^1], "completed", "confirmed",
                 "Maintenance verified the original record operation without repeating the write.", Result: verified);
-            row.Status = result.Status; row.ResultJson = JsonSerializer.Serialize(result, PurchasedAppService.Json); row.CompletedAtUtc = DateTime.UtcNow;
+            row.Status = result.Status; row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(result, PurchasedAppService.Json)); row.CompletedAtUtc = DateTime.UtcNow;
             await Save();
         }
         catch (Exception e) when (e is AppRequestException or HttpRequestException or OperationCanceledException or IOException or JsonException or InvalidOperationException) { }
@@ -331,13 +331,13 @@ public sealed class MaintenanceClientActions(AppDbContext db, SoftwareEntitlemen
         Uri.EscapeDataString(p.Name) + "=" + Uri.EscapeDataString(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText()))) : "";
     private static string Canonical(JsonElement input) => "{" + string.Join(',', input.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal)
         .Select(p => JsonSerializer.Serialize(p.Name) + ":" + p.Value.GetRawText())) + "}";
-    private static PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId, string action)
+    private PurchasedAppResult Replay(ApplicationActionExecution row, string hash, int appId, int? groupId, string action)
     {
         if (row.InputHash != hash) return new(row.ExecutionId, appId, groupId, action, "failed", "execution_id_conflict",
             "This execution UUID already identifies a different operation. Each new action, including list/get/update/delete, requires a new UUID. " +
             "Use get_app_execution with this UUID only to recover its original operation. No new operation was dispatched.");
         return row.Status == "running" ? new(row.ExecutionId, appId, groupId, action, "indeterminate", "execution_reserved",
             "This execution is reserved and will not dispatch again. Inspect application state before another write.") :
-            JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, PurchasedAppService.Json)!;
+            JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(row), PurchasedAppService.Json)!;
     }
 }

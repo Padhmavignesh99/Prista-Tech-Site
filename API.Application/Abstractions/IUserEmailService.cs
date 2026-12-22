@@ -5,6 +5,7 @@ public interface IUserEmailService
     void QueueWelcomeEmail(string toEmail, string? fullName = null);
     void QueuePasswordResetEmail(string toEmail, string resetLink, string? fullName = null);
     void QueuePasswordResetSuccessEmail(string toEmail, string? fullName = null);
+    void QueueFactorChangeNotice(string toEmail, bool enabled);
     void QueueTwoFactorCodeEmail(string toEmail, string code, string? fullName = null);
     void QueueEmployeeCreatedEmail(string toEmail, string? fullName = null);
     void QueueEmployeeUpdatedEmail(string toEmail, string? fullName = null);

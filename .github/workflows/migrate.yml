@@ -9,25 +9,42 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
     environment: production-migrations
     steps:
+      - name: Require a successful CI run for the selected main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$COMMIT&status=success" --jq '.total_count')
+          [[ "$result" -gt 0 ]]
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: dotnet publish API/API.csproj -c Release -o artifacts/api
+      - run: node tools/verify-release.mjs --api artifacts/api
       - name: Apply reviewed schema with the native .NET runtime
         working-directory: artifacts/api
         env:
           ASPNETCORE_ENVIRONMENT: Production
           DatabaseSettings__DBProvider: ${{ vars.DATABASE_PROVIDER }}
-          ConnectionStrings__PostgreSql: ${{ secrets.POSTGRES_CONNECTION_STRING }}
-          ConnectionStrings__SqlServer: ${{ secrets.SQLSERVER_CONNECTION_STRING }}
-          Jwt__Secret: ${{ secrets.JWT_SECRET }}
-        run: dotnet API.dll --migrate
+          ConnectionStrings__PostgreSql: ${{ (vars.DATABASE_PROVIDER == 'PostgreSql' || vars.DATABASE_PROVIDER == '') && secrets.POSTGRES_CONNECTION_STRING || '' }}
+          ConnectionStrings__SqlServer: ${{ vars.DATABASE_PROVIDER == 'SqlServer' && secrets.SQLSERVER_CONNECTION_STRING || '' }}
+        # The CLI validates its JWT settings at startup but never serves requests.
+        # Use a throwaway key so migrations never receive the issuer signing key.
+        run: |
+          export Jwt__Secret="$(openssl rand -base64 48)"
+          dotnet API.dll --migrate

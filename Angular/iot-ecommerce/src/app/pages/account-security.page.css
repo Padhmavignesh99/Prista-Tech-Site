@@ -218,6 +218,20 @@ button {
   border-radius: 16px;
   background: #f2fff9;
 }
+.enabled { flex-wrap: wrap; }
+.remove-factor {
+  display: grid;
+  flex: 1 1 250px;
+  gap: 10px;
+  min-width: 0;
+}
+.remove-factor input, .remove-factor button {
+  border: 1px solid #aac4bf;
+  border-radius: 10px;
+  padding: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .enabled div {
   flex: 1;
 }

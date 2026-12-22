@@ -3,15 +3,20 @@ using API.Data;
 using API.Infrastructure.Composition;
 using API.Infrastructure.Persistence;
 using API.Presentation.Composition;
+using API.Presentation.Mcp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 // Local secrets override checked-in defaults; deployment overrides keep priority.
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-if (builder.Environment.IsDevelopment()) builder.Configuration.AddUserSecrets<Program>(optional: true);
+if (builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+    builder.Configuration.AddUserSecrets<Program>(optional: true);
+}
 builder.Configuration.AddEnvironmentVariables();
 builder.Configuration.AddCommandLine(args);
+builder.ConfigureSecurity(args.Contains("--migrate", StringComparer.OrdinalIgnoreCase));
 
 builder.Services
     .AddApplication()
@@ -19,6 +24,50 @@ builder.Services
     .AddPresentation(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+if (args.Contains("--revoke-sessions", StringComparer.OrdinalIgnoreCase))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await using var transaction = await db.Database.BeginTransactionAsync();
+    var now = DateTime.UtcNow;
+    await db.LoginActivities.Where(s => !s.IsRevoked).ExecuteUpdateAsync(update => update
+        .SetProperty(s => s.IsRevoked, true).SetProperty(s => s.RevokedAtUtc, now));
+    await db.UserRefreshTokens.Where(t => t.RevokedAtUtc == null).ExecuteUpdateAsync(update => update
+        .SetProperty(t => t.RevokedAtUtc, now).SetProperty(t => t.RevokedReason, "SecurityRotation"));
+    await db.UserTwoFactorCodes.Where(c => !c.IsUsed).ExecuteUpdateAsync(update => update.SetProperty(c => c.IsUsed, true));
+    await db.AuthQrLoginChallenges.Where(x => x.ClaimedAtUtc == null)
+        .ExecuteUpdateAsync(update => update.SetProperty(x => x.ClaimedAtUtc, now));
+    await db.PasswordResets.Where(c => !c.IsUsed).ExecuteUpdateAsync(update => update.SetProperty(c => c.IsUsed, true));
+    await transaction.CommitAsync();
+    return;
+}
+if (args.Contains("--protect-account-secrets", StringComparer.OrdinalIgnoreCase))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var factors = scope.ServiceProvider.GetRequiredService<API.Security.SecondFactor>();
+    while (true)
+    {
+        var batch = await db.TenantUsers.Where(u => u.TwoFactorSecret != null && u.TwoFactorSecret != "" &&
+            !u.TwoFactorSecret.StartsWith("dp1:")).OrderBy(u => u.UserId).Take(100).ToListAsync();
+        if (batch.Count == 0) break;
+        foreach (var user in batch) user.TwoFactorSecret = factors.Protect(user.UserId, user.TwoFactorSecret!);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+    }
+    var receipts = scope.ServiceProvider.GetRequiredService<ExecutionReceiptProtection>();
+    while (true)
+    {
+        var batch = await db.ApplicationActionExecutions.Where(x => !x.ResultJson.StartsWith(ExecutionReceiptProtection.Prefix))
+            .OrderBy(x => x.TenantId).ThenBy(x => x.UserId).ThenBy(x => x.ExecutionId).Take(25).ToListAsync();
+        if (batch.Count == 0) break;
+        foreach (var row in batch) row.ResultJson = receipts.Seal(row, row.ResultJson);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+    }
+    await scope.ServiceProvider.GetRequiredService<API.Services.DatabaseObjectStore>().ProtectLegacyHarnessAsync();
+    return;
+}
 if (args.Contains("--repair-group-license-windows", StringComparer.OrdinalIgnoreCase))
 {
     await using var repairScope = app.Services.CreateAsyncScope();
@@ -62,6 +111,19 @@ if (app.Environment.IsDevelopment() || migrateOnly)
             // an existing restored database is left intact.
             await db.Database.EnsureCreatedAsync();
             await PurchasedAppSchema.EnsurePostgreSqlAsync(db);
+            await db.Database.ExecuteSqlRawAsync("""
+                DO $security$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                        AND table_name = 'TenantUsers' AND column_name = 'TwoFactorSecret' AND character_maximum_length = 128) THEN
+                        ALTER TABLE "TenantUsers" ALTER COLUMN "TwoFactorSecret" TYPE character varying(512);
+                        UPDATE "UserTwoFactorCodes" SET "IsUsed" = TRUE, "Code" = NULL;
+                        UPDATE "TenantUsers" SET "Password" = NULL, "IsActive" = FALSE, "IsAdmin" = FALSE
+                        WHERE "TenantId" = 1 AND "UserId" IN (1,2,3)
+                          AND encode(sha256(convert_to("Password", 'UTF8')), 'hex') IN ('660c7f9c22f78e9861bf1e222d8ee3c5963672e6ea7c4c0249a171882828dfe9', 'f649b71da9d05933802234004f38f6b2ecf72025946c86d88e24b46497b5506d', '90285b8c31c85048dab998c2abf037bafe797301e6070a29a6f06719db1a430b');
+                    END IF;
+                END $security$;
+                """);
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "CountryName" character varying(120) NOT NULL DEFAULT '';
                 ALTER TABLE "UserAddresses" ADD COLUMN IF NOT EXISTS "StateName" character varying(120) NOT NULL DEFAULT '';

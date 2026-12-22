@@ -177,6 +177,14 @@ public sealed partial class ApplicationMcpTests
         var entitlements = scope.ServiceProvider.GetRequiredService<SoftwareEntitlementService>();
         Assert.Equal("group:1:700", (await entitlements.Resolve(2, 5, 700))!.ContextKey);
         Assert.Null(await entitlements.Resolve(2, 5, 701));
+        (await db.Subscriptions.SingleAsync(s => s.SubscriptionId == 51)).IsActive = false;
+        await db.SaveChangesAsync();
+        Assert.Equal(700, (await entitlements.Resolve(2, 5, null))!.GroupId);
+        var apps = (await host.Tool("list_purchased_apps", new { }))["apps"]!.AsArray();
+        Assert.Equal(700, Assert.Single(apps)!["groupId"]!.GetValue<int>());
+        Assert.True(await host.ToolFailed("execute_app_action", new { softwareAppId = 5, actionName = "ensure_account",
+            executionId = Guid.NewGuid(), input = new { } }));
+        Assert.False(await db.ApplicationActionExecutions.AnyAsync());
         member.IsActive = false; await db.SaveChangesAsync();
         Assert.Null(await entitlements.Resolve(2, 5, 700));
         member.IsActive = true; assignment.IsActive = false; await db.SaveChangesAsync();

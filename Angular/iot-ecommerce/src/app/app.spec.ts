@@ -164,7 +164,7 @@ describe('App', () => {
 
     const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('.mobile-home-nav > a')]
       .map(link => link.textContent?.trim());
-    expect(labels).toEqual(['Home', 'Hardware Product', 'Software Product', 'My Apps', 'Account']);
+    expect(labels).toEqual(['Home', 'Products', 'Software', 'My Apps', 'Account']);
     expect(labels).not.toContain('Requests');
     expect(labels).not.toContain('Profile');
   });

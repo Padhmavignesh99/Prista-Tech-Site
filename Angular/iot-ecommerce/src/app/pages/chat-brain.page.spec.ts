@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { ChatBrainPageComponent } from './chat-brain.page';
 
 describe('Chat Brain official Harness host', () => {
+  const entryUrl = 'http://localhost:5300/s/' + 'a'.repeat(32) + '/?ticket=' + 'b'.repeat(64);
   function create() {
     TestBed.configureTestingModule({ imports: [ChatBrainPageComponent], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     const fixture = TestBed.createComponent(ChatBrainPageComponent);
@@ -23,7 +24,7 @@ describe('Chat Brain official Harness host', () => {
     void fixture.componentInstance.launch();
     const request = http.expectOne('/api/chat-brain/runtime/launch');
     expect(request.request.method).toBe('POST');
-    request.flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/example/?ticket=bootstrap' });
+    request.flush({ state: 'ready', entryUrl });
     await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('iframe')?.title).toBe('PristaTech Harness workspace');
     expect(fixture.nativeElement.querySelector('.brain-composer')).toBeNull();
@@ -49,7 +50,7 @@ describe('Chat Brain official Harness host', () => {
     http.expectOne('/api/chat-brain/runtime/launch').flush({}, { status: 503, statusText: 'Unavailable' });
     await fixture.whenStable();
     window.dispatchEvent(new Event('online'));
-    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/reconnected/?ticket=fresh' });
+    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl });
     await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull();
     fixture.destroy();
@@ -57,7 +58,7 @@ describe('Chat Brain official Harness host', () => {
 
   it('does not confuse an available Harness frame with a working application connection', async () => {
     const { fixture, http } = create();
-    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/example/?ticket=bootstrap',
+    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl,
       applicationConnection: { state: 'reauth_required', message: 'Sign in again to connect your applications.' } });
     await fixture.whenStable(); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull();
@@ -77,7 +78,7 @@ describe('Chat Brain official Harness host', () => {
       http.expectOne('/api/chat-brain/runtime/launch').flush({}, { status: 502, statusText: 'Bad Gateway' });
       expect(fixture.componentInstance.launching()).toBe(true);
       await vi.advanceTimersByTimeAsync(1000);
-      http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/retried/?ticket=fresh' });
+      http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl });
       await vi.advanceTimersByTimeAsync(0);
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull();
@@ -92,7 +93,7 @@ describe('Chat Brain official Harness host', () => {
     vi.useFakeTimers();
     const { fixture, http } = create();
     try {
-      http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/status/' });
+      http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl });
       await vi.advanceTimersByTimeAsync(0);
       fixture.detectChanges();
       const button: HTMLButtonElement = fixture.nativeElement.querySelector('[aria-controls="app-execution-status"]');
@@ -108,7 +109,7 @@ describe('Chat Brain official Harness host', () => {
       };
       expectOpen(false);
       await vi.advanceTimersByTimeAsync(3000);
-      flushStatus('running');
+      http.expectNone('/api/chat-brain/runtime/executions');
       expectOpen(false);
       button.click();
       expectOpen(true);
@@ -121,7 +122,7 @@ describe('Chat Brain official Harness host', () => {
       flushStatus('completed');
       expectOpen(false);
       await vi.advanceTimersByTimeAsync(3000);
-      flushStatus('running');
+      http.expectNone('/api/chat-brain/runtime/executions');
       expectOpen(false);
       button.click();
       flushStatus('completed');
@@ -136,20 +137,25 @@ describe('Chat Brain official Harness host', () => {
 
   it('shows recorded execution outcomes and validation errors without treating a response as app completion', async () => {
     const { fixture, http } = create();
-    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl: 'http://localhost:5300/s/status/' });
+    http.expectOne('/api/chat-brain/runtime/launch').flush({ state: 'ready', entryUrl });
     await fixture.whenStable();
     fixture.componentInstance.toggleOperations();
     http.expectOne('/api/chat-brain/runtime/executions').flush({ activities: [
-      { id: 'validation', executionId: 'rejected', actionName: 'create_client', status: 'failed', message: 'Missing contactPerson', startedAtUtc: '2026-12-20T12:00:00Z', outcome: { reasonCode: 'invalid_input' } }
+      { id: 'validation', executionId: 'rejected', actionName: 'create_client', status: 'failed', message: 'Missing contactPerson', startedAtUtc: '2026-12-20T12:00:00Z', outcome: { reasonCode: 'invalid_input' } },
+      { id: 'lookup', executionId: 'verified', tool: 'get_app_execution', status: 'failed', message: 'Recovery access denied', startedAtUtc: '2026-12-20T12:01:00Z' }
     ], receipts: [
-      { executionId: 'uncertain', actionName: 'create_department', status: 'indeterminate', message: 'Read-back pending', startedAtUtc: '2026-12-20T11:59:00Z', result: { verified: false } },
-      { executionId: 'verified', actionName: 'get_client', status: 'completed', message: 'Maintenance returned data', startedAtUtc: '2026-12-20T11:58:00Z', result: { name: 'Verified Client' } }
+      { executionId: 'uncertain', actionName: 'create_department', status: 'indeterminate', message: 'Read-back pending', startedAtUtc: '2026-12-20T11:59:00Z', appName: 'Maintenance', groupId: 700, groupName: 'Factory', result: { verified: false } },
+      { executionId: 'verified', actionName: 'get_client', status: 'completed', message: 'Maintenance returned data', startedAtUtc: '2026-12-20T11:58:00Z', appName: 'Maintenance', softwareAppId: 5, groupId: null, result: { name: 'Verified Client' } }
     ] });
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelectorAll('.execution-panel article')).toHaveLength(3);
-    expect(fixture.nativeElement.querySelector('[data-status="failed"]').textContent).toContain('Missing contactPerson');
+    expect(fixture.nativeElement.querySelectorAll('.execution-panel article')).toHaveLength(4);
+    expect(fixture.nativeElement.querySelector('.execution-panel').textContent).toContain('Missing contactPerson');
+    expect(fixture.nativeElement.querySelector('.execution-panel').textContent).toContain('Recovery access denied');
     expect(fixture.nativeElement.querySelector('[data-status="indeterminate"]').textContent).toContain('Read-back pending');
     expect(fixture.nativeElement.querySelector('[data-status="completed"]').textContent).toContain('Verified Client');
+    expect(fixture.nativeElement.querySelector('[data-status="completed"]').textContent).toContain('Maintenance');
+    expect(fixture.nativeElement.querySelector('[data-status="completed"]').textContent).toContain('Personal workspace');
+    expect(fixture.nativeElement.querySelector('[data-status="indeterminate"]').textContent).toContain('Factory');
     expect(fixture.nativeElement.textContent).toContain('A finished chat response does not prove an app task succeeded');
     fixture.destroy();
   });

@@ -1,3 +1,4 @@
+import { harnessHandoff } from '../core/handoff-url';
 import { DatePipe, JsonPipe, isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, HostListener, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
@@ -10,6 +11,7 @@ import { appConfigValues } from '../core/config';
 interface AppOperation {
   id?: string; executionId?: string; actionName?: string; tool?: string; status: string; message: string;
   startedAtUtc: string; outcome?: unknown; result?: unknown; reasonCode?: string;
+  softwareAppId?: number | null; appName?: string | null; groupId?: number | null; groupName?: string | null;
 }
 
 @Component({
@@ -41,7 +43,7 @@ export class ChatBrainPageComponent implements OnInit {
       const poll = window.setInterval(() => { if (this.frameUrl() && document.visibilityState !== 'hidden') this.checkConnection(); }, 30000);
       this.destroyRef.onDestroy(() => window.clearInterval(poll));
       const operationsPoll = window.setInterval(() => {
-        if (this.frameUrl() && document.visibilityState !== 'hidden') this.checkOperations();
+        if (this.showOperations() && this.frameUrl() && document.visibilityState !== 'hidden') this.checkOperations();
       }, 3000);
       this.destroyRef.onDestroy(() => window.clearInterval(operationsPoll));
     }
@@ -54,8 +56,14 @@ export class ChatBrainPageComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: result => {
           // Current MCP outcomes include validation errors; saved receipts survive API restarts.
-          const executed = new Set(result.activities.filter(x => x.executionId).map(x => x.executionId));
-          this.operations.set([...result.activities, ...result.receipts.filter(x => !executed.has(x.executionId))]
+          const receipts = new Map(result.receipts.map(x => [x.executionId, x]));
+          const activities = result.activities.filter(x => {
+            const saved = receipts.get(x.executionId);
+            return x.tool !== 'get_app_execution' || !saved || x.status !== saved.status || x.message !== saved.message;
+          });
+          // A failed recovery lookup does not turn a previously completed operation into a failure.
+          const executed = new Set(activities.filter(x => x.executionId && x.tool !== 'get_app_execution').map(x => x.executionId));
+          this.operations.set([...activities, ...result.receipts.filter(x => !executed.has(x.executionId))]
             .sort((a, b) => b.startedAtUtc.localeCompare(a.startedAtUtc)).slice(0, 30));
           this.operationsError.set('');
           this.operationsLoaded.set(true);
@@ -102,8 +110,8 @@ export class ChatBrainPageComponent implements OnInit {
               ? timer(attempt * 1000) : throwError(() => error) }),
           takeUntilDestroyed(this.destroyRef)
         ));
-      const url = new URL(result.entryUrl);
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid Harness gateway address.');
+      const url = harnessHandoff(result.entryUrl);
+      if (!url) throw new Error('Invalid Harness gateway address.');
       this.frameUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(url.toString()));
       this.applicationConnection.set(result.applicationConnection ?? { state: 'checking', message: 'Checking application connection…' });
     } catch (error) {

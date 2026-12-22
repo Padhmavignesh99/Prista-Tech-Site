@@ -1,0 +1,3 @@
+# Legacy local verification binaries must never ship in a source archive.
+/.build-verify export-ignore
+/.build-verify/** export-ignore

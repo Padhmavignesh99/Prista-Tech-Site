@@ -275,6 +275,7 @@ public sealed partial class ApplicationMcpTests
             builder.Logging.ClearProviders();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Cors:AllowedOrigins:0"] = "http://localhost:4200",
                 ["Jwt:Issuer"] = "mcp-tests", ["Jwt:Audience"] = "mcp-tests", ["Jwt:Secret"] = "McpTestsOnly-LongEnoughSigningKey-1234567890", ["Jwt:AccessTokenMinutes"] = "60",
                 ["ConnectionStrings:PostgreSql"] = "Host=localhost;Database=unused;Username=test;Password=test",
                 ["ApplicationMcp:InternalApiBaseUrl"] = $"http://127.0.0.1:{port}", ["DeepSeekHarness:Enabled"] = "false", ["DeepSeekHarness:DataDirectory"] = "harness"
@@ -383,7 +384,8 @@ public sealed partial class ApplicationMcpTests
             var response = await Rpc(new { jsonrpc = "2.0", id = 3, method = "tools/call", @params = new { name, arguments } }, token ?? userToken);
             Assert.False(response.TryGetProperty("error", out _), response.ToString());
             var result = response.GetProperty("result");
-            Assert.Equal(expectError, result.TryGetProperty("isError", out var error) && error.GetBoolean());
+            Assert.True(expectError == (result.TryGetProperty("isError", out var error) && error.GetBoolean()),
+                "Unexpected MCP tool status for " + name + ": " + result.GetRawText().Replace(token ?? userToken, "[redacted]"));
             return JsonNode.Parse(result.GetProperty("content")[0].GetProperty("text").GetString()!)!.AsObject();
         }
         public async Task<bool> ToolFailed(string name, object arguments)

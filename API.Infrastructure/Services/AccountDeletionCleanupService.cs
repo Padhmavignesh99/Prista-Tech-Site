@@ -26,7 +26,7 @@ public class AccountDeletionCleanupService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Account deletion cleanup failed.");
+                logger.LogError("Account deletion cleanup failed. Failure type {ErrorType}", ex.GetType().Name);
             }
 
             try

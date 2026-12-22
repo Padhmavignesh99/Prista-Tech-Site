@@ -300,7 +300,7 @@ export class OrderSuccessPageComponent implements OnInit {
         },
         error: (err) => {
           // Helpful for debugging "email request failed" cases in the browser Network/Console.
-          console.error('Order confirmation email request failed:', err);
+          console.error('Order confirmation email request failed.');
           if (
             err instanceof HttpErrorResponse &&
             err.status === 0 &&

@@ -64,6 +64,12 @@ import { appConfigValues } from '../core/config';
       @if (showEmailAlternateMismatch()) {
         <p class="hint error">Email and alternate email id cannot be the same.</p>
       }
+      @if (recoveryChallenge) {
+        <label for="recoveryCode">Email verification code</label>
+        <input id="recoveryCode" name="recoveryCode" [(ngModel)]="recoveryCode"
+          autocomplete="one-time-code" inputmode="numeric" maxlength="6" />
+        <button type="button" (click)="recoveryChallenge = ''; recoveryCode = ''">Start again</button>
+      }
       <label for="registerPassword">Password</label>
       <input
         id="registerPassword"
@@ -331,9 +337,15 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
     this.loading.set(true);
     this.message.set('');
     this.messageType.set('info');
-    this.auth.register(fullName, email, this.alternateEmailId || undefined, password, this.profileImageDataUrl || undefined).subscribe({
-      next: () => {
+    this.auth.register(fullName, email, this.alternateEmailId || undefined, password, this.profileImageDataUrl || undefined,
+      this.recoveryChallenge || undefined, this.recoveryCode || undefined).subscribe({
+      next: (result) => {
         this.loading.set(false);
+        if (result.requiresTwoFactor && result.twoFactorToken) {
+          this.recoveryChallenge = result.twoFactorToken;
+          this.message.set('Enter the code sent to your email to restore your account.');
+          return;
+        }
         this.messageType.set('success');
         this.message.set('Registration successful. Check your email. Redirecting...');
         setTimeout(() => void this.router.navigateByUrl('/login'), 600);
@@ -350,6 +362,9 @@ export class RegisterPageComponent implements AfterViewInit, OnInit {
       }
     });
   }
+
+  recoveryChallenge = '';
+  recoveryCode = '';
 
   private isPasswordStrong(value: string): boolean {
     const password = value.trim();

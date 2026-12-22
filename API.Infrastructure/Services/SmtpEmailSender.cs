@@ -42,15 +42,15 @@ public class SmtpEmailSender(IOptions<EmailSettingsOptions> options, ILogger<Smt
             }
             catch (Exception exception) when (attempt < 3 && !cancellationToken.IsCancellationRequested && IsTransient(exception))
             {
-                logger.LogWarning(exception, "Temporary SMTP failure on attempt {Attempt}; retrying.", attempt);
+                logger.LogWarning("Temporary SMTP failure on attempt {Attempt}; retrying. Failure type {ErrorType}", attempt, exception.GetType().Name);
                 await Task.Delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken);
                 continue;
             }
 
             // SMTP has accepted the message. A disconnect error must not cause a duplicate send.
             try { await smtp.DisconnectAsync(true, cancellationToken); }
-            catch (Exception exception) { logger.LogDebug(exception, "SMTP disconnect failed after message acceptance."); }
-            logger.LogInformation("Email sent to {ToEmail}.", message.ToEmail);
+            catch (Exception exception) { logger.LogDebug("SMTP disconnect failed after message acceptance. Failure type {ErrorType}", exception.GetType().Name); }
+            logger.LogInformation("SMTP accepted the message.");
             return;
         }
     }

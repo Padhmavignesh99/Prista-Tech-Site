@@ -34,8 +34,9 @@ public sealed partial class ApplicationMcpTests
     private static async Task RunAssignedTask(bool sheets, bool verificationMismatch = false, bool cart = false,
         bool maintenance = false, Func<Task<Host>>? createHost = null, Host? existingHost = null,
         object[]? assignedSteps = null, string? assignedPrompt = null, Func<JsonElement, Task>? verifyAssigned = null,
-        string? liveProviderPatch = null)
+        string? liveProviderPatch = null, Action<string>? verifyAssignedAnswer = null)
     {
+        var assignedAtUtc = DateTime.UtcNow;
         var google = new FakeGoogleHandler { VerificationMismatch = verificationMismatch };
         var clientApp = new ClientAppHandler();
         await using var ownedHost = existingHost is not null ? null : createHost is not null ? await createHost() : maintenance ? await ClientHost(clientApp) : await Host.Start(googleHandler: sheets ? google : null);
@@ -203,6 +204,9 @@ public sealed partial class ApplicationMcpTests
         var modelPatch = configuredModel is null ? "" : "- id: llm-pi-ai\n  config: " + configuredModel.Config.GetRawText() + "\n";
         await File.WriteAllTextAsync(patchPath, $$"""
             {{modelPatch}}
+            - id: system-prompt
+              config:
+                personaPrefix: {{JsonSerializer.Serialize(ApplicationMcpTools.Persona)}}
             - insert:
                 - id: mcp-prompt-test-model
                   name: {{JsonSerializer.Serialize(adapterPath)}}
@@ -247,7 +251,7 @@ public sealed partial class ApplicationMcpTests
                     events.Add(line);
                     continue;
                 }
-                Assert.False(json.RootElement.TryGetProperty("error", out _), line.Replace(credential, "[redacted]").Replace(host.UserToken, "[redacted]"));
+                Assert.False(json.RootElement.TryGetProperty("error", out _), "Harness RPC failed for " + method);
                 return;
             }
         }
@@ -271,32 +275,56 @@ public sealed partial class ApplicationMcpTests
                     .Select(root => root.GetProperty("params").GetProperty("event"))
                     .Where(item => item.GetProperty("type").GetString() == "assistant/message")
                     .ToArray();
-                Assert.True(finalMessages.Length > 0, "No final model response. Recent events: " + RedactModelDiagnostics(
-                    string.Join('\n', events.TakeLast(8)).Replace(credential, "[redacted]").Replace(host.UserToken, "[redacted]"), configuredModel));
+                Assert.True(finalMessages.Length > 0, "No final model response.");
                 finalMessage = finalMessages.Last().GetProperty("data").GetProperty("message").Clone();
             }
             finally { foreach (var reply in replies) reply.Dispose(); }
             var answer = string.Concat(finalMessage.GetProperty("content").EnumerateArray()
                 .Where(block => block.GetProperty("type").GetString() == "text").Select(block => block.GetProperty("text").GetString()));
             Assert.True(configuredModel is not null ? !string.IsNullOrWhiteSpace(answer) : answer.StartsWith("Application result: ", StringComparison.Ordinal),
-                "No final answer. Recent events: " + string.Join('\n', events.TakeLast(8)).Replace(credential, "[redacted]").Replace(host.UserToken, "[redacted]"));
+                "No final model answer.");
+            string Diagnostics() => $"Recorded {host.McpToolCalls.Count} MCP calls and {events.Count} Harness events.";
+            try { verifyAssignedAnswer?.Invoke(answer); }
+            catch (Xunit.Sdk.XunitException)
+            {
+                Assert.Fail("Final answer verification failed. " + Diagnostics());
+            }
             string finalReceiptJson;
             if (configuredModel is null) finalReceiptJson = answer["Application result: ".Length..];
+            else if (verifyAssigned is not null && assignedSteps is not null)
+            {
+                // Verify the assigned app/action contexts from durable receipts rather than
+                // restricting live-model acceptance to a single destination adapter.
+                var expected = assignedSteps.Select(step => JsonSerializer.SerializeToElement(step))
+                    .Where(step => step[0].GetString() == "mcp__prista__execute_app_action")
+                    .Select(step => (AppId: step[1].GetProperty("softwareAppId").GetInt32(),
+                        Action: step[1].GetProperty("actionName").GetString()!,
+                        Group: step[1].TryGetProperty("groupId", out var group) && group.ValueKind != JsonValueKind.Null ? (int?)group.GetInt32() : null))
+                    .ToArray();
+                Assert.NotEmpty(expected);
+                await using var receiptScope = host.App.Services.CreateAsyncScope();
+                var rows = await receiptScope.ServiceProvider.GetRequiredService<AppDbContext>().ApplicationActionExecutions.AsNoTracking()
+                    .Where(row => row.UserId == 2 && row.StartedAtUtc >= assignedAtUtc && row.Status == "completed")
+                    .OrderByDescending(row => row.CompletedAtUtc).ToListAsync();
+                var protector = receiptScope.ServiceProvider.GetRequiredService<ExecutionReceiptProtection>();
+                var results = rows.Select(protector.Read).Select(json =>
+                    (ResultJson: json, Result: JsonSerializer.Deserialize<PurchasedAppResult>(json, PurchasedAppService.Json)!)).ToArray();
+                foreach (var operation in expected)
+                    Assert.True(results.Any(row => row.Result.SoftwareAppId == operation.AppId && row.Result.Action == operation.Action && row.Result.GroupId == operation.Group),
+                        $"The assigned app {operation.AppId} action {operation.Action} context {operation.Group} has no new completed receipt. " + Diagnostics());
+                var last = expected.Last();
+                finalReceiptJson = results.First(row => row.Result.SoftwareAppId == last.AppId && row.Result.Action == last.Action && row.Result.GroupId == last.Group).ResultJson;
+            }
             else
             {
                 await using var receiptScope = host.App.Services.CreateAsyncScope();
                 var receipts = await receiptScope.ServiceProvider.GetRequiredService<AppDbContext>().ApplicationActionExecutions.AsNoTracking()
                     .Where(x => x.ActionName.StartsWith("maintenance:") && x.Status == "completed").ToListAsync();
-                var recentActivity = receiptScope.ServiceProvider.GetRequiredService<McpTaskActivityStore>().Read(2, 22)
-                    .Where(x => x.Status is "failed" or "indeterminate").Take(8)
-                    .Select(x => new { x.Tool, x.ActionName, x.Status, x.Message, x.Outcome }).ToArray();
                 foreach (var operation in new[] { "create_client", "list_clients", "get_client", "update_client", "delete_client" })
                     Assert.True(receipts.Any(receipt => receipt.ActionName.EndsWith(":" + operation, StringComparison.Ordinal)),
-                        "No verified " + operation + " execution. MCP methods: " + string.Join(", ", host.McpMethods) + ". Model answer: " +
-                        RedactModelDiagnostics(answer + ". Recent MCP errors: " + JsonSerializer.Serialize(recentActivity, PurchasedAppService.Json)
-                            + ". MCP calls: " + string.Join("; ", host.McpToolCalls.TakeLast(10)), configuredModel));
+                        "No verified " + operation + " execution. " + Diagnostics());
                 var deleted = Assert.Single(receipts, x => x.ActionName.EndsWith(":delete_client", StringComparison.Ordinal));
-                finalReceiptJson = deleted.ResultJson;
+                finalReceiptJson = receiptScope.ServiceProvider.GetRequiredService<ExecutionReceiptProtection>().Read(deleted);
             }
             using var finalReceipt = JsonDocument.Parse(finalReceiptJson);
             Assert.Equal(verificationMismatch ? "indeterminate" : "completed", finalReceipt.RootElement.GetProperty("status").GetString());
@@ -348,8 +376,8 @@ public sealed partial class ApplicationMcpTests
             Assert.True(host.McpMethods.Count(x => x == "tools/call") >= 3);
             Assert.All(host.McpResponses, response => Assert.Equal(200, response.Status));
             Assert.True(credentials.HasSynchronizedTools(new(2, 2), 22));
-            Assert.DoesNotContain(credential, transcript);
-            Assert.DoesNotContain(host.UserToken, transcript);
+            Assert.False(transcript.Contains(credential, StringComparison.Ordinal) || transcript.Contains(host.UserToken, StringComparison.Ordinal),
+                "A credential appeared in the model transcript.");
             await Send(4, "shutdown", new { });
             await process.WaitForExitAsync(timeout.Token);
             Assert.Equal(0, process.ExitCode);
@@ -359,8 +387,14 @@ public sealed partial class ApplicationMcpTests
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             await process.WaitForExitAsync();
             var errors = await stderr;
-            Assert.DoesNotContain(credential, errors);
             credentials.RevokeRuntime("prompt-test");
+            if (configuredModel is not null)
+            {
+                File.Delete(Path.Combine(root, "home", ".credentials.yaml"));
+                File.Delete(patchPath);
+            }
+            Assert.False(errors.Contains(credential, StringComparison.Ordinal) || errors.Contains(host.UserToken, StringComparison.Ordinal),
+                "A credential appeared in Harness diagnostics.");
         }
     }
 }

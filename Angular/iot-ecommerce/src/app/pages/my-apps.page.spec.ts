@@ -291,7 +291,7 @@ describe('My Apps SSO launch', () => {
       expect(open).toHaveBeenCalledTimes(1);
       expect(api.getSoftwareAppLaunchUrl).toHaveBeenCalledExactlyOnceWith(5, 100);
       expect(launchTab.opener).toBeNull();
-      const destination = 'https://maintenance.example/prista/connect#purpose=sso&ticket=single-use';
+      const destination = 'https://maintenance.example/prista/connect#purpose=sso&ticket=' + 'a'.repeat(64);
       result.next(destination);
       result.complete();
       expect(replace).toHaveBeenCalledExactlyOnceWith(destination);

@@ -125,6 +125,7 @@ public sealed partial class ApplicationMcpTests
         var first = await host.Tool("execute_app_action", args);
         Assert.Equal("indeterminate", first["status"]!.GetValue<string>());
         Assert.False(first["result"]!["verified"]!.GetValue<bool>());
+        Assert.Null(first["result"]!["expectedRows"]);
         Assert.Equal("indeterminate", (await host.Tool("get_app_execution", new { executionId }))["status"]!.GetValue<string>());
         Assert.Equal("indeterminate", (await host.Tool("execute_app_action", args))["status"]!.GetValue<string>());
         Assert.Equal(1, google.AppendCalls);
@@ -159,6 +160,11 @@ public sealed partial class ApplicationMcpTests
         Assert.Contains("connectApp=6", denied["connectUrl"]!.GetValue<string>());
         Assert.Equal(0, google.AppendCalls);
         Assert.Contains("reauth_required", (await host.Tool("list_purchased_apps", new { })).ToJsonString());
+        Assert.True(await host.ToolFailed("get_app_execution", new { args.executionId }));
+        Assert.True(await host.ToolFailed("execute_app_action", args));
+        var history = await ReadExecutionStatus(host, host.UserToken);
+        Assert.DoesNotContain(history["receipts"]!.AsArray(), item => item!["executionId"]!.GetValue<Guid>() == args.executionId);
+        Assert.DoesNotContain(history["activities"]!.AsArray(), item => item!["executionId"]?.GetValue<Guid>() == args.executionId && item["status"]!.GetValue<string>() == "completed");
     }
 
     private static async Task LicenseSheets(Host host)

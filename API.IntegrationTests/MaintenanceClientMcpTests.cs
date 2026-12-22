@@ -107,7 +107,7 @@ public sealed partial class ApplicationMcpTests
         var app = new ClientAppHandler { DenyWrites = true };
         await using var host = await ClientHost(app);
         var executionId = Guid.NewGuid();
-        var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId, input = ClientInput() });
+        var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId, input = ClientInput() }, expectError: true);
         Assert.Equal("failed", rejected["status"]!.GetValue<string>());
         Assert.Equal("app_rejected", rejected["reasonCode"]!.GetValue<string>());
         Assert.Contains("The destination denied client changes.", rejected["message"]!.GetValue<string>());
@@ -121,6 +121,9 @@ public sealed partial class ApplicationMcpTests
             await db.SaveChangesAsync();
         }
         var signIns = app.SignIns;
+        var revoked = await ReadExecutionStatus(host, host.UserToken);
+        Assert.Empty(revoked["receipts"]!.AsArray());
+        Assert.Empty(revoked["activities"]!.AsArray());
         Assert.True(await host.ToolFailed("get_app_execution", new { executionId }));
         Assert.True(await host.ToolFailed("execute_app_action", new { softwareAppId = 5, actionName = "list_clients", executionId = Guid.NewGuid(), input = new { } }));
         Assert.Equal(signIns, app.SignIns);

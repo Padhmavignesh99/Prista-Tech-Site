@@ -13,11 +13,11 @@ using API.Services;
 namespace API.Hubs;
 
 public sealed record WorkspaceCallParticipantInfo(string ConnectionId, long UserId, string Name, bool IsCoHost, string RoomName);
-public sealed record WorkspaceCallJoinResult(bool Admitted, bool Waiting, bool IsModerator, string? AccessCode, string? Error, IReadOnlyCollection<WorkspaceCallParticipantInfo> ExistingParticipants, string MeetingMode);
+public sealed record WorkspaceCallJoinResult(bool Admitted, bool Waiting, bool IsModerator, string? AccessCode, string? Error, IReadOnlyCollection<WorkspaceCallParticipantInfo> ExistingParticipants, string MeetingMode, TurnAccess? Relay = null);
 public sealed record WorkspaceCallMergeResult(int PrimaryGroupId, int SecondaryGroupId, string PrimaryGroupName, string CallType, string MeetingMode, IReadOnlyCollection<WorkspaceCallParticipantInfo> Participants);
 
 [Authorize]
-public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway meetingGateway) : Hub
+public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway meetingGateway, WorkspaceTurn? relay = null) : Hub
 {
     private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, byte>> ConnectionsByGroup = new();
     private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, byte>> CallConnectionsByGroup = new();
@@ -157,7 +157,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         await Groups.AddToGroupAsync(Context.ConnectionId, CallRoomName(groupId, "main"));
         await Groups.AddToGroupAsync(Context.ConnectionId, CallChatGroupName(groupId));
         await Clients.OthersInGroup(CallRoomName(groupId, "main")).SendAsync("CallParticipantJoined", new { groupId, connectionId = Context.ConnectionId, userId, name = userName, isCoHost = isHost, roomName = "main" });
-        return new WorkspaceCallJoinResult(true, false, isHost, generatedCode, null, existingParticipants, session.MeetingMode);
+        return new WorkspaceCallJoinResult(true, false, isHost, generatedCode, null, existingParticipants, session.MeetingMode, relay?.Issue());
     }
 
     private static int ParseScheduledDuration(string? callStatus) => Math.Max(1, int.TryParse(callStatus?.Split('|')[0], out var value) ? value : 30);
@@ -213,7 +213,7 @@ public sealed class WorkspaceChatHub(AppDbContext db, IWorkspaceMeetingGateway m
         CallRoomByParticipant[CallParticipantKey(groupId, targetConnectionId)] = "main";
         await Groups.AddToGroupAsync(targetConnectionId, CallRoomName(groupId, "main"));
         await Groups.AddToGroupAsync(targetConnectionId, CallChatGroupName(groupId));
-        await Clients.Client(targetConnectionId).SendAsync("CallAdmissionChanged", new { groupId, admitted = true, isModerator = participant.IsCoHost, existingParticipants });
+        await Clients.Client(targetConnectionId).SendAsync("CallAdmissionChanged", new { groupId, admitted = true, isModerator = participant.IsCoHost, existingParticipants, relay = relay?.Issue() });
         await Clients.GroupExcept(CallRoomName(groupId, "main"), [targetConnectionId]).SendAsync("CallParticipantJoined", new { groupId, connectionId = targetConnectionId, userId = participant.UserId, name = participant.User.DisplayName, isCoHost = participant.IsCoHost, roomName = "main" });
     }
 

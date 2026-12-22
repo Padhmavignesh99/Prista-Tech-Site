@@ -156,32 +156,32 @@ export class InvoiceService {
   async exportExcel(orders: Order[], buyer: InvoiceBuyer): Promise<void> {
     const paid = this.paidOrders(orders);
     if (!paid.length) throw new Error('There are no paid invoices to export.');
-    const ExcelJS = await import('exceljs');
-    const workbook = new ExcelJS.Workbook();
-    workbook.creator = 'PristaTech';
-    workbook.created = new Date();
+    const { default: writeXlsxFile } = await import('write-excel-file/browser');
     const totals = this.accountTotals(paid);
-    const summary = workbook.addWorksheet('Summary');
-    summary.addRows([
-      ['PristaTech - Account Invoice Summary'],
-      ['Customer', buyer.name], ['Email', buyer.email], ['Generated', new Date().toISOString()],
-      [], ['Paid orders', paid.length], ['Line items', paid.reduce((sum, order) => sum + order.items.length, 0)],
-      ['Subtotal', totals.subtotal], ['Discount', totals.discount], ['GST', totals.tax],
-      ['Shipping', totals.shipping], ['Grand total', totals.total]
-    ]);
-    summary.getColumn(1).width = 34;
-    summary.getColumn(2).width = 28;
-    summary.getRow(1).font = { bold: true, size: 16 };
     const exportedRows = this.exportRows(paid);
     const columns = Object.keys(exportedRows[0]);
-    const lines = workbook.addWorksheet('Invoice Lines');
-    lines.addRow(columns);
-    for (const row of exportedRows) lines.addRow(columns.map((column) => row[column]));
-    lines.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    lines.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF164E59' } };
-    lines.views = [{ state: 'frozen', ySplit: 1 }];
-    lines.columns.forEach((column) => { column.width = 18; });
-    const bytes = await workbook.xlsx.writeBuffer();
+    const bytes = await writeXlsxFile([
+      {
+        sheet: 'Summary',
+        columns: [{ width: 34 }, { width: 28 }],
+        data: [
+          [{ value: 'PristaTech - Account Invoice Summary', fontWeight: 'bold', fontSize: 16 }],
+          ['Customer', buyer.name], ['Email', buyer.email], ['Generated', new Date().toISOString()],
+          [], ['Paid orders', paid.length], ['Line items', paid.reduce((sum, order) => sum + order.items.length, 0)],
+          ['Subtotal', totals.subtotal], ['Discount', totals.discount], ['GST', totals.tax],
+          ['Shipping', totals.shipping], ['Grand total', totals.total]
+        ]
+      },
+      {
+        sheet: 'Invoice Lines',
+        stickyRowsCount: 1,
+        columns: columns.map(() => ({ width: 18 })),
+        data: [
+          columns.map(value => ({ value, fontWeight: 'bold' as const, color: '#ffffff', backgroundColor: '#164e59' })),
+          ...exportedRows.map(row => columns.map(column => row[column]))
+        ]
+      }
+    ]).toArrayBuffer();
     this.downloadBlob('PristaTech-Total-Invoices.xlsx', new Uint8Array(bytes), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 

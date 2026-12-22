@@ -13,7 +13,7 @@ public sealed class WorkspaceImageGenerationGateway(IHttpClientFactory httpClien
     public async Task<WorkspaceImageGenerationResult> GenerateAsync(WorkspaceImageGenerationRequest request, CancellationToken cancellationToken = default)
     {
         if (!IsEnabled) throw new InvalidOperationException("AI image generation is not configured.");
-        using var client = httpClientFactory.CreateClient();
+        using var client = httpClientFactory.CreateClient("SecureGateway");
         client.BaseAddress = new Uri(_options.BaseUrl.TrimEnd('/') + "/");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
         using var response = await client.PostAsJsonAsync("v1/images/generations", request, cancellationToken);

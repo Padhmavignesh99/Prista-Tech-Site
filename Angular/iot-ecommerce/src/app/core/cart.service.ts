@@ -194,9 +194,14 @@ export class CartService {
     }
   }
 
+  private readonly stopRestore = applicationStorage.onRestore(() => this.restoreItems());
+
   constructor() {
     this.restoreItems();
-    applicationStorage.onRestore(() => this.restoreItems());
+  }
+
+  ngOnDestroy(): void {
+    this.stopRestore();
   }
 
   private restoreItems(): void {

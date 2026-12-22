@@ -26,7 +26,7 @@ public class QueuedHostedService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Background work item failed.");
+                logger.LogError("Background work item failed. Failure type {ErrorType}", ex.GetType().Name);
             }
         }
     }

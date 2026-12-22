@@ -8,25 +8,6 @@ public sealed partial class ApplicationMcpTests
 {
     private sealed record ConfiguredModel(JsonElement Config, string Provider, string Model);
 
-    private static string RedactModelDiagnostics(string text, ConfiguredModel? model)
-    {
-        if (model is not null) Redact(model.Config);
-        return text;
-        void Redact(JsonElement value)
-        {
-            if (value.ValueKind == JsonValueKind.Object)
-                foreach (var property in value.EnumerateObject())
-                {
-                    if (System.Text.RegularExpressions.Regex.IsMatch(property.Name, "key|secret|token|password", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-                        && property.Value.ValueKind == JsonValueKind.String && property.Value.GetString() is { Length: > 0 } secret)
-                        text = text.Replace(secret, "[redacted]", StringComparison.Ordinal);
-                    else Redact(property.Value);
-                }
-            else if (value.ValueKind == JsonValueKind.Array)
-                foreach (var item in value.EnumerateArray()) Redact(item);
-        }
-    }
-
     private static async Task<ConfiguredModel> ReadConfiguredModel(string profilePatch)
     {
         // Consume the configured provider in memory; never emit keys in test output or command arguments.

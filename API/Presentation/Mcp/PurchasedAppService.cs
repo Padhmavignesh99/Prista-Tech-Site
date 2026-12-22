@@ -25,7 +25,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
     {
         var caller = Caller();
         await RequireSession(caller.UserId, caller.SessionId, ct);
-        if (await entitlements.Resolve(caller.UserId, appId, groupId, ct) is null)
+        if (await entitlements.Resolve(caller.UserId, appId, groupId, ct, allowGroupFallback: false) is null)
             throw new UnauthorizedAccessException("An active purchased or assigned license is required in this account context.");
         var name = await db.Products.Where(x => x.ProductId == appId).Select(x => x.Title).SingleAsync(ct);
         var resolution = registry.Resolve(appId, name);
@@ -51,7 +51,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         foreach (var app in products)
         foreach (var group in groups)
         {
-            var access = await entitlements.Resolve(caller.UserId, app.SoftwareAppId, group, ct);
+            var access = await entitlements.Resolve(caller.UserId, app.SoftwareAppId, group, ct, allowGroupFallback: false);
             if (access is null) continue;
             var resolution = registry.Resolve(app.SoftwareAppId, app.Name);
             var diagnostic = resolution.Adapter is null
@@ -69,7 +69,8 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
                 x.SoftwareAppId == app.SoftwareAppId && x.ContextKey == access.ContextKey && x.TenantId == access.TenantId, ct);
             var groupName = group.HasValue ? await db.OrganizationGroups.Where(x => x.OrganizationGroupId == group).Select(x => x.Name).SingleAsync(ct) : null;
             var connectionState = row?.State ?? "not_connected";
-            var authorizationRequired = connectionState != "connected" && resolution.Adapter?.ConnectsDuringExecution != true;
+            var authorizationRequired = diagnostic.State == "authorization_required" ||
+                connectionState != "connected" && resolution.Adapter?.ConnectsDuringExecution != true;
             apps.Add(new { softwareAppId = app.SoftwareAppId, groupId = group, groupName, name = app.Name,
                 adapter = resolution.Adapter?.Adapter,
                 availability = diagnostic.State, integrationMessage = diagnostic.Message,
@@ -86,6 +87,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
     private static async Task<AppIntegrationDiagnostic> Check(IPurchasedAppActions adapter, int appId, CancellationToken ct)
     {
         try { return await adapter.Check(appId, ct); }
+        catch (UnauthorizedAccessException) { return new("authorization_required", "The app rejected the connector's health check. Check its credentials and destination permissions."); }
         catch (InvalidOperationException) { return new("configuration_error", "The app adapter needs configuration. Check its origins and credential references."); }
         catch (JsonException) { return new("configuration_error", "The app returned an invalid task capability response."); }
         catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested)
@@ -133,14 +135,60 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         public string ReasonCode => "execution_not_found";
         public string Message => "No execution is recorded for this UUID in your account. Input validation rejections are not recorded. Check the original tool result; do not assume a timed-out write failed or repeat it automatically.";
     }
+    // Scoped to this HTTP request. An entitlement or destination permission may change
+    // between polls. Never recover or re-dispatch a write to populate the history panel.
+    private sealed record HistoryAccess(SoftwareEntitlement License, IPurchasedAppActions Adapter,
+        IReadOnlyList<string> Actions, bool Connected);
+    private readonly Dictionary<(long UserId, int AppId, int? GroupId), HistoryAccess?> history = new();
+
+    public async Task<bool> CanReadHistory(int appId, int? groupId, string? action, string? storedName, CancellationToken ct, bool requiresConnection = false)
+    {
+        var caller = Caller();
+        var key = (caller.UserId, appId, groupId);
+        if (!history.TryGetValue(key, out var access))
+        {
+            history[key] = null;
+            var license = await entitlements.Resolve(caller.UserId, appId, groupId, ct, allowGroupFallback: false);
+            if (license is null) return false;
+            var name = await db.Products.Where(x => x.ProductId == appId).Select(x => x.Title).SingleOrDefaultAsync(ct);
+            if (name is null || registry.Resolve(appId, name).Adapter is not { } adapter) return false;
+            try
+            {
+                var actions = await adapter.Discover(appId, groupId, ct);
+                var connected = adapter.ConnectsDuringExecution || await db.SoftwareAppConnections.AnyAsync(x =>
+                    x.TenantId == license.TenantId && x.UserId == caller.UserId && x.SoftwareAppId == appId &&
+                    x.ContextKey == license.ContextKey && x.State == "connected", ct);
+                history[key] = access = new(license, adapter, actions, connected);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or InvalidOperationException or IOException or
+                HttpRequestException or JsonException || e is OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                return false;
+            }
+        }
+        if (access is null || action is null || !access.Actions.Contains(action, StringComparer.Ordinal)) return false;
+        if (storedName is null) return !requiresConnection || access.Connected;
+        return access.Connected && access.Adapter.OwnsExecution(storedName) &&
+            storedName.EndsWith($":{appId}:{access.License.ContextKey}:{action}", StringComparison.Ordinal);
+    }
+
     public async Task<object> GetExecution(Guid executionId, CancellationToken ct)
     {
         var caller = Caller();
         await RequireSession(caller.UserId, caller.SessionId, ct);
         var row = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct);
         if (row is null) return new MissingExecution(executionId);
+        var parts = row.ActionName.Split(':');
+        if (parts.Length != 6 || !int.TryParse(parts[1], out var appId) ||
+            !int.TryParse(parts[4], out var subject) && parts[2] == "group")
+            throw new UnauthorizedAccessException();
+        var context = await entitlements.Resolve(caller.UserId, appId, parts[2] == "group" ? subject : null, ct, allowGroupFallback: false);
+        if (context is null || row.TenantId != context.TenantId ||
+            row.ActionName != $"{parts[0]}:{appId}:{context.ContextKey}:{parts[^1]}") throw new UnauthorizedAccessException();
+        var title = await db.Products.Where(p => p.ProductId == appId).Select(p => p.Title).SingleAsync(ct);
         var owners = registry.Adapters.Where(x => x.OwnsExecution(row.ActionName)).ToArray();
         if (owners.Length != 1) throw new InvalidOperationException("The adapter for this execution is missing or ambiguous.");
+        if (registry.Resolve(appId, title).Adapter != owners[0]) throw new UnauthorizedAccessException();
         return await owners[0].GetExecution(executionId, ct);
     }
     // Existing browser SSO and backchannel contracts remain compatible.
@@ -153,7 +201,7 @@ public sealed class PurchasedAppService(AppDbContext db, SoftwareEntitlementServ
         var row = await db.SoftwareAppConnections.SingleOrDefaultAsync(x => x.Id == id && x.UserId == caller.UserId, ct)
             ?? throw new UnauthorizedAccessException("Connection not found for this account.");
         var adapter = await RequireAdapter(row.SoftwareAppId, row.GroupId, ct);
-        var access = await entitlements.Resolve(caller.UserId, row.SoftwareAppId, row.GroupId, ct);
+        var access = await entitlements.Resolve(caller.UserId, row.SoftwareAppId, row.GroupId, ct, allowGroupFallback: false);
         if (access is null || access.TenantId != row.TenantId || access.ContextKey != row.ContextKey) throw new UnauthorizedAccessException();
         return (row, adapter);
     }

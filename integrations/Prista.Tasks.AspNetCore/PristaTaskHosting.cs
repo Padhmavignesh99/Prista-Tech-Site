@@ -27,6 +27,9 @@ public static class PristaTaskHosting
         group.MapPost("/executions", (HttpContext context, PristaTaskRuntime runtime, CancellationToken ct) =>
             Run(context, async () =>
             {
+                if (!context.Request.HasJsonContentType()) return Results.StatusCode(415);
+                var ticket = context.Request.Headers[PristaTaskProtocol.TicketHeader].ToString();
+                if (ticket.Length != 64 || !ticket.All(Uri.IsHexDigit)) throw new UnauthorizedAccessException();
                 // Bound the actual stream, including chunked bodies, before JSON model binding.
                 using var buffer = new MemoryStream();
                 var bytes = new byte[4096];
@@ -36,7 +39,9 @@ public static class PristaTaskHosting
                     if (buffer.Length + read > 70000) return Results.StatusCode(413);
                     buffer.Write(bytes, 0, read);
                 }
-                var request = JsonSerializer.Deserialize<PristaTaskRequest>(buffer.ToArray(), PristaTaskProtocol.Json) ?? throw new ArgumentException();
+                PristaTaskRequest request;
+                try { request = JsonSerializer.Deserialize<PristaTaskRequest>(buffer.ToArray(), PristaTaskProtocol.Json) ?? throw new ArgumentException(); }
+                catch (JsonException) { return Results.BadRequest(new { message = "Invalid task JSON." }); }
                 return Results.Ok(await runtime.Execute(context, request, ct));
             }));
         group.MapGet("/executions/{id:guid}", (HttpContext context, Guid id, PristaTaskRuntime runtime, CancellationToken ct) =>
@@ -95,7 +100,7 @@ public sealed class PristaTaskRuntime(PristaSsoClient sso, IPristaTaskAuthorizat
             request.Input.GetRawText().Length > 65536) throw new ArgumentException();
         var handler = Registered().SingleOrDefault(x => x.Action.Name == request.ActionName) ?? throw new ArgumentException();
         if (!await authorization.Permitted(principal, handler.Action, ct)) throw new UnauthorizedAccessException();
-        if (!JsonSchema.FromText(handler.Action.InputSchema.GetRawText()).Evaluate(request.Input).IsValid) throw new ArgumentException();
+        if (!JsonSchema.FromText(handler.Action.InputSchema.GetRawText(), new BuildOptions { Dialect = Dialect.Draft202012 }).Evaluate(request.Input).IsValid) throw new ArgumentException();
         var scope = PristaTaskProtocol.Scope(identity);
         var hash = PristaTaskProtocol.Hash(request.ActionName, request.Input);
         var receipt = new PristaTaskReceipt(request.ExecutionId, identity.SoftwareAppId, identity.UserId, identity.TenantId,
@@ -133,7 +138,7 @@ public sealed class PristaTaskRuntime(PristaSsoClient sso, IPristaTaskAuthorizat
     {
         var valid = outcome.Status is "completed" or "running" or "failed" or "cancelled" or "indeterminate";
         var schemaValid = outcome.Status != "completed" || outcome.Result.HasValue &&
-            JsonSchema.FromText(handler.Action.OutputSchema.GetRawText()).Evaluate(outcome.Result.Value).IsValid;
+            JsonSchema.FromText(handler.Action.OutputSchema.GetRawText(), new BuildOptions { Dialect = Dialect.Draft202012 }).Evaluate(outcome.Result.Value).IsValid;
         if (!valid || !schemaValid || outcome.Status == "completed" && handler.Action.ChangesData && !outcome.Verified)
             outcome = new("indeterminate", "The app did not provide schema-valid, verified completion evidence.", outcome.Result);
         var receipt = row.Receipt with { Status = outcome.Status, Message = outcome.Message, Result = outcome.Result, Verified = outcome.Verified };

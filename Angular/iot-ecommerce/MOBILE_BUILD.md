@@ -1,6 +1,6 @@
 # Native Android and iOS builds
 
-The responsive Angular PWA is wrapped with Capacitor. Native packages use the same tested chat UI and API, including native address-book contact selection and OS-level foreground/local chat notifications, while the API host and optional TURN relay are injected into the compiled bundle without committing credentials.
+The responsive Angular PWA is wrapped with Capacitor. Native packages use the same tested chat UI and API, including native address-book contact selection and OS-level foreground/local chat notifications, with the public API host configured at build time. The call hub supplies temporary TURN credentials after admission.
 
 ## Prerequisites
 
@@ -15,13 +15,13 @@ PowerShell:
 
 ```powershell
 $env:PRISTA_API_BASE_URL = 'https://api.example.com/api'
-$env:PRISTA_TURN_URL = 'turns:turn.example.com:5349?transport=tcp'
-$env:PRISTA_TURN_USERNAME = 'deployment-user'
-$env:PRISTA_TURN_CREDENTIAL = 'deployment-secret'
 npm run mobile:sync
+node ../../tools/verify-release.mjs --mobile dist/iot-ecommerce
 ```
 
-`PRISTA_API_BASE_URL` is mandatory. TURN variables are optional but strongly recommended for production calls. The generated runtime configuration is written only into `dist/`.
+Run the release check before signing. It requires the selected HTTPS endpoint and rejects server bundles, source maps and extra runtime credentials. An HTTP loopback build is for local development only.
+
+`PRISTA_API_BASE_URL` is mandatory. Configure the optional TURN relay on the API using the [WebRTC settings](README.md#webrtc-call-relay-configuration). Rotate any static credentials previously distributed in an app bundle. The generated runtime configuration is written only into `dist/`.
 
 Open a platform project after synchronization:
 
@@ -29,6 +29,8 @@ Open a platform project after synchronization:
 npm run mobile:android
 npm run mobile:ios
 ```
+
+Use Node 24 and run `npm ci` in this directory. Keep the project `.npmrc` and `tools/native-plist` adapter with the lockfile. The adapter preserves binary iOS pairing records when using the patched plist parser. Verify it with `node --test tools/native-plist.test.mjs`.
 
 The iOS command must run on macOS. Configure signing identities, application icons, provisioning profiles, push credentials and store metadata in Android Studio/Xcode before creating release packages.
 

@@ -1,6 +1,6 @@
 # Rebuilding the local API
 
-Windows locks loaded .NET assemblies. An API running from `API/bin/Debug/net9.0`
+Windows locks loaded .NET assemblies. An API running from `API/bin/Debug/net10.0`
 holds its copied `API.Application.dll` and `API.Infrastructure.dll` open. Stop
 that API before building into the same folder. Increasing MSBuild's copy retry
 count or deleting `bin` while the API is running does not release the lock.

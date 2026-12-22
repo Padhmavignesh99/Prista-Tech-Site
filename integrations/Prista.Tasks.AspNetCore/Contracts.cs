@@ -10,6 +10,8 @@ namespace Prista.Tasks;
 public sealed record PristaTaskAction(string Name, string Description, JsonElement InputSchema,
     JsonElement OutputSchema, string[] RequiredPermissions, [property: JsonRequired] bool ChangesData);
 public sealed record PristaTaskRequest(Guid ExecutionId, string ActionName, JsonElement Input);
+/// <summary>Multipart transport metadata. Bytes travel in the corresponding form part, never inside model JSON.</summary>
+public sealed record PristaTaskAttachment(string Field, string Name, string ContentType, int SizeBytes, string Sha256);
 public sealed record PristaTaskOutcome(string Status, string Message, JsonElement? Result = null, bool Verified = false);
 public sealed record PristaTaskReceipt(Guid ExecutionId, int SoftwareAppId, long UserId, int TenantId,
     string ContextKey, string ActionName, string Status, string Message, JsonElement? Result = null, bool Verified = false);

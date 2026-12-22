@@ -86,12 +86,14 @@ describe('InvoiceService', () => {
     await service.exportExcel(orders, { name: 'Buyer', email: 'buyer@example.com' });
     service.exportCsv(orders, { name: 'Buyer', email: 'buyer@example.com' });
 
-    const ExcelJS = await import('exceljs');
-    const workbook = new ExcelJS.Workbook();
-    const excelBytes = captures[0].content instanceof Uint8Array ? captures[0].content : new Uint8Array(captures[0].content);
-    await workbook.xlsx.load(excelBytes as never);
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const files = unzipSync(new Uint8Array(captures[0].content));
+    const workbook = new DOMParser().parseFromString(strFromU8(files['xl/workbook.xml']), 'application/xml');
     expect(captures[0].name).toBe('PristaTech-Total-Invoices.xlsx');
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Summary', 'Invoice Lines']);
+    expect(Array.from(workbook.querySelectorAll('sheet'), sheet => sheet.getAttribute('name')))
+      .toEqual(['Summary', 'Invoice Lines']);
+    expect(files['xl/worksheets/sheet1.xml']).toBeDefined();
+    expect(files['xl/worksheets/sheet2.xml']).toBeDefined();
     expect(captures[1].name).toBe('PristaTech-Total-Invoices.csv');
     const csv = new TextDecoder().decode(captures[1].content);
     expect(csv).toContain('ACCOUNT TOTALS');

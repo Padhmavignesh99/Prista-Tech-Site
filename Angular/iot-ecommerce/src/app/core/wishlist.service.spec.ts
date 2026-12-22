@@ -1,8 +1,19 @@
+import { applicationStorageRestored } from './application-storage';
 import { vi } from 'vitest';
 import { ComboOffer } from './models';
 import { WishlistService } from './wishlist.service';
 
 describe('WishlistService combo offers', () => {
+  const services: WishlistService[] = [];
+  function createService() {
+    const service = new WishlistService();
+    services.push(service);
+    return service;
+  }
+  afterEach(() => {
+    for (const service of services.splice(0)) service.ngOnDestroy();
+  });
+
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers();
@@ -30,8 +41,19 @@ describe('WishlistService combo offers', () => {
     isActive: true
   });
 
+  it('cannot write over a different account after the service is destroyed', () => {
+    const wishlist = createService();
+    wishlist.addComboOffer(offer('2026-10-03T08:00:02Z'));
+    wishlist.ngOnDestroy();
+    const nextAccount = '[{"productId":9}]';
+    localStorage.setItem('wishlist:v1', nextAccount);
+    applicationStorageRestored();
+    vi.advanceTimersByTime(2050);
+    expect(localStorage.getItem('wishlist:v1')).toBe(nextAccount);
+  });
+
   it('stores the complete combo and removes it when its offer time ends', () => {
-    const wishlist = new WishlistService();
+    const wishlist = createService();
     wishlist.addComboOffer(offer('2026-10-03T08:00:02Z'));
 
     expect(wishlist.items()[0]).toMatchObject({ comboOfferId: 7, softwarePlanId: 33, price: 1350 });
@@ -51,6 +73,6 @@ describe('WishlistService combo offers', () => {
       offerEndUtc: '2026-10-03T07:59:59Z'
     }]));
 
-    expect(new WishlistService().items()).toEqual([]);
+    expect(createService().items()).toEqual([]);
   });
 });

@@ -173,7 +173,7 @@ type CheckoutTab = 'shipping' | 'review';
               }
               <button type="button" class="pay-now-btn" (click)="payNow()" [disabled]="busy()">
                 <img class="pay-icon" src="/razorpay-icon.svg" alt="" aria-hidden="true" />
-                <span>Pay Now</span>
+                <span>{{ awaitingConfirmation ? 'Check payment status' : 'Pay Now' }}</span>
               </button>
             </div>
           </section>
@@ -313,6 +313,10 @@ export class CheckoutPageComponent implements OnInit {
   private readonly placedOrderTotal = signal(0);
   private pendingPaymentOrderId: number | null = null;
   private pendingPaymentTotal = 0;
+  // Keep the checkout proof in this page only. A pending capture must never
+  // send a customer back through payment collection.
+  private verification: Parameters<ApiService['verifyRazorpayPayment']>[0] | null = null;
+  get awaitingConfirmation(): boolean { return this.verification !== null; }
   private readonly razorpayCheckoutScriptUrl = 'https://checkout.razorpay.com/v1/checkout.js';
   private razorpayScriptPromise: Promise<void> | null = null;
   readonly placeholderImage =
@@ -384,6 +388,11 @@ export class CheckoutPageComponent implements OnInit {
   }
 
   payNow(): void {
+    if (this.busy()) return;
+    if (this.verification) {
+      this.confirmPayment(this.verification);
+      return;
+    }
     if (this.requiresShippingAddress() && !this.selectedAddressId()) {
       this.activeTab.set('shipping');
       this.message.set('Please select a shipping address.');
@@ -498,6 +507,32 @@ export class CheckoutPageComponent implements OnInit {
     void this.router.navigateByUrl('/cart');
   }
 
+  private confirmPayment(proof: Parameters<ApiService['verifyRazorpayPayment']>[0]): void {
+    this.verification = proof;
+    this.busy.set(true);
+    this.message.set('');
+    this.api.verifyRazorpayPayment(proof).subscribe({
+      next: () => {
+        this.verification = null;
+        this.busy.set(false);
+        this.pendingPaymentOrderId = null;
+        this.pendingPaymentTotal = 0;
+        this.cart.clear();
+        this.selectedAddressId.set(null);
+        void this.softwareApps.refreshMyApps();
+        void this.router.navigate(['/order-success'], {
+          queryParams: { orderId: proof.orderId, total: this.placedOrderTotal() }
+        });
+      },
+      error: error => {
+        this.busy.set(false);
+        this.message.set(error?.error?.code === 'payment_pending'
+          ? 'Payment is awaiting capture. Check the status again shortly. You do not need to pay again.'
+          : 'We could not confirm this payment. Check the status before paying again or contact support.');
+      }
+    });
+  }
+
   private openRazorpay(orderId: number, paymentOrder: RazorpayOrderResponse): void {
     const razorpay = (window as any).Razorpay;
     if (!razorpay) {
@@ -523,34 +558,12 @@ export class CheckoutPageComponent implements OnInit {
       description: `Order #${orderId}`,
       order_id: paymentOrder.razorpayOrderId,
       handler: (response: any) => {
-        this.api
-          .verifyRazorpayPayment({
-            orderId,
-            razorpayOrderId: response.razorpay_order_id,
-            razorpayPaymentId: response.razorpay_payment_id,
-            razorpaySignature: response.razorpay_signature
-          })
-          .subscribe({
-            next: () => {
-              const paidAmount = this.placedOrderTotal();
-              this.busy.set(false);
-              this.pendingPaymentOrderId = null;
-              this.pendingPaymentTotal = 0;
-              this.cart.clear();
-              this.selectedAddressId.set(null);
-              void this.softwareApps.refreshMyApps();
-              void this.router.navigate(['/order-success'], {
-                queryParams: {
-                  orderId,
-                  total: paidAmount
-                }
-              });
-            },
-            error: () => {
-              this.busy.set(false);
-              this.message.set('Payment verification failed.');
-            }
-          });
+        this.confirmPayment({
+          orderId,
+          razorpayOrderId: response.razorpay_order_id,
+          razorpayPaymentId: response.razorpay_payment_id,
+          razorpaySignature: response.razorpay_signature
+        });
       },
       modal: {
         ondismiss: () => {

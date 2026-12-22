@@ -31,7 +31,8 @@ public sealed class LegacyObjectImporter(AppDbContext db, IWebHostEnvironment en
                     {
                         var bytes = await store.ReadAsync(new(area, tenantId, ownerId), Path.GetRelativePath(owner, file).Replace('\\', '/'), cancellationToken);
                         await using var input = File.OpenRead(file);
-                        if (bytes is null || !SHA256.HashData(bytes).SequenceEqual(await SHA256.HashDataAsync(input, cancellationToken)))
+                        var fileHash = await SHA256.HashDataAsync(input, cancellationToken);
+                        if (bytes is null || !SHA256.HashData(bytes).SequenceEqual(fileHash))
                             throw new IOException("A legacy attachment differs from its database copy.");
                         count++;
                     }

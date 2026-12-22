@@ -8,7 +8,9 @@ public record RegisterRequest(
     [EmailAddress, StringLength(256)] string? AlternateEmailId,
     [Required, StringLength(128, MinimumLength = 8)] string Password,
     [StringLength(4_000_000)] string? ProfileImageDataUrl,
-    [StringLength(40)] string? TenantTypeCode
+    [StringLength(40)] string? TenantTypeCode,
+    [StringLength(100)] string? RecoveryChallenge = null,
+    [StringLength(6)] string? RecoveryCode = null
 );
 
 public record LoginRequest(
@@ -56,13 +58,15 @@ public record AuthResponse(
     string? TwoFactorToken,
     string? TwoFactorMethod,
     long UserId = 0,
-    string? RefreshToken = null
+    string? RefreshToken = null,
+    string? SetupQrCodeDataUrl = null,
+    string? SetupManualKey = null
 );
 
 public record RefreshTokenRequest([StringLength(200)] string? RefreshToken = null);
 
 public record TwoFactorVerifyRequest(
-    [Required, StringLength(120)] string TwoFactorToken,
+    [Required, StringLength(512)] string TwoFactorToken,
     [Required, StringLength(12)] string Code,
     [StringLength(160)] string? DeviceName = null,
     [Range(-90, 90)] double? Latitude = null,

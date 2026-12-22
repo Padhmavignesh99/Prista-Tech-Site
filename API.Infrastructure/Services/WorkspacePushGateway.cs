@@ -15,7 +15,7 @@ public sealed class WorkspacePushGateway(IHttpClientFactory httpClientFactory, I
         using var request = new HttpRequestMessage(HttpMethod.Post, _options.BaseUrl.Trim());
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
         request.Content = JsonContent.Create(new { notifications = messages });
-        using var response = await httpClientFactory.CreateClient().SendAsync(request, cancellationToken);
+        using var response = await httpClientFactory.CreateClient("SecureGateway").SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 }

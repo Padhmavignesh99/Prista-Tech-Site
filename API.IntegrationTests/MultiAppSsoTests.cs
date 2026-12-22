@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Text.Json;
 using API.Data;
 using API.Models;
+using API.Presentation.Mcp;
 using API.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Prista.Sso;
 using Prista.Sso.SampleApp;
 using Xunit;
@@ -175,10 +176,10 @@ public sealed partial class ApplicationMcpTests
         finally { foreach (var browser in groupBrowsers) browser.Dispose(); }
     }
 
-    private sealed class DestinationHarness(int appId, int port)
+    private sealed class DestinationHarness(int appId)
     {
         public int AppId => appId;
-        public string Origin => $"http://127.0.0.1:{port}";
+        public string Origin { get; set; } = "http://127.0.0.1:0";
         public string Secret => "Test-App-" + appId + "-Unique-Connector-Credential-Only";
         public string DatabasePath { get; } = Path.Combine(Path.GetTempPath(), "prista-app-contract-" + Guid.NewGuid().ToString("N") + ".db");
         public WebApplication App { get; set; } = null!;
@@ -190,9 +191,9 @@ public sealed partial class ApplicationMcpTests
         public Host Central => central;
         public DestinationHarness[] Destinations => destinations;
         public static async Task<MultiAppEnvironment> Start(string? postgresConnectionString = null, bool tasks = false,
-            Action<WebApplicationBuilder>? configureDestination = null)
+            Action<WebApplicationBuilder>? configureDestination = null, Action<WebApplication>? configureDestinationApp = null)
         {
-            var destinations = new[] { 101, 202, 303 }.Select(id => new DestinationHarness(id, FreeDestinationPort())).ToArray();
+            var destinations = new[] { 101, 202, 303 }.Select(id => new DestinationHarness(id)).ToArray();
             var central = await Host.Start(configure: builder =>
             {
                 var settings = new Dictionary<string, string?>();
@@ -232,7 +233,15 @@ public sealed partial class ApplicationMcpTests
                     builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
                     configureDestination?.Invoke(builder);
                 });
+                configureDestinationApp?.Invoke(destination.App);
                 await destination.App.StartAsync();
+                // Let the actual server reserve its port. A probe listener followed by
+                // rebinding leaves a race with other listeners and ephemeral clients.
+                destination.Origin = destination.App.Urls.Single().TrimEnd('/');
+                var registration = central.App.Services.GetRequiredService<IOptions<PurchasedAppOptions>>().Value.Connectors
+                    .Single(x => x.SoftwareAppId == destination.AppId);
+                registration.ApiOrigin = destination.Origin;
+                registration.FrontendOrigin = destination.Origin;
                 await using var scope = destination.App.Services.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<DestinationDatabase>();
                 db.Users.Add(new() { Issuer = "legacy", Subject = 1, Email = "user@example.com", Name = "Legacy account", PasswordHash = "legacy-password-hash" });
@@ -272,11 +281,6 @@ public sealed partial class ApplicationMcpTests
             using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/software-app-connections/{destination.AppId}/tickets/consume") { Content = JsonContent.Create(new { ticket, purpose = "sso" }) };
             request.Headers.Add("X-Prista-Connector-Key", destination.Secret);
             return await central.Client.SendAsync(request);
-        }
-        private static int FreeDestinationPort()
-        {
-            var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop(); return port;
         }
         public async ValueTask DisposeAsync()
         {

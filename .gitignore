@@ -51,3 +51,16 @@ API/App_Data/
 **/test-results/
 **/TestResults/
 **/*.csproj.lscache
+
+# Local credentials and publish output
+.build-verify/
+.artifacts/
+/artifacts/
+/release/
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem

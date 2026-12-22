@@ -25,7 +25,7 @@ public sealed class CommerceMaintenanceService(
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    logger.LogError(exception, "Failed to release expired commerce quotes");
+                    logger.LogError("Failed to release expired commerce quotes Failure type {ErrorType}", exception.GetType().Name);
                 }
             }
         }

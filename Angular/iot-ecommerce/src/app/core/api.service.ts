@@ -1891,9 +1891,9 @@ export class ApiService {
       .pipe(map((res) => mapMessage(res)));
   }
 
-  disableTwoFactor(): Observable<ApiMessage> {
+  disableTwoFactor(code: string, challengeToken?: string): Observable<ApiMessage> {
     return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/me/security/disable`, {})
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/users/me/security/disable`, { code, challengeToken })
       .pipe(map((res) => mapMessage(res)));
   }
 

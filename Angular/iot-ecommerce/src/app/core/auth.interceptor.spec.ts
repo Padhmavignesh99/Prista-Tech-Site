@@ -45,6 +45,19 @@ describe('Browser antiforgery recovery', () => {
     expect(refreshSession).not.toHaveBeenCalled();
   });
 
+  it.each(['https://foreign.example/api/cart', '//foreign.example/api', '/api-other', '/api/../public'])(
+    'does not attach identity or refresh unrelated requests for %s', (url) => {
+      const { client, http, refreshSession } = create();
+      TestBed.inject(AuthService).getToken = () => 'native-test-token';
+      client.post(url, {}).subscribe({ error: () => {} });
+      const request = http.expectOne(url);
+      expect(request.request.withCredentials).toBe(false);
+      expect(request.request.headers.has('Authorization')).toBe(false);
+      expect(request.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+      request.flush({}, { status: 401, statusText: 'Unauthorized' });
+      expect(refreshSession).not.toHaveBeenCalled();
+    });
+
   it('does not retry ordinary validation failures', () => {
     const { client, http } = create();
     const failed = vi.fn();

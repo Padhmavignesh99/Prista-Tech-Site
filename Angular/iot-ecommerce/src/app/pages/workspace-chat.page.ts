@@ -1,3 +1,4 @@
+import { appConfigValues } from '../core/config';
 import { applicationStorage } from '../core/application-storage';
 import { WorkspaceChatPhotoEditorComponent } from './workspace-chat/workspace-chat-photo-editor.component';
 import { WorkspaceChatReactionsComponent } from './workspace-chat/workspace-chat-reactions.component';
@@ -3400,6 +3401,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   private readonly pendingIce = new Map<string, RTCIceCandidateInit[]>();
   private readonly remoteCallStreams = new Map<string, MediaStream>();
   private readonly callContexts = new Map<number, WorkspaceCallContext>();
+  private readonly callRelays = new Map<number, RTCIceServer>();
   private readonly joinedCallGroupIds = new Set<number>();
   private readonly pendingCallRequests = new Map<number, { group: GroupItem; callType: 'audio' | 'video' }>();
   private voiceRecorder?: MediaRecorder;
@@ -4798,7 +4800,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     try {
       const invite = await firstValueFrom(this.api.createWorkspaceChatInvite(group.groupId, Math.round(days * 24)));
       if (invite.inviteUrl) await navigator.clipboard?.writeText(invite.inviteUrl);
-      if (invite.qrCodeDataUrl) { const popup = window.open('', '_blank', 'width=460,height=560'); if (popup) { popup.document.title = `${group.name} invite`; popup.document.body.innerHTML = `<main style="font-family:Arial;text-align:center;padding:32px"><h1>${this.escapeHtml(group.name)}</h1><img alt="Group invite QR code" style="max-width:340px" src="${invite.qrCodeDataUrl}"><p>Expires ${new Date(invite.expiresAtUtc).toLocaleString()}</p><p style="word-break:break-all">${this.escapeHtml(invite.inviteUrl)}</p></main>`; } }
+      if (invite.qrCodeDataUrl && /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(invite.qrCodeDataUrl)) { const popup = window.open('', '_blank', 'width=460,height=560'); if (popup) { popup.opener = null; popup.document.title = `${group.name} invite`; popup.document.body.innerHTML = `<main style="font-family:Arial;text-align:center;padding:32px"><h1>${this.escapeHtml(group.name)}</h1><img alt="Group invite QR code" style="max-width:340px" src="${invite.qrCodeDataUrl}"><p>Expires ${new Date(invite.expiresAtUtc).toLocaleString()}</p><p style="word-break:break-all">${this.escapeHtml(invite.inviteUrl)}</p></main>`; } }
       this.toast.show('The invite link was copied. Opening it requires an active registered account.');
     } catch { this.toast.show('Unable to create the invite link.'); }
   }
@@ -5656,6 +5658,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.waitingForAdmission.set(false); this.isCallModerator.set(false); this.meetingAccessCode.set(''); this.waitingParticipants.set([]); this.callParticipants.set({}); this.breakoutRooms.set([]); this.currentBreakoutRoom.set('main'); this.breakoutRoster.set([]); this.callOnHold.set(false); this.noiseSuppression.set(true); this.videoEffect.set('none');
       const result = await this.realtime.joinCall(groupId, type, accessCode, !scheduledCallMessageId, meetingMode, scheduledCallMessageId);
       if (result.error) throw new Error(result.error);
+      if (result.admitted && result.relay) this.callRelays.set(groupId, result.relay);
       this.joinedCallGroupIds.add(groupId);
       this.webinarMode.set(result.meetingMode === 'webinar'); this.waitingForAdmission.set(result.waiting); this.isCallModerator.set(result.isModerator); this.meetingAccessCode.set(result.accessCode || accessCode || '');
       this.loadMeetingIntegrations(groupId);
@@ -5681,8 +5684,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     setTimeout(() => { const video = document.getElementById('workspace-local-video') as HTMLVideoElement | null; if (video) video.srcObject = this.localMedia || null; });
   }
 
-  private async handleCallAdmission(event: { groupId: number; admitted: boolean; rejected?: boolean; isModerator?: boolean; error?: string; existingParticipants?: WorkspaceCallParticipantInfo[] }): Promise<void> {
+  private async handleCallAdmission(event: { groupId: number; relay?: RTCIceServer; admitted: boolean; rejected?: boolean; isModerator?: boolean; error?: string; existingParticipants?: WorkspaceCallParticipantInfo[] }): Promise<void> {
     const pending = this.pendingCallRequests.get(event.groupId);
+    if (event.admitted && event.relay && (pending || this.joinedCallGroupIds.has(event.groupId))) this.callRelays.set(event.groupId, event.relay);
     if (pending) {
       if (!event.admitted) { this.pendingCallRequests.delete(event.groupId); this.pendingSecondCall.set(null); this.joinedCallGroupIds.delete(event.groupId); this.toast.show(event.error || 'The second call was declined.'); return; }
       await this.activateSecondCall(pending.group, pending.callType, { isModerator: Boolean(event.isModerator), existingParticipants: event.existingParticipants || [], meetingMode: 'meeting' });
@@ -5777,6 +5781,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
       this.pendingSecondCall.set({ groupId: target.groupId, groupName: target.name });
       const result = await this.realtime.joinCall(target.groupId, requestedType, code, true, 'meeting');
       if (result.error) throw new Error(result.error);
+      if (result.admitted && result.relay) this.callRelays.set(target.groupId, result.relay);
       this.joinedCallGroupIds.add(target.groupId);
       if (result.waiting) { this.callNotice.set(`${target.name} is ringing. Your current call remains active until the host admits you.`); return; }
       await this.activateSecondCall(target, requestedType, result);
@@ -5818,6 +5823,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     if (!this.joinedCallGroupIds.has(event.primaryGroupId) && !this.joinedCallGroupIds.has(event.secondaryGroupId)) return;
     const wasActive = [event.primaryGroupId, event.secondaryGroupId].includes(this.activeCallGroupId() || 0);
     this.closeCallGroupPeers(event.primaryGroupId); this.closeCallGroupPeers(event.secondaryGroupId);
+    const secondaryRelay = this.callRelays.get(event.secondaryGroupId);
+    if (secondaryRelay && !this.callRelays.has(event.primaryGroupId)) this.callRelays.set(event.primaryGroupId, secondaryRelay);
+    this.callRelays.delete(event.secondaryGroupId);
     this.joinedCallGroupIds.delete(event.secondaryGroupId); this.joinedCallGroupIds.add(event.primaryGroupId); this.callContexts.delete(event.secondaryGroupId); this.pendingCallRequests.delete(event.secondaryGroupId);
     if (this.pendingSecondCall()?.groupId === event.secondaryGroupId) this.pendingSecondCall.set(null);
     const ownConnectionId = this.realtime.currentConnectionId(); const participants = Object.fromEntries(event.participants.filter(participant => participant.connectionId !== ownConnectionId).map(participant => [this.callPeerKey(event.primaryGroupId, participant.connectionId), { ...participant, groupId: event.primaryGroupId }]));
@@ -5872,7 +5880,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     const groupId = this.activeCallGroupId(); if (!groupId) return;
     const remaining = [...this.callContexts.values()].filter(context => context.groupId !== groupId);
     if (!remaining.length) { await this.endCall(); return; }
-    await this.realtime.leaveCall(groupId); this.joinedCallGroupIds.delete(groupId); this.callContexts.delete(groupId); this.closeCallGroupPeers(groupId);
+    await this.realtime.leaveCall(groupId); this.joinedCallGroupIds.delete(groupId); this.callRelays.delete(groupId); this.callContexts.delete(groupId); this.closeCallGroupPeers(groupId);
     const next = remaining[0]; this.activateCallContext(next); await this.setCallGroupHeld(next.groupId, false); void this.realtime.sendCallControl(next.groupId, 'hold', false);
   }
 
@@ -5891,7 +5899,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
     this.peers.forEach(peer => peer.close()); this.peers.clear(); this.pendingIce.clear(); this.remoteCallStreams.clear(); this.remotePeerIds.set([]);
     this.localMedia?.getTracks().forEach(track => track.stop()); this.rawCameraTrack?.stop(); this.rawCameraTrack = undefined; this.localMedia = undefined; this.callOpen.set(false); this.inCallChatOpen.set(false); this.callMoreMenuOpen.set(false); this.resolveCallDialog(null); this.inCallMessages.set([]); this.inCallDraft = ''; this.activeCallGroupId.set(null); this.activeCallName.set(''); this.webinarMode.set(false); this.screenSharing.set(false); this.handRaised.set(false); this.recordingCall.set(false); this.whiteboardOpen.set(false); this.waitingForAdmission.set(false); this.isCallModerator.set(false); this.meetingAccessCode.set(''); this.meetingIntegration.set(null); this.meetingPollMessages.set([]); this.waitingParticipants.set([]); this.callParticipants.set({}); this.breakoutRooms.set([]); this.currentBreakoutRoom.set('main'); this.breakoutRoster.set([]); this.callOnHold.set(false); this.videoEffect.set('none');
     await Promise.all(joinedGroupIds.map(id => this.realtime.leaveCall(id)));
-    this.joinedCallGroupIds.clear(); this.callContexts.clear(); this.pendingCallRequests.clear(); this.heldCalls.set([]); this.pendingSecondCall.set(null);
+    this.joinedCallGroupIds.clear(); this.callRelays.clear(); this.callContexts.clear(); this.pendingCallRequests.clear(); this.heldCalls.set([]); this.pendingSecondCall.set(null);
     if (groupId) this.api.getWorkspaceChatCallSessions(groupId).subscribe({ next: sessions => this.callSessions.set(sessions) });
   }
 
@@ -6219,7 +6227,9 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
 
   private createPeer(groupId: number, connectionId: string): RTCPeerConnection {
     const peerKey = this.callPeerKey(groupId, connectionId); const existing = this.peers.get(peerKey); if (existing) return existing;
-    const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const relay = this.callRelays.get(groupId);
+    const iceServers = relay ? [...appConfigValues.callIceServers, relay] : appConfigValues.callIceServers;
+    const peer = new RTCPeerConnection({ iceServers });
     const context = this.callContexts.get(groupId); const canPublish = !(context?.webinarMode ?? this.webinarMode()) || (context?.isModerator ?? this.isCallModerator());
     if (canPublish) this.localMedia?.getTracks().filter(track => track.kind !== 'video' || (context?.callType ?? this.callType()) === 'video').forEach(track => { const sender = peer.addTrack(track, this.localMedia!); if (groupId !== this.activeCallGroupId() || this.callOnHold()) void sender.replaceTrack(null); });
     peer.onicecandidate = event => { if (event.candidate) void this.realtime.sendIceCandidate(groupId, connectionId, event.candidate); };
@@ -7099,10 +7109,7 @@ export class WorkspaceChatPageComponent implements OnInit, OnDestroy {
   }
 
   formatMessage(body: string): string {
-    const escaped = body
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    const escaped = this.escapeHtml(body);
     return escaped
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/~~(.+?)~~/g, '<s>$1</s>')

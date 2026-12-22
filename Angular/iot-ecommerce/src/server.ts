@@ -10,6 +10,16 @@ import { join } from 'node:path';
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+    'X-Frame-Options': 'DENY'
+  });
+  next();
+});
 const allowedHosts = (process.env['NG_ALLOWED_HOSTS'] || 'localhost,127.0.0.1')
   .split(',')
   .map((host) => host.trim())
@@ -36,6 +46,11 @@ app.use(
     maxAge: '1y',
     index: false,
     redirect: false,
+    setHeaders(res, path) {
+      if (path.endsWith('.html') || path.endsWith('app-config.js') || path.endsWith('ngsw.json')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
   }),
 );
 
@@ -43,6 +58,7 @@ app.use(
  * Handle all other requests by rendering the Angular application.
  */
 app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   angularApp
     .handle(req)
     .then((response) =>

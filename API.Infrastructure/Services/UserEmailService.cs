@@ -66,7 +66,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending reset email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending reset email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -103,7 +103,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending reset-success email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending reset-success email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -140,7 +140,28 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending employee-created email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending employee-created email. Failure type {ErrorType}", ex.GetType().Name);
+            }
+        });
+    }
+
+    public void QueueFactorChangeNotice(string toEmail, bool enabled)
+    {
+        if (string.IsNullOrWhiteSpace(toEmail)) return;
+        var action = enabled ? "enabled" : "disabled";
+        var text = $"Two-step authentication was {action} on your PristaTech account. Your other devices were signed out. " +
+            "If you did not make this change, reset your password and contact support immediately.";
+        taskQueue.Queue(async (services, ct) =>
+        {
+            try
+            {
+                await services.GetRequiredService<IEmailSender>().SendAsync(new EmailMessage(
+                    toEmail.Trim(), "PristaTech account security changed", $"<p>{text}</p>", text), ct);
+            }
+            catch (Exception ex)
+            {
+                services.GetRequiredService<ILogger<UserEmailService>>().LogWarning(
+                    "Could not send factor change notice. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -178,7 +199,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending 2FA code email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending 2FA code email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -215,7 +236,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending employee-updated email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending employee-updated email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -264,7 +285,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending group invite email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending group invite email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -304,7 +325,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending account-blocked email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending account-blocked email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -341,7 +362,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending account-unblocked email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending account-unblocked email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -379,7 +400,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending account-deactivated email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending account-deactivated email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }
@@ -418,7 +439,7 @@ public class UserEmailService(
             }
             catch (Exception ex)
             {
-                innerLogger.LogWarning(ex, "Failed sending account-deletion email to {ToEmail}.", safeEmail);
+                innerLogger.LogWarning("Failed sending account-deletion email. Failure type {ErrorType}", ex.GetType().Name);
             }
         });
     }

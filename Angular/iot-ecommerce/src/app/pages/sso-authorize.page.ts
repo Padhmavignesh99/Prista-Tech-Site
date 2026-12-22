@@ -1,3 +1,4 @@
+import { appHandoff } from '../core/handoff-url';
 import { Component, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -50,7 +51,11 @@ export class SsoAuthorizePage {
     this.busy.set(true);
     this.http.post<{ destination: string }>(`${appConfigValues.apiBaseUrl}/sso/authorize`, {
       appId: this.appId, state: this.state, codeChallenge: this.codeChallenge, groupId: workspace.groupId
-    }).subscribe({ next: response => window.location.replace(response.destination), error: error => this.failure(error) });
+    }).subscribe({ next: response => {
+      const destination = appHandoff(response.destination, this.state);
+      if (destination) window.location.replace(destination.toString());
+      else { this.busy.set(false); this.message.set('Invalid app handoff. Start again from the app.'); }
+    }, error: error => this.failure(error) });
   }
   private failure(error: HttpErrorResponse): void {
     this.busy.set(false);

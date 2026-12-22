@@ -583,6 +583,8 @@ export function mapAuthResponse(raw: unknown): AuthResponse {
     profileImageDataUrl: toStringValue(pick(obj, 'profileImageDataUrl', 'ProfileImageDataUrl')) || undefined,
     requiresTwoFactor: toBooleanValue(pick(obj, 'requiresTwoFactor', 'RequiresTwoFactor'), false),
     twoFactorToken: toStringValue(pick(obj, 'twoFactorToken', 'TwoFactorToken')) || undefined,
+    setupQrCodeDataUrl: toStringValue(pick(obj, 'setupQrCodeDataUrl', 'SetupQrCodeDataUrl')) || undefined,
+    setupManualKey: toStringValue(pick(obj, 'setupManualKey', 'SetupManualKey')) || undefined,
     twoFactorMethod: toStringValue(pick(obj, 'twoFactorMethod', 'TwoFactorMethod')) || undefined
   };
 }

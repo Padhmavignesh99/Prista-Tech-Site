@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using API.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,7 +22,8 @@ public sealed partial class ApplicationMcpTests
         return port;
     }
 
-    private static async Task RunWebAssignedTask(Host host, string profilePatch)
+    private static async Task RunWebAssignedTask(Host host, string profilePatch, string? assignedPrompt = null,
+        Func<string, JsonObject, Task>? verifyAssigned = null)
     {
         var configured = await ReadConfiguredModel(profilePatch);
         var provider = host.App.Services.GetRequiredService<LocalHarnessRuntimeProvider>();
@@ -35,10 +37,12 @@ public sealed partial class ApplicationMcpTests
         var sourceHome = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(profilePatch))!).Parent!.Parent!.FullName;
         File.Copy(Path.Combine(sourceHome, ".credentials.yaml"), Path.Combine(home, ".credentials.yaml"));
 
-        var created = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId = Guid.NewGuid(),
+        var created = assignedPrompt is not null ? null : await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_client", executionId = Guid.NewGuid(),
             input = new { name = "Web Workflow Client", contactPerson = "Maya Rao", email = "web-workflow@example.test", phone = "08055500100", address = "18 MG Road, Bengaluru", isActive = true } });
-        Assert.Equal("completed", created["status"]!.GetValue<string>());
-        var clientId = created["result"]!["clientId"]!.GetValue<string>();
+        if (created is not null) Assert.Equal("completed", created["status"]!.GetValue<string>());
+        var clientId = created?["result"]!["clientId"]!.GetValue<string>() ?? string.Empty;
+        var previous = (await ReadExecutionStatus(host, host.UserToken))["receipts"]!.AsArray()
+            .Select(row => row!["executionId"]!.GetValue<Guid>()).ToHashSet();
         await gateway.StartAsync(default);
         try
         {
@@ -46,7 +50,7 @@ public sealed partial class ApplicationMcpTests
             launchRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", host.UserToken);
             launchRequest.Headers.Add("Origin", "http://localhost:4200");
             using var launch = await host.Client.SendAsync(launchRequest);
-            launch.EnsureSuccessStatusCode();
+            Assert.True(launch.IsSuccessStatusCode, $"Harness launch status {(int)launch.StatusCode}.");
             using var launched = JsonDocument.Parse(await launch.Content.ReadAsStringAsync());
             var entry = new Uri(launched.RootElement.GetProperty("entryUrl").GetString()!);
             var root = new Uri(entry.GetLeftPart(UriPartial.Path));
@@ -72,7 +76,7 @@ public sealed partial class ApplicationMcpTests
                 response.EnsureSuccessStatusCode();
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 var result = json.RootElement.GetProperty("result");
-                Assert.True(result.GetProperty("ok").GetBoolean(), RedactModelDiagnostics(result.ToString(), configured));
+                Assert.True(result.GetProperty("ok").GetBoolean(), "Harness RPC failed for " + method);
                 return result.GetProperty("value").Clone();
             }
 
@@ -110,7 +114,7 @@ public sealed partial class ApplicationMcpTests
             var snapshot = await Frame();
             Assert.Equal("snapshot", snapshot.GetProperty("type").GetString());
             await Rpc("session/prompt", new { sessionId, requestId = Guid.NewGuid().ToString(), mode = "queue", clientTimeZone = "Asia/Kolkata",
-                content = new[] { new { type = "text", text = "I have purchased a Maintenance App in My apps page. In the Client page, retrieve and display the complete list of clients along with all their associated details and field values." } } });
+                content = new[] { new { type = "text", text = assignedPrompt ?? "I have purchased a Maintenance App in My apps page. In the Client page, retrieve and display the complete list of clients along with all their associated details and field values." } } });
             var events = new List<JsonElement>();
             while (true)
             {
@@ -123,8 +127,18 @@ public sealed partial class ApplicationMcpTests
             var answer = string.Concat(events.Where(x => x.GetProperty("type").GetString() == "assistant/message")
                 .SelectMany(x => x.GetProperty("data").GetProperty("message").GetProperty("content").EnumerateArray())
                 .Where(x => x.GetProperty("type").GetString() == "text").Select(x => x.GetProperty("text").GetString()));
+            if (verifyAssigned is not null)
+            {
+                var current = await ReadExecutionStatus(host, host.UserToken);
+                current["receipts"] = new JsonArray(current["receipts"]!.AsArray()
+                    .Where(row => !previous.Contains(row!["executionId"]!.GetValue<Guid>())).Select(row => row!.DeepClone()).ToArray());
+                try { await verifyAssigned(answer, current); }
+                catch (Xunit.Sdk.XunitException) { Assert.Fail("The live multi-app response did not match the synthetic records."); }
+                socket.Abort();
+                return;
+            }
             foreach (var expected in new[] { "Web Workflow Client", "Maya Rao", "web-workflow@example.test", "08055500100", "18 MG Road", clientId })
-                Assert.Contains(expected, answer, StringComparison.OrdinalIgnoreCase);
+                Assert.True(answer.Contains(expected, StringComparison.OrdinalIgnoreCase), "The model omitted a required synthetic client field.");
             var status = await ReadExecutionStatus(host, host.UserToken);
             var receipt = status["receipts"]!.AsArray().FirstOrDefault(x => x!["actionName"]!.GetValue<string>() == "list_clients"
                 && x["status"]!.GetValue<string>() == "completed" && x["result"]!.ToJsonString().Contains(clientId, StringComparison.Ordinal));
@@ -134,14 +148,22 @@ public sealed partial class ApplicationMcpTests
             Assert.Contains("web-workflow@example.test", receipt["result"]!.ToJsonString());
             var listedClient = Assert.Single(receipt["result"]!["data"]!.AsArray(), x => x!["id"]!.GetValue<string>() == clientId)!;
             Assert.True(listedClient["isActive"]!.GetValue<bool>());
-            Assert.Contains("active", answer, StringComparison.OrdinalIgnoreCase);
+            Assert.True(answer.Contains("active", StringComparison.OrdinalIgnoreCase), "The model omitted client status.");
             Assert.Contains(host.McpToolCalls, call => call.Contains("\"name\":\"execute_app_action\"", StringComparison.Ordinal) && call.Contains("list_clients", StringComparison.Ordinal));
             socket.Abort();
         }
         finally
         {
-            await gateway.StopAsync(default);
-            await provider.StopAsync(default);
+            try
+            {
+                await gateway.StopAsync(default);
+                await provider.StopAsync(default);
+            }
+            finally
+            {
+                File.Delete(Path.Combine(home, ".credentials.yaml"));
+                File.Delete(Path.Combine(webProfile, "cordis.patch.yml"));
+            }
         }
     }
 }

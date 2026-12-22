@@ -12,7 +12,7 @@ public sealed record SoftwareEntitlement(int SoftwareAppId, long UserId, int Ten
 /// <summary>The same current license check is used by launch, MCP and SSO ticket consumption.</summary>
 public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
 {
-    public async Task<SoftwareEntitlement?> Resolve(long userId, int softwareAppId, int? groupId, CancellationToken ct = default)
+    public async Task<SoftwareEntitlement?> Resolve(long userId, int softwareAppId, int? groupId, CancellationToken ct = default, bool allowGroupFallback = true)
     {
         var user = await db.TenantUsers.AsNoTracking().SingleOrDefaultAsync(x => x.UserId == userId &&
             x.IsActive == true && !x.IsBlocked && x.DeletedAtUtc == null, ct);
@@ -45,6 +45,7 @@ public sealed class SoftwareEntitlementService(API.Data.AppDbContext db)
                 subscriptions.Any(s => s.SubscriptionId == x.SubscriptionId) && !(x.Subscription.PlanType ?? "").ToLower().Contains("group"));
             if (assigned is null && !await owned.AnyAsync(ct) && !await installed.AnyAsync(ct))
             {
+                if (!allowGroupFallback) return null;
                 // My Apps can launch an assignment without an explicit group.
                 // Recheck membership and the license in each candidate context.
                 var assignedGroupIds = await assignments.Where(x => x.GroupId != null)

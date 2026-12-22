@@ -24,7 +24,7 @@ credential. Browser SSO tickets cannot authenticate task endpoints and task
 tickets cannot be exchanged into browser sessions. Tickets never enter URLs,
 model messages or execution receipts. Existing SSO session grants are unchanged.
 
-An action has `name`, `description`, JSON Schema `inputSchema` and `outputSchema`,
+An action has `name`, `description`, JSON Schema 2020-12 `inputSchema` and `outputSchema`,
 `requiredPermissions` (an array of app permission names), and `changesData`.
 Names match `[a-z][a-z0-9_.-]{0,99}`. Only permitted actions are advertised; the
 same permission checks run again for execution and recovery. App actions must
@@ -46,6 +46,36 @@ Recovery may inspect state or poll an existing job, but must never re-run the
 write. Preserve receipts across app restarts and do not automatically expire
 reservations. A crash without enough verification evidence remains indeterminate.
 There is no automatic rollback or distributed transaction between apps.
+
+### Optional owned-file transport
+
+An app can mark a root input property with `x-prista-attachment: true`,
+`x-prista-max-bytes` (1 through 33554432) and optional `x-prista-media-types`
+(1 through 16 MIME strings). Its schema describes an owned reference from
+`list_attachments`, never a URL, host path or base64 payload. The central server
+resolves ownership and integrity using the signed-in account before reservation
+or dispatch. At most four files and 32 MiB total may be sent. Field names must
+match `[A-Za-z][A-Za-z0-9_]{0,63}` and cannot be `request` or `attachments`.
+
+With files, POST `executions` uses multipart form data: `request` contains the
+ordinary request JSON, `attachments` contains an array of `{field,name,
+contentType,sizeBytes,sha256}`, and each named binary part contains its file.
+SHA-256 values are lowercase hex. The destination must authenticate the ticket,
+bound parsing, validate exact part/metadata correspondence and byte integrity,
+and bind the metadata to the durable input hash before performing its real API
+operation. Hash the canonical `{input,attachments}` wrapper for file operations.
+Requests without files retain their original JSON body and input hashing.
+
+File-capable destinations must implement this optional transport explicitly;
+the current .NET handler SDK accepts JSON requests only. Word implements both.
+Exports return bounded metadata and an authenticated app download URL without
+credential query parameters. Download authorization must validate the current
+session and workspace. The model never receives raw file bytes.
+
+The shared adapter explicitly selects Draft 2020-12, preserving extension
+annotations while enforcing ordinary schema constraints. JsonSchema.Net 9's
+default dialect rejects unknown annotations; see its
+[dialect selection documentation](https://docs.json-everything.net/schema/basics/).
 
 ## .NET destination integration
 
@@ -118,10 +148,11 @@ that review, then record a verified live acceptance execution and deployment
 for **every** operation. Missing repositories, frontend-only apps, and service
 scaffolds are blockers, not completed integrations.
 
-Export the authoritative active software catalog as `{ "apps": [{
-"softwareAppId": 123, "name": "..." }] }`. Save the `list_purchased_apps`
-result as inventory JSON using test accounts licensed for the relevant contexts.
-The files must contain no credentials. Run:
+Export the active software catalog with a top-level `deployment` identifier and an `apps` array of products containing `softwareAppId` and `name`. Combine sanitized `list_purchased_apps` results from licensed test identities in the inventory's `apps` array. Preserve each row's `softwareAppId`, `groupId`, `availability`, `taskState`, `authorizationRequired` and `actions`. Remove connection URLs, private names and credentials. Include the matching deployment identifier. Every advertised action must have been reviewed.
+
+For each operation, record a separate verified receipt per licensed test context in its `acceptance` array. Each receipt needs `passed`, `executionId`, `verifiedAt`, `deployment` and the matching `groupId` (null for personal access). If multiple identities share the same workspace, assign each an opaque `contextId` in both inventory and receipts. Include the action and product ID when exporting receipts. The verifier checks those fields when present. The original single-receipt object remains valid for a single matching context. An execution ID cannot count twice, even for different products.
+
+Run the check with the sanitized exports.
 
 ```powershell
 node tools/audit-app-task-coverage.mjs --manifest docs/app-task-coverage.json --catalog catalog.json --inventory inventory.json

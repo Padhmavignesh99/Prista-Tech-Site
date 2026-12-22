@@ -144,6 +144,10 @@ public sealed partial class ApplicationMcpTests
             await db.SaveChangesAsync();
         }
         var inventory = await environment.Central.Tool("list_purchased_apps", new { });
+        var history = await ReadExecutionStatus(environment.Central, environment.Central.UserToken);
+        Assert.Equal(2, history["receipts"]!.AsArray().Count);
+        Assert.DoesNotContain(history["receipts"]!.AsArray(), row => row!["groupId"] is not null);
+        Assert.DoesNotContain(history["activities"]!.AsArray(), row => row!["groupId"] is not null);
         var contexts = inventory["apps"]!.AsArray().Where(x => x!["softwareAppId"]!.GetValue<int>() == app.AppId).ToArray();
         Assert.Contains(contexts, x => x!["groupId"]?.GetValue<int>() == 700 && x["availability"]!.GetValue<string>() == "authorization_required");
         Assert.Contains(contexts, x => x!["groupId"] is null && x["taskState"]!.GetValue<string>() == "ready");

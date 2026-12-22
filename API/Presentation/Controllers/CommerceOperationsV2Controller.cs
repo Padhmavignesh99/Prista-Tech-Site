@@ -4,6 +4,8 @@ using System.Text.Json;
 using API.Data;
 using API.DTOs;
 using API.Models;
+using API.Services;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
@@ -278,36 +280,71 @@ public sealed class RefundsV2Controller(AppDbContext db, IHttpClientFactory clie
     [HttpPost]
     public async Task<ActionResult<CommerceRefund>> Create(int orderId, CreateRefundRequest request, CancellationToken cancellationToken)
     {
-        var order = await db.Orders.FirstOrDefaultAsync(x => x.Id == orderId, cancellationToken);
-        if (order is null) return NotFound();
-        if (order.PaymentStatus != PaymentStatus.Paid || string.IsNullOrWhiteSpace(order.RazorpayPaymentId))
-            return Conflict(new { code = "payment_not_refundable" });
-        var alreadyRefunded = await db.CommerceRefunds.Where(x => x.OrderId == orderId && x.Status != "failed").SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0;
-        if (request.Amount > order.TotalAmount - alreadyRefunded) return Conflict(new { code = "refund_exceeds_remaining_amount" });
-
-        var refund = new CommerceRefund { OrderId = orderId, Amount = request.Amount, Reason = request.Reason.Trim(), Status = "processing" };
-        db.CommerceRefunds.Add(refund);
-        await db.SaveChangesAsync(cancellationToken);
-
         var razorpay = options.Value;
-        using var client = clients.CreateClient();
-        var auth = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{razorpay.KeyId}:{razorpay.KeySecret}"));
-        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", auth);
-        var payload = JsonSerializer.Serialize(new { amount = checked((int)decimal.Round(request.Amount * 100, 0)), speed = "normal", notes = new { reason = refund.Reason, orderId } });
-        var response = await client.PostAsync($"https://api.razorpay.com/v1/payments/{Uri.EscapeDataString(order.RazorpayPaymentId)}/refund", new StringContent(payload, Encoding.UTF8, "application/json"), cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        if (!RazorpayGateway.Configured(razorpay)) return StatusCode(503, new { code = "refund_unavailable" });
+        if (request.Amount is < 0.01m or > 10000000m || decimal.Round(request.Amount, 2) != request.Amount)
+            return BadRequest(new { code = "invalid_refund_amount" });
+
+        // Reserve the amount before dispatch. Do not hold database locks across a provider call.
+        var refund = new CommerceRefund { OrderId = orderId, Amount = request.Amount, Reason = request.Reason.Trim(), Status = "processing" };
+        string paymentId;
+        await using (var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken))
         {
-            refund.Status = "failed"; refund.UpdatedAtUtc = DateTime.UtcNow;
+            var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == orderId, cancellationToken);
+            if (order is null) return NotFound();
+            if (order.PaymentStatus != PaymentStatus.Paid || !RazorpayGateway.ProviderId(order.RazorpayPaymentId, "pay_"))
+                return Conflict(new { code = "payment_not_refundable" });
+            paymentId = order.RazorpayPaymentId!;
+            var reserved = await db.CommerceRefunds.Where(x => x.OrderId == orderId && x.Status != "failed")
+                .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0;
+            if (request.Amount > order.TotalAmount - reserved) return Conflict(new { code = "refund_exceeds_remaining_amount" });
+            db.CommerceRefunds.Add(refund);
             await db.SaveChangesAsync(cancellationToken);
-            return StatusCode(502, new { code = "refund_provider_failed" });
+            await tx.CommitAsync(cancellationToken);
         }
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        refund.ProviderRefundId = document.RootElement.GetProperty("id").GetString();
-        refund.Status = document.RootElement.TryGetProperty("status", out var status) ? status.GetString() ?? "processed" : "processed";
+
+        var amount = checked((int)(request.Amount * 100));
+        var payload = JsonSerializer.Serialize(new { amount, speed = "normal", notes = new { orderId, refundId = refund.Id } });
+        ProviderRefund? result;
+        try
+        {
+            using var client = RazorpayGateway.Create(clients, razorpay);
+            using var response = await client.PostAsync($"https://api.razorpay.com/v1/payments/{paymentId}/refund",
+                new StringContent(payload, Encoding.UTF8, "application/json"), cancellationToken);
+            if ((int)response.StatusCode is 400 or 401 or 403 or 404 or 422)
+            {
+                refund.Status = "failed";
+                refund.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync(cancellationToken);
+                return StatusCode(502, new { code = "refund_provider_failed" });
+            }
+            result = response.IsSuccessStatusCode
+                ? await response.Content.ReadFromJsonAsync<ProviderRefund>(cancellationToken) : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
+            ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            result = null;
+        }
+
+        // A lost or ambiguous response may represent an issued refund. Keep its reservation until reconciliation.
+        if (result is null || !RazorpayGateway.ProviderId(result.Id, "rfnd_") || result.PaymentId != paymentId ||
+            result.Amount != amount || result.Currency != "INR" || result.Status is not ("pending" or "processed" or "failed"))
+            return StatusCode(502, new { code = "refund_requires_reconciliation", refundId = refund.Id });
+        refund.ProviderRefundId = result.Id;
+        refund.Status = result.Status;
         refund.UpdatedAtUtc = DateTime.UtcNow;
         db.OutboxMessages.Add(new OutboxMessage { Type = "payments.refund-created", AggregateId = orderId.ToString(), PayloadJson = JsonSerializer.Serialize(new { orderId, refund.Id, refund.Amount, refund.ProviderRefundId, actorUserId = UserId() }), OccurredAtUtc = DateTime.UtcNow });
         await db.SaveChangesAsync(cancellationToken);
         return Ok(refund);
     }
+
+    private sealed record ProviderRefund(
+        [property: JsonPropertyName("id")] string? Id,
+        [property: JsonPropertyName("payment_id")] string? PaymentId,
+        [property: JsonPropertyName("amount")] long Amount,
+        [property: JsonPropertyName("currency")] string? Currency,
+        [property: JsonPropertyName("status")] string? Status);
+
     private long? UserId() => long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }

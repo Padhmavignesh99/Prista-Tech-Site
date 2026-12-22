@@ -149,9 +149,11 @@ export class ResetPasswordPageComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const params = this.route.snapshot.queryParamMap;
+    const params = this.route.snapshot.fragment
+      ? new URLSearchParams(typeof window === 'undefined' ? this.route.snapshot.fragment : window.location.hash.slice(1)) : this.route.snapshot.queryParamMap;
     this.email = params.get('email')?.trim().toLowerCase() ?? '';
     this.token = params.get('token')?.trim() ?? '';
+    if (this.token && typeof window !== 'undefined') history.replaceState(history.state, '', window.location.pathname);
 
     if (!this.email || !this.token) {
       this.error.set('Reset link is invalid. Please request a new one.');

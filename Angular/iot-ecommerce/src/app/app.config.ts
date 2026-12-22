@@ -1,11 +1,13 @@
 import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { provideClientHydration } from '@angular/platform-browser';
+import { Capacitor } from '@capacitor/core';
 import { provideServiceWorker } from '@angular/service-worker';
 
 import { routes } from './app.routes';
+import { AuthService } from './core/auth.service';
 import { authInterceptor } from './core/auth.interceptor';
 import { networkInterceptor } from './core/network.interceptor';
 import { providePristaWebMcpTools } from './core/web-mcp.tools';
@@ -21,11 +23,14 @@ export const appConfig: ApplicationConfig = {
         anchorScrolling: 'enabled'
       })
     ),
-    provideHttpClient(withInterceptors([authInterceptor, networkInterceptor])),
-    provideAppInitializer(() => inject(DatabaseBrowserStorageService).initialize()),
+    provideHttpClient(withNoXsrfProtection(), withInterceptors([authInterceptor, networkInterceptor])),
+    provideAppInitializer(() => {
+      const storage = inject(DatabaseBrowserStorageService);
+      return inject(AuthService).restoreNativeSession().then(() => storage.initialize());
+    }),
     providePristaWebMcpTools(),
     provideServiceWorker('ngsw-worker.js', {
-      enabled: !isDevMode(),
+      enabled: !isDevMode() && !Capacitor.isNativePlatform(),
       registrationStrategy: 'registerWhenStable:30000'
     }),
     provideClientHydration()

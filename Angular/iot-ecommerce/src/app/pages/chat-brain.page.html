@@ -22,8 +22,8 @@
       @if (operationsLoaded() && !operations().length && !operationsError()) { <p>No app execution is recorded for this account yet.</p> }
       @for (operation of operations(); track operation.id || operation.executionId) {
         <article [attr.data-status]="operation.status">
-          <strong>{{ operation.actionName || operation.tool || 'App operation' }} — {{ operation.status }}</strong>
-          <small>{{ operation.startedAtUtc | date:'short' }} @if (operation.executionId) { · {{ operation.executionId }} }</small>
+          <strong>@if (operation.appName) { {{ operation.appName }} · }{{ operation.actionName || operation.tool || 'App operation' }} — {{ operation.status }}</strong>
+          <small>{{ operation.startedAtUtc | date:'short' }} @if (operation.groupName) { · {{ operation.groupName }} } @else if (operation.groupId) { · Group {{ operation.groupId }} } @else if (operation.groupId === null && operation.softwareAppId) { · Personal workspace } @if (operation.executionId) { · {{ operation.executionId }} }</small>
           <p>{{ operation.message }}</p>
           @if (operation.outcome || operation.result) {
             <details><summary>App result and error details</summary><pre>{{ (operation.outcome || operation.result) | json }}</pre></details>

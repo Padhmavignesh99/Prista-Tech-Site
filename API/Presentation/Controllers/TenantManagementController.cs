@@ -13,7 +13,6 @@ namespace API.Controllers;
 [Authorize]
 public class TenantManagementController(AppDbContext db) : ControllerBase
 {
-    private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
 
     [HttpGet("tenant-types")]
     [AllowAnonymous]
@@ -272,7 +271,7 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
             CountryId = request.CountryId,
             TimeZoneId = request.TimeZoneId,
             EmployeeId = request.EmployeeId,
-            IsAdmin = request.IsAdmin && !ShouldForceStandardUser(normalizedUsername),
+            IsAdmin = request.IsAdmin,
             IsActive = request.IsActive ?? true,
             IsEmailVerified = request.IsEmailVerified,
             CreatedOn = DateTime.UtcNow
@@ -349,6 +348,4 @@ public class TenantManagementController(AppDbContext db) : ControllerBase
         return slug.Trim('-');
     }
 
-    private static bool ShouldForceStandardUser(string? email) =>
-        string.Equals((email ?? string.Empty).Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
 }

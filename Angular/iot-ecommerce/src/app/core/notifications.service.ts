@@ -1,5 +1,5 @@
 import { applicationStorage } from './application-storage';
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, finalize, map, of } from 'rxjs';
 import { appConfigValues } from './config';
@@ -66,9 +66,11 @@ export class NotificationsService {
   readonly groupInviteChangeVersion = computed(() => this.groupInviteChangeSignal());
 
   constructor() {
-    applicationStorage.onRestore(() => this.nowSignal.set(Date.now()));
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(applicationStorage.onRestore(() => this.nowSignal.set(Date.now())));
     if (typeof window !== 'undefined') {
-      window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
+      const timer = window.setInterval(() => this.nowSignal.set(Date.now()), 60000);
+      destroy.onDestroy(() => window.clearInterval(timer));
     }
   }
 

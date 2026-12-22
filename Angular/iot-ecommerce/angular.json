@@ -30,7 +30,6 @@
             ],
             "serviceWorker": "ngsw-config.json",
             "server": "src/main.server.ts",
-            "outputMode": "server",
             "security": {
               "allowedHosts": []
             },
@@ -40,6 +39,8 @@
           },
           "configurations": {
             "production": {
+              "outputMode": "server",
+              "optimization": { "styles": { "inlineCritical": false } },
                 "budgets": [
                   {
                     "type": "initial",
@@ -54,7 +55,14 @@
                 ],
               "outputHashing": "all"
             },
+            "mobile": {
+              "server": false,
+              "ssr": false,
+              "outputHashing": "all",
+              "optimization": { "styles": { "inlineCritical": false } }
+            },
             "development": {
+              "outputMode": "server",
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true

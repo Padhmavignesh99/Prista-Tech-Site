@@ -19,7 +19,7 @@ public sealed partial class ApplicationMcpTests
         // Opt-in: run the destination's real API and migrations in a disposable PostgreSQL database.
         // The official Harness agent/MCP client run normally; only the external model is deterministic.
         var project = Path.GetFullPath(Environment.GetEnvironmentVariable("PRISTA_MAINTENANCE_PROJECT")!);
-        var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PRISTA_MAINTENANCE_TEST_CONNECTION"));
+        var connection = LocalMaintenanceSettings();
         var database = "prista_mcp_test_" + Guid.NewGuid().ToString("N");
         connection.Database = "postgres";
         await using var admin = new NpgsqlConnection(connection.ConnectionString);
@@ -39,6 +39,7 @@ public sealed partial class ApplicationMcpTests
             {
                 var host = await Host.Start(configure: builder => builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
+                    ["PurchasedAppSecrets:Maintenance"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48)),
                     ["PurchasedApps:Connectors:0:SsoEnabled"] = "true",
                     ["PurchasedApps:Connectors:0:ApiOrigin"] = origin.ToString(),
                     ["DeepSeekHarness:Enabled"] = webWorkflow ? "true" : "false",
@@ -47,17 +48,14 @@ public sealed partial class ApplicationMcpTests
                 }));
                 try
                 {
-                    var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(project)!, UseShellExecute = false,
-                        CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                    foreach (var arg in new[] { "run", "--no-launch-profile", "--project", project,
-                        "--artifacts-path", Path.Combine(HarnessTests.RepoRoot, ".codex-build", "maintenance-live-destination"), "--urls", origin.ToString() }) start.ArgumentList.Add(arg);
+                    var start = await MaintenanceLaunch(project, origin);
                     start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
                     start.Environment["ConnectionStrings__PostgreSql"] = connection.ConnectionString;
                     start.Environment["PristaIntegration__Enabled"] = "true";
                     start.Environment["PristaIntegration__ApiOrigin"] = host.Client.BaseAddress!.ToString();
                     start.Environment["PristaIntegration__SoftwareAppId"] = "5";
                     start.Environment["PristaIntegration__Issuer"] = "PristaTech";
-                    start.Environment["PristaIntegration__ConnectorSecret"] = "Test-Connector-Credential-Only-1234567890";
+                    start.Environment["PristaIntegration__ConnectorSecret"] = host.App.Configuration["PurchasedAppSecrets:Maintenance"];
                     destination = Process.Start(start)!;
                     output = destination.StandardOutput.ReadToEndAsync(); errors = destination.StandardError.ReadToEndAsync();
                     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(180));

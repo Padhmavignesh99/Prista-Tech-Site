@@ -19,6 +19,14 @@ function readXsrfToken(): string {
 }
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  // Resolve URLs exactly as the browser would before adding any ambient identity.
+  const base = typeof document === 'undefined' ? 'http://localhost/' : document.baseURI;
+  const api = new URL(appConfigValues.apiBaseUrl, base);
+  const target = new URL(req.url, base);
+  if (target.origin !== api.origin || target.username || target.password ||
+      !(target.pathname === api.pathname || target.pathname.startsWith(api.pathname + '/'))) {
+    return next(req.clone({ headers: req.headers.delete('X-XSRF-TOKEN') }));
+  }
   const auth = inject(AuthService);
   const token = auth.getToken();
   const nativeClient = typeof window !== 'undefined' && Capacitor.isNativePlatform();
@@ -61,7 +69,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       );
     }
     const isUnauthorized = Number(error?.status) === 401;
-    const isRefreshRequest = req.url.includes('/auth/refresh');
+    const isRefreshRequest = target.pathname.endsWith('/auth/refresh') || target.pathname.endsWith('/auth/logout');
     const isCredentialRequest = /\/auth\/(login|register|google|twofactor\/verify|forgot-password|reset-password)/.test(req.url);
     if (!isUnauthorized || isRefreshRequest || isCredentialRequest) return throwError(() => error);
 

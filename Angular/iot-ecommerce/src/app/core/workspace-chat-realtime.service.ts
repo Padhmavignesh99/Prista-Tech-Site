@@ -14,6 +14,7 @@ export interface WorkspaceCallParticipantInfo {
 }
 
 export interface WorkspaceCallJoinResult {
+  relay?: RTCIceServer;
   admitted: boolean;
   waiting: boolean;
   isModerator: boolean;
@@ -70,7 +71,7 @@ export class WorkspaceChatRealtimeService {
   readonly callParticipantLeft = new Subject<{ groupId: number; connectionId: string; movedToRoom?: string }>();
   readonly waitingParticipant = new Subject<WorkspaceCallParticipantInfo & { groupId: number }>();
   readonly waitingParticipantLeft = new Subject<{ groupId: number; connectionId: string }>();
-  readonly callAdmissionChanged = new Subject<{ groupId: number; admitted: boolean; rejected?: boolean; isModerator?: boolean; error?: string; existingParticipants?: WorkspaceCallParticipantInfo[] }>();
+  readonly callAdmissionChanged = new Subject<{ groupId: number; relay?: RTCIceServer; admitted: boolean; rejected?: boolean; isModerator?: boolean; error?: string; existingParticipants?: WorkspaceCallParticipantInfo[] }>();
   readonly coHostChanged = new Subject<WorkspaceCallParticipantInfo & { groupId: number }>();
   readonly breakoutRoomsChanged = new Subject<{ groupId: number; rooms: string[] }>();
   readonly breakoutAssignment = new Subject<{ groupId: number; roomName: string; existingParticipants: WorkspaceCallParticipantInfo[] }>();

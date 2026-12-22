@@ -60,6 +60,14 @@ public sealed class HarnessGateway(
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        var host = context.Request.Host;
+        var allowedHost = string.Equals(host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            IPAddress.TryParse(host.Host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip);
+        if (!allowedHost || host.Port != new Uri(_options.GatewayUrl).Port)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
         var parts = (context.Request.Path.Value ?? "").Split('/', 4);
         if (parts.Length < 4 || parts[1] != "s" || !Guid.TryParseExact(parts[2], "N", out _)) { context.Response.StatusCode = 404; return; }
         var runtimeId = parts[2];
@@ -67,12 +75,15 @@ public sealed class HarnessGateway(
         if (context.Request.Query.TryGetValue("ticket", out var ticket))
         {
             if (!HttpMethods.IsGet(context.Request.Method) || context.Request.Path != mount) { context.Response.StatusCode = 400; return; }
+            var parent = context.Request.Headers.Origin;
+            if (parent.Count > 0 && (parent.Count != 1 || !_options.ParentOrigins.Contains(parent.ToString(), StringComparer.OrdinalIgnoreCase)))
+            { context.Response.StatusCode = 403; return; }
             var session = accessStore.Exchange(ticket.ToString(), runtimeId);
             var grant = accessStore.Resolve(session, runtimeId);
             if (grant is null || !await IsAuthorizedAsync(grant, context.RequestAborted)) { context.Response.StatusCode = 401; return; }
             context.Response.Cookies.Append(CookieName, session!, new CookieOptions
             {
-                HttpOnly = true, SameSite = SameSiteMode.Strict, Path = mount,
+                HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = mount,
                 Expires = new DateTimeOffset(grant.ExpiresAtUtc), IsEssential = true
             });
             context.Response.Redirect(mount);
@@ -83,7 +94,8 @@ public sealed class HarnessGateway(
         var origin = context.Request.Headers.Origin.ToString();
         var gatewayOrigin = $"{context.Request.Scheme}://{context.Request.Host}";
         if ((origin.Length > 0 && origin != gatewayOrigin) ||
-            (origin.Length == 0 && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method)))
+            (origin.Length == 0 && (context.WebSockets.IsWebSocketRequest ||
+                !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))))
         { context.Response.StatusCode = 403; return; }
         try
         {

@@ -38,7 +38,11 @@ public static class DependencyInjection
         services.AddOptions<KeyManagementOptions>().Configure<IServiceScopeFactory>((options, scopes) =>
             options.XmlRepository = new DatabaseDataProtectionRepository(scopes));
 
-        var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()!;
+        var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>();
+        if (jwt is null || string.IsNullOrWhiteSpace(jwt.Issuer) || string.IsNullOrWhiteSpace(jwt.Audience) ||
+            string.IsNullOrWhiteSpace(jwt.Secret) || Encoding.UTF8.GetByteCount(jwt.Secret) < 32 ||
+            jwt.AccessTokenMinutes is < 1 or > 60 || jwt.RefreshTokenDays is < 1 or > 90)
+            throw new InvalidOperationException("Configure Jwt issuer, audience, a random signing secret of at least 32 bytes and valid token lifetimes.");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Secret));
 
         services
@@ -49,8 +53,11 @@ public static class DependencyInjection
             })
             .AddJwtBearer(options =>
             {
+                options.IncludeErrorDetails = false;
+                options.MapInboundClaims = true;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                     ValidateIssuer = true,
                     ValidateAudience = true,
                     ValidateIssuerSigningKey = true,
@@ -64,6 +71,7 @@ public static class DependencyInjection
                 {
                     OnMessageReceived = context =>
                     {
+                        if (context.Request.Headers.ContainsKey("Authorization")) return Task.CompletedTask;
                         var accessToken = context.Request.Query["access_token"];
                         if (!string.IsNullOrWhiteSpace(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/api/hubs/workspace-chat"))
                         {
@@ -92,21 +100,24 @@ public static class DependencyInjection
                         }
 
                         var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                        if (long.TryParse(context.Principal?.FindFirstValue("sessionId"), out var sessionId))
+                        if (!long.TryParse(context.Principal?.FindFirstValue("sessionId"), out var sessionId) || sessionId <= 0 ||
+                            !int.TryParse(context.Principal?.FindFirstValue("tenantId"), out var tenantId) || tenantId <= 0)
                         {
-                            var sessionActive = await dbContext.LoginActivities.AsNoTracking().AnyAsync(x => x.LoginActivityId == sessionId && x.UserId == userId && !x.IsRevoked);
-                            if (!sessionActive)
-                            {
-                                context.HttpContext.Items["AuthFailureMessage"] = "This device session has been signed out.";
-                                context.Fail("User session was revoked.");
-                                return;
-                            }
+                            context.Fail("Session and tenant are required.");
+                            return;
                         }
-                        var user = await dbContext.TenantUsers
-                            .AsNoTracking()
-                            .Where(u => u.UserId == userId)
-                            .Select(u => new { u.UserId, u.UserName, u.IsActive, u.IsBlocked, u.DeletedAtUtc })
-                            .FirstOrDefaultAsync();
+                        var user = await dbContext.LoginActivities.AsNoTracking()
+                            .Where(x => x.LoginActivityId == sessionId && x.UserId == userId && !x.IsRevoked && x.User.TenantId == tenantId)
+                            .Select(x => new { x.User.UserName, x.User.IsActive, x.User.IsBlocked, x.User.DeletedAtUtc, x.User.IsAdmin, x.LoginMethod, x.User.TwoFactorEnabled, x.User.TwoFactorMethod })
+                            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                        if (user is null || context.Principal!.IsInRole("Admin") != user.IsAdmin ||
+                            (user.IsAdmin && (user.LoginMethod != "TwoFactor" || !SecondFactor.HasAuthenticator(user.TwoFactorEnabled, user.TwoFactorMethod)) && SecondFactor.RequireAdminProof(
+                                context.HttpContext.RequestServices.GetRequiredService<IHostEnvironment>(), configuration)) ||
+                            !string.Equals(context.Principal.Identity?.Name, user.UserName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            context.Fail("Session or account permissions changed.");
+                            return;
+                        }
 
                         if (user is null || user.DeletedAtUtc != null || user.IsActive != true || user.IsBlocked)
                         {
@@ -152,10 +163,14 @@ public static class DependencyInjection
 
         services.AddAuthorization(options =>
         {
+            options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
             options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
         });
 
         services.AddHttpClient();
+        services.AddHttpClient("SecureGateway").ConfigurePrimaryHttpMessageHandler(() =>
+            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddScoped<SecondFactor>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IOrderEmailService, OrderEmailService>();

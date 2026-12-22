@@ -2,7 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs/operators';
 import { map } from 'rxjs/operators';
-import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, finalize, from, shareReplay, switchMap, throwError } from 'rxjs';
 import { Capacitor } from '@capacitor/core';
 import { applicationStorage } from './application-storage';
 import { appConfigValues } from './config';
@@ -16,7 +16,6 @@ const USER_KEY = 'prista_user';
 const USER_IMAGE_KEY = 'prista_user_image';
 const USER_EMAIL_KEY = 'prista_user_email';
 const USER_ID_KEY = 'prista_user_id';
-const FORCED_STANDARD_USER_EMAIL = 'padhmavignesh99@gmail.com';
 
 function storageGet(key: string): string | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(key); } catch { return null; }
@@ -44,8 +43,12 @@ interface LoginContextPayload {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly tokenSignal = signal<string | null>(isNativeClient() ? storageGet(TOKEN_KEY) : null);
-  private readonly authenticatedSignal = signal(isNativeClient() ? !!storageGet(TOKEN_KEY) : !!storageGet(USER_EMAIL_KEY));
+  private readonly tokenSignal = signal<string | null>(null);
+  private nativeRefresh: string | null = null;
+  private storageQueue = Promise.resolve();
+  private refreshing?: Observable<AuthResponse>;
+  private sessionVersion = 0;
+  private readonly authenticatedSignal = signal(!!storageGet(USER_EMAIL_KEY));
   private readonly rolesSignal = signal<string[]>(storedRoles());
   private readonly userSignal = signal<string>(storageGet(USER_KEY) ?? '');
   private readonly userEmailSignal = signal<string>(storageGet(USER_EMAIL_KEY) ?? '');
@@ -62,12 +65,34 @@ export class AuthService {
   readonly currentUserId = computed(() => this.userIdSignal() || this.resolveUserIdFromToken(this.tokenSignal()));
 
   constructor(private readonly http: HttpClient) {
-    if (!isNativeClient()) storageRemove(TOKEN_KEY);
+    storageRemove(TOKEN_KEY);
+    storageRemove(REFRESH_TOKEN_KEY);
   }
 
-  register(fullName: string, email: string, alternateEmailId: string | undefined, password: string, profileImageDataUrl?: string): Observable<AuthResponse> {
+  async restoreNativeSession(): Promise<void> {
+    if (!isNativeClient()) return;
+    try {
+      const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin');
+      this.nativeRefresh = (await SecureStoragePlugin.get({ key: REFRESH_TOKEN_KEY })).value;
+      this.authenticatedSignal.set(!!this.nativeRefresh);
+    } catch {
+      this.authenticatedSignal.set(false);
+    }
+  }
+
+  private saveNativeRefresh(value: string | null): void {
+    this.nativeRefresh = value;
+    if (!isNativeClient()) return;
+    this.storageQueue = this.storageQueue.then(async () => {
+      const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin');
+      if (value) await SecureStoragePlugin.set({ key: REFRESH_TOKEN_KEY, value });
+      else await SecureStoragePlugin.remove({ key: REFRESH_TOKEN_KEY });
+    }).catch(() => { /* Restricted key store. Keep credentials in memory only. */ });
+  }
+
+  register(fullName: string, email: string, alternateEmailId: string | undefined, password: string, profileImageDataUrl?: string, recoveryChallenge?: string, recoveryCode?: string): Observable<AuthResponse> {
     return this.http
-      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/register`, toRegisterPayload(fullName, email, alternateEmailId, password, profileImageDataUrl))
+      .post<unknown>(`${appConfigValues.apiBaseUrl}/auth/register`, { ...toRegisterPayload(fullName, email, alternateEmailId, password, profileImageDataUrl), recoveryChallenge, recoveryCode })
       .pipe(map((res) => mapAuthResponse(res)));
   }
 
@@ -123,14 +148,17 @@ export class AuthService {
         auth: res?.auth ? mapAuthResponse(res.auth) : undefined
       })))
       .pipe(tap((res) => {
-        if (res.status === 'approved' && res.auth) this.setSession(res.auth);
+        if (res.status === 'approved' && res.auth) {
+          if (res.auth.requiresTwoFactor) this.pendingLoginContext = this.qrLoginContext;
+          else this.setSession(res.auth);
+        }
       }));
   }
 
-  generate2FA(email: string): Observable<{ secretKey: string; qrCodeImage: string; qrCodeDataUrl: string }> {
+  generate2FA(_email?: string): Observable<{ secretKey: string; qrCodeImage: string; qrCodeDataUrl: string }> {
     return this.http
       .get<{ secretKey?: string; qrCodeImage?: string; qrCodeDataUrl?: string }>(
-        `${appConfigValues.apiBaseUrl}/auth/generate-2fa?email=${encodeURIComponent(email.trim().toLowerCase())}`
+        `${appConfigValues.apiBaseUrl}/auth/generate-2fa`
       )
       .pipe(map((res) => ({
         secretKey: String(res?.secretKey ?? ''),
@@ -173,6 +201,8 @@ export class AuthService {
   }
 
   private clearSession(): void {
+    this.sessionVersion++;
+    this.saveNativeRefresh(null);
     storageRemove(TOKEN_KEY);
     storageRemove(REFRESH_TOKEN_KEY);
     storageRemove(ROLES_KEY);
@@ -195,10 +225,19 @@ export class AuthService {
   }
 
   refreshSession(): Observable<AuthResponse> {
-    const refreshToken = isNativeClient() ? storageGet(REFRESH_TOKEN_KEY) : null;
-    return this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/refresh`, { refreshToken })
-      .pipe(map((res) => mapAuthResponse(res)))
-      .pipe(tap((res) => this.setSession(res)));
+    if (this.refreshing) return this.refreshing;
+    const version = this.sessionVersion;
+    this.refreshing = this.http.post<unknown>(`${appConfigValues.apiBaseUrl}/auth/refresh`, { refreshToken: this.nativeRefresh }, { headers: { 'X-Prista-Refresh': '1' } })
+      .pipe(
+        map((res) => mapAuthResponse(res)),
+        tap((res) => {
+          if (version !== this.sessionVersion) throw new Error('The account has changed.');
+          this.setSession(res);
+        }),
+        finalize(() => { this.refreshing = undefined; }),
+        shareReplay({ bufferSize: 1, refCount: false })
+      );
+    return this.refreshing;
   }
 
   getRoles(): string[] {
@@ -248,12 +287,9 @@ export class AuthService {
     if (response.requiresTwoFactor || (nativeClient && !response.token)) {
       return;
     }
-    const normalizedEmail = (response.email ?? '').trim().toLowerCase();
-    const resolvedRoles = normalizedEmail === FORCED_STANDARD_USER_EMAIL ? ['User'] : (response.roles ?? []);
-
-    if (nativeClient) storageSet(TOKEN_KEY, response.token);
-    else storageRemove(TOKEN_KEY);
-    if (nativeClient && response.refreshToken) storageSet(REFRESH_TOKEN_KEY, response.refreshToken);
+    const resolvedRoles = response.roles ?? [];
+    this.sessionVersion++;
+    if (nativeClient) this.saveNativeRefresh(response.refreshToken ?? null);
     storageSet(ROLES_KEY, JSON.stringify(resolvedRoles));
     storageSet(USER_KEY, response.fullName ?? response.email);
     storageSet(USER_EMAIL_KEY, response.email ?? '');

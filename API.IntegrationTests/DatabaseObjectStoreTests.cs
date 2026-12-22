@@ -52,7 +52,9 @@ public sealed class DatabaseObjectStoreTests
     private static ServiceProvider Services()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-        return new ServiceCollection().AddScoped(_ => new AppDbContext(options)).AddScoped<DatabaseObjectStore>().BuildServiceProvider();
+        return new ServiceCollection()
+            .AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider())
+            .AddScoped(_ => new AppDbContext(options)).AddScoped<DatabaseObjectStore>().BuildServiceProvider();
     }
 
     [Fact]
@@ -75,6 +77,39 @@ public sealed class DatabaseObjectStoreTests
         await store.DeleteAsync(owner, "3/file.bin");
         Assert.False(await store.ExistsAsync(owner, "3/file.bin"));
         await Assert.ThrowsAsync<ArgumentException>(() => store.PutAsync(owner, "../escape", [1]));
+    }
+
+    [Fact]
+    public async Task Harness_files_are_encrypted_bound_to_owner_and_path_and_migrated_once()
+    {
+        await using var services = Services();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var store = scope.ServiceProvider.GetRequiredService<DatabaseObjectStore>();
+        var owner = DatabaseObjectStore.Harness(1, 2);
+        var other = DatabaseObjectStore.Harness(2, 2);
+        const string key = "home/.credentials.yaml";
+        var bytes = "synthetic private fixture"u8.ToArray();
+        await store.PutAsync(owner, key, bytes);
+        var row = await store.Query(owner).SingleAsync();
+        Assert.NotEqual(bytes, row.Content);
+        Assert.Equal(bytes, await store.ReadAsync(owner, key));
+        row.Content = bytes;
+        await db.SaveChangesAsync();
+        await store.ProtectLegacyHarnessAsync();
+        var sealedBytes = (await store.Query(owner).AsNoTracking().SingleAsync()).Content;
+        Assert.NotEqual(bytes, sealedBytes);
+        await store.ProtectLegacyHarnessAsync();
+        Assert.Equal(sealedBytes, (await store.Query(owner).AsNoTracking().SingleAsync()).Content);
+        Assert.Equal(bytes, await store.ReadAsync(owner, key));
+        foreach (var (target, path) in new[] { (other, key), (owner, "home/other.yml") })
+        {
+            await store.PutAsync(target, path, bytes);
+            var copy = await store.Query(target).SingleAsync(x => x.ObjectKey == path);
+            copy.Content = sealedBytes;
+            await db.SaveChangesAsync();
+            await Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException>(() => store.ReadAsync(target, path));
+        }
     }
 
     [Fact]

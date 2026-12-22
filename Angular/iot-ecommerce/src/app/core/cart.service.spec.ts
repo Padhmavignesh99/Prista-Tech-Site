@@ -1,6 +1,16 @@
 import { CartService } from './cart.service';
 
 describe('CartService combo offers', () => {
+  const services: CartService[] = [];
+  function createService() {
+    const service = new CartService();
+    services.push(service);
+    return service;
+  }
+  afterEach(() => {
+    for (const service of services.splice(0)) service.ngOnDestroy();
+  });
+
   beforeEach(() => localStorage.clear());
 
   function addCombo(cart: CartService): void {
@@ -12,7 +22,7 @@ describe('CartService combo offers', () => {
   }
 
   it('keeps a combo as one fixed bundle and removes it as a whole', () => {
-    const cart = new CartService();
+    const cart = createService();
     addCombo(cart);
     expect(cart.items().length).toBe(2);
     expect(cart.totalItems()).toBe(1);
@@ -26,16 +36,16 @@ describe('CartService combo offers', () => {
   });
 
   it('restores the linked purchase from storage', () => {
-    const cart = new CartService();
+    const cart = createService();
     addCombo(cart);
-    const restored = new CartService();
+    const restored = createService();
     expect(restored.items().length).toBe(2);
     expect(restored.items()[0].comboLinkId).toBe(restored.items()[1].comboLinkId);
     expect(restored.discountTotal()).toBe(150);
   });
 
   it('adds every product in a multi-product combo as one linked purchase', () => {
-    const cart = new CartService();
+    const cart = createService();
     cart.addComboItems([
       { productId: 1, name: 'Gateway', price: 1000 },
       { productId: 2, name: 'Sensor', price: 250 },
@@ -49,7 +59,7 @@ describe('CartService combo offers', () => {
     cart.increment(cart.items()[0].lineKey);
     expect(cart.items().map(item => item.quantity)).toEqual([1, 1, 1]);
 
-    const restored = new CartService();
+    const restored = createService();
     expect(restored.items().length).toBe(3);
     expect(restored.items().every(item => item.comboTitle === 'Factory Combo')).toBe(true);
   });

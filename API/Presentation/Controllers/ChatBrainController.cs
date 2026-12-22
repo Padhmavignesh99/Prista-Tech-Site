@@ -278,7 +278,7 @@ public sealed class ChatBrainController(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Chat Brain response failed for thread {ThreadId}; provider request {ProviderRequestId}.", thread.ChatBrainThreadId, assistant.ProviderRequestId);
+            logger.LogWarning("Chat Brain response failed for thread {ThreadId}; provider request {ProviderRequestId}. Failure type {ErrorType}", thread.ChatBrainThreadId, assistant.ProviderRequestId, exception.GetType().Name);
             assistant.Content = content.ToString(); assistant.CitationsJson = JsonSerializer.Serialize(citations, JsonOptions); assistant.Status = "failed"; assistant.CompletedAtUtc = DateTime.UtcNow;
             await SafeSave();
             if (!HttpContext.RequestAborted.IsCancellationRequested) await WriteEvent("error", new { message = ProviderError(exception), assistantMessageId = assistant.ChatBrainMessageId }, CancellationToken.None);
@@ -341,7 +341,7 @@ public sealed class ChatBrainController(
     private static bool Contains(IEnumerable<string>? values, string value) => values?.Contains(value, StringComparer.Ordinal) == true;
     private static string CreateTitle(string prompt) { var clean = string.Join(' ', prompt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); return clean[..Math.Min(60, clean.Length)]; }
     private static string ProviderError(Exception exception) => exception is HttpRequestException ? "The DeepSeek service is unavailable. Try again shortly." : exception.Message.StartsWith("DeepSeek", StringComparison.Ordinal) || exception.Message.StartsWith("Chat Brain", StringComparison.Ordinal) ? exception.Message : "Chat Brain could not complete this response.";
-    private async Task SafeSave() { try { await db.SaveChangesAsync(CancellationToken.None); } catch (Exception exception) { logger.LogError(exception, "Unable to persist the final Chat Brain response state."); } }
+    private async Task SafeSave() { try { await db.SaveChangesAsync(CancellationToken.None); } catch (Exception exception) { logger.LogError("Unable to persist the final Chat Brain response state. Failure type {ErrorType}", exception.GetType().Name); } }
 
     private static ChatBrainThreadDto ToThreadDto(ChatBrainThread thread, string? preview = null) => new(thread.ChatBrainThreadId, thread.Title, thread.ModelId, thread.CreatedAtUtc, thread.UpdatedAtUtc, preview);
     private static ChatBrainAttachmentDto ToAttachmentDto(ChatBrainAttachment attachment) => new(attachment.ChatBrainAttachmentId, attachment.ChatBrainThreadId, attachment.ChatBrainMessageId, attachment.OriginalName, attachment.ContentType, attachment.SizeBytes, attachment.IsGenerated, $"/api/chat-brain/attachments/{attachment.ChatBrainAttachmentId}", attachment.CreatedAtUtc);

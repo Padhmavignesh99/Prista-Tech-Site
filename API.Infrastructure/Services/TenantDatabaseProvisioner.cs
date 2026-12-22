@@ -239,16 +239,6 @@ public class TenantDatabaseProvisioner(AppDbContext dbContext, ILogger<TenantDat
             builder.IntegratedSecurity = false;
         }
 
-        if (!builder.ContainsKey("Encrypt"))
-        {
-            builder.Encrypt = false;
-        }
-
-        if (!builder.ContainsKey("TrustServerCertificate"))
-        {
-            builder.TrustServerCertificate = true;
-        }
-
         return builder.ConnectionString;
     }
 

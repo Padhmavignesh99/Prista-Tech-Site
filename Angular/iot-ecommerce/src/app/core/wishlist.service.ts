@@ -101,9 +101,15 @@ export class WishlistService {
     try { applicationStorage.setItem(this.storageKey, JSON.stringify(items)); } catch { /* ignore */ }
   }
 
+  private readonly stopRestore = applicationStorage.onRestore(() => this.restoreItems());
+
   constructor() {
     this.restoreItems();
-    applicationStorage.onRestore(() => this.restoreItems());
+  }
+
+  ngOnDestroy(): void {
+    this.stopRestore();
+    if (this.expiryTimer) clearTimeout(this.expiryTimer);
   }
 
   private restoreItems(): void {

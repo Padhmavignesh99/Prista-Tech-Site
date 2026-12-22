@@ -8,7 +8,7 @@ namespace API.Controllers;
 public record NewsItemDto(string Title, string Url, DateTime PublishedAtUtc, string Source, string Summary);
 public record LatestNewsItemDto(string Title, string Url, DateTime PublishedAtUtc, string Source, string Summary);
 
-[ApiController]
+[ApiController, Microsoft.AspNetCore.Authorization.AllowAnonymous]
 [Route("api/[controller]")]
 public class NewsController(IHttpClientFactory httpClientFactory, ILogger<NewsController> logger) : ControllerBase
 {
@@ -55,7 +55,7 @@ public class NewsController(IHttpClientFactory httpClientFactory, ILogger<NewsCo
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Unable to fetch daily Technology and IT news for {Region}", region);
+            logger.LogWarning("Unable to fetch daily Technology and IT news for {Region} Failure type {ErrorType}", region, ex.GetType().Name);
             return Ok(Array.Empty<LatestNewsItemDto>());
         }
     }
@@ -111,7 +111,7 @@ public class NewsController(IHttpClientFactory httpClientFactory, ILogger<NewsCo
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Unable to fetch AI/tech news from {FeedUrl}", feedUrl);
+                logger.LogWarning("Unable to fetch AI/tech news from {FeedUrl} Failure type {ErrorType}", feedUrl, ex.GetType().Name);
             }
         }
 

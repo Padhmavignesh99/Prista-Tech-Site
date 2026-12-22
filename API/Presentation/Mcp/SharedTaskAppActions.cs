@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using API.Data;
 using API.Models;
 using API.Services;
@@ -13,9 +14,17 @@ namespace API.Presentation.Mcp;
 /// <summary>One adapter for every app implementing the versioned destination contract.
 /// Endpoints and identity always come from trusted configuration and the current license.</summary>
 public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementService entitlements,
-    SoftwareSsoService sso, IHttpClientFactory clients, ILogger<SharedTaskAppActions> logger) : IPurchasedAppActions
+    SoftwareSsoService sso, IHttpClientFactory clients, McpAttachments attachments, ILogger<SharedTaskAppActions> logger, ExecutionReceiptProtection receipts) : IPurchasedAppActions
 {
+    // The shared contract uses JSON Schema 2020-12, including extension annotations.
+    // JsonSchema.Net 9 defaults to a newer dialect that rejects these annotations.
+    private static JsonSchema Schema(JsonElement value)
+    {
+        try { return JsonSchema.FromText(value.GetRawText(), new BuildOptions { Dialect = Dialect.Draft202012 }); }
+        catch (JsonSchemaException) { throw new IOException("The app advertised an invalid task schema."); }
+    }
     public string Adapter => "prista-tasks-v1";
+    public bool ConnectsDuringExecution => true;
     public IReadOnlyList<string> Actions => Array.Empty<string>();
     public bool OwnsExecution(string actionName) => actionName.StartsWith("tasks-v1:", StringComparison.Ordinal);
 
@@ -24,7 +33,7 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         var caller = sso.Caller();
         if (!await sso.ActiveSession(caller.UserId, caller.SessionId, ct)) throw new UnauthorizedAccessException();
         _ = sso.Connector(appId, requireSso: true);
-        return await entitlements.Resolve(caller.UserId, appId, groupId, ct) ?? throw new UnauthorizedAccessException();
+        return await entitlements.Resolve(caller.UserId, appId, groupId, ct, allowGroupFallback: false) ?? throw new UnauthorizedAccessException();
     }
 
     public async Task<AppIntegrationDiagnostic> Check(int appId, CancellationToken ct)
@@ -32,9 +41,15 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         var connector = sso.Connector(appId, requireSso: true);
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(PurchasedAppOptions.Origin(connector.ApiOrigin), PristaTaskProtocol.Prefix + "/health"));
         using var response = await clients.CreateClient("PurchasedApps").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode) return new("app_unavailable", "The app does not expose a working Prista task API v1.");
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogWarning("App {AppId} task health returned HTTP {HttpStatus}.", appId, (int)response.StatusCode);
+            return new(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden ? "authorization_required" : "app_unavailable",
+                $"The app task health API returned HTTP {(int)response.StatusCode}. Check the destination's task API deployment and access policy.");
+        }
         var health = await Read<JsonElement>(response, ct);
-        return health.TryGetProperty("protocolVersion", out var version) && version.GetInt32() == 1
+        return health.ValueKind == JsonValueKind.Object && health.TryGetProperty("protocolVersion", out var version) &&
+            version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var protocolVersion) && protocolVersion == 1
             ? new("available", "Shared task API is reachable. Actions are discovered using your app permissions.")
             : new("configuration_error", "The app task API version is unsupported.");
     }
@@ -60,6 +75,14 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
     public async Task<object> ReadConnection(SoftwareAppConnection connection, CancellationToken ct) => new {
         connection.Id, connection.SoftwareAppId, connection.GroupId, connection.State,
         actions = await Discover(connection.SoftwareAppId, connection.GroupId, ct) };
+    public async Task<object> OpenConnection(Guid connectionId, CancellationToken ct)
+    {
+        var caller = sso.Caller();
+        var connection = await db.SoftwareAppConnections.AsNoTracking().SingleOrDefaultAsync(x => x.Id == connectionId && x.UserId == caller.UserId, ct)
+            ?? throw new UnauthorizedAccessException();
+        _ = await Access(connection.SoftwareAppId, connection.GroupId, ct);
+        return new { destination = await sso.Launch(connection.SoftwareAppId, connection.GroupId, ct) };
+    }
 
     public async Task<object> Inspect(int appId, int? groupId, string action, CancellationToken ct)
     {
@@ -74,16 +97,21 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         if (executionId == Guid.Empty || input.ValueKind != JsonValueKind.Object || input.GetRawText().Length > 65536)
             throw new ArgumentException("Provide an execution UUID and an object matching the action schema.");
         var name = $"tasks-v1:{appId}:{access.ContextKey}:{action}";
-        var hash = PristaTaskProtocol.Hash(name, input);
+        var definition = (await Catalog(appId, groupId, ct)).SingleOrDefault(x => x.Name == action) ?? throw new ArgumentException("Action not advertised.");
+        if (!Schema(definition.InputSchema).Evaluate(input).IsValid)
+            return InvalidInput(executionId, appId, groupId, action, definition.InputSchema, "Input does not match the inspected action schema. Correct the fields using inputSchema.");
+        IReadOnlyList<McpTaskFile> files;
+        try { files = await McpTaskFiles.Read(definition, input, attachments, ct); }
+        catch (ArgumentException error) { return InvalidInput(executionId, appId, groupId, action, definition.InputSchema, error.Message); }
+        var hash = PristaTaskProtocol.Hash(name, McpTaskFiles.HashInput(input, files));
         var previous = await db.ApplicationActionExecutions.AsNoTracking().SingleOrDefaultAsync(x =>
             x.TenantId == access.TenantId && x.UserId == access.UserId && x.ExecutionId == executionId, ct);
         if (previous is not null) return Replay(previous, hash);
-        var definition = (await Catalog(appId, groupId, ct)).SingleOrDefault(x => x.Name == action) ?? throw new ArgumentException("Action not advertised.");
-        if (!JsonSchema.FromText(definition.InputSchema.GetRawText()).Evaluate(input).IsValid) throw new ArgumentException("Input does not match the inspected action schema.");
         var pending = new PurchasedAppResult(executionId, appId, groupId, action, "indeterminate", "execution_reserved",
             "Execution reserved. Recover this UUID before requesting another write.");
         var row = new ApplicationActionExecution { TenantId = access.TenantId, UserId = access.UserId, ExecutionId = executionId,
-            ActionName = name, InputHash = hash, StartedAtUtc = DateTime.UtcNow, ResultJson = JsonSerializer.Serialize(pending, PurchasedAppService.Json) };
+            ActionName = name, InputHash = hash, StartedAtUtc = DateTime.UtcNow };
+        row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(pending, PurchasedAppService.Json));
         db.ApplicationActionExecutions.Add(row);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException)
@@ -96,18 +124,24 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         try
         {
             var receipt = await Send<PristaTaskReceipt>(access, HttpMethod.Post, "/executions", executionId,
-                new PristaTaskRequest(executionId, action, input), ct);
+                new PristaTaskRequest(executionId, action, input), ct, files);
             result = Validate(receipt, access, executionId, action, definition);
         }
         catch (UnauthorizedAccessException)
-        { result = pending with { Status = "failed", ReasonCode = "destination_access_denied", Message = "The destination app denied the operation. Check app permissions." }; }
+        {
+            logger.LogWarning("App {AppId} execution {ExecutionId} was denied by the destination.", appId, executionId);
+            result = pending with { Status = "failed", ReasonCode = "destination_access_denied", Message = "The destination app denied the operation. Check app permissions." };
+        }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or JsonException or InvalidOperationException)
         {
-            logger.LogWarning("App {AppId} execution {ExecutionId} was not confirmed ({FailureType}).", appId, executionId, e.GetType().Name);
-            result = pending with { ReasonCode = "destination_unconfirmed", Message = "The app outcome could not be confirmed. Recover the original execution; do not repeat the write." };
+            result = Failure(pending, e, "execute");
         }
         return await Save(row, result);
     }
+
+    private static PurchasedAppResult InvalidInput(Guid id, int appId, int? groupId, string action, JsonElement schema, string message) =>
+        new(id, appId, groupId, action, "failed", "invalid_input", message,
+            Result: new { inputSchema = schema, executionRecorded = false, writeDispatched = false });
 
     public async Task<PurchasedAppResult> GetExecution(Guid executionId, CancellationToken ct)
     {
@@ -115,21 +149,22 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         var row = await db.ApplicationActionExecutions.SingleOrDefaultAsync(x => x.UserId == caller.UserId && x.ExecutionId == executionId, ct)
             ?? throw new ArgumentException("Execution not found.");
         if (!OwnsExecution(row.ActionName)) throw new ArgumentException("Execution belongs to another adapter.");
-        var result = JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, PurchasedAppService.Json)!;
+        var result = JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(row), PurchasedAppService.Json)!;
         var access = await Access(result.SoftwareAppId, result.GroupId, ct);
         if (row.TenantId != access.TenantId || row.ActionName != $"tasks-v1:{result.SoftwareAppId}:{access.ContextKey}:{result.Action}")
             throw new UnauthorizedAccessException();
+        // A stored receipt may outlive the permission that originally authorized it.
+        var definition = (await Catalog(result.SoftwareAppId, result.GroupId, ct)).SingleOrDefault(x => x.Name == result.Action)
+            ?? throw new UnauthorizedAccessException();
         if (result.Status is not ("running" or "indeterminate")) return result;
         try
         {
-            var definition = (await Catalog(result.SoftwareAppId, result.GroupId, ct)).SingleOrDefault(x => x.Name == result.Action)
-                ?? throw new UnauthorizedAccessException();
             var receipt = await Send<PristaTaskReceipt>(access, HttpMethod.Get, "/executions/" + executionId, executionId, null, ct);
             result = Validate(receipt, access, executionId, result.Action, definition);
             result = await Save(row, result);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or JsonException or InvalidOperationException)
-        { return result with { Message = "The original execution cannot currently be verified. No write was repeated." }; }
+        { return Failure(result, e, "recover"); }
         return result;
     }
 
@@ -137,23 +172,44 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
     {
         if (receipt.ExecutionId != id || receipt.SoftwareAppId != access.SoftwareAppId || receipt.UserId != access.UserId ||
             receipt.TenantId != access.TenantId || receipt.ContextKey != access.ContextKey || receipt.ActionName != action ||
+            receipt.Message is null ||
             receipt.Status is not ("completed" or "running" or "failed" or "cancelled" or "indeterminate") ||
-            receipt.Status == "completed" && (!receipt.Result.HasValue || !JsonSchema.FromText(definition.OutputSchema.GetRawText()).Evaluate(receipt.Result.Value).IsValid ||
+            receipt.Status == "completed" && (!receipt.Result.HasValue || !Schema(definition.OutputSchema).Evaluate(receipt.Result.Value).IsValid ||
                 definition.ChangesData && !receipt.Verified)) throw new IOException("Invalid or unverified destination receipt.");
         return new(id, access.SoftwareAppId, access.GroupId, action, receipt.Status,
-            receipt.Status == "completed" ? "confirmed" : "destination_" + receipt.Status, receipt.Message,
-            Result: new { receipt.Verified, data = receipt.Result });
+            receipt.Status == "completed" ? "confirmed" : "destination_" + receipt.Status,
+            receipt.Message.Length > 2000 ? receipt.Message[..2000] + " [message truncated]" : receipt.Message,
+            Result: new { receipt.Verified, data = receipt.Result.HasValue
+                ? ApplicationActionExecutor.Sanitize(JsonNode.Parse(receipt.Result.Value.GetRawText())) : null });
     }
 
-    private async Task<T> Send<T>(SoftwareEntitlement access, HttpMethod method, string suffix, Guid id, object? body, CancellationToken ct)
+    private PurchasedAppResult Failure(PurchasedAppResult result, Exception error, string stage)
+    {
+        var status = error is HttpRequestException { StatusCode: { } code } ? (int?)code : null;
+        logger.LogWarning("App {AppId} execution {ExecutionId} {Stage} was not confirmed: {FailureType}, HTTP {HttpStatus}.",
+            result.SoftwareAppId, result.ExecutionId, stage, error.GetType().Name, status);
+        var detail = status.HasValue ? $"The destination API returned HTTP {status}. " : error is OperationCanceledException
+            ? "The destination API timed out or its connection was cancelled. " : "The destination API response could not be confirmed. ";
+        return result with { ReasonCode = stage == "recover" ? "destination_recovery_unconfirmed" : "destination_unconfirmed",
+            Message = detail + (stage == "recover" ? "No write was repeated. " : "") +
+                $"Recover the original execution UUID {result.ExecutionId}; do not repeat the write.",
+            Result = new { previousResult = result.Result, diagnostic = new { stage, httpStatus = status,
+                failureType = error.GetType().Name, diagnosticId = result.ExecutionId } } };
+    }
+
+    private async Task<T> Send<T>(SoftwareEntitlement access, HttpMethod method, string suffix, Guid id, object? body, CancellationToken ct,
+        IReadOnlyList<McpTaskFile>? files = null)
     {
         var connector = sso.Connector(access.SoftwareAppId, requireSso: true);
         var ticket = await sso.Ticket(await sso.Connection(access, ct), id, "task", ct);
         using var request = new HttpRequestMessage(method, new Uri(PurchasedAppOptions.Origin(connector.ApiOrigin), PristaTaskProtocol.Prefix + suffix));
         request.Headers.Add(PristaTaskProtocol.TicketHeader, ticket);
         request.Headers.Add("X-Correlation-ID", id.ToString());
-        if (body is not null) request.Content = JsonContent.Create(body);
+        if (body is not null) request.Content = McpTaskFiles.Content(body, files ?? Array.Empty<McpTaskFile>());
         using var response = await clients.CreateClient("PurchasedApps").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            logger.LogWarning("App {AppId} task API {Method} {Route} execution {ExecutionId} returned HTTP {HttpStatus}.",
+                access.SoftwareAppId, method.Method, suffix, id, (int)response.StatusCode);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new UnauthorizedAccessException("The destination app denied task access.");
         response.EnsureSuccessStatusCode();
         return await Read<T>(response, ct);
@@ -164,10 +220,10 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         await response.Content.LoadIntoBufferAsync(262144, ct);
         return JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync(ct), PristaTaskProtocol.Json) ?? throw new IOException("Empty task response.");
     }
-    private static PurchasedAppResult Replay(ApplicationActionExecution row, string hash)
+    private PurchasedAppResult Replay(ApplicationActionExecution row, string hash)
     {
         if (row.InputHash != hash) throw new ArgumentException("This execution UUID belongs to different input, app or context.");
-        return JsonSerializer.Deserialize<PurchasedAppResult>(row.ResultJson, PurchasedAppService.Json)!;
+        return JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(row), PurchasedAppService.Json)!;
     }
     private async Task<PurchasedAppResult> Save(ApplicationActionExecution row, PurchasedAppResult result, bool mergeCompletion = true)
     {
@@ -176,7 +232,7 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
         DateTime? completed = result.Status is "running" or "indeterminate" ? null : DateTime.UtcNow;
         using var persist = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         db.Entry(row).Property(x => x.ResultJson).OriginalValue = original;
-        row.Status = result.Status; row.ResultJson = json; row.CompletedAtUtc = completed;
+        row.Status = result.Status; row.ResultJson = receipts.Seal(row, json); row.CompletedAtUtc = completed;
         try
         {
             await db.SaveChangesAsync(persist.Token);
@@ -192,6 +248,6 @@ public sealed class SharedTaskAppActions(AppDbContext db, SoftwareEntitlementSer
             db.Attach(current);
             return await Save(current, result, mergeCompletion: false);
         }
-        return JsonSerializer.Deserialize<PurchasedAppResult>(current.ResultJson, PurchasedAppService.Json)!;
+        return JsonSerializer.Deserialize<PurchasedAppResult>(receipts.Read(current), PurchasedAppService.Json)!;
     }
 }

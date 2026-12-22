@@ -14,10 +14,9 @@ public sealed record ApplicationAttachmentReference(long? AttachmentId = null, s
 public sealed record ApplicationAttachmentFile(string Name, string ContentType, byte[] Bytes);
 
 public sealed class McpAttachments(AppDbContext db, IHttpContextAccessor accessor,
-    IWebHostEnvironment environment, IOptions<HarnessOptions> harnessOptions, HarnessStateStore harnessState)
+    IWebHostEnvironment environment, IOptions<HarnessOptions> harnessOptions, HarnessStateStore harnessState, DatabaseObjectStore objectStore)
 {
     private const int MaxBytes = 32 * 1024 * 1024;
-    private readonly DatabaseObjectStore _objects = new(db);
 
     public async Task<object> List(CancellationToken cancellationToken)
     {
@@ -31,7 +30,7 @@ public sealed class McpAttachments(AppDbContext db, IHttpContextAccessor accesso
         if (context.Items["PristaMcpGrant"] is HarnessAccess grant)
         {
             await PersistHarness(grant, cancellationToken);
-            var objects = await _objects.ListAsync(DatabaseObjectStore.Harness(grant.Owner.TenantId, grant.Owner.UserId), cancellationToken);
+            var objects = await objectStore.ListAsync(DatabaseObjectStore.Harness(grant.Owner.TenantId, grant.Owner.UserId), cancellationToken);
             foreach (var kind in new[] { "file", "image" })
             {
                 var prefix = ObjectPrefix(kind);
@@ -76,9 +75,9 @@ public sealed class McpAttachments(AppDbContext db, IHttpContextAccessor accesso
             contentType = new FileExtensionContentTypeProvider().TryGetContentType(name, out var detected) ? detected : "application/octet-stream";
         }
         else throw new ArgumentException("Provide one owned attachment ID or a Harness digest from this runtime's uploads.");
-        var info = (await _objects.ListAsync(scope, cancellationToken)).SingleOrDefault(x => x.Key == key);
+        var info = (await objectStore.ListAsync(scope, cancellationToken)).SingleOrDefault(x => x.Key == key);
         if (info is null || info.SizeBytes > MaxBytes) throw new ArgumentException("Attachment is unavailable or exceeds the 32 MiB limit.");
-        var bytes = await _objects.ReadAsync(scope, key, cancellationToken)
+        var bytes = await objectStore.ReadAsync(scope, key, cancellationToken)
             ?? throw new ArgumentException("Attachment is unavailable.");
         if (bytes.Length > MaxBytes || (reference.HarnessSha256 is not null &&
             !Convert.ToHexString(SHA256.HashData(bytes)).Equals(reference.HarnessSha256, StringComparison.OrdinalIgnoreCase)))

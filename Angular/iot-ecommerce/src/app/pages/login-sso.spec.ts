@@ -12,7 +12,7 @@ describe('Central login SSO continuation', () => {
     const route = { snapshot: { queryParamMap: convertToParamMap({ returnUrl }) } };
     const page = new LoginPageComponent(auth as unknown as AuthService, route as unknown as ActivatedRoute, router as unknown as Router);
     page.ngOnInit(); page.email = 'user@example.test'; page.password = 'test-password';
-    return { page, router };
+    return { page, auth, router };
   }
   it('resumes app authorization for an administrator after login', () => {
     const { page, router } = setup(destination, true);
@@ -25,6 +25,23 @@ describe('Central login SSO continuation', () => {
     page.login();
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     page.twoFactorCode = '123456'; page.verifyTwoFactor();
+    expect(router.navigateByUrl).toHaveBeenCalledWith(destination);
+    page.ngOnDestroy();
+  });
+  it('requires the new authenticator code before continuing administrator SSO', () => {
+    const { page, auth, router } = setup(destination, true, true);
+    auth.verifyTwoFactor.mockReturnValueOnce(of({ requiresTwoFactor: true, twoFactorMethod: 'admin_setup',
+      twoFactorToken: 'setup-ticket', setupManualKey: 'temporary', setupQrCodeDataUrl: 'data:image/png;base64,fixture' }));
+    page.login();
+    page.twoFactorCode = '111111';
+    page.verifyTwoFactor();
+    expect(page.adminSetup()?.key).toBe('temporary');
+    expect(page.twoFactorCode).toBe('');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    page.twoFactorCode = '222222';
+    page.verifyTwoFactor();
+    expect(auth.verifyTwoFactor).toHaveBeenLastCalledWith('setup-ticket', '222222');
+    expect(page.adminSetup()).toBeNull();
     expect(router.navigateByUrl).toHaveBeenCalledWith(destination);
     page.ngOnDestroy();
   });

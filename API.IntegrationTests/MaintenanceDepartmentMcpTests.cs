@@ -107,7 +107,7 @@ public sealed partial class ApplicationMcpTests
         var app = new DepartmentAppHandler { DenyWrites = true };
         await using var host = await DepartmentHost(app);
         var executionId = Guid.NewGuid();
-        var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_department", executionId, input = DepartmentInput() });
+        var rejected = await host.Tool("execute_app_action", new { softwareAppId = 5, actionName = "create_department", executionId, input = DepartmentInput() }, expectError: true);
         Assert.Equal("failed", rejected["status"]!.GetValue<string>());
         Assert.Equal("app_rejected", rejected["reasonCode"]!.GetValue<string>());
         Assert.Equal(0, app.Writes); Assert.Null(app.Record);

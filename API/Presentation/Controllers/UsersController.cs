@@ -17,7 +17,6 @@ namespace API.Controllers;
 [Route("api/[controller]")]
 public class UsersController(AppDbContext dbContext, IUserEmailService userEmailService) : ControllerBase
 {
-    private const string ForcedStandardUserEmail = "padhmavignesh99@gmail.com";
     private const string ManualBlockReason = "Account blocked by PristaTech admin.";
 
     private long? CurrentUserId()
@@ -31,7 +30,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         var userId = CurrentUserId();
         if (!userId.HasValue) return false;
         var currentUser = await dbContext.TenantUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId.Value);
-        return currentUser?.IsAdmin == true;
+        return User.IsInRole("Admin") && currentUser?.IsAdmin == true;
     }
 
     [Authorize]
@@ -220,6 +219,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
     }
 
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("authentication")]
     [HttpPost("me/security/email/start")]
     public async Task<IActionResult> StartEmailTwoFactor()
     {
@@ -228,6 +228,9 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user is null) return NotFound();
 
+        if (!long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
+        if (user.TwoFactorEnabled && user.TwoFactorMethod != "email")
+            return BadRequest("Verify your current authenticator before changing methods.");
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         var challengeToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24))
             .Replace('+', '-')
@@ -237,9 +240,9 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         dbContext.UserTwoFactorCodes.Add(new UserTwoFactorCode
         {
             UserId = user.UserId,
-            ChallengeToken = challengeToken,
+            ChallengeToken = FactorChanges.EmailDigest(session, user.TwoFactorEnabled, challengeToken),
             Method = "email",
-            Code = code,
+            Code = SecondFactor.Verifier(challengeToken, code),
             ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
             IsUsed = false,
             CreatedAtUtc = DateTime.UtcNow
@@ -254,6 +257,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
     }
 
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("authentication")]
     [HttpPost("me/security/authenticator/setup")]
     public async Task<IActionResult> SetupAuthenticator(TwoFactorSetupRequest request)
     {
@@ -268,7 +272,10 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             return BadRequest("Invalid method.");
         }
 
+        if (!long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
+        if (user.TwoFactorEnabled) return BadRequest("Verify and remove the active factor first.");
         var secret = TotpUtility.GenerateBase32Secret();
+        await SecondFactor.IssueEnrollment(dbContext, user.UserId, session, secret);
         var issuer = "PristaTech";
         var otpAuthUri = TotpUtility.BuildOtpAuthUri(issuer, user.UserName, secret);
         var qrCodeDataUrl = TotpUtility.BuildQrCodeDataUrl(otpAuthUri);
@@ -276,6 +283,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
     }
 
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("authentication")]
     [HttpPost("me/security/enable")]
     public async Task<IActionResult> EnableTwoFactor(TwoFactorVerifySetupRequest request)
     {
@@ -285,44 +293,51 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         if (user is null) return NotFound();
 
         var method = request.Method.Trim().ToLowerInvariant();
+        if (user.TwoFactorEnabled) return BadRequest("Verify and remove the active factor first.");
+        if (!long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
         if (method == "email")
         {
             var challengeToken = request.ChallengeToken?.Trim() ?? string.Empty;
+            var digest = FactorChanges.EmailDigest(session, false, challengeToken);
             var challenge = await dbContext.UserTwoFactorCodes
-                .FirstOrDefaultAsync(x => x.ChallengeToken == challengeToken && x.UserId == user.UserId && x.Method == "email" && !x.IsUsed);
+                .FirstOrDefaultAsync(x => x.ChallengeToken == digest && x.UserId == user.UserId && x.Method == "email" && !x.IsUsed);
             if (challenge is null || challenge.ExpiresAtUtc <= DateTime.UtcNow)
             {
                 return Unauthorized("Email verification session expired.");
             }
-            if (!string.Equals((challenge.Code ?? string.Empty).Trim(), request.Code.Trim(), StringComparison.Ordinal))
+            if (!SecondFactor.Matches(challenge, challengeToken, request.Code.Trim()))
             {
+                SecondFactor.Fail(challenge);
+                await dbContext.SaveChangesAsync();
                 return Unauthorized("Invalid verification code.");
             }
             challenge.IsUsed = true;
             user.TwoFactorEnabled = true;
             user.TwoFactorMethod = "email";
-            await dbContext.SaveChangesAsync();
-            return Ok(new { message = "Two-step authentication enabled via Gmail code." });
+            user.TwoFactorSecret = null;
+            user.IsEmailVerified = true;
+            user.EmployeeId ??= await dbContext.Employees.AsNoTracking().Where(e => e.PrimaryEmail.ToLower() == user.UserName)
+                .Select(e => (long?)e.EmpId).FirstOrDefaultAsync();
+            await FactorChanges.SaveAsync(dbContext, HttpContext, user, session);
+            return Ok(new { message = "Two-step authentication enabled via email." });
         }
 
         if (method is "google_authenticator" or "third_party_app")
         {
-            // For setup verification, code must be valid against a provided secret in challenge token flow.
-            // Re-use challengeToken as a temporary plain secret container for simplicity in this app.
             var secret = (request.ChallengeToken ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(secret))
             {
                 return BadRequest("Authenticator secret is required.");
             }
-            if (!TotpUtility.ValidateCode(secret, request.Code))
+            if (!await SecondFactor.ConfirmEnrollment(dbContext, user.UserId, session, secret, request.Code))
             {
                 return Unauthorized("Invalid authenticator code.");
             }
 
             user.TwoFactorEnabled = true;
             user.TwoFactorMethod = method;
-            user.TwoFactorSecret = secret;
-            await dbContext.SaveChangesAsync();
+            user.TwoFactorSecret = HttpContext.RequestServices.GetRequiredService<SecondFactor>().Protect(user.UserId, secret);
+            await FactorChanges.SaveAsync(dbContext, HttpContext, user, session);
             return Ok(new { message = "Two-step authentication enabled." });
         }
 
@@ -330,18 +345,49 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
     }
 
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("authentication")]
     [HttpPost("me/security/disable")]
-    public async Task<IActionResult> DisableTwoFactor()
+    public async Task<IActionResult> DisableTwoFactor(DisableTwoFactorRequest request)
     {
         var userId = CurrentUserId();
-        if (!userId.HasValue) return Unauthorized();
+        if (!userId.HasValue || !long.TryParse(User.FindFirstValue("sessionId"), out var session)) return Unauthorized();
         var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user is null) return NotFound();
+        if (!user.TwoFactorEnabled) return BadRequest("Two-step authentication is already disabled.");
+
+        var verified = false;
+        if (user.TwoFactorMethod == "email" && !string.IsNullOrWhiteSpace(request.ChallengeToken))
+        {
+            var digest = FactorChanges.EmailDigest(session, true, request.ChallengeToken);
+            var proof = await dbContext.UserTwoFactorCodes.SingleOrDefaultAsync(x => x.UserId == user.UserId &&
+                x.Method == "email" && x.ChallengeToken == digest && !x.IsUsed);
+            if (proof is not null && proof.ExpiresAtUtc > DateTime.UtcNow)
+            {
+                verified = SecondFactor.Matches(proof, request.ChallengeToken, request.Code);
+                if (!verified) SecondFactor.Fail(proof);
+            }
+        }
+        else if (user.TwoFactorMethod is "google_authenticator" or "third_party_app")
+        {
+            verified = await HttpContext.RequestServices.GetRequiredService<SecondFactor>().VerifyAuthenticatorAsync(dbContext, user, request.Code);
+        }
+        if (!verified)
+        {
+            var now = DateTime.UtcNow;
+            dbContext.SecurityAuditLogs.Add(new SecurityAuditLog
+            {
+                UserId = user.UserId, TenantId = user.TenantId, EventType = "SecondFactorRemovalRejected",
+                Severity = "Warning", ActionResult = "Failed", FailureReasonCode = "InvalidCode",
+                OccurredAtUtc = now, RetentionUntilUtc = now.AddDays(180)
+            });
+            await dbContext.SaveChangesAsync();
+            return BadRequest("Invalid or expired verification code.");
+        }
 
         user.TwoFactorEnabled = false;
         user.TwoFactorMethod = null;
         user.TwoFactorSecret = null;
-        await dbContext.SaveChangesAsync();
+        await FactorChanges.SaveAsync(dbContext, HttpContext, user, user.IsAdmin ? 0 : session);
         return Ok(new { message = "Two-step authentication disabled." });
     }
 
@@ -353,7 +399,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(users.Select(u => u.ToDto(ResolveRoles(u))).ToList());
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:long}")]
     public async Task<IActionResult> GetById(long id)
     {
@@ -363,7 +409,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(user.ToDto(ResolveRoles(user)));
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<IActionResult> Create(UserCreateRequest request)
     {
@@ -379,7 +425,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             .Select(x => (long?)x.EmpId)
             .FirstOrDefaultAsync();
 
-        var isAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(normalizedEmail);
+        var isAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
         if (isAdmin && request.IsBlocked)
         {
             return BadRequest("Admin accounts cannot be blocked from this screen.");
@@ -413,7 +459,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return CreatedAtAction(nameof(GetById), new { id = user.UserId }, new { id = user.UserId, email = user.UserName, role = ResolveRoles(user)[0] });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Update(long id, UserUpdateRequest request)
     {
@@ -426,13 +472,21 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         user.AlternateEmailId = string.IsNullOrWhiteSpace(request.AlternateEmailId)
             ? null
             : request.AlternateEmailId.Trim().ToLowerInvariant();
+        var newAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+        var roleChanged = user.IsAdmin != newAdmin;
         user.IsActive = request.IsActive;
-        user.IsAdmin = request.Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) && !ShouldForceStandardUser(user.UserName);
+        user.IsAdmin = newAdmin;
         if (user.IsAdmin && request.IsBlocked)
         {
             return BadRequest("Admin accounts cannot be blocked from this screen.");
         }
 
+        if (roleChanged || !request.IsActive)
+        {
+            var reason = roleChanged ? "RoleChanged" : "AccountDisabled";
+            await RevokeUserSessionsAsync(user.UserId, reason);
+            AddSecurityAudit(reason, user, "Success");
+        }
         var wasBlocked = user.IsBlocked;
         user.IsBlocked = request.IsBlocked;
         user.BlockedAtUtc = request.IsBlocked ? (user.BlockedAtUtc ?? DateTime.UtcNow) : null;
@@ -456,7 +510,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(new { message = "User updated." });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
     {
@@ -464,11 +518,13 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         var user = await dbContext.TenantUsers.FirstOrDefaultAsync(u => u.UserId == id);
         if (user is null) return NotFound();
         user.IsActive = false;
+        await RevokeUserSessionsAsync(user.UserId, "AccountDeactivated");
+        AddSecurityAudit("AccountDeactivated", user, "Success");
         await dbContext.SaveChangesAsync();
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}/block")]
     public async Task<IActionResult> Block(long id, UserBlockRequest request)
     {
@@ -496,7 +552,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(new { message = "User blocked." });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}/unblock")]
     public async Task<IActionResult> Unblock(long id)
     {
@@ -516,7 +572,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(new { message = "User unblocked." });
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}/reset-password")]
     public async Task<IActionResult> ResetPassword(long id, UserPasswordResetRequest request)
     {
@@ -534,6 +590,10 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
     private async Task RevokeUserSessionsAsync(long userId, string reason)
     {
         var now = DateTime.UtcNow;
+        await dbContext.UserTwoFactorCodes.Where(x => x.UserId == userId && !x.IsUsed)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsUsed, true));
+        await dbContext.PasswordResets.Where(x => x.UserId == userId && !x.IsUsed)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsUsed, true));
         await dbContext.LoginActivities.Where(x => x.UserId == userId && !x.IsRevoked)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsRevoked, true).SetProperty(x => x.RevokedAtUtc, now));
         await dbContext.UserRefreshTokens.Where(x => x.UserId == userId && x.RevokedAtUtc == null)
@@ -551,8 +611,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
             ActionResult = result,
             ResourceType = "User",
             ResourceId = user.UserId.ToString(),
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
-            UserAgent = Request.Headers.UserAgent.ToString()[..Math.Min(Request.Headers.UserAgent.ToString().Length, 1000)],
             RequestId = HttpContext.TraceIdentifier,
             OccurredAtUtc = DateTime.UtcNow,
             RetentionUntilUtc = DateTime.UtcNow.AddDays(180)
@@ -570,7 +628,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return Ok(addresses.Select(a => a.ToDto()));
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpGet("{id:long}/addresses")]
     public async Task<IActionResult> GetUserAddresses(long id)
     {
@@ -637,7 +695,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return await UpdateAddressInternal(userId.Value, id, request, false);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}/addresses/{addressId:int}")]
     public async Task<IActionResult> UpdateUserAddress(long id, int addressId, UserAddressRequest request)
     {
@@ -690,7 +748,7 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         return NoContent();
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:long}/addresses/{addressId:int}")]
     public async Task<IActionResult> DeleteUserAddress(long id, int addressId)
     {
@@ -744,8 +802,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
         }
     }
 
-    private static bool ShouldForceStandardUser(string? email) =>
-        string.Equals((email ?? string.Empty).Trim(), ForcedStandardUserEmail, StringComparison.OrdinalIgnoreCase);
 
     private static string ResolveBlockReason(string? requestedReason, string? existingReason = null)
     {
@@ -772,11 +828,6 @@ public class UsersController(AppDbContext dbContext, IUserEmailService userEmail
 
     private static string[] ResolveRoles(TenantUser user)
     {
-        if (ShouldForceStandardUser(user.UserName))
-        {
-            return ["User"];
-        }
-
         return [user.IsAdmin ? "Admin" : "User"];
     }
 }

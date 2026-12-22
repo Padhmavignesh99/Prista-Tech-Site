@@ -837,7 +837,7 @@
   },
   "TenantManagement.CreateTenant": {
     "module": "organization",
-    "excludedReason": null
+    "excludedReason": "Credential provisioning must use the authenticated administration UI."
   },
   "TenantManagement.CreateTenantAddress": {
     "module": "organization",
@@ -845,7 +845,7 @@
   },
   "TenantManagement.CreateTenantUser": {
     "module": "organization",
-    "excludedReason": null
+    "excludedReason": "Credential provisioning must use the authenticated administration UI."
   },
   "TenantManagement.GetCountries": {
     "module": "organization",
@@ -877,7 +877,7 @@
   },
   "Users.Create": {
     "module": "users",
-    "excludedReason": null
+    "excludedReason": "Credential provisioning must use the authenticated administration UI."
   },
   "Users.CreateAddress": {
     "module": "users",

@@ -47,25 +47,78 @@ public sealed class HarnessController(
     }
 
     [HttpGet("executions")]
-    public async Task<IActionResult> Executions(CancellationToken ct)
+    public async Task<IActionResult> Executions([FromServices] PurchasedAppService apps,
+        [FromServices] ExecutionReceiptProtection protection, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
         var identity = await Identity(ct);
         if (identity is null) return Unauthorized();
         var rows = await db.ApplicationActionExecutions.AsNoTracking()
-            .Where(x => x.UserId == identity.Value.Owner.UserId).OrderByDescending(x => x.StartedAtUtc).Take(30).ToListAsync(ct);
-        var receipts = rows.Select(row =>
+            .Where(x => x.UserId == identity.Value.Owner.UserId && x.TenantId == identity.Value.Owner.TenantId).OrderByDescending(x => x.StartedAtUtc).Take(30).ToListAsync(ct);
+        static JsonObject? ReadReceipt(string json)
         {
-            JsonNode? receipt;
-            try { receipt = JsonNode.Parse(row.ResultJson, new JsonNodeOptions { PropertyNameCaseInsensitive = true }); }
-            catch (JsonException) { receipt = null; }
+            try { return JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject; }
+            catch (JsonException) { return null; }
+        }
+        static int? Number(JsonNode? node, string field) => node is JsonObject obj && obj[field] is JsonValue value && value.TryGetValue<int>(out var id) ? id : null;
+        var parsed = new List<(API.Models.ApplicationActionExecution Row, JsonObject? Receipt)>();
+        foreach (var row in rows)
+        {
+            JsonObject? receipt;
+            try { receipt = ReadReceipt(protection.Read(row)); }
+            catch (System.Security.Cryptography.CryptographicException) { continue; }
+            if (Number(receipt, "softwareAppId") is int appId)
+            {
+                if (!await apps.CanReadHistory(appId, Number(receipt, "groupId"),
+                    row.ActionName.Split(':')[^1], row.ActionName, ct)) continue;
+            }
+            else if (row.ActionName.Contains(':')) continue;
+            if (row.ActionName.StartsWith("sheets:", StringComparison.Ordinal) && row.Status == "indeterminate" &&
+                receipt?["result"] is JsonObject pending) pending.Remove("expectedRows");
+            parsed.Add((row, receipt));
+        }
+        var activities = new List<JsonObject>();
+        foreach (var entry in activity.Read(identity.Value.Owner.UserId, identity.Value.SessionId))
+        {
+            var item = JsonSerializer.SerializeToNode(entry, PurchasedAppService.Json)!.AsObject();
+            if (Number(item, "softwareAppId") is null) item["softwareAppId"] = Number(item["outcome"], "softwareAppId");
+            if (item["outcome"] is JsonObject outcome && outcome.ContainsKey("groupId")) item["groupId"] = outcome["groupId"]?.DeepClone();
+            if (Number(item, "softwareAppId") is int appId)
+            {
+                var action = entry.ActionName ?? item["outcome"]?["action"]?.GetValue<string>();
+                if (!await apps.CanReadHistory(appId, Number(item, "groupId"), action, null, ct,
+                    requiresConnection: item["outcome"]?["result"] is not null)) continue;
+            }
+            activities.Add(item);
+        }
+        var appIds = parsed.Select(item => Number(item.Receipt, "softwareAppId")).Concat(activities.Select(item => Number(item, "softwareAppId")))
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+        var groupIds = parsed.Select(item => Number(item.Receipt, "groupId")).Concat(activities.Select(item => Number(item, "groupId")))
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+        var appNames = await db.Products.Where(app => appIds.Contains(app.ProductId)).ToDictionaryAsync(app => app.ProductId, app => app.Title, ct);
+        var callerId = identity.Value.Owner.UserId;
+        var groupNames = await db.OrganizationGroups.Where(group => groupIds.Contains(group.OrganizationGroupId) && group.IsActive != false &&
+            (group.OwnerUserId == callerId || group.CreatedByUserId == callerId || db.OrganizationGroupMembers.Any(member =>
+                member.OrganizationGroupId == group.OrganizationGroupId && member.TenantUserId == callerId && member.IsActive != false)))
+            .ToDictionaryAsync(group => group.OrganizationGroupId, group => group.Name, ct);
+        foreach (var item in activities)
+        {
+            item["appName"] = appNames.GetValueOrDefault(Number(item, "softwareAppId") ?? 0);
+            item["groupName"] = groupNames.GetValueOrDefault(Number(item, "groupId") ?? 0);
+        }
+        var receipts = parsed.Select(item =>
+        {
+            var (row, receipt) = item;
+            var appId = Number(receipt, "softwareAppId");
+            var groupId = Number(receipt, "groupId");
             return new { row.ExecutionId, actionName = row.ActionName.Split(':')[^1],
+                softwareAppId = appId, groupId, appName = appNames.GetValueOrDefault(appId ?? 0), groupName = groupNames.GetValueOrDefault(groupId ?? 0),
                 status = receipt?["status"]?.GetValue<string>() ?? (row.Status == "completed" ? "indeterminate" : row.Status),
                 message = receipt?["message"]?.GetValue<string>() ?? "No confirmed app result is recorded. Recover this execution before requesting another write.",
                 reasonCode = receipt?["reasonCode"]?.GetValue<string>(), result = receipt?["result"],
                 row.StartedAtUtc, row.CompletedAtUtc };
         }).ToArray();
-        return Ok(new { activities = activity.Read(identity.Value.Owner.UserId, identity.Value.SessionId), receipts });
+        return Ok(new { activities, receipts });
     }
 
     private string AccessToken()
@@ -113,9 +166,9 @@ public sealed class HarnessController(
             var applicationConnection = await ConnectionStatus(identity.Value.Owner, identity.Value.SessionId, accessToken, cancellationToken);
             return Ok(new { state = "ready", entryUrl, applicationConnection });
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException)
         {
-            return StatusCode(503, new { message = exception.Message });
+            return StatusCode(503, new { message = "Harness could not start. Check the runtime configuration and retry." });
         }
     }
 

@@ -7,23 +7,31 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --prefix tools/deepseek-harness
-      - run: node --test tools/audit-app-task-coverage.test.mjs
-      - run: dotnet restore E-Commerence.sln
+      - run: npm audit --prefix tools/deepseek-harness --audit-level=high
+      - run: node --test tools/verify-release.test.mjs tools/audit-app-task-coverage.test.mjs integrations/prista-sso-browser/test/browser.test.js Angular/iot-ecommerce/tools/configure-mobile.test.mjs
+      - run: dotnet restore E-Commerence.sln -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904
       - run: dotnet build E-Commerence.sln -c Release --no-restore --warnaserror
+      - name: Verify the API publish boundary with a synthetic runtime file
+        run: |
+          mkdir -p API/App_Data/harness/test
+          printf '{}\n' > API/App_Data/harness/test/session.json
+          dotnet publish API/API.csproj -c Release --no-restore -o artifacts/api
+          node tools/verify-release.mjs --api artifacts/api
       - run: dotnet test E-Commerence.sln -c Release --no-build
       - run: dotnet list E-Commerence.sln package --vulnerable --include-transitive
 
@@ -34,13 +42,29 @@ jobs:
         working-directory: Angular/iot-ecommerce
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: Angular/iot-ecommerce/package-lock.json
       - run: npm ci
+      - run: node --test tools/native-plist.test.mjs
+      - run: npm test -- --watch=false
+        env:
+          VITEST_MAX_WORKERS: 2
+          NG_BUILD_MAX_WORKERS: 2
       - run: npm run build
+      - run: node ../../tools/verify-release.mjs --storefront dist/iot-ecommerce
+      - run: node --test tools/ssr-security.test.mjs
+      - run: npm run ng -- build --configuration mobile
+      - name: Verify mobile release configuration with a synthetic endpoint
+        env:
+          PRISTA_API_BASE_URL: https://api.example.test/api
+        run: |
+          node tools/configure-mobile.mjs
+          node ../../tools/verify-release.mjs --mobile dist/iot-ecommerce
       - run: npm audit --audit-level=high
 
   artifacts:
@@ -51,15 +75,19 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: dotnet publish API/API.csproj -c Release -o artifacts/api
       - run: npm ci --prefix Angular/iot-ecommerce
       - run: npm run build --prefix Angular/iot-ecommerce
+      - name: Check the actual artifacts before uploading
+        run: node tools/verify-release.mjs --api artifacts/api --storefront Angular/iot-ecommerce/dist/iot-ecommerce
       - uses: actions/upload-artifact@v4
         with:
           name: prista-api

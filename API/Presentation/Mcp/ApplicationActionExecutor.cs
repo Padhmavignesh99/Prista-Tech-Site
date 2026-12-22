@@ -19,7 +19,7 @@ public sealed record ApplicationActionResult(Guid ExecutionId, string Action, st
 
 public sealed class ApplicationActionExecutor(ApplicationActionRegistry registry, AppDbContext db,
     IHttpContextAccessor accessor, IAuthorizationService authorization, IHttpClientFactory clients,
-    IOptions<PristaMcpOptions> options, McpAttachments attachments)
+    IOptions<PristaMcpOptions> options, McpAttachments attachments, ExecutionReceiptProtection receipts)
 {
     public async Task<ApplicationActionResult> Execute(string actionName, Guid executionId, JsonElement input, CancellationToken cancellationToken)
     {
@@ -93,7 +93,7 @@ public sealed class ApplicationActionExecutor(ApplicationActionRegistry registry
             result = new(executionId, actionName, row.Status, row.HttpStatus, null,
                 dispatched ? "No confirmed result was received. Changes may have occurred. Do not repeat this write; inspect current state first." : "Cancelled before dispatch.");
         }
-        row.ResultJson = JsonSerializer.Serialize(result);
+        row.ResultJson = receipts.Seal(row, JsonSerializer.Serialize(result));
         row.CompletedAtUtc = DateTime.UtcNow;
         // Persist even after the caller cancels; a missing completion must never cause a replayed write.
         using var persistenceTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -101,12 +101,12 @@ public sealed class ApplicationActionExecutor(ApplicationActionRegistry registry
         return result;
     }
 
-    private static ApplicationActionResult Replay(ApplicationActionExecution row, string hash)
+    private ApplicationActionResult Replay(ApplicationActionExecution row, string hash)
     {
         if (row.InputHash != hash) throw new ArgumentException("This executionId was already used with different inputs. It cannot be reused for another action.");
         return row.Status == "running" ? new(row.ExecutionId, row.ActionName, "indeterminate", row.HttpStatus, null,
             "This execution was already reserved and may still be running, or was interrupted. It will not be dispatched again. Inspect current state before requesting another write.") :
-            JsonSerializer.Deserialize<ApplicationActionResult>(row.ResultJson)!;
+            JsonSerializer.Deserialize<ApplicationActionResult>(receipts.Read(row))!;
     }
 
     private async Task<HttpRequestMessage> BuildRequest(ApplicationAction action, JsonElement input, int tenantId, long userId, HttpContext context, CancellationToken cancellationToken)
@@ -119,7 +119,7 @@ public sealed class ApplicationActionExecutor(ApplicationActionRegistry registry
                 query.Add(new(value.Name, Scalar(item)));
         }
         var uri = new Uri(options.Value.InternalOrigin(), path + QueryString.Create(query));
-        if (uri.Authority != options.Value.InternalOrigin().Authority || !uri.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal)) throw new ArgumentException("Invalid application action route.");
+        if (uri.Scheme != options.Value.InternalOrigin().Scheme || uri.UserInfo.Length != 0 || uri.Authority != options.Value.InternalOrigin().Authority || !uri.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal)) throw new ArgumentException("Invalid application action route.");
         var request = new HttpRequestMessage(new HttpMethod(action.Method), uri);
         if (input.TryGetProperty("headers", out var headers))
             foreach (var header in headers.EnumerateObject())
@@ -174,9 +174,14 @@ public sealed class ApplicationActionExecutor(ApplicationActionRegistry registry
         else if (node is JsonValue scalar && scalar.TryGetValue<string>(out var text))
         {
             if (text.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || text.Length > 16000) return JsonValue.Create("[content omitted]");
-            if (Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Query.Length > 0) return JsonValue.Create(uri.GetLeftPart(UriPartial.Path));
+            if (Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0))
+                return JsonValue.Create(uri.UserInfo.Length > 0 ? "[redacted]" : uri.GetLeftPart(UriPartial.Path));
         }
         return node;
     }
-    private static bool Sensitive(string key) => new[] { "password", "secret", "token", "credential", "privatekey", "publickey", "cipher", "base64", "imagedata", "photo", "filedata", "filecontent", "dataurl", "authorization", "cookie", "apikey", "licensekey", "keysecret" }.Any(x => key.Contains(x, StringComparison.OrdinalIgnoreCase));
+    private static bool Sensitive(string key)
+    {
+        key = new string(key.Where(char.IsLetterOrDigit).ToArray());
+        return new[] { "password", "secret", "token", "credential", "privatekey", "publickey", "cipher", "base64", "imagedata", "photo", "filedata", "filecontent", "dataurl", "authorization", "cookie", "apikey", "licensekey", "keysecret", "connectionstring", "sessiongrant", "ticket" }.Any(x => key.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
 }

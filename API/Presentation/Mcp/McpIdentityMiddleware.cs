@@ -15,9 +15,12 @@ public static class McpIdentityMiddleware
         {
             // MCP uses bearer credentials only; do not accept browser ambient cookies.
             var header = context.Request.Headers.Authorization.ToString();
-            if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            if (context.Request.Headers.Authorization.Count != 1 || header.Length > 8192 ||
+                !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             { context.Response.StatusCode = 401; return; }
             var token = header[7..].Trim();
+            if (token.Length == 0 || token.Any(char.IsWhiteSpace) || token.Contains(','))
+            { context.Response.StatusCode = 401; return; }
             if (token.StartsWith("pmcp_", StringComparison.Ordinal))
             {
                 var grant = context.RequestServices.GetRequiredService<McpRuntimeCredentials>().Resolve(token);

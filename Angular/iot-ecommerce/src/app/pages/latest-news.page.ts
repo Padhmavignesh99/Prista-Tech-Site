@@ -68,7 +68,13 @@ export class LatestNewsPageComponent implements OnDestroy {
         finalize(() => { this.loading.set(false); this.refreshing.set(false); })
       ))
     ).subscribe((items) => {
-      this.news.set([...items].sort((a, b) => new Date(b.publishedAtUtc).getTime() - new Date(a.publishedAtUtc).getTime()));
+      const articles = items.filter(item => {
+        try {
+          const url = new URL(item.url);
+          return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+        } catch { return false; }
+      });
+      this.news.set(articles.sort((a, b) => new Date(b.publishedAtUtc).getTime() - new Date(a.publishedAtUtc).getTime()));
       this.currentPage.set(1);
       this.activeHighlight.set(0);
       this.lastUpdated.set(new Date());
